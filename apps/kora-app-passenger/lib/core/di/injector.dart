@@ -90,7 +90,10 @@ import '../push/push_messaging.dart';
 import '../push/push_remote_data_source.dart';
 import '../services/app_permissions.dart';
 import '../update/app_update.dart';
+import '../update/installed_version.dart';
+import '../update/release_catalog.dart';
 import '../update/update_gateway.dart';
+import '../update/update_prompts.dart';
 
 /// [GetIt] est notre "service locator" : un registre central qui sait
 /// comment construire chaque objet de l'application (data sources,
@@ -188,8 +191,26 @@ void _registerCore() {
   //
   // Entièrement remise à Google Play : ni endpoint, ni réglage serveur.
   getIt.registerLazySingleton<UpdateGateway>(PlayStoreUpdateGateway.new);
+  // Le catalogue de boutique ne sert que là où la boutique ne fait pas
+  // le travail elle-même : sur Android, Play s'en charge, et superposer
+  // notre comparaison afficherait deux propositions pour une seule mise
+  // à jour.
+  getIt.registerLazySingleton<ReleaseCatalog>(
+    () => Platform.isIOS
+        ? AppStoreReleaseCatalog(
+            bundleId: ApiConstants.iosBundleId,
+            country: ApiConstants.storeCountry,
+          )
+        : const SilentReleaseCatalog(),
+  );
+  getIt.registerLazySingleton<InstalledVersion>(PackageInstalledVersion.new);
+  getIt.registerLazySingleton<UpdatePrompts>(UpdatePrompts.new);
   getIt.registerLazySingleton<AppUpdate>(
-    () => AppUpdate(getIt<UpdateGateway>()),
+    () => AppUpdate(
+      getIt<UpdateGateway>(),
+      getIt<ReleaseCatalog>(),
+      getIt<InstalledVersion>(),
+    ),
   );
 
   // --- Centre de notifications ---

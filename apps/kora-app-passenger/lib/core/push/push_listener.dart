@@ -8,6 +8,7 @@ import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../di/injector.dart';
 import '../l10n/app_localization.dart';
 import '../router/app_router.dart';
+import '../update/update_prompts.dart';
 import 'notification_presenter.dart';
 import 'push_gateway.dart';
 import 'push_messaging.dart';
@@ -149,6 +150,15 @@ class _PushListenerState extends State<PushListener> {
   void _open(PushMessage message) {
     if (!mounted) return;
 
+    // L'annonce d'une nouvelle version ne mène à aucun écran : elle
+    // demande un contrôle, et c'est la boutique qui prend le relais.
+    // L'envoyer sur la liste des voyages, faute de mieux, laisserait le
+    // voyageur devant un écran qui n'a rien à voir avec ce qu'il a lu.
+    if (announcesUpdate(message)) {
+      getIt<UpdatePrompts>().request();
+      return;
+    }
+
     AppRouter.router.go(pushDestination(message));
   }
 
@@ -202,6 +212,16 @@ class _PushListenerState extends State<PushListener> {
 /// Hors de la classe pour être éprouvé sans monter l'application : c'est
 /// la seule règle de cette page qui décide de quelque chose.
 @visibleForTesting
+/// Le `type` que porte l'annonce d'une nouvelle version.
+///
+/// Le serveur l'envoie au topic de la plateforme : c'est la seule
+/// notification qui ne parle d'aucune réservation.
+const String kUpdateAnnouncementType = 'app_update';
+
+/// Vrai quand la notification annonce une version, et rien d'autre.
+bool announcesUpdate(PushMessage message) =>
+    message.data['type'] == kUpdateAnnouncementType;
+
 String pushDestination(PushMessage message) {
   final route = message.route;
   if (route != null && route.startsWith('/')) return route;

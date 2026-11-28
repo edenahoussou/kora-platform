@@ -1,3 +1,5 @@
+import 'installed_version.dart';
+import 'release_catalog.dart';
 import 'update_gateway.dart';
 
 /// Le contrôle de mise à jour, entièrement remis à Google Play.
@@ -11,9 +13,16 @@ import 'update_gateway.dart';
 /// C'est le bon endroit : on y sait si la version corrige un détail ou
 /// une panne.
 class AppUpdate {
-  const AppUpdate(this._gateway, {this.immediateFrom = 4});
+  const AppUpdate(
+    this._gateway,
+    this._catalog,
+    this._installed, {
+    this.immediateFrom = 4,
+  });
 
   final UpdateGateway _gateway;
+  final ReleaseCatalog _catalog;
+  final InstalledVersion _installed;
 
   /// Seuil à partir duquel la mise à jour s'impose, sur l'échelle 0–5 de
   /// la Play Console. Quatre et cinq sont réservés, par convention Google,
@@ -41,5 +50,24 @@ class AppUpdate {
       // Mise à jour refusée ou interrompue par le voyageur : c'est son
       // droit, et Play le redemandera au prochain lancement.
     }
+  }
+
+  /// La version publiée qui dépasse celle installée, ou `null`.
+  ///
+  /// Là où la boutique ne sait pas se charger de la mise à jour — iOS —,
+  /// c'est à l'app de comparer et de proposer. Le catalogue rend `null`
+  /// partout ailleurs, pour ne pas doubler ce que Play fait déjà.
+  ///
+  /// Se tait dans tous les cas douteux : version installée illisible,
+  /// boutique injoignable, fiche introuvable. Un contrôle de version ne
+  /// doit jamais s'interposer entre quelqu'un et son billet.
+  Future<StoreRelease?> storeUpdate() async {
+    final installed = await _installed.current();
+    if (installed == null) return null;
+
+    final release = await _catalog.latest();
+    if (release == null) return null;
+
+    return release.version.isNewerThan(installed) ? release : null;
   }
 }
