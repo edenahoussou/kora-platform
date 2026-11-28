@@ -86,6 +86,14 @@ abstract class PushGateway {
   /// produire — appareil sans services Google, par exemple.
   Future<String?> token();
 
+  /// Abonne cet appareil à un topic.
+  ///
+  /// Un topic ne dépend ni du compte ni du jeton inscrit côté serveur :
+  /// il réunit toutes les installations d'une plateforme et d'un
+  /// environnement. C'est ce qui permet d'annoncer une version à des
+  /// gens qui ne se sont jamais connectés.
+  Future<void> subscribeToTopic(String topic);
+
   /// Firebase renouvelle le jeton de sa propre initiative. Sans cette
   /// écoute, l'appareil cesse silencieusement de recevoir.
   Stream<String> get tokenRefreshes;

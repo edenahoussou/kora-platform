@@ -65,7 +65,7 @@ class AppUpdate {
     final installed = await _installed.current();
     if (installed == null) return null;
 
-    final release = await _catalog.latest();
+    final release = await _catalog.latest(installed);
     if (release == null) return null;
 
     return release.version.isNewerThan(installed) ? release : null;

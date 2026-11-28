@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../env/app_env.dart';
 import 'firebase_configuration.dart';
 import 'push_configuration_store.dart';
 import 'push_gateway.dart';
 import 'push_remote_data_source.dart';
+import 'release_topic.dart';
 
 /// Ce qu'il est advenu d'une tentative d'inscription.
 ///
@@ -78,6 +80,46 @@ class PushMessaging {
 
   /// La notification qui a ouvert l'application, le cas échéant.
   Future<PushMessage?> initialMessage() => _gateway.initialMessage();
+
+  /// Abonne l'appareil aux annonces de version, **sans session**.
+  ///
+  /// La configuration Firebase est publique : l'app peut donc démarrer
+  /// Firebase et s'abonner dès le premier lancement, avant toute
+  /// connexion. C'est ce qui amorce la couverture — un envoi sur un
+  /// topic ne touche que les installations déjà abonnées, et une
+  /// annonce faite avant que le parc soit abonné ne touche personne.
+  ///
+  /// **Aucune demande de permission ici.** S'abonner n'affiche rien, et
+  /// réclamer les notifications au tout premier lancement, avant même
+  /// d'avoir montré à quoi sert l'app, les ferait refuser par la
+  /// plupart des gens — et un refus est difficile à rattraper. La
+  /// permission continue d'être demandée là où elle l'était déjà, une
+  /// fois la session ouverte.
+  ///
+  /// Rend vrai quand l'abonnement a été pris. Tous les échecs sont
+  /// silencieux : serveur muet, intégration coupée, appareil sans
+  /// services Google. Il n'y a rien à dire au voyageur, et surtout rien
+  /// à lui bloquer.
+  Future<bool> subscribeToReleases(Environment environment) async {
+    try {
+      final configuration = await _remote.configuration(platform);
+      if (!configuration.isUsableOn(platform)) return false;
+
+      await _store.save(configuration);
+      await _gateway.initialize(configuration);
+      await _gateway.subscribeToTopic(
+        releaseTopic(platform: platform, environment: environment),
+      );
+
+      if (logs) debugPrint('[push] abonnement aux versions : ok');
+
+      return true;
+    } on Exception catch (error) {
+      if (logs) debugPrint('[push] abonnement aux versions : $error');
+
+      return false;
+    }
+  }
 
   /// Met l'appareil en état de recevoir, et inscrit son jeton.
   ///

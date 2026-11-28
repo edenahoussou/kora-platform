@@ -195,14 +195,27 @@ void _registerCore() {
   // le travail elle-même : sur Android, Play s'en charge, et superposer
   // notre comparaison afficherait deux propositions pour une seule mise
   // à jour.
-  getIt.registerLazySingleton<ReleaseCatalog>(
-    () => Platform.isIOS
-        ? AppStoreReleaseCatalog(
-            bundleId: ApiConstants.iosBundleId,
-            country: ApiConstants.storeCountry,
-          )
-        : const SilentReleaseCatalog(),
-  );
+  getIt.registerLazySingleton<ReleaseCatalog>(() {
+    if (!Platform.isIOS) return const SilentReleaseCatalog();
+
+    return FirstAnswerReleaseCatalog([
+      // La release confirmée côté KORA d'abord : elle fait foi, et elle
+      // seule sait imposer une version. La fiche Apple reste en repli
+      // pour le jour où le serveur ne répond pas, ou n'a pas encore de
+      // release confirmée.
+      KoraReleaseCatalog(
+        getIt<Dio>(),
+        platform: 'ios',
+        environment: AppEnv.current.environment == Environment.prod
+            ? 'production'
+            : 'staging',
+      ),
+      AppStoreReleaseCatalog(
+        bundleId: ApiConstants.iosBundleId,
+        country: ApiConstants.storeCountry,
+      ),
+    ]);
+  });
   getIt.registerLazySingleton<InstalledVersion>(PackageInstalledVersion.new);
   getIt.registerLazySingleton<UpdatePrompts>(UpdatePrompts.new);
   getIt.registerLazySingleton<AppUpdate>(

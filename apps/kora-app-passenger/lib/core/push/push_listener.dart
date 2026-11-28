@@ -6,6 +6,7 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../di/injector.dart';
+import '../env/app_env.dart';
 import '../l10n/app_localization.dart';
 import '../router/app_router.dart';
 import '../update/update_prompts.dart';
@@ -50,6 +51,18 @@ class _PushListenerState extends State<PushListener> {
   /// garde-fou, chaque reconstruction du widget relancerait la demande
   /// de permission et un appel réseau.
   var _registered = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // L'abonnement aux annonces de version ne dépend d'aucune session :
+    // il se prend au tout premier lancement, avant même qu'un compte
+    // existe. C'est la version qui s'abonne qui amorce la couverture —
+    // tant que le parc n'est pas abonné, une annonce ne touche
+    // personne.
+    unawaited(_push.subscribeToReleases(AppEnv.current.environment));
+  }
 
   @override
   void dispose() {

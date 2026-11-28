@@ -1224,6 +1224,10 @@ class AppLocalization {
   String updateAvailableText(String version) =>
       _withArgs('update_available_text', {'version': version});
 
+  /// Le même écran, quand le serveur impose la version.
+  String updateRequiredText(String version) =>
+      _withArgs('update_required_text', {'version': version});
+
   String get updateAction => translate('update_action');
   String get updateLater => translate('update_later');
   String get updateStoreFailed => translate('update_store_failed');

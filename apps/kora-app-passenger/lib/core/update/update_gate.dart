@@ -103,28 +103,45 @@ class _UpdateGateState extends State<UpdateGate> with WidgetsBindingObserver {
   Future<void> _propose(StoreRelease release) async {
     final l10n = context.l10n;
 
+    final version = release.version.toString();
+
     final accepted = await showDialog<bool>(
       context: context,
-      // Refusable : la version du jour n'est pas forcément urgente, et
-      // bloquer l'écran empêcherait d'ouvrir un billet déjà payé.
-      builder: (dialog) => AlertDialog(
-        title: Text(l10n.updateAvailableTitle),
-        content: Text(l10n.updateAvailableText(release.version.toString())),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(l10n.updateLater),
+      // Refusable par défaut : la version du jour n'est pas forcément
+      // urgente, et bloquer l'écran empêcherait d'ouvrir un billet déjà
+      // payé. Une version que **le serveur impose**, elle, ne se referme
+      // pas d'un geste — c'est le seul cas où KORA sait que continuer
+      // ferait plus de mal que d'attendre.
+      barrierDismissible: !release.mandatory,
+      builder: (dialog) => PopScope(
+        canPop: !release.mandatory,
+        child: AlertDialog(
+          title: Text(l10n.updateAvailableTitle),
+          content: Text(
+            release.mandatory
+                ? l10n.updateRequiredText(version)
+                : l10n.updateAvailableText(version),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(l10n.updateAction),
-          ),
-        ],
+          actions: [
+            if (!release.mandatory)
+              TextButton(
+                onPressed: () => Navigator.of(dialog).pop(false),
+                child: Text(l10n.updateLater),
+              ),
+            TextButton(
+              onPressed: () => Navigator.of(dialog).pop(true),
+              child: Text(l10n.updateAction),
+            ),
+          ],
+        ),
       ),
     );
 
     if (accepted != true) {
-      _postponed = true;
+      // Un refus ne se retient que pour une version proposée. Une
+      // version imposée revient au contrôle suivant : la taire
+      // reviendrait à contourner la décision du serveur.
+      if (!release.mandatory) _postponed = true;
       return;
     }
 

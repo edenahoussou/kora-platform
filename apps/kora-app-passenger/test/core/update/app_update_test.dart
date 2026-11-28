@@ -72,7 +72,7 @@ class FixedCatalog implements ReleaseCatalog {
   final String? raw;
 
   @override
-  Future<StoreRelease?> latest() async {
+  Future<StoreRelease?> latest(AppVersion installed) async {
     final version = AppVersion.tryParse(raw);
     if (version == null) return null;
 

@@ -937,6 +937,7 @@
   "city_picker_suggestions": "Suggestions",
   "city_picker_recent": "Recent searches",
   "update_available_title": "A new version is available",
+  "update_required_text": "Version {version} is required to keep using KORA. The update only takes a moment.",
   "update_available_text": "Version {version} is live. The update fixes issues and brings the latest improvements.",
   "update_action": "Update",
   "update_later": "Later",
