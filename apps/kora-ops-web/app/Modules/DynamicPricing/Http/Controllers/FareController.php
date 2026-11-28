@@ -3,6 +3,7 @@
 namespace App\Modules\DynamicPricing\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\BusNetwork\Data\StopStatus;
 use App\Modules\BusNetwork\Models\Line;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\DynamicPricing\Actions\ChangeFareStatusAction;
@@ -13,6 +14,7 @@ use App\Modules\DynamicPricing\Http\Requests\StoreFareRequest;
 use App\Modules\DynamicPricing\Http\Requests\UpdateFareRequest;
 use App\Modules\DynamicPricing\Models\Fare;
 use App\Modules\DynamicPricing\Models\ServiceClass;
+use App\Modules\DynamicPricing\Services\FareCoverage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -21,7 +23,7 @@ use Inertia\Response;
 
 class FareController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, FareCoverage $coverage): Response
     {
         Gate::authorize('viewAny', Fare::class);
 
@@ -29,6 +31,20 @@ class FareController extends Controller
             ->with(['line:id,uuid,code,name', 'originStop:id,uuid,name', 'destinationStop:id,uuid,name', 'serviceClass:id,uuid,code,name'])
             ->orderByDesc('effective_from')
             ->orderBy('line_id');
+
+        $lineUuid = $request->string('line')->trim()->value();
+        if ($lineUuid !== '') {
+            $query->whereHas('line', fn ($line) => $line->where('uuid', $lineUuid));
+        }
+
+        $city = $request->string('city')->trim()->value();
+        if ($city !== '') {
+            $query->where(fn ($fare) => $fare
+                ->whereHas('originStop', fn ($stop) => $stop->where('city', $city))
+                ->orWhereHas('destinationStop', fn ($stop) => $stop->where('city', $city)));
+        }
+
+        $draftCount = (clone $query)->reorder()->where('status', FareStatus::Draft->value)->count();
 
         $search = $request->string('q')->trim()->value();
         if ($search !== '') {
@@ -38,22 +54,14 @@ class FareController extends Controller
                     ->orWhereHas('line', fn ($line) => $line
                         ->whereRaw('LOWER(code) LIKE ?', [$term])
                         ->orWhereRaw('LOWER(name) LIKE ?', [$term]))
-                    ->orWhereHas('originStop', fn ($stop) => $stop->whereRaw('LOWER(name) LIKE ?', [$term]))
-                    ->orWhereHas('destinationStop', fn ($stop) => $stop->whereRaw('LOWER(name) LIKE ?', [$term]));
+                    ->orWhereHas('originStop', fn ($stop) => $stop->whereRaw('LOWER(name) LIKE ?', [$term])->orWhereRaw('LOWER(city) LIKE ?', [$term]))
+                    ->orWhereHas('destinationStop', fn ($stop) => $stop->whereRaw('LOWER(name) LIKE ?', [$term])->orWhereRaw('LOWER(city) LIKE ?', [$term]));
             });
         }
 
         $status = $request->string('status')->trim()->value();
         if ($status !== '' && in_array($status, array_column(FareStatus::cases(), 'value'), true)) {
             $query->where('status', $status);
-        }
-
-        $lineId = $request->string('line')->trim()->value();
-        if ($lineId !== '') {
-            $line = Line::query()->where('uuid', $lineId)->first();
-            if ($line) {
-                $query->where('line_id', $line->id);
-            }
         }
 
         $serviceClassCode = $request->string('service')->trim()->value();
@@ -64,20 +72,41 @@ class FareController extends Controller
             }
         }
 
-        $fares = $query->paginate(15)->through(fn (Fare $fare): array => $this->serializeFare($fare));
+        $lines = Line::query()->with('stops')->orderBy('code')->get();
+        $scopedLines = $lines->filter(fn (Line $line): bool => $lineUuid === '' || $line->uuid === $lineUuid);
+        $scopedLines->load('fares.serviceClass');
+
+        $covered = 0;
+        $uncovered = 0;
+        $date = today();
+        foreach ($scopedLines as $line) {
+            foreach ($coverage->segments($line, $date, $city !== '' ? $city : null) as $segment) {
+                if ($segment['status'] === 'current') {
+                    $covered++;
+                } else {
+                    $uncovered++;
+                }
+            }
+        }
 
         return inertia('fares', [
-            'fares' => $fares,
+            'fares' => $query->paginate(15)->withQueryString()->through(fn (Fare $fare): array => $this->serializeFare($fare)),
+            'coverage' => [
+                'covered' => $covered,
+                'uncovered' => $uncovered,
+                'drafts' => $draftCount,
+            ],
+            'cities' => Stop::query()->select('city')->distinct()->orderBy('city')->pluck('city'),
             'statuses' => FareStatus::options(),
-            'lines' => Line::query()->orderBy('code')->get()->map(fn (Line $line): array => [
+            'lines' => $lines->map(fn (Line $line): array => [
                 'uuid' => $line->uuid,
                 'code' => $line->code,
                 'name' => $line->name,
-                'stops' => $line->stops()->orderBy('stop_order')->where('status', 'active')->get()->map(fn (Stop $stop): array => [
+                'stops' => $line->stops->where('status', StopStatus::Active)->map(fn (Stop $stop): array => [
                     'uuid' => $stop->uuid,
                     'name' => $stop->name,
                     'stopOrder' => (int) $stop->stop_order,
-                ]),
+                ])->values(),
             ]),
             'permissions' => [
                 'canCreate' => Gate::allows('create', Fare::class),

@@ -9,7 +9,7 @@ import type { BreadcrumbItem } from '@/types';
 
 type FareDetail = FareRecord & {
     reference: string;
-    lineUuid: string;
+    lineUuid: string | null;
     originCity: string | null;
     originCountry: string | null;
     destinationCity: string | null;
@@ -125,9 +125,13 @@ export default function FareDetailPage({
 
     const tabLabel = tabs.find((t) => t.key === tab)?.label ?? '';
 
+    const lineLabel =
+        [fare.lineCode, fare.lineName].filter(Boolean).join(' · ') ||
+        'Ligne indisponible';
+
     const infoItems: { label: string; value: string }[] = [
         { label: 'Référence', value: fare.reference },
-        { label: 'Ligne', value: `${fare.lineCode} · ${fare.lineName}` },
+        { label: 'Ligne', value: lineLabel },
         { label: 'Origine', value: fare.originName },
         { label: 'Destination', value: fare.destinationName },
         {
@@ -162,8 +166,9 @@ export default function FareDetailPage({
                         Grille tarifaire
                     </h1>
                     <p className="mt-1.5 text-sm text-muted-foreground">
-                        {fare.reference} · {fare.lineCode} · {fare.originName} →{' '}
-                        {fare.destinationName}
+                        {fare.reference} ·{' '}
+                        {fare.lineCode ?? fare.lineName ?? 'Ligne indisponible'}{' '}
+                        · {fare.originName} → {fare.destinationName}
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2.5">

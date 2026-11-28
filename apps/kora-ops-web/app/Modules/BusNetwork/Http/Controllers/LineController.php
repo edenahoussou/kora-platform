@@ -16,8 +16,7 @@ use App\Modules\BusNetwork\Models\Line;
 use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
-use App\Modules\DynamicPricing\Data\FareStatus;
-use App\Modules\DynamicPricing\Models\Fare;
+use App\Modules\DynamicPricing\Services\FareCoverage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,7 +29,7 @@ use Inertia\Response;
 
 class LineController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, FareCoverage $coverage): Response
     {
         Gate::authorize('viewAny', Line::class);
 
@@ -41,11 +40,7 @@ class LineController extends Controller
             ->with([
                 'stops' => fn ($q) => $q->orderBy('stop_order'),
                 'stops.physicalStop:id,uuid',
-                'fares' => fn ($q) => $q->where('status', FareStatus::Active->value)->with([
-                    'serviceClass:id,code,name',
-                    'originStop:id,name',
-                    'destinationStop:id,name',
-                ])->orderBy('base_amount'),
+                'fares.serviceClass',
             ])
             ->orderBy('code');
 
@@ -68,7 +63,11 @@ class LineController extends Controller
             $query->where('type', $type);
         }
 
-        $lines = $query->get()->map(fn (Line $line): array => $this->serializeLine($line));
+        $date = today();
+        $lines = $query->get()->map(fn (Line $line): array => [
+            ...$this->serializeLine($line),
+            'fareCoverage' => iterator_to_array($coverage->segments($line, $date), false),
+        ]);
 
         return inertia('network', [
             'lines' => $lines,
@@ -226,14 +225,6 @@ class LineController extends Controller
                 'longitude' => $stop->longitude !== null ? (float) $stop->longitude : null,
                 'status' => (string) $stop->getRawOriginal('status'),
                 'physicalStopUuid' => $stop->physicalStop?->uuid,
-            ])->values()->all(),
-            'fares' => $line->fares->map(fn (Fare $fare): array => [
-                'uuid' => $fare->uuid,
-                'originName' => $fare->originStop->name,
-                'destinationName' => $fare->destinationStop->name,
-                'serviceClassName' => $fare->serviceClass->name,
-                'baseAmount' => (int) $fare->base_amount,
-                'currency' => $fare->currency,
             ])->values()->all(),
             'updatedAt' => $line->updated_at?->toIso8601String(),
         ];

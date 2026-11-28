@@ -24,6 +24,7 @@ import {
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { KoraStatusBadge } from '@/components/kora-status-badge';
 import type {
+    LineFareCoverage,
     LineRecord,
     PhysicalStopRecord,
 } from '@/components/network/types';
@@ -43,6 +44,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import faresRoutes from '@/routes/fares';
 import network from '@/routes/network';
 import type { BreadcrumbItem } from '@/types';
 
@@ -83,6 +85,16 @@ const typeLabels: Record<string, string> = {
     nationale: 'Nationale',
     internationale: 'Internationale',
 };
+
+const fareCoverageLabels: Record<LineFareCoverage['status'], string> = {
+    current: 'En vigueur',
+    future: 'Tarif futur',
+    draft: 'Brouillon',
+    expired: 'Tarif expiré',
+    missing: 'Aucune grille',
+};
+
+const fareAmount = new Intl.NumberFormat('fr-FR');
 
 export default function NetworkPage({
     lines,
@@ -488,9 +500,13 @@ export default function NetworkPage({
                                             {/* Colonne Ligne */}
                                             <td className="px-4 py-3.5">
                                                 <div className="flex items-center gap-2.5">
-                                                    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gold text-xs font-black text-[var(--kora)]">
-                                                        {line.code}
-                                                    </span>
+                                                    <img
+                                                        src="/favicon-32x32.png"
+                                                        alt=""
+                                                        className="size-8 shrink-0 rounded-lg"
+                                                        width={32}
+                                                        height={32}
+                                                    />
                                                     <div>
                                                         <span className="block text-xs font-extrabold text-foreground">
                                                             {line.name}
@@ -836,7 +852,11 @@ export default function NetworkPage({
                                         )}
                                     >
                                         Tarifs (
-                                        {selectedLineForView.fares.length})
+                                        {
+                                            selectedLineForView.fareCoverage
+                                                .length
+                                        }
+                                        )
                                     </button>
                                 </div>
 
@@ -877,79 +897,107 @@ export default function NetworkPage({
                                 )}
 
                                 {drawerTab === 'fares' && (
-                                    <div className="space-y-2">
-                                        {selectedLineForView.fares.length ===
-                                        0 ? (
-                                            <div className="rounded-xl border border-dashed border-border p-6 text-center">
-                                                <p className="text-xs font-bold text-foreground">
-                                                    Aucun tarif défini
-                                                </p>
-                                                <p className="mt-1 text-[0.6875rem] text-muted-foreground">
-                                                    Les tarifs
-                                                    origine-destination seront
-                                                    configurés dans l'écran
-                                                    Tarifs.
-                                                </p>
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        router.get('/fares')
-                                                    }
-                                                    className="btn btn-ghost mt-3 text-xs"
-                                                >
-                                                    Gérer les tarifs
-                                                </button>
-                                            </div>
+                                    <div className="space-y-3">
+                                        {selectedLineForView.fareCoverage
+                                            .length === 0 ? (
+                                            <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+                                                Aucun segment commercial. La
+                                                ligne doit avoir au moins deux
+                                                arrêts actifs.
+                                            </p>
                                         ) : (
-                                            selectedLineForView.fares.map(
-                                                (fare) => (
-                                                    <div
-                                                        key={fare.uuid}
-                                                        className="flex items-center justify-between rounded-xl border border-border/60 bg-muted/20 p-2.5 text-xs"
-                                                    >
-                                                        <div>
-                                                            <div className="flex items-center gap-1.5 font-bold text-foreground">
-                                                                <span>
-                                                                    {
-                                                                        fare.originName
-                                                                    }
-                                                                </span>
-                                                                <ArrowRight className="size-3 text-gold" />
-                                                                <span>
-                                                                    {
-                                                                        fare.destinationName
-                                                                    }
-                                                                </span>
+                                            <ul className="space-y-2">
+                                                {selectedLineForView.fareCoverage.map(
+                                                    (segment) => (
+                                                        <li
+                                                            key={segment.key}
+                                                            className={cn(
+                                                                'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-2.5 text-xs',
+                                                                segment.status !==
+                                                                    'current' &&
+                                                                    'border-gold/40 bg-gold/5',
+                                                            )}
+                                                        >
+                                                            <div>
+                                                                <div className="flex flex-wrap items-center gap-1.5 font-bold text-foreground">
+                                                                    <span>
+                                                                        {
+                                                                            segment.origin
+                                                                        }
+                                                                    </span>
+                                                                    <ArrowRight
+                                                                        aria-hidden="true"
+                                                                        className="size-3 text-gold"
+                                                                    />
+                                                                    <span>
+                                                                        {
+                                                                            segment.destination
+                                                                        }
+                                                                    </span>
+                                                                </div>
+                                                                <p className="mt-1 text-muted-foreground">
+                                                                    {segment.direction ===
+                                                                    'outbound'
+                                                                        ? 'Aller'
+                                                                        : 'Retour'}
+                                                                    {segment.serviceClass &&
+                                                                        ` · ${segment.serviceClass}`}
+                                                                </p>
                                                             </div>
-                                                        </div>
-                                                        <span className="font-black text-foreground">
-                                                            {fare.baseAmount.toLocaleString(
-                                                                'fr-FR',
-                                                            )}{' '}
-                                                            <small className="text-[0.625rem] font-bold text-muted-foreground">
-                                                                {fare.currency ===
-                                                                'XOF'
-                                                                    ? 'FCFA'
-                                                                    : fare.currency}
-                                                            </small>
-                                                        </span>
-                                                    </div>
-                                                ),
-                                            )
+                                                            <div className="flex items-center gap-2">
+                                                                {segment.amount !==
+                                                                    null &&
+                                                                    segment.currency !==
+                                                                        null && (
+                                                                        <strong className="text-foreground">
+                                                                            {fareAmount.format(
+                                                                                segment.amount,
+                                                                            )}{' '}
+                                                                            {segment.currency ===
+                                                                            'XOF'
+                                                                                ? 'FCFA'
+                                                                                : segment.currency}
+                                                                        </strong>
+                                                                    )}
+                                                                <KoraStatusBadge
+                                                                    label={
+                                                                        fareCoverageLabels[
+                                                                            segment
+                                                                                .status
+                                                                        ]
+                                                                    }
+                                                                    tone={
+                                                                        segment.status ===
+                                                                        'current'
+                                                                            ? 'navy'
+                                                                            : 'gold'
+                                                                    }
+                                                                />
+                                                            </div>
+                                                        </li>
+                                                    ),
+                                                )}
+                                            </ul>
                                         )}
-                                        {selectedLineForView.fares.length >
-                                            0 && (
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    router.get('/fares')
-                                                }
-                                                className="w-full pt-1 text-center text-[0.6875rem] font-semibold text-gold hover:underline"
-                                            >
-                                                Gérer la grille tarifaire
-                                                complète →
-                                            </button>
-                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                router.get(
+                                                    faresRoutes.index.url({
+                                                        query: {
+                                                            line: selectedLineForView.uuid,
+                                                        },
+                                                    }),
+                                                )
+                                            }
+                                            className="btn btn-ghost text-xs"
+                                        >
+                                            Gérer les tarifs de cette ligne
+                                            <ArrowRight
+                                                aria-hidden="true"
+                                                className="size-3.5"
+                                            />
+                                        </button>
                                     </div>
                                 )}
                             </div>
