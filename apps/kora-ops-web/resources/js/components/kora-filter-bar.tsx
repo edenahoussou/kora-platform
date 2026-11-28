@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { Filter, X } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -20,6 +20,8 @@ export type FilterConfig = {
 
 type KoraFilterBarProps = {
     appearance?: 'default' | 'compact';
+    automatic?: boolean;
+    preserveParams?: string[];
     searchName?: string;
     searchPlaceholder?: string;
     filters: FilterConfig[];
@@ -39,11 +41,13 @@ type KoraFilterBarProps = {
  * - Bordered card, white background, rounded 15px
  * - All controls on a single flex row
  * - Search takes flex:1, selects have min-width
- * - Filters are NOT applied immediately — user clicks "Filtrer"
+ * - The default mode applies filters when the user clicks "Filtrer"
  * - Filter values sync to URL query params for shareable URLs
  */
 export function KoraFilterBar({
     appearance = 'default',
+    automatic = false,
+    preserveParams,
     searchName = 'q',
     searchPlaceholder = 'Rechercher…',
     filters,
@@ -83,18 +87,62 @@ export function KoraFilterBar({
         },
     );
 
+    const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const cancelSearch = () => {
+        if (searchTimer.current !== null) {
+            clearTimeout(searchTimer.current);
+            searchTimer.current = null;
+        }
+    };
+
+    useEffect(() => {
+        if (!automatic) {
+            return;
+        }
+
+        const restoreFilters = () => {
+            cancelSearch();
+            const params = new URLSearchParams(window.location.search);
+            setSearchValue(params.get(searchName) ?? '');
+            setFilterValues((previous) =>
+                Object.fromEntries(
+                    Object.keys(previous).map((name) => [
+                        name,
+                        params.get(name) ?? initialValues?.[name] ?? '',
+                    ]),
+                ),
+            );
+        };
+
+        window.addEventListener('popstate', restoreFilters);
+
+        return () => {
+            cancelSearch();
+            window.removeEventListener('popstate', restoreFilters);
+        };
+    }, [automatic, initialValues, searchName]);
+
     const hasActiveFilters = useMemo(() => {
         return (
             searchValue.trim() !== '' ||
+            preserveParams?.some((name) => urlParams.has(name)) ||
             Object.entries(filterValues).some(
                 ([name, v]) => v !== (initialValues?.[name] ?? ''),
             )
         );
-    }, [searchValue, filterValues, initialValues]);
+    }, [searchValue, filterValues, initialValues, preserveParams, urlParams]);
 
     const buildUrl = useCallback(
         (search: string, values: Record<string, string>): string => {
             const params = new URLSearchParams();
+
+            for (const name of preserveParams ?? []) {
+                const value = urlParams.get(name);
+
+                if (value) {
+                    params.set(name, value);
+                }
+            }
 
             if (search.trim()) {
                 params.set(searchName, search.trim());
@@ -112,15 +160,35 @@ export function KoraFilterBar({
 
             return query ? `${routeUrl}?${query}` : routeUrl;
         },
-        [filters, routeUrl, searchName],
+        [filters, preserveParams, routeUrl, searchName, urlParams],
     );
 
-    const applyFilters = () => {
-        const url = buildUrl(searchValue, filterValues);
+    const applyFilters = (search = searchValue, values = filterValues) => {
+        cancelSearch();
+        const url = buildUrl(search, values);
         router.get(url, {}, { preserveScroll: true, preserveState: true });
     };
 
+    const changeSearch = (search: string) => {
+        setSearchValue(search);
+
+        if (automatic) {
+            cancelSearch();
+            searchTimer.current = setTimeout(() => applyFilters(search), 350);
+        }
+    };
+
+    const changeFilter = (name: string, value: string) => {
+        const values = { ...filterValues, [name]: value };
+        setFilterValues(values);
+
+        if (automatic) {
+            applyFilters(searchValue, values);
+        }
+    };
+
     const resetFilters = () => {
+        cancelSearch();
         setSearchValue('');
         const cleared: Record<string, string> = {};
 
@@ -133,7 +201,10 @@ export function KoraFilterBar({
     };
 
     const handleKeyDown = (event: React.KeyboardEvent) => {
-        if (event.key === 'Enter') {
+        if (
+            event.key === 'Enter' &&
+            (!automatic || event.target instanceof HTMLInputElement)
+        ) {
             event.preventDefault();
             applyFilters();
         }
@@ -160,7 +231,8 @@ export function KoraFilterBar({
             <input
                 type="search"
                 value={searchValue}
-                onChange={(event) => setSearchValue(event.target.value)}
+                aria-label={searchPlaceholder}
+                onChange={(event) => changeSearch(event.target.value)}
                 placeholder={searchPlaceholder}
                 className="h-10 min-w-0 flex-1 rounded-[0.625rem] border border-border bg-background px-3 text-xs text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground focus:border-gold focus:ring-[3px] focus:ring-[rgba(246,176,0,0.16)]"
             />
@@ -171,23 +243,19 @@ export function KoraFilterBar({
                         type="date"
                         value={filterValues[filter.name] ?? ''}
                         onChange={(event) =>
-                            setFilterValues((prev) => ({
-                                ...prev,
-                                [filter.name]: event.target.value,
-                            }))
+                            changeFilter(filter.name, event.target.value)
                         }
+                        aria-label={filter.label}
                         title={filter.label}
                         className="h-10 min-w-[10rem] rounded-[0.625rem] border border-border bg-background px-3 text-xs text-foreground transition-[border-color,box-shadow] outline-none focus:border-gold focus:ring-[3px] focus:ring-[rgba(246,176,0,0.16)]"
                     />
                 ) : (
                     <select
                         key={filter.name}
+                        aria-label={filter.label}
                         value={filterValues[filter.name] ?? ''}
                         onChange={(event) =>
-                            setFilterValues((prev) => ({
-                                ...prev,
-                                [filter.name]: event.target.value,
-                            }))
+                            changeFilter(filter.name, event.target.value)
                         }
                         className="h-10 min-w-[10rem] rounded-[0.625rem] border border-border bg-background px-3 text-xs text-foreground transition-[border-color,box-shadow] outline-none focus:border-gold focus:ring-[3px] focus:ring-[rgba(246,176,0,0.16)]"
                     >
@@ -203,27 +271,28 @@ export function KoraFilterBar({
                     </select>
                 ),
             )}
-            {appearance === 'compact' ? (
-                <Button
-                    type="button"
-                    onClick={applyFilters}
-                    variant="kora"
-                    size="kora"
-                    className="shrink-0"
-                >
-                    <Filter className="size-4" />
-                    Filtrer
-                </Button>
-            ) : (
-                <button
-                    type="button"
-                    onClick={applyFilters}
-                    className="btn btn-navy cash-filter-submit shrink-0"
-                >
-                    <Filter className="size-4" />
-                    Filtrer
-                </button>
-            )}
+            {!automatic &&
+                (appearance === 'compact' ? (
+                    <Button
+                        type="button"
+                        onClick={() => applyFilters()}
+                        variant="kora"
+                        size="kora"
+                        className="shrink-0"
+                    >
+                        <Filter className="size-4" />
+                        Filtrer
+                    </Button>
+                ) : (
+                    <button
+                        type="button"
+                        onClick={() => applyFilters()}
+                        className="btn btn-navy cash-filter-submit shrink-0"
+                    >
+                        <Filter className="size-4" />
+                        Filtrer
+                    </button>
+                ))}
             {hasActiveFilters &&
                 (appearance === 'compact' ? (
                     <Button
