@@ -49,6 +49,13 @@ class ApiConstants {
   /// domaine (voir [AppEnv.apiBaseUrl]).
   static const String _v1 = '/api/v1';
 
+  /// Les liaisons Colis ouvertes au dépôt.
+  ///
+  /// Publique et limitée à 30 appels par minute : elle répond avant
+  /// toute session, ce qui permet d'annoncer le réseau à quelqu'un qui
+  /// n'a pas encore de compte.
+  static const String parcelCorridors = '$_v1/parcels/corridors';
+
   // --- Authentification (documentée) ---
 
   /// Demande d'un code à 6 chiffres. Corps : `email` + `purpose`.
