@@ -7,7 +7,7 @@ import {
     Plus,
     RefreshCw,
 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { retry } from '@/routes/sale/tickets';
 import tickets from '@/routes/tickets';
 import { ReceiptQr } from './receipt-qr';
@@ -66,6 +66,7 @@ export function CounterSaleSuccess({
         }
     }, [issuancePending, start, stop]);
 
+    const [retrying, setRetrying] = useState(false);
     const payment = reservation.payment;
     const ticketCount = reservation.tickets.length;
     const paymentName = paymentLabel(payment);
@@ -121,18 +122,38 @@ export function CounterSaleSuccess({
                                 <button
                                     type="button"
                                     className="btn btn-primary mt-3"
+                                    disabled={retrying}
+                                    aria-busy={retrying}
                                     onClick={
                                         onRetryTicketIssuance ??
                                         (() =>
                                             router.post(
                                                 retry.url(reservation.uuid),
                                                 {},
-                                                { preserveScroll: true },
+                                                {
+                                                    preserveScroll: true,
+                                                    onStart: () =>
+                                                        setRetrying(true),
+                                                    onFinish: () =>
+                                                        setRetrying(false),
+                                                },
                                             ))
                                     }
                                 >
-                                    <RefreshCw className="size-4" /> Relancer
-                                    l’émission
+                                    {retrying ? (
+                                        <LoaderCircle
+                                            aria-hidden="true"
+                                            className="size-4 motion-safe:animate-spin"
+                                        />
+                                    ) : (
+                                        <RefreshCw
+                                            aria-hidden="true"
+                                            className="size-4"
+                                        />
+                                    )}
+                                    {retrying
+                                        ? 'Relance en cours…'
+                                        : 'Relancer l’émission'}
                                 </button>
                             </div>
                         </div>
@@ -184,13 +205,18 @@ export function CounterSaleSuccess({
                         className="action-rail-button action-rail-button-new"
                         onClick={onNewSale}
                         disabled={releasing}
+                        aria-busy={releasing}
                     >
                         <span className="action-rail-icon" aria-hidden="true">
-                            <Plus size={18} strokeWidth={1.7} />
+                            {releasing ? (
+                                <LoaderCircle className="size-[18px] motion-safe:animate-spin" />
+                            ) : (
+                                <Plus size={18} strokeWidth={1.7} />
+                            )}
                         </span>
                         <span className="action-rail-label">
                             <strong>
-                                {releasing ? 'Libération…' : 'Nouvelle vente'}
+                                {releasing ? 'Ouverture…' : 'Nouvelle vente'}
                             </strong>
                             <small>
                                 {companyPortal

@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight, BusFront } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { ItineraryCard } from './itinerary-card';
 import type { SaleItinerary } from './sale-types';
@@ -9,6 +10,8 @@ type Props = {
     itineraries: SaleItinerary[];
     selectedLegsKey: string | null;
     onSelect: (itinerary: SaleItinerary) => void;
+    disabled?: boolean;
+    busMotionPaused?: boolean;
     hasDate?: boolean;
     direction?: 'outbound' | 'inbound';
     emptyReason?: 'incompatible-with-outbound';
@@ -43,6 +46,8 @@ export function ItineraryList({
     selectedLegsKey,
     onSelect,
     hasDate = true,
+    disabled = false,
+    busMotionPaused,
     direction = 'outbound',
     emptyReason,
 }: Props) {
@@ -173,7 +178,7 @@ export function ItineraryList({
             )}
             {itineraries.length > 0 ? (
                 <div className="departure-list">
-                    {itineraries.map((itinerary) => (
+                    {itineraries.map((itinerary, index) => (
                         <ItineraryCard
                             key={itineraryKey(itinerary)}
                             itinerary={itinerary}
@@ -185,6 +190,14 @@ export function ItineraryList({
                             }
                             now={now}
                             direction={direction}
+                            busAnimationDelayMs={
+                                -(
+                                    index * 1900 +
+                                    (direction === 'inbound' ? 950 : 0)
+                                )
+                            }
+                            busMotionPaused={busMotionPaused}
+                            disabled={disabled}
                             onSelect={() => onSelect(itinerary)}
                         />
                     ))}
@@ -213,5 +226,61 @@ export function ItineraryList({
                 </div>
             )}
         </section>
+    );
+}
+
+export function ItineraryListSkeleton({ roundTrip }: { roundTrip: boolean }) {
+    return (
+        <div className="sale-itineraries">
+            <p role="status" className="sr-only">
+                Recherche des itinéraires en cours.
+            </p>
+            <div aria-hidden="true" className="sale-itineraries">
+                {(roundTrip ? ['outbound', 'inbound'] : ['outbound']).map(
+                    (direction) => (
+                        <section
+                            key={direction}
+                            className={cn(
+                                'departure-results',
+                                direction === 'inbound' &&
+                                    'departure-results-inbound',
+                            )}
+                        >
+                            <div className="results-head">
+                                <div className="grid gap-2">
+                                    <Skeleton className="h-3 w-28 motion-reduce:animate-none" />
+                                    <Skeleton className="h-5 w-44 motion-reduce:animate-none" />
+                                </div>
+                            </div>
+                            <div className="departure-list">
+                                {[1, 2, 3].map((row) => (
+                                    <div
+                                        key={row}
+                                        className="grid gap-4 rounded-[1.1rem] border border-border bg-card p-4 sm:grid-cols-[5rem_minmax(0,1fr)_7rem] sm:items-center"
+                                    >
+                                        <div className="grid gap-2">
+                                            <Skeleton className="h-6 w-16 motion-reduce:animate-none" />
+                                            <Skeleton className="h-3 w-12 motion-reduce:animate-none" />
+                                        </div>
+                                        <div className="grid gap-3">
+                                            <Skeleton className="h-4 w-2/3 motion-reduce:animate-none" />
+                                            <Skeleton className="h-1 w-full motion-reduce:animate-none" />
+                                            <div className="flex justify-between gap-3">
+                                                <Skeleton className="h-3 w-1/3 motion-reduce:animate-none" />
+                                                <Skeleton className="h-3 w-1/4 motion-reduce:animate-none" />
+                                            </div>
+                                        </div>
+                                        <div className="grid gap-2 sm:justify-items-end">
+                                            <Skeleton className="h-5 w-20 motion-reduce:animate-none" />
+                                            <Skeleton className="h-8 w-24 motion-reduce:animate-none" />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+                    ),
+                )}
+            </div>
+        </div>
     );
 }

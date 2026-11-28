@@ -1,8 +1,12 @@
 import { Head, router } from '@inertiajs/react';
+import { LoaderCircle, Pause, Play } from 'lucide-react';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { toast } from 'sonner';
-import { ItineraryList } from '@/components/sale/itinerary-list';
+import {
+    ItineraryList,
+    ItineraryListSkeleton,
+} from '@/components/sale/itinerary-list';
 import { RouteSearch } from '@/components/sale/route-search';
 import { SalePageHeading } from '@/components/sale/sale-page-heading';
 import { SaleProgress } from '@/components/sale/sale-progress';
@@ -83,6 +87,8 @@ export default function SalePage(props: SaleProps) {
     );
     const [selectedCompanyAccountUuid, setSelectedCompanyAccountUuid] =
         useState<string | null>(reservation?.companyAccount?.uuid ?? null);
+    const [busMotionPaused, setBusMotionPaused] = useState(false);
+    const [startingNewSale, setStartingNewSale] = useState(false);
     const [isSeatPickerOpen, setIsSeatPickerOpen] = useState(false);
     const logicalPassengerCount = reservation
         ? new Set(
@@ -104,6 +110,8 @@ export default function SalePage(props: SaleProps) {
         reservation !== null && reservation.payment !== null;
     const {
         searchForm,
+        searching,
+        loadingSeats,
         quoteForm,
         holdForm,
         confirmForm,
@@ -134,9 +142,30 @@ export default function SalePage(props: SaleProps) {
         [activeReservationUuid, saveDraft],
     );
 
+    const resetSale = () => {
+        router.get(
+            sale.url(),
+            {},
+            {
+                preserveState: false,
+                onStart: () => setStartingNewSale(true),
+                onFinish: () => setStartingNewSale(false),
+            },
+        );
+    };
+
     const startNewSale = () => {
+        if (reservation === null || releaseForm.processing || startingNewSale) {
+            return;
+        }
+
+        if (reservation.payment) {
+            resetSale();
+
+            return;
+        }
+
         if (
-            reservation === null ||
             !window.confirm(
                 'Abandonner cette vente en cours et libérer les sièges bloqués ?',
             )
@@ -144,11 +173,7 @@ export default function SalePage(props: SaleProps) {
             return;
         }
 
-        releaseHold(reservation.uuid, {
-            onSuccess: () => {
-                router.get(sale.url(), {}, { preserveState: false });
-            },
-        });
+        releaseHold(reservation.uuid, { onSuccess: resetSale });
     };
 
     const stage = reservation
@@ -173,7 +198,22 @@ export default function SalePage(props: SaleProps) {
         });
     };
 
+    const searchBlocked =
+        loadingSeats ||
+        holdForm.processing ||
+        confirmForm.processing ||
+        passengersForm.processing ||
+        paymentForm.processing ||
+        releaseForm.processing ||
+        startingNewSale;
+
     const onSearch = (event: SyntheticEvent<HTMLFormElement>) => {
+        if (searching || searchBlocked) {
+            event.preventDefault();
+
+            return;
+        }
+
         submitSearch(event);
         setPassengerCount(1);
         setIsSeatPickerOpen(false);
@@ -244,7 +284,7 @@ export default function SalePage(props: SaleProps) {
         compatibleInboundItineraries.length === 0;
 
     const handleOpenSeatPicker = () => {
-        if (!selectedOutbound) {
+        if (!selectedOutbound || loadingSeats || searching) {
             return;
         }
 
@@ -348,11 +388,25 @@ export default function SalePage(props: SaleProps) {
                                 type="button"
                                 className="btn btn-ghost"
                                 onClick={startNewSale}
-                                disabled={releaseForm.processing}
+                                disabled={
+                                    releaseForm.processing || startingNewSale
+                                }
+                                aria-busy={
+                                    releaseForm.processing || startingNewSale
+                                }
                             >
+                                {(releaseForm.processing ||
+                                    startingNewSale) && (
+                                    <LoaderCircle
+                                        aria-hidden="true"
+                                        className="size-4 motion-safe:animate-spin"
+                                    />
+                                )}
                                 {releaseForm.processing
                                     ? 'Abandon…'
-                                    : 'Nouvelle vente'}
+                                    : startingNewSale
+                                      ? 'Ouverture…'
+                                      : 'Nouvelle vente'}
                             </button>
                         ) : undefined
                     }
@@ -369,7 +423,8 @@ export default function SalePage(props: SaleProps) {
                         <RouteSearch
                             cities={cities}
                             value={search}
-                            processing={searchForm.processing}
+                            processing={searching}
+                            disabled={searchBlocked}
                             onChange={(nextSearch) => {
                                 setSearch(nextSearch);
                                 searchForm.setData(nextSearch);
@@ -383,7 +438,9 @@ export default function SalePage(props: SaleProps) {
                                 departure={null}
                                 reservation={reservation}
                                 onNewSale={startNewSale}
-                                releasing={releaseForm.processing}
+                                releasing={
+                                    releaseForm.processing || startingNewSale
+                                }
                             />
                         </Suspense>
                     ) : reservation && isPaymentStepOpen ? (
@@ -439,6 +496,10 @@ export default function SalePage(props: SaleProps) {
                                 }
                             />
                         </Suspense>
+                    ) : searching ? (
+                        <ItineraryListSkeleton
+                            roundTrip={search.tripType === 'round_trip'}
+                        />
                     ) : (
                         <div
                             className={cn(
@@ -447,10 +508,42 @@ export default function SalePage(props: SaleProps) {
                             )}
                         >
                             <div className="sale-itineraries">
+                                {(outboundItineraries.length > 0 ||
+                                    compatibleInboundItineraries.length >
+                                        0) && (
+                                    <div className="mb-2 flex justify-end">
+                                        <button
+                                            type="button"
+                                            className="btn btn-ghost btn-sm"
+                                            onClick={() =>
+                                                setBusMotionPaused(
+                                                    !busMotionPaused,
+                                                )
+                                            }
+                                        >
+                                            {busMotionPaused ? (
+                                                <Play
+                                                    aria-hidden="true"
+                                                    className="size-4"
+                                                />
+                                            ) : (
+                                                <Pause
+                                                    aria-hidden="true"
+                                                    className="size-4"
+                                                />
+                                            )}
+                                            {busMotionPaused
+                                                ? 'Relancer l’animation des bus'
+                                                : 'Mettre en pause l’animation des bus'}
+                                        </button>
+                                    </div>
+                                )}
                                 <ItineraryList
                                     itineraries={outboundItineraries}
                                     selectedLegsKey={selectedLegsKey}
                                     onSelect={onSelectOutboundItinerary}
+                                    disabled={loadingSeats}
+                                    busMotionPaused={busMotionPaused}
                                     hasDate={search.date !== null}
                                     direction="outbound"
                                 />
@@ -469,6 +562,8 @@ export default function SalePage(props: SaleProps) {
                                                     : null
                                             }
                                             onSelect={onSelectInboundItinerary}
+                                            disabled={loadingSeats}
+                                            busMotionPaused={busMotionPaused}
                                             hasDate={search.returnDate !== null}
                                             direction="inbound"
                                             emptyReason={
@@ -497,6 +592,8 @@ export default function SalePage(props: SaleProps) {
                                         confirmForm.processing ||
                                         promoForm.processing
                                     }
+                                    updatingPromo={promoForm.processing}
+                                    loadingSeats={loadingSeats}
                                     onOpenSeatPicker={handleOpenSeatPicker}
                                     companyAccounts={companyAccounts}
                                     payerType={payerType}

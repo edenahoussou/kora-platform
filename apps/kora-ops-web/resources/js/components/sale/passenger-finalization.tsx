@@ -6,6 +6,7 @@ import {
     CheckCircle2,
     FileText,
     Globe,
+    LoaderCircle,
     Mail,
     Phone,
     UserRound,
@@ -754,8 +755,15 @@ export function PassengerFinalization({
                                         type="button"
                                         className="btn btn-primary"
                                         disabled={releasing}
+                                        aria-busy={releasing}
                                         onClick={goBackToSeats}
                                     >
+                                        {releasing && (
+                                            <LoaderCircle
+                                                aria-hidden="true"
+                                                className="size-4 motion-safe:animate-spin"
+                                            />
+                                        )}
                                         {releasing
                                             ? 'Retour…'
                                             : 'Confirmer le retour'}
@@ -778,6 +786,7 @@ export function PassengerFinalization({
                     )}
                     <button
                         type="submit"
+                        aria-busy={processing}
                         className="btn btn-primary"
                         disabled={
                             !completedPassengers ||
@@ -793,7 +802,14 @@ export function PassengerFinalization({
                             : savedAllPassengers
                               ? 'Mettre à jour les voyageurs'
                               : 'Enregistrer les voyageurs'}
-                        <ArrowRight className="size-4" />
+                        {processing ? (
+                            <LoaderCircle
+                                aria-hidden="true"
+                                className="size-4 motion-safe:animate-spin"
+                            />
+                        ) : (
+                            <ArrowRight className="size-4" />
+                        )}
                     </button>
                 </div>
             </section>

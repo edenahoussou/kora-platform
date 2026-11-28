@@ -1,12 +1,21 @@
-import { ArrowRightLeft, CalendarDays, MapPin, Search } from 'lucide-react';
+import {
+    ArrowRightLeft,
+    CalendarDays,
+    LoaderCircle,
+    MapPin,
+    Search,
+} from 'lucide-react';
+import { useId } from 'react';
 import type { MouseEvent, ReactNode, SyntheticEvent } from 'react';
 import { cn } from '@/lib/utils';
+import { CitySelect } from './city-select';
 import type { SaleCity, SaleSearch, SaleTripType } from './sale-types';
 
 type Props = {
     cities: SaleCity[];
     value: SaleSearch;
     processing: boolean;
+    disabled?: boolean;
     onChange: (value: SaleSearch) => void;
     onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
 };
@@ -49,6 +58,7 @@ export function RouteSearch({
     cities,
     value,
     processing,
+    disabled = false,
     onChange,
     onSubmit,
 }: Props) {
@@ -62,6 +72,8 @@ export function RouteSearch({
             returnDate: tripType === 'round_trip' ? value.returnDate : null,
         });
 
+    const originLabel = useId();
+    const destinationLabel = useId();
     const isRoundTrip = value.tripType === 'round_trip';
 
     return (
@@ -82,6 +94,7 @@ export function RouteSearch({
                         type="button"
                         role="radio"
                         aria-checked={value.tripType === option.value}
+                        disabled={processing || disabled}
                         onClick={() => setTripType(option.value)}
                         className={cn(
                             'trip-type-pill',
@@ -101,31 +114,23 @@ export function RouteSearch({
                         : 'xl:grid-cols-[minmax(0,1fr)_2.2rem_minmax(0,1fr)_minmax(8.5rem,0.8fr)_auto]',
                 )}
             >
-                <label className="grid gap-1.5 text-[0.625rem] font-extrabold text-white/60">
-                    <FieldLabel icon={<MapPin className="size-3.5" />}>
-                        Ligne et montée
-                    </FieldLabel>
-                    <select
-                        value={value.from ?? ''}
-                        onChange={(event) => update('from', event.target.value)}
-                        className="h-12 w-full rounded-[0.8rem] border border-white/15 bg-white/10 px-3 text-[0.75rem] font-bold text-white outline-none focus:border-gold focus:ring-2 focus:ring-gold/30"
-                    >
-                        <option value="" className="text-foreground">
-                            Toutes les villes
-                        </option>
-                        {cities.map((city) => (
-                            <option
-                                key={city.city}
-                                value={city.city}
-                                className="text-foreground"
-                            >
-                                {city.city}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                <div className="grid min-w-0 gap-1.5 text-[0.625rem] font-extrabold text-white/60">
+                    <span id={originLabel}>
+                        <FieldLabel icon={<MapPin className="size-3.5" />}>
+                            Ligne et montée
+                        </FieldLabel>
+                    </span>
+                    <CitySelect
+                        labelledBy={originLabel}
+                        cities={cities}
+                        value={value.from ?? null}
+                        disabled={processing || disabled}
+                        onChange={(from) => onChange({ ...value, from })}
+                    />
+                </div>
                 <button
                     type="button"
+                    disabled={processing || disabled}
                     onClick={() =>
                         onChange({ ...value, from: value.to, to: value.from })
                     }
@@ -134,29 +139,20 @@ export function RouteSearch({
                 >
                     <ArrowRightLeft className="size-4" />
                 </button>
-                <label className="grid gap-1.5 text-[0.625rem] font-extrabold text-white/60">
-                    <FieldLabel icon={<MapPin className="size-3.5" />}>
-                        Descente
-                    </FieldLabel>
-                    <select
-                        value={value.to ?? ''}
-                        onChange={(event) => update('to', event.target.value)}
-                        className="h-12 w-full rounded-[0.8rem] border border-white/15 bg-white/10 px-3 text-[0.75rem] font-bold text-white outline-none focus:border-gold focus:ring-2 focus:ring-gold/30"
-                    >
-                        <option value="" className="text-foreground">
-                            Toutes les villes
-                        </option>
-                        {cities.map((city) => (
-                            <option
-                                key={city.city}
-                                value={city.city}
-                                className="text-foreground"
-                            >
-                                {city.city}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                <div className="grid min-w-0 gap-1.5 text-[0.625rem] font-extrabold text-white/60">
+                    <span id={destinationLabel}>
+                        <FieldLabel icon={<MapPin className="size-3.5" />}>
+                            Descente
+                        </FieldLabel>
+                    </span>
+                    <CitySelect
+                        labelledBy={destinationLabel}
+                        cities={cities}
+                        value={value.to ?? null}
+                        disabled={processing || disabled}
+                        onChange={(to) => onChange({ ...value, to })}
+                    />
+                </div>
                 <label className="grid gap-1.5 text-[0.625rem] font-extrabold text-white/60">
                     <FieldLabel
                         icon={<CalendarDays className="size-3.5" />}
@@ -165,6 +161,7 @@ export function RouteSearch({
                         {isRoundTrip ? 'Départ' : 'Date du voyage'}
                     </FieldLabel>
                     <input
+                        disabled={processing || disabled}
                         type="date"
                         onClick={openDatePicker}
                         value={value.date ?? ''}
@@ -180,6 +177,7 @@ export function RouteSearch({
                             Retour
                         </FieldLabel>
                         <input
+                            disabled={processing || disabled}
                             type="date"
                             onClick={openDatePicker}
                             value={value.returnDate ?? ''}
@@ -192,10 +190,18 @@ export function RouteSearch({
                 )}
                 <button
                     type="submit"
-                    disabled={processing}
+                    disabled={processing || disabled}
+                    aria-busy={processing}
                     className="route-search-submit inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-[0.8rem] bg-gold px-5 text-[0.75rem] font-black text-[var(--kora)] shadow-[0_10px_22px_rgba(246,176,0,0.18)] transition hover:-translate-y-0.5 hover:bg-[#ffc329] disabled:cursor-wait disabled:opacity-70"
                 >
-                    <Search className="size-4" />
+                    {processing ? (
+                        <LoaderCircle
+                            aria-hidden="true"
+                            className="size-4 motion-safe:animate-spin"
+                        />
+                    ) : (
+                        <Search aria-hidden="true" className="size-4" />
+                    )}
                     {processing ? 'Recherche…' : 'Rechercher'}
                 </button>
             </div>

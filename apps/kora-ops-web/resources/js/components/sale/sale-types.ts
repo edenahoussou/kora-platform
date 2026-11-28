@@ -293,6 +293,7 @@ export type SaleItineraryLeg = {
     };
     originStop: SaleStop;
     destinationStop: SaleStop;
+    intermediateStops?: SaleStop[];
     amount: number;
     baseAmount?: number | null;
     coefficient?: number | null;

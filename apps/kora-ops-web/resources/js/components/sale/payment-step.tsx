@@ -693,10 +693,17 @@ export function PaymentStep({
                         <button
                             type="submit"
                             disabled={!canSubmit}
+                            aria-busy={processing}
                             className="btn btn-primary"
                         >
                             {processing ? (
-                                submitLabel
+                                <>
+                                    <LoaderCircle
+                                        aria-hidden="true"
+                                        className="size-4 motion-safe:animate-spin"
+                                    />
+                                    {submitLabel}
+                                </>
                             ) : (
                                 <>
                                     <LockKeyhole className="size-4" />
