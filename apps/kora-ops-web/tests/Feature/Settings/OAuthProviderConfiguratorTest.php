@@ -6,6 +6,7 @@ use App\Modules\IdentityAccess\Services\OAuthProviderConfigurator;
 use App\Modules\Settings\Contracts\SettingsCoordinator;
 use App\Modules\Settings\Data\SettingsGroup;
 use App\Modules\Settings\DTO\IntegrationsSettingsUpdate;
+use App\Modules\Settings\Settings\IntegrationsSettings;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Facades\DB;
 
@@ -109,4 +110,33 @@ it('reports the configuration status without ever returning a secret', function 
         ->and($payload)->not->toContain('env-facebook-secret')
         ->not->toContain('env-tiktok-secret')
         ->not->toContain('client_secret');
+});
+
+it('keeps the saved secret when the administrator submits a blank secret field', function (): void {
+    $admin = oauthSettingsAdmin();
+    $coordinator = app(SettingsCoordinator::class);
+
+    $coordinator->update(
+        SettingsGroup::Integrations,
+        new IntegrationsSettingsUpdate([
+            'facebookOauthClientId' => 'ops-facebook-id',
+            'facebookOauthClientSecret' => 'ops-facebook-secret',
+        ]),
+        $admin,
+    );
+
+    $this->actingAs($admin)
+        ->patch(route('administration.settings.integrations.update'), [
+            'values' => [
+                'facebookOauthClientId' => 'ops-facebook-id-rotated',
+                'facebookOauthClientSecret' => '',
+            ],
+        ])
+        ->assertRedirect();
+
+    $settings = app(IntegrationsSettings::class);
+
+    expect($settings->facebookOauthClientId)->toBe('ops-facebook-id-rotated')
+        ->and($settings->facebookOauthClientSecret)->toBe('ops-facebook-secret')
+        ->and(app(OAuthProviderConfigurator::class)->isConfigured(OAuthProvider::Facebook))->toBeTrue();
 });
