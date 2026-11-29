@@ -11,6 +11,7 @@ use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\Fare;
 use App\Modules\DynamicPricing\Models\ServiceClass;
+use App\Modules\Payments\Models\Payment;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Database\Seeders\KoraServiceClassSeeder;
 use Illuminate\Support\Str;
@@ -473,25 +474,30 @@ it('allows re-syncing stops after a previous sync removed a stop', function (): 
         ->and(Stop::withTrashed()->find($stopA->id)->trashed())->toBeTrue();
 });
 
-it('rejects stop synchronization when the line has published departures', function (): void {
+function soldSegment(Line $line, Stop $origin, Stop $destination, ?string $paymentStatus = 'confirmed', string $date = '2026-10-01'): Departure
+{
+    $bus = Bus::query()->create(['registration_number' => 'BUS-'.Str::random(5), 'brand' => 'KORA', 'model' => 'Coach', 'seat_count' => 1, 'status' => 'active']);
+    $departure = Departure::query()->create(['line_id' => $line->id, 'bus_id' => $bus->id, 'departure_date' => $date, 'departure_time' => '08:00', 'status' => 'scheduled']);
+    $reservation = Reservation::create(['status' => 'held', 'total_amount' => 5000, 'currency' => 'XOF', 'channel' => 'online']);
+    $seat = Seat::query()->create(['bus_id' => $bus->id, 'code' => 'S1', 'type' => 'standard', 'status' => 'active']);
+    ReservationSegment::create([
+        'reservation_id' => $reservation->id, 'leg_order' => 1, 'departure_id' => $departure->id, 'seat_id' => $seat->id,
+        'origin_stop_id' => $origin->id, 'destination_stop_id' => $destination->id,
+        'origin_stop_order' => 1, 'destination_stop_order' => 2, 'status' => $paymentStatus === null ? 'held' : 'confirmed',
+    ]);
+    if ($paymentStatus !== null) {
+        Payment::query()->create(['reservation_id' => $reservation->id, 'provider' => 'cash', 'idempotency_key' => (string) Str::uuid(), 'amount' => 5000, 'currency' => 'XOF', 'status' => $paymentStatus]);
+    }
+
+    return $departure;
+}
+
+it('rejects stop synchronization when tickets or payments exist on the line departures', function (): void {
     $line = makeLine(['code' => 'L12', 'name' => 'Avant départs']);
     $physical = makePhysicalStop(['name' => 'Cotonou L12']);
-    makeStop($line, $physical, 1);
-
-    $bus = Bus::query()->create([
-        'registration_number' => 'AB-DEP-001',
-        'brand' => 'KORA',
-        'model' => 'Coach',
-        'seat_count' => 40,
-        'status' => 'active',
-    ]);
-    Departure::query()->create([
-        'line_id' => $line->id,
-        'bus_id' => $bus->id,
-        'departure_date' => '2026-10-01',
-        'departure_time' => '08:00',
-        'status' => 'scheduled',
-    ]);
+    $stop1 = makeStop($line, $physical, 1);
+    $stop2 = makeStop($line, makePhysicalStop(['name' => 'Lomé L12']), 2);
+    soldSegment($line, $stop1, $stop2, 'pending');
 
     $this->actingAs(networkManager())->put(route('network.update', $line), [
         'name' => 'Renommée',
@@ -502,6 +508,30 @@ it('rejects stop synchronization when the line has published departures', functi
 
     // La transaction globale annule aussi la métadonnée
     expect($line->refresh()->name)->toBe('Avant départs');
+});
+
+it('allows stop synchronization on unsold departures and archives stops kept by their frozen itinerary', function (): void {
+    $line = makeLine(['code' => 'L14']);
+    $first = makePhysicalStop(['name' => 'Cotonou L14']);
+    $stop1 = makeStop($line, $first, 1);
+    $stop2 = makeStop($line, makePhysicalStop(['name' => 'Lomé L14', 'city' => 'Lomé', 'country' => 'TG']), 2, ['km_from_origin' => 150]);
+    $departure = soldSegment($line, $stop1, $stop2, null);
+    $departure->update(['stop_times' => [['stop_uuid' => $stop1->uuid], ['stop_uuid' => $stop2->uuid]]]);
+    $other = makePhysicalStop(['name' => 'Ouidah L14', 'city' => 'Ouidah']);
+
+    $this->actingAs(networkManager())->put(route('network.update', $line), [
+        'name' => 'Ligne test',
+        'stops' => [
+            ['uuid' => $stop1->uuid, 'name' => 'Cotonou', 'city' => 'Cotonou', 'country' => 'BJ', 'stop_order' => 1, 'km_from_origin' => 0, 'physical_stop_uuid' => $first->uuid],
+            ['name' => 'Ouidah', 'city' => 'Ouidah', 'country' => 'BJ', 'stop_order' => 2, 'km_from_origin' => 40, 'physical_stop_uuid' => $other->uuid],
+        ],
+    ])->assertSessionHasNoErrors();
+
+    $stop2->refresh();
+    expect($stop2->getRawOriginal('status'))->toBe('archived')
+        ->and($stop2->trashed())->toBeFalse()
+        ->and($departure->refresh()->tripStops()->pluck('uuid')->all())->toBe([$stop1->uuid, $stop2->uuid])
+        ->and($departure->isReturnTrip())->toBeFalse();
 });
 
 it('allows metadata update without touching stops when departures exist', function (): void {
@@ -648,39 +678,27 @@ it('requires password confirmation to delete a line with departures', function (
     expect($line->refresh()->trashed())->toBeTrue();
 });
 
-it('rejects deleting a line with departures when active reservations exist', function (): void {
+it('rejects deleting a line with departures when tickets or payments exist', function (): void {
     $line = makeLine();
-    $manager = networkManager();
-    $bus = Bus::query()->create(['registration_number' => 'BUS-'.Str::random(4), 'brand' => 'KORA', 'model' => 'Coach', 'seat_count' => 1, 'status' => 'active']);
-    $stop1 = makeStop($line, makePhysicalStop(['name' => 'Stop 1']), 1);
-    $stop2 = makeStop($line, makePhysicalStop(['name' => 'Stop 2']), 2);
-    $departure = Departure::query()->create([
-        'line_id' => $line->id,
-        'bus_id' => $bus->id,
-        'departure_date' => '2026-09-10',
-        'departure_time' => '08:00',
-        'status' => 'scheduled',
-    ]);
+    soldSegment($line, makeStop($line, makePhysicalStop(['name' => 'Stop 1']), 1), makeStop($line, makePhysicalStop(['name' => 'Stop 2']), 2));
 
-    $reservation = Reservation::create(['status' => 'confirmed', 'total_amount' => 5000, 'currency' => 'XOF', 'channel' => 'online']);
-    $seat = Seat::query()->create(['bus_id' => $bus->id, 'code' => 'S1', 'type' => 'standard', 'status' => 'active']);
-    ReservationSegment::create([
-        'reservation_id' => $reservation->id,
-        'leg_order' => 1,
-        'departure_id' => $departure->id,
-        'seat_id' => $seat->id,
-        'origin_stop_id' => $stop1->id,
-        'destination_stop_id' => $stop2->id,
-        'origin_stop_order' => 1,
-        'destination_stop_order' => 2,
-        'status' => 'confirmed',
-    ]);
-
-    $this->actingAs($manager)
+    $this->actingAs(networkManager())
         ->delete(route('network.destroy', $line), ['password' => 'password'])
         ->assertSessionHasErrors(['password']);
 
     expect($line->refresh()->trashed())->toBeFalse();
+});
+
+it('deletes a line whose departures only carry seat holds', function (): void {
+    $line = makeLine();
+    $departure = soldSegment($line, makeStop($line, makePhysicalStop(['name' => 'Stop 1']), 1), makeStop($line, makePhysicalStop(['name' => 'Stop 2']), 2), null);
+
+    $this->actingAs(networkManager())
+        ->delete(route('network.destroy', $line), ['password' => 'password'])
+        ->assertRedirect(route('network.index', absolute: false));
+
+    expect($line->refresh()->trashed())->toBeTrue()
+        ->and($departure->refresh()->getRawOriginal('status'))->toBe('cancelled');
 });
 
 it('lists physical stops with pagination and search', function (): void {

@@ -5246,7 +5246,7 @@
     }
 
     .search-route select,
-    .search-route input {
+    .search-route input[type='date'] {
         border: 1px solid rgba(255, 255, 255, 0.15);
         color: white;
         background: rgba(255, 255, 255, 0.08);
@@ -5439,8 +5439,8 @@
         background: linear-gradient(90deg, var(--digital), var(--gold));
     }
 
-    .trip-visual .route-line::before,
-    .trip-visual .route-line::after {
+    .trip-visual .route-line:not(.itinerary-route-line)::before,
+    .trip-visual .route-line:not(.itinerary-route-line)::after {
         position: absolute;
         top: -4px;
         width: 9px;
@@ -5451,12 +5451,21 @@
         content: '';
     }
 
-    .trip-visual .route-line::before {
+    .trip-visual .route-line:not(.itinerary-route-line)::before {
         left: 0;
     }
 
-    .trip-visual .route-line::after {
+    .trip-visual .route-line:not(.itinerary-route-line)::after {
         right: 0;
+    }
+
+    .itinerary-route-stop:is(:hover, :focus-visible)
+        .itinerary-route-stop-label {
+        display: block;
+    }
+
+    .itinerary-route-stop:is(:hover, :focus-visible) [data-route-stop-badge] {
+        visibility: hidden;
     }
 
     .moving-bus {

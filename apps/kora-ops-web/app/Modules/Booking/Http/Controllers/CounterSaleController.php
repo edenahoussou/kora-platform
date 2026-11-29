@@ -474,6 +474,13 @@ class CounterSaleController extends Controller
     /** @return array<string, mixed> */
     protected function serializeItineraryLeg(ItineraryLegData $leg, string $direction = 'outbound'): array
     {
+        $tripStops = $leg->departure->tripStops()->values();
+        $originIndex = $tripStops->search(fn (Stop $stop): bool => $stop->uuid === $leg->originStop->uuid);
+        $destinationIndex = $tripStops->search(fn (Stop $stop): bool => $stop->uuid === $leg->destinationStop->uuid);
+        $intermediateStops = $originIndex !== false && $destinationIndex !== false && $originIndex < $destinationIndex
+            ? $tripStops->slice($originIndex + 1, $destinationIndex - $originIndex - 1)
+            : collect();
+
         return [
             'legOrder' => $leg->legOrder,
             'direction' => $direction,
@@ -503,6 +510,7 @@ class CounterSaleController extends Controller
             ],
             'originStop' => $this->serializeStop($leg->originStop),
             'destinationStop' => $this->serializeStop($leg->destinationStop),
+            'intermediateStops' => $intermediateStops->map(fn (Stop $stop): array => $this->serializeStop($stop))->values()->all(),
             'amount' => $leg->amount,
             'baseAmount' => $leg->baseAmount,
             'coefficient' => $leg->coefficient,

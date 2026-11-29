@@ -1,5 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import {
+    AlertTriangle,
     Archive,
     ArrowRight,
     Calendar,
@@ -9,7 +10,7 @@ import {
     Eye,
     MoreHorizontal,
     Plus,
-    Route,
+    Percent,
     Tag,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -54,6 +55,8 @@ type PageProps = {
         from: number | null;
         to: number | null;
     };
+    coverage: { covered: number; uncovered: number; drafts: number };
+    cities: string[];
     statuses: Record<string, string>;
     lines: LineOption[];
     permissions: {
@@ -61,6 +64,8 @@ type PageProps = {
         canUpdate: boolean;
     };
 };
+
+const preservedFareParams = ['service'];
 
 const statusLabels: Record<string, string> = {
     active: 'Active',
@@ -97,22 +102,20 @@ function KpiCard({
     label: string;
     hint: string;
     value: string | number;
-    tone: 'navy' | 'gold' | 'blue' | 'muted' | 'green' | 'rose';
+    tone: 'navy' | 'gold' | 'blue' | 'green';
 }) {
     const toneStyles = {
-        navy: 'bg-kora text-white',
-        gold: 'bg-gold/15 text-gold',
-        blue: 'bg-digital/10 text-digital',
-        muted: 'bg-muted text-muted-foreground',
-        green: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
-        rose: 'bg-destructive/10 text-destructive',
+        green: 'cash-ledger-card-kpi-emerald',
+        gold: 'cash-ledger-card-kpi-gold',
+        blue: 'cash-ledger-card-kpi-digital',
+        navy: 'cash-ledger-card-kpi-navy',
     };
 
     return (
-        <article className="cash-ledger-card cash-ledger-card-cash">
+        <article className={cn('cash-ledger-card', toneStyles[tone])}>
             <div className="cash-ledger-head">
                 <div className="cash-ledger-identity">
-                    <span className={cn('cash-ledger-brand', toneStyles[tone])}>
+                    <span className="cash-ledger-brand">
                         <Icon className="size-4" strokeWidth={1.8} />
                     </span>
                     <div>
@@ -122,7 +125,6 @@ function KpiCard({
                 </div>
             </div>
             <div className="cash-ledger-balance">
-                <span>Total</span>
                 <strong>{value}</strong>
             </div>
         </article>
@@ -131,6 +133,8 @@ function KpiCard({
 
 export default function FaresPage({
     fares,
+    coverage,
+    cities,
     statuses,
     lines,
     permissions,
@@ -138,21 +142,23 @@ export default function FaresPage({
     const [open, setOpen] = useState(false);
     const [selected, setSelected] = useState<FareRecord | null>(null);
 
-    const stats = useMemo(() => {
-        const data = fares.data;
-        const active = data.filter((f) => f.status === 'active').length;
-        const draft = data.filter((f) => f.status === 'draft').length;
-
-        return {
-            total: fares.total,
-            active,
-            draft,
-            linesCount: lines.length,
-        };
-    }, [fares, lines]);
+    const eligibleSegments = coverage.covered + coverage.uncovered;
+    const coverageRate =
+        eligibleSegments === 0
+            ? '—'
+            : new Intl.NumberFormat('fr-FR', {
+                  style: 'percent',
+                  maximumFractionDigits: 1,
+              }).format(coverage.covered / eligibleSegments);
 
     const filters: FilterConfig[] = useMemo(
         () => [
+            {
+                name: 'city',
+                label: 'Ville',
+                placeholder: 'Toutes les villes',
+                options: cities.map((city) => ({ value: city, label: city })),
+            },
             {
                 name: 'status',
                 label: 'Statut',
@@ -172,7 +178,7 @@ export default function FaresPage({
                 })),
             },
         ],
-        [statuses, lines],
+        [statuses, lines, cities],
     );
 
     const pagination: PaginationMeta = {
@@ -182,7 +188,7 @@ export default function FaresPage({
         total: fares.total,
         from: fares.from,
         to: fares.to,
-        baseUrl: '/fares',
+        baseUrl: faresRoutes.index.url(),
     };
 
     const changeStatus = (fare: FareRecord, status: string) => {
@@ -200,15 +206,19 @@ export default function FaresPage({
             render: (fare) => (
                 <div className="flex items-center gap-3">
                     <span className="grid size-9 place-items-center rounded-[0.65rem] bg-gold/12 font-mono text-[0.6875rem] font-black text-[var(--kora)]">
-                        {fare.lineCode.slice(0, 4)}
+                        {fare.lineCode?.slice(0, 4) ?? '—'}
                     </span>
                     <div>
                         <strong className="block font-bold text-foreground">
-                            {fare.lineCode}
+                            {fare.lineCode ??
+                                fare.lineName ??
+                                'Ligne indisponible'}
                         </strong>
-                        <span className="text-xs text-muted-foreground">
-                            {fare.lineName}
-                        </span>
+                        {fare.lineCode && fare.lineName && (
+                            <span className="text-xs text-muted-foreground">
+                                {fare.lineName}
+                            </span>
+                        )}
                     </div>
                 </div>
             ),
@@ -281,7 +291,7 @@ export default function FaresPage({
                             <Button
                                 variant="ghost"
                                 size="icon"
-                                aria-label={`Actions pour ${fare.lineCode} ${fare.originName} → ${fare.destinationName}`}
+                                aria-label={`Actions pour ${fare.lineCode ?? fare.lineName ?? 'ligne indisponible'} ${fare.originName} → ${fare.destinationName}`}
                             >
                                 <MoreHorizontal className="size-4" />
                             </Button>
@@ -371,41 +381,50 @@ export default function FaresPage({
                 )}
             </div>
 
-            <section className="mb-6 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-                <KpiCard
-                    icon={Tag}
-                    label="Grilles"
-                    hint="Référentiel tarifaire"
-                    value={stats.total}
-                    tone="navy"
-                />
-                <KpiCard
-                    icon={CheckCircle2}
-                    label="Actives"
-                    hint="En exploitation"
-                    value={stats.active}
-                    tone="green"
-                />
-                <KpiCard
-                    icon={Clock}
-                    label="En préparation"
-                    hint="Brouillons"
-                    value={stats.draft}
-                    tone="gold"
-                />
-                <KpiCard
-                    icon={Route}
-                    label="Lignes"
-                    hint="Réseau couvert"
-                    value={stats.linesCount}
-                    tone="blue"
-                />
+            <section aria-label="Couverture tarifaire" className="mb-6">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+                    <KpiCard
+                        icon={CheckCircle2}
+                        label="O/D tarifées"
+                        hint="Tarif en vigueur"
+                        value={coverage.covered}
+                        tone="green"
+                    />
+                    <KpiCard
+                        icon={AlertTriangle}
+                        label="O/D sans tarif"
+                        hint="Segments à couvrir"
+                        value={coverage.uncovered}
+                        tone="gold"
+                    />
+                    <KpiCard
+                        icon={Percent}
+                        label="Taux de couverture"
+                        hint="Par sens et classe"
+                        value={coverageRate}
+                        tone="blue"
+                    />
+                    <KpiCard
+                        icon={Clock}
+                        label="Grilles en brouillon"
+                        hint="À valider"
+                        value={coverage.drafts}
+                        tone="navy"
+                    />
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                    Les KPI suivent les filtres Ligne et Ville. Le statut et la
+                    recherche filtrent la grille.
+                </p>
             </section>
 
             <KoraFilterBar
-                route="/fares"
+                automatic
+                preserveParams={preservedFareParams}
+                route={faresRoutes.index.url()}
                 searchPlaceholder="Rechercher par ligne, arrêt ou ville…"
                 filters={filters}
+                className="flex-wrap"
             />
 
             <KoraTable

@@ -1,5 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { toast } from 'sonner';
 import { sale } from '@/routes';
@@ -166,6 +166,9 @@ export function useCounterSale(props: SaleProps) {
         wallet_holder_phone: '',
         wallet_holder_confirmed: false,
     });
+    const [searching, setSearching] = useState(false);
+    const [loadingSeats, setLoadingSeats] = useState(false);
+
     const search = (event: SyntheticEvent<HTMLFormElement>) => {
         event.preventDefault();
         router.get(
@@ -182,6 +185,8 @@ export function useCounterSale(props: SaleProps) {
                 service_class: searchForm.data.serviceClass ?? null,
             },
             {
+                onStart: () => setSearching(true),
+                onFinish: () => setSearching(false),
                 only: [
                     'search',
                     'outboundItineraries',
@@ -313,6 +318,8 @@ export function useCounterSale(props: SaleProps) {
                 inbound_legs: inbound ? inbound.legs.map(toLegPayload) : [],
             },
             {
+                onStart: () => setLoadingSeats(true),
+                onFinish: () => setLoadingSeats(false),
                 only: ['itineraryLegSeats'],
                 preserveState: true,
                 preserveScroll: true,
@@ -494,6 +501,8 @@ export function useCounterSale(props: SaleProps) {
 
     return {
         searchForm,
+        searching,
+        loadingSeats,
         quoteForm,
         holdForm,
         confirmForm,

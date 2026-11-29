@@ -16,8 +16,8 @@ import fares from '@/routes/fares';
 
 export type FareRecord = {
     uuid: string;
-    lineCode: string;
-    lineName: string;
+    lineCode: string | null;
+    lineName: string | null;
     originName: string;
     destinationName: string;
     serviceClassCode: string;
@@ -283,10 +283,11 @@ export function FareFormDialog({ open, fare, lines, onOpenChange }: Props) {
                                     <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-card p-3.5 sm:flex-row sm:items-center sm:justify-between">
                                         <div className="flex items-center gap-2.5">
                                             <span className="rounded-md bg-gold/15 px-2 py-1 font-mono text-xs font-bold text-[var(--kora)]">
-                                                {fare?.lineCode}
+                                                {fare?.lineCode ?? '—'}
                                             </span>
                                             <span className="text-xs font-semibold text-foreground">
-                                                {fare?.lineName}
+                                                {fare?.lineName ??
+                                                    'Ligne indisponible'}
                                             </span>
                                         </div>
                                         <div className="flex items-center gap-2 text-xs font-medium text-foreground">

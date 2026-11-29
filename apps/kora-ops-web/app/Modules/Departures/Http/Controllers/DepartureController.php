@@ -18,11 +18,13 @@ use App\Modules\Booking\Models\ReservationSegment;
 use App\Modules\BusNetwork\Models\Line;
 use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\BusNetwork\Models\Stop;
+use App\Modules\Departures\Actions\AssignDepartureCrewAction;
 use App\Modules\Departures\Actions\ChangeDepartureStatusAction;
 use App\Modules\Departures\Actions\CreateDepartureAction;
 use App\Modules\Departures\Actions\RecordDepartureDelayAction;
 use App\Modules\Departures\Actions\UpdateDepartureAction;
 use App\Modules\Departures\Data\DepartureStatus;
+use App\Modules\Departures\Http\Requests\AssignDepartureCrewRequest;
 use App\Modules\Departures\Http\Requests\ChangeDepartureStatusRequest;
 use App\Modules\Departures\Http\Requests\CloseDepartureNoShowsRequest;
 use App\Modules\Departures\Http\Requests\RecordDepartureDelayRequest;
@@ -157,6 +159,16 @@ class DepartureController extends Controller
     {
         $changeStatus->execute($departure, $request->status());
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Statut du départ mis à jour.')]);
+
+        return back();
+    }
+
+    public function assignCrew(AssignDepartureCrewRequest $request, Departure $departure, AssignDepartureCrewAction $assignCrew): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $assignCrew->execute($departure, $request->crew(), $user);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Équipage du départ mis à jour.')]);
 
         return back();
     }

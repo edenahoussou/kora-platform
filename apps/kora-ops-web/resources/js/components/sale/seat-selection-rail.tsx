@@ -3,6 +3,7 @@ import {
     ArrowRight,
     Check,
     Clock3,
+    LoaderCircle,
     Minus,
     Plus,
 } from 'lucide-react';
@@ -293,10 +294,23 @@ export function SeatSelectionRail({
                                 type="button"
                                 className="btn btn-primary"
                                 disabled={processing}
+                                aria-busy={processing}
                                 onClick={onConfirm}
                             >
-                                <Check className="size-4" />
-                                Confirmer ({multiLeg!.totalSteps} places)
+                                {processing ? (
+                                    <LoaderCircle
+                                        aria-hidden="true"
+                                        className="size-4 motion-safe:animate-spin"
+                                    />
+                                ) : (
+                                    <Check
+                                        aria-hidden="true"
+                                        className="size-4"
+                                    />
+                                )}
+                                {processing
+                                    ? 'Confirmation…'
+                                    : `Confirmer (${multiLeg!.totalSteps} places)`}
                             </button>
                         )}
                     </div>
@@ -307,9 +321,18 @@ export function SeatSelectionRail({
                         disabled={
                             !selectionMatchesPassengers || loading || processing
                         }
+                        aria-busy={processing}
                         onClick={onConfirm}
                     >
-                        Confirmer la sélection
+                        {processing && (
+                            <LoaderCircle
+                                aria-hidden="true"
+                                className="size-4 motion-safe:animate-spin"
+                            />
+                        )}
+                        {processing
+                            ? 'Confirmation…'
+                            : 'Confirmer la sélection'}
                     </button>
                 )}
             </div>

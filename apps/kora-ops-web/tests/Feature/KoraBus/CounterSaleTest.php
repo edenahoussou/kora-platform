@@ -150,6 +150,27 @@ it('rejects a draft for an unauthorized or expired reservation', function (): vo
 
 it('renders the counter sale page with itinerary results', function (): void {
     $scenario = counterSaleScenario();
+    $scenario['destination']->update(['stop_order' => 4]);
+
+    foreach ([3 => 'Accra', 2 => 'Lomé'] as $order => $city) {
+        $physicalStop = PhysicalStop::query()->create([
+            'uuid' => (string) Str::uuid(),
+            'name' => $city.' Guichet Physical',
+            'city' => $city,
+            'country' => $order === 2 ? 'TG' : 'GH',
+            'status' => 'active',
+        ]);
+        Stop::query()->create([
+            'line_id' => $scenario['line']->id,
+            'physical_stop_id' => $physicalStop->id,
+            'name' => $city.' Guichet',
+            'city' => $city,
+            'country' => $physicalStop->country,
+            'stop_order' => $order,
+            'km_from_origin' => $order * 200,
+            'status' => 'active',
+        ]);
+    }
 
     $this->actingAs($scenario['agent'])
         ->get(route('sale', [
@@ -161,7 +182,10 @@ it('renders the counter sale page with itinerary results', function (): void {
         ->assertInertia(fn (Assert $page): Assert => $page
             ->component('sale')
             ->where('permissions.canCreate', true)
-            ->has('outboundItineraries')
+            ->has('outboundItineraries.0.legs.0.intermediateStops', 2)
+            ->where('outboundItineraries.0.legs.0.intermediateStops.0.city', 'Lomé')
+            ->where('outboundItineraries.0.legs.0.intermediateStops.1.city', 'Accra')
+            ->missing('outboundItineraries.0.legs.0.intermediateStops.0.id')
             ->missing('outboundItineraries.0.legs.0.id')
         );
 });

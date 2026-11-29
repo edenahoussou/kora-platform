@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\DynamicPricing\Models\Fare;
 use App\Modules\DynamicPricing\Models\ServiceClass;
 use Database\Seeders\KoraBusRolePermissionSeeder;
@@ -94,7 +95,8 @@ it('filters fares by status and service class', function (): void {
             ->where('fares.data.0.serviceClassCode', 'standard'));
 });
 
-it('filters fares by line uuid', function (): void {
+it('filters fares and coverage by line UUID and either endpoint city', function (): void {
+    $this->travelTo(now()->setDate(2026, 11, 27));
     [$lineA, $originA, $destinationA] = lineWithStops();
     [$lineB, $originB, $destinationB] = lineWithStops();
     $standard = ServiceClass::query()->where('code', 'standard')->firstOrFail();
@@ -124,16 +126,51 @@ it('filters fares by line uuid', function (): void {
     ]);
 
     $this->actingAs(commercialDirector())
-        ->get(route('fares.index', ['line' => $lineA->uuid]))
+        ->get(route('fares.index', ['line' => $lineA->uuid, 'city' => 'Parakou', 'status' => 'active', 'q' => 'Parakou']))
         ->assertSuccessful()
         ->assertInertia(fn (Assert $page) => $page
+            ->where('coverage', ['covered' => 2, 'uncovered' => 0, 'drafts' => 0])
             ->where('fares.total', 1)
             ->where('fares.data.0.lineCode', $lineA->code)
             ->where('fares.data.0.baseAmount', 8500));
+
+    $this->get(route('fares.index', ['line' => $lineA->uuid, 'city' => 'Cotonou']))
+        ->assertInertia(fn (Assert $page) => $page->where('fares.total', 1));
+
+    $this->get(route('fares.index', ['line' => $lineA->uuid, 'city' => 'Natitingou']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('fares.total', 0)
+            ->where('coverage.covered', 0)
+            ->where('coverage.uncovered', 0));
 });
 
-it('exposes line fares in the network index payload', function (): void {
+it('exposes coverage for all active stop pairs, both directions and each configured class', function (): void {
+    $this->travelTo(now()->setDate(2026, 11, 27));
     [$line, $origin, $destination] = lineWithStops();
+    $destination->update(['stop_order' => 4]);
+    foreach ([2 => 'Bohicon', 3 => 'Arrêt inactif'] as $order => $name) {
+        $physical = PhysicalStop::query()->create([
+            'uuid' => Str::uuid()->toString(),
+            'name' => $name,
+            'city' => 'Bohicon',
+            'country' => 'BJ',
+            'status' => 'active',
+        ]);
+        $stop = $origin->replicate(['uuid']);
+        $stop->forceFill([
+            'uuid' => Str::uuid()->toString(),
+            'physical_stop_id' => $physical->id,
+            'name' => $name,
+            'city' => 'Bohicon',
+            'stop_order' => $order,
+            'status' => $order === 2 ? 'active' : 'draft',
+        ])->save();
+
+        if ($order === 2) {
+            $middle = $stop;
+        }
+    }
+
     $standard = ServiceClass::query()->where('code', 'standard')->firstOrFail();
     $premium = ServiceClass::query()->create(['uuid' => Str::uuid()->toString(), 'code' => 'premium', 'name' => 'KORA Premium', 'sort_order' => 2]);
 
@@ -161,6 +198,25 @@ it('exposes line fares in the network index payload', function (): void {
         'status' => 'active',
     ]);
 
+    foreach ([
+        [$origin, $middle, $standard, 'active', '2026-12-01', null],
+        [$middle, $destination, $standard, 'active', '2026-08-01', '2026-10-01'],
+        [$middle, $destination, $premium, 'draft', '2026-10-01', null],
+    ] as [$from, $to, $class, $status, $effectiveFrom, $effectiveUntil]) {
+        Fare::query()->create([
+            'uuid' => Str::uuid()->toString(),
+            'line_id' => $line->id,
+            'service_class_id' => $class->id,
+            'origin_stop_id' => $from->id,
+            'destination_stop_id' => $to->id,
+            'base_amount' => 3000,
+            'currency' => 'XOF',
+            'effective_from' => $effectiveFrom,
+            'effective_until' => $effectiveUntil,
+            'status' => $status,
+        ]);
+    }
+
     $director = User::factory()->create();
     $director->assignRole('operations_director');
 
@@ -169,13 +225,21 @@ it('exposes line fares in the network index payload', function (): void {
         ->assertSuccessful()
         ->assertInertia(fn (Assert $page) => $page
             ->component('network')
-            ->has('lines.0.fares', 2)
-            ->where('lines.0.fares.0.originName', 'Cotonou')
-            ->where('lines.0.fares.0.destinationName', 'Parakou')
-            ->where('lines.0.fares.0.serviceClassName', 'Standard')
-            ->where('lines.0.fares.0.baseAmount', 8500)
-            ->where('lines.0.fares.1.serviceClassName', 'KORA Premium')
-            ->where('lines.0.fares.1.baseAmount', 10500));
+            ->has('lines.0.fareCoverage', 12)
+            ->where('lines.0.fareCoverage.0.destination', 'Bohicon')
+            ->where('lines.0.fareCoverage.0.status', 'future')
+            ->where('lines.0.fareCoverage.2.status', 'missing')
+            ->where('lines.0.fareCoverage.4.origin', 'Cotonou')
+            ->where('lines.0.fareCoverage.4.destination', 'Parakou')
+            ->where('lines.0.fareCoverage.4.serviceClass', 'Standard')
+            ->where('lines.0.fareCoverage.4.amount', 8500)
+            ->where('lines.0.fareCoverage.5.direction', 'return')
+            ->where('lines.0.fareCoverage.5.amount', 8500)
+            ->where('lines.0.fareCoverage.6.serviceClass', 'KORA Premium')
+            ->where('lines.0.fareCoverage.6.amount', 10500)
+            ->where('lines.0.fareCoverage.8.status', 'expired')
+            ->where('lines.0.fareCoverage.10.status', 'draft')
+            ->missing('lines.0.fareCoverage.0.id'));
 });
 
 it('excludes archived fares from the network index payload', function (): void {
@@ -201,7 +265,9 @@ it('excludes archived fares from the network index payload', function (): void {
         ->get(route('network.index'))
         ->assertSuccessful()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('lines.0.fares', []));
+            ->has('lines.0.fareCoverage', 2)
+            ->where('lines.0.fareCoverage.0.status', 'missing')
+            ->where('lines.0.fareCoverage.0.serviceClass', null));
 });
 
 it('rejects unauthorized fares access for agency agents', function (): void {

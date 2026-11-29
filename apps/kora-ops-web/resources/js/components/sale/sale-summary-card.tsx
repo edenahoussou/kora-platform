@@ -3,6 +3,7 @@ import {
     CheckCircle2,
     Clock3,
     LayoutGrid,
+    LoaderCircle,
     Tag,
     Users,
 } from 'lucide-react';
@@ -30,6 +31,8 @@ type Props = {
     selectedInbound?: SaleItinerary | null;
     reservation: SaleReservation | null;
     processing: boolean;
+    loadingSeats?: boolean;
+    updatingPromo?: boolean;
     onOpenSeatPicker?: () => void;
     companyAccounts?: SaleCompanyAccount[];
     payerType?: SalePayerType;
@@ -53,6 +56,8 @@ export function SaleSummaryCard({
     selectedInbound,
     reservation,
     processing,
+    loadingSeats = false,
+    updatingPromo = false,
     onOpenSeatPicker,
     companyAccounts = [],
     payerType = 'personal',
@@ -256,7 +261,7 @@ export function SaleSummaryCard({
                             <button
                                 type="button"
                                 className="btn btn-ghost btn-sm"
-                                disabled={processing}
+                                disabled={processing || updatingPromo}
                                 onClick={() =>
                                     onApplyPromoCode?.(
                                         promoCode.trim() === ''
@@ -271,13 +276,25 @@ export function SaleSummaryCard({
                                 <button
                                     type="button"
                                     className="btn btn-ghost btn-sm"
-                                    disabled={processing}
+                                    disabled={processing || updatingPromo}
                                     onClick={() => onApplyPromoCode?.(null)}
                                 >
                                     Retirer
                                 </button>
                             )}
                         </div>
+                        {updatingPromo && (
+                            <p
+                                role="status"
+                                className="flex items-center gap-2 text-sm"
+                            >
+                                <LoaderCircle
+                                    aria-hidden="true"
+                                    className="size-4 motion-safe:animate-spin"
+                                />
+                                Mise à jour du code promo…
+                            </p>
+                        )}
                     </div>
                 )}
 
@@ -437,11 +454,24 @@ export function SaleSummaryCard({
                             <button
                                 type="button"
                                 onClick={onOpenSeatPicker}
-                                disabled={processing}
+                                disabled={processing || loadingSeats}
+                                aria-busy={loadingSeats}
                                 className="btn btn-primary summary-action"
                             >
-                                <LayoutGrid className="size-4" />
-                                Choisir les places
+                                {loadingSeats ? (
+                                    <LoaderCircle
+                                        aria-hidden="true"
+                                        className="size-4 motion-safe:animate-spin"
+                                    />
+                                ) : (
+                                    <LayoutGrid
+                                        aria-hidden="true"
+                                        className="size-4"
+                                    />
+                                )}
+                                {loadingSeats
+                                    ? 'Chargement des places…'
+                                    : 'Choisir les places'}
                             </button>
                         )}
                         {!canQuote && (

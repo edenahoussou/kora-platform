@@ -22,13 +22,15 @@ export type LineStopRecord = {
     physicalStopUuid?: string | null;
 };
 
-export type LineFareRecord = {
-    uuid: string;
-    originName: string;
-    destinationName: string;
-    serviceClassName: string;
-    baseAmount: number;
-    currency: string;
+export type LineFareCoverage = {
+    key: string;
+    origin: string;
+    destination: string;
+    direction: 'outbound' | 'return';
+    serviceClass: string | null;
+    status: 'current' | 'future' | 'draft' | 'expired' | 'missing';
+    amount: number | null;
+    currency: string | null;
 };
 
 export type LineRecord = {
@@ -50,6 +52,6 @@ export type LineRecord = {
     status: 'active' | 'draft' | 'archived';
     countriesCrossed: string[];
     stops: LineStopRecord[];
-    fares: LineFareRecord[];
+    fareCoverage: LineFareCoverage[];
     updatedAt: string | null;
 };

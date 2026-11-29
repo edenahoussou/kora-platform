@@ -18,13 +18,17 @@ import {
     TriangleAlert,
     Undo2,
     UserCheck,
+    User,
     UserX,
     Users,
+    Wrench,
     X,
     XCircle,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { CrewAssignmentDialog } from '@/components/departures/crew-assignment-dialog';
+import type { CrewOptions } from '@/components/departures/crew-assignment-dialog';
 import { KoraStatusBadge } from '@/components/kora-status-badge';
 import { KoraTooltip } from '@/components/kora-tooltip';
 import { PanelAlert } from '@/components/panel-alert';
@@ -84,6 +88,12 @@ type DepartureDetail = {
     conductorUuid: string | null;
     conductorName: string | null;
     conductorAvatar: string | null;
+    secondaryDriverUuid: string | null;
+    secondaryDriverName: string | null;
+    secondaryDriverAvatar: string | null;
+    mechanicUuid: string | null;
+    mechanicName: string | null;
+    mechanicAvatar: string | null;
     creatorName: string | null;
     fillRate: number;
     averageFillRate: number;
@@ -140,6 +150,8 @@ type PageProps = {
     passengers: PassengerRow[];
     boardingSummary: BoardingSummary;
     timeline: TimelineEvent[];
+    crewOptions: CrewOptions;
+    routeDrifted: boolean;
     permissions: {
         canUpdate: boolean;
         canCancel: boolean;
@@ -245,6 +257,8 @@ export default function DepartureDetailPage({
     passengers,
     boardingSummary,
     timeline,
+    crewOptions,
+    routeDrifted,
     permissions,
 }: PageProps) {
     // Statut, chronologie et passagers suivent les changements faits
@@ -260,6 +274,16 @@ export default function DepartureDetailPage({
     const [reverseRow, setReverseRow] = useState<PassengerRow | null>(null);
     const [confirmCloseNoShows, setConfirmCloseNoShows] = useState(false);
     const [processing, setProcessing] = useState(false);
+    const [crewDialogOpen, setCrewDialogOpen] = useState(false);
+    const canAssignCrew =
+        permissions.canUpdate &&
+        ['scheduled', 'boarding'].includes(departure.status);
+    const missingCrew = [
+        !departure.driverName && 'conducteur',
+        !departure.secondaryDriverName && 'conducteur secondaire',
+        !departure.conductorName && 'convoyeur',
+        !departure.mechanicName && 'mécanicien',
+    ].filter(Boolean) as string[];
 
     const changeStatus = (status: string) => {
         setProcessing(true);
@@ -847,18 +871,16 @@ export default function DepartureDetailPage({
                                         ` — ${departure.delayReason}`}
                                 </PanelAlert>
                             )}
-                            {(!departure.driverName ||
-                                !departure.conductorName) && (
+                            {routeDrifted && (
+                                <PanelAlert tone="info" icon={Route}>
+                                    Ce départ circule sur le parcours publié ;
+                                    la ligne a depuis été modifiée.
+                                </PanelAlert>
+                            )}
+                            {missingCrew.length > 0 && (
                                 <PanelAlert tone="info" icon={TriangleAlert}>
                                     Équipage incomplet :{' '}
-                                    {[
-                                        !departure.driverName && 'conducteur',
-                                        !departure.conductorName && 'convoyeur',
-                                    ]
-                                        .filter(Boolean)
-                                        .join(' et ')}{' '}
-                                    à affecter avant l'ouverture de
-                                    l'embarquement.
+                                    {missingCrew.join(', ')} à affecter.
                                 </PanelAlert>
                             )}
                             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -1288,13 +1310,22 @@ export default function DepartureDetailPage({
                                         Équipe affectée
                                     </span>
                                     <h3 className="text-[1.1875rem] font-bold text-foreground">
-                                        Conducteur et convoyeur
+                                        Équipage du départ
                                     </h3>
                                     <p className="mt-1 text-[0.625rem] text-muted-foreground">
                                         Les habilitations sont contrôlées avant
                                         l'ouverture de l'embarquement.
                                     </p>
                                 </div>
+                                {canAssignCrew && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-primary"
+                                        onClick={() => setCrewDialogOpen(true)}
+                                    >
+                                        Affecter l'équipage
+                                    </button>
+                                )}
                             </div>
 
                             {(!departure.driverName ||
@@ -1340,6 +1371,38 @@ export default function DepartureDetailPage({
                                     }
                                     badge={
                                         departure.conductorName
+                                            ? 'Disponible'
+                                            : 'À affecter'
+                                    }
+                                />
+                                <CrewCard
+                                    role="Conducteur secondaire"
+                                    icon={User}
+                                    name={departure.secondaryDriverName}
+                                    avatar={departure.secondaryDriverAvatar}
+                                    hint={
+                                        departure.secondaryDriverName
+                                            ? 'Relève de conduite'
+                                            : 'Aucun conducteur secondaire assigné'
+                                    }
+                                    badge={
+                                        departure.secondaryDriverName
+                                            ? 'Habilité'
+                                            : 'À affecter'
+                                    }
+                                />
+                                <CrewCard
+                                    role="Mécanicien"
+                                    icon={Wrench}
+                                    name={departure.mechanicName}
+                                    avatar={departure.mechanicAvatar}
+                                    hint={
+                                        departure.mechanicName
+                                            ? 'Assistance technique à bord'
+                                            : 'Aucun mécanicien assigné'
+                                    }
+                                    badge={
+                                        departure.mechanicName
                                             ? 'Disponible'
                                             : 'À affecter'
                                     }
@@ -1513,6 +1576,21 @@ export default function DepartureDetailPage({
                     </section>
                 </aside>
             </div>
+
+            {crewDialogOpen && (
+                <CrewAssignmentDialog
+                    departureUuid={departure.uuid}
+                    contextLabel={`${departure.lineCode} · ${departure.departureTime}`}
+                    initial={{
+                        driver_uuid: departure.driverUuid,
+                        secondary_driver_uuid: departure.secondaryDriverUuid,
+                        conductor_uuid: departure.conductorUuid,
+                        mechanic_uuid: departure.mechanicUuid,
+                    }}
+                    options={crewOptions}
+                    onClose={() => setCrewDialogOpen(false)}
+                />
+            )}
 
             {/* Confirmations design system (remplace window.confirm) */}
             <ConfirmDialog

@@ -16,6 +16,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { KoraStatusBadge } from '@/components/kora-status-badge';
 import { cn } from '@/lib/utils';
+import { ItineraryRouteLine } from './itinerary-route-line';
 import type {
     SaleBusAmenity,
     SaleItinerary,
@@ -38,6 +39,9 @@ type Props = {
     isNextDeparture: boolean;
     now: number;
     direction?: 'outbound' | 'inbound';
+    disabled?: boolean;
+    busAnimationDelayMs?: number;
+    busMotionPaused?: boolean;
     onSelect: () => void;
 };
 
@@ -227,6 +231,9 @@ export function ItineraryCard({
     isNextDeparture,
     now,
     direction = 'outbound',
+    disabled = false,
+    busAnimationDelayMs = 0,
+    busMotionPaused,
     onSelect,
 }: Props) {
     const firstLeg = itinerary.legs[0];
@@ -271,11 +278,16 @@ export function ItineraryCard({
                 selected && 'selected',
                 isNextDeparture && 'next-departure',
             )}
-            onClick={onSelect}
+            onClick={disabled ? undefined : onSelect}
             role="button"
-            tabIndex={0}
+            aria-disabled={disabled}
+            tabIndex={disabled ? -1 : 0}
             onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
+                if (
+                    !disabled &&
+                    e.target === e.currentTarget &&
+                    (e.key === 'Enter' || e.key === ' ')
+                ) {
                     e.preventDefault();
                     onSelect();
                 }
@@ -353,13 +365,30 @@ export function ItineraryCard({
                     </div>
                 </div>
 
+                <ItineraryRouteLine
+                    stops={[
+                        firstLeg.originStop,
+                        ...itinerary.legs.flatMap((leg, index) => {
+                            const previousStop =
+                                itinerary.legs[index - 1]?.destinationStop;
+
+                            return [
+                                ...(previousStop &&
+                                (previousStop.city !== leg.originStop.city ||
+                                    previousStop.name !== leg.originStop.name)
+                                    ? [leg.originStop]
+                                    : []),
+                                ...(leg.intermediateStops ?? []),
+                                leg.destinationStop,
+                            ];
+                        }),
+                    ]}
+                    delay={busAnimationDelayMs}
+                    paused={busMotionPaused}
+                />
+
                 {itinerary.isDirect ? (
                     <>
-                        <div className="route-line" aria-hidden="true">
-                            <i className="moving-bus">
-                                <BusFront className="size-3.5" />
-                            </i>
-                        </div>
                         <div className="route-cities">
                             <span>
                                 <b>{firstLeg.originStop.city}</b>
@@ -652,6 +681,7 @@ export function ItineraryCard({
                         e.stopPropagation();
                         onSelect();
                     }}
+                    disabled={disabled}
                     className="btn btn-navy cursor-pointer"
                 >
                     {selected
