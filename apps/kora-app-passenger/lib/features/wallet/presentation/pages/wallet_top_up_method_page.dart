@@ -161,6 +161,7 @@ class _MethodView extends StatelessWidget {
             // deux cartes Mobile Money se suivent, et c'est le logo qui
             // les distingue au premier coup d'œil.
             logoAsset: _logoOf(provider),
+            logoFillsTile: provider.code == 'mtn_momo',
             title: provider.label,
             lead: l10n.walletTopUpMethodMomoLead,
             onTap: () => _open(
@@ -190,7 +191,7 @@ class _MethodView extends StatelessWidget {
   String? _logoOf(PaymentProvider provider) => switch (provider.code) {
     'kkiapay' => 'assets/images/kkiapay.png',
     'fedapay' => 'assets/images/fedapay.jpg',
-    'mtn_momo' => 'assets/images/mtn_momo.png',
+    'mtn_momo' => 'assets/images/momo_mark.png',
     _ => null,
   };
 
@@ -227,6 +228,7 @@ class _MethodTile extends StatelessWidget {
     required this.lead,
     required this.onTap,
     this.logoAsset,
+    this.logoFillsTile = false,
   });
 
   final IconData icon;
@@ -236,6 +238,9 @@ class _MethodTile extends StatelessWidget {
 
   /// Le logo de la passerelle, à la place du pictogramme.
   final String? logoAsset;
+
+  /// Vrai quand le logo apporte son propre fond et remplit la pastille.
+  final bool logoFillsTile;
 
   @override
   Widget build(BuildContext context) {
@@ -261,23 +266,37 @@ class _MethodTile extends StatelessWidget {
             child: Row(
               children: [
                 if (logoAsset case final asset?)
-                  Container(
-                    width: 48,
-                    height: 48,
-                    alignment: Alignment.center,
-                    // Le blanc derrière le logo : la marque porte son
-                    // propre fond, et le gris de la tuile le salirait.
-                    decoration: BoxDecoration(
-                      color: AppColors.white,
+                  if (logoFillsTile)
+                    // Le logo MoMo remplit la pastille : son fond est
+                    // celui que l'avenant impose, et l'encadrer de blanc
+                    // reviendrait à le poser sur autre chose.
+                    ClipRRect(
                       borderRadius: BorderRadius.circular(11),
-                      border: Border.all(color: koraColors.line),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Image.asset(asset, fit: BoxFit.contain),
-                    ),
-                  )
+                      child: Image.asset(
+                        asset,
+                        width: 48,
+                        height: 48,
+                        fit: BoxFit.cover,
+                      ),
+                    )
+                  else
+                    Container(
+                      width: 48,
+                      height: 48,
+                      alignment: Alignment.center,
+                      // Le blanc derrière le logo : la marque porte son
+                      // propre fond, et le gris de la tuile le salirait.
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(color: koraColors.line),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Image.asset(asset, fit: BoxFit.contain),
+                      ),
+                    )
                 else
                   Container(
                     width: 48,

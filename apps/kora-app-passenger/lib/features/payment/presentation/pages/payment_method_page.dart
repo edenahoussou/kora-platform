@@ -144,6 +144,7 @@ class PaymentMethodPage extends StatelessWidget {
               title: provider.label,
               lead: l10n.paymentMethodMomo,
               logoAsset: _logoOf(provider),
+              logoFillsTile: provider.code == 'mtn_momo',
               // Deux passerelles, deux écrans : KKiaPay encaisse dans sa
               // propre fenêtre et y demande l'opérateur, tandis que
               // FedaPay pousse la demande sur le téléphone et réclame
@@ -190,7 +191,9 @@ class PaymentMethodPage extends StatelessWidget {
   String? _logoOf(PaymentProvider provider) => switch (provider.code) {
     'kkiapay' => 'assets/images/kkiapay.png',
     'fedapay' => 'assets/images/fedapay.jpg',
-    'mtn_momo' => 'assets/images/mtn_momo.png',
+    // Le logo MoMo fourni par MTN, détouré de son fond d'origine : c'est
+    // celui que l'avenant de co-marquage impose.
+    'mtn_momo' => 'assets/images/momo_mark.png',
     _ => null,
   };
 
@@ -290,12 +293,17 @@ class _MethodTile extends StatelessWidget {
     required this.lead,
     required this.onTap,
     this.logoAsset,
+    this.logoFillsTile = false,
   });
 
   /// Le code du moyen, qui décide du pictogramme.
   final String code;
   final String title;
   final String lead;
+
+  /// Vrai quand le logo apporte son propre fond et doit remplir la
+  /// pastille, au lieu d'être posé sur du blanc.
+  final bool logoFillsTile;
 
   /// Le logo de la passerelle, à la place du pictogramme doré.
   ///
@@ -326,23 +334,36 @@ class _MethodTile extends StatelessWidget {
       child: Row(
         children: [
           if (logoAsset case final asset?)
-            Container(
-              width: 52,
-              height: 52,
-              alignment: Alignment.center,
-              // Le blanc derrière le logo, comme pour les opérateurs : la
-              // marque porte son propre fond.
-              decoration: BoxDecoration(
-                color: AppColors.white,
+            // Le logo MoMo porte son propre fond, imposé par l'avenant :
+            // il remplit la pastille, sans blanc ni liseré autour. Les
+            // autres marques, elles, sont dessinées pour reposer sur du
+            // blanc et le perdraient sur le gris de la carte.
+            if (logoFillsTile)
+              ClipRRect(
                 borderRadius: BorderRadius.circular(AppRadius.input),
-                border: Border.all(color: koraColors.line),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Image.asset(asset, fit: BoxFit.contain),
-              ),
-            )
+                child: Image.asset(
+                  asset,
+                  width: 52,
+                  height: 52,
+                  fit: BoxFit.cover,
+                ),
+              )
+            else
+              Container(
+                width: 52,
+                height: 52,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.white,
+                  borderRadius: BorderRadius.circular(AppRadius.input),
+                  border: Border.all(color: koraColors.line),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Image.asset(asset, fit: BoxFit.contain),
+                ),
+              )
           else
             Container(
               width: 52,
