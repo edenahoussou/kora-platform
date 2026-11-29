@@ -3,7 +3,6 @@
 namespace App\Modules\BusNetwork\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Booking\Models\ReservationSegment;
 use App\Modules\BusNetwork\Actions\ChangeLineStatusAction;
 use App\Modules\BusNetwork\Actions\CreateLineAction;
 use App\Modules\BusNetwork\Actions\SyncLineStopsAction;
@@ -15,9 +14,9 @@ use App\Modules\BusNetwork\Http\Requests\UpdateLineRequest;
 use App\Modules\BusNetwork\Models\Line;
 use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\BusNetwork\Models\Stop;
+use App\Modules\BusNetwork\Services\LineSalesGuard;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Services\FareCoverage;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -132,14 +131,9 @@ class LineController extends Controller
                 'password' => ['required', 'string', 'current_password'],
             ]);
 
-            $hasActiveBookings = ReservationSegment::query()
-                ->whereHas('departure', fn (Builder $q) => $q->where('line_id', $line->id))
-                ->whereNotIn('status', ['expired', 'cancelled'])
-                ->exists();
-
-            if ($hasActiveBookings) {
+            if (app(LineSalesGuard::class)->hasSoldSegments($line)) {
                 throw ValidationException::withMessages([
-                    'password' => __('Impossible de supprimer la ligne : des réservations ou billets actifs sont en cours sur ses départs. Veuillez plutôt désactiver ou archiver la ligne.'),
+                    'password' => __('Impossible de supprimer la ligne : des billets vendus ou des paiements en cours existent sur ses départs. Veuillez plutôt désactiver ou archiver la ligne.'),
                 ]);
             }
         }

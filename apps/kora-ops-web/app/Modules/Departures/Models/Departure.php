@@ -167,7 +167,7 @@ class Departure extends KoraModel
         $stopTimes = $this->stop_times ?? [];
 
         if ($stopTimes === []) {
-            return $lineStops;
+            return $lineStops->reject(fn (Stop $stop): bool => $stop->getRawOriginal('status') === 'archived')->values();
         }
 
         $byUuid = $lineStops->keyBy('uuid');
@@ -180,7 +180,7 @@ class Departure extends KoraModel
             }
         }
 
-        return $ordered->isNotEmpty() ? $ordered : $lineStops;
+        return $ordered->isNotEmpty() ? $ordered : $lineStops->reject(fn (Stop $stop): bool => $stop->getRawOriginal('status') === 'archived')->values();
     }
 
     /** Whether this departure runs the line in reverse direction (return leg). */
@@ -188,8 +188,13 @@ class Departure extends KoraModel
     {
         $tripStops = $this->tripStops();
 
-        return $tripStops->count() > 1
-            && $tripStops->first()->stop_order > $tripStops->last()->stop_order;
+        if ($tripStops->count() < 2) {
+            return false;
+        }
+        $first = (float) $tripStops->first()->km_from_origin;
+        $last = (float) $tripStops->last()->km_from_origin;
+
+        return $first !== $last ? $first > $last : $tripStops->first()->stop_order > $tripStops->last()->stop_order;
     }
 
     /**

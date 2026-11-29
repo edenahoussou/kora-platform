@@ -6,12 +6,15 @@ use App\Modules\BusNetwork\Data\StopStatus;
 use App\Modules\BusNetwork\Models\Line;
 use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\BusNetwork\Models\Stop;
+use App\Modules\BusNetwork\Services\LineSalesGuard;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class SyncLineStopsAction
 {
+    public function __construct(private readonly LineSalesGuard $salesGuard) {}
+
     /**
      * Réconcilie les arrêts d'une ligne avec le parcours envoyé par le studio.
      *
@@ -22,13 +25,16 @@ class SyncLineStopsAction
         DB::transaction(function () use ($line, $stops): void {
             Line::query()->whereKey($line->id)->lockForUpdate()->firstOrFail();
 
-            if ($line->departures()->exists()) {
+            if ($this->salesGuard->hasSoldSegments($line)) {
                 throw ValidationException::withMessages([
-                    'stops' => 'Ce parcours est utilisé par des départs publiés. Créez une nouvelle ligne pour changer les segments.',
+                    'stops' => 'Ce parcours ne peut plus être modifié : des billets vendus ou des paiements en cours existent sur ses départs. Créez une nouvelle ligne pour changer les segments.',
                 ]);
             }
 
-            $existingStops = $line->stops()->get()->keyBy('uuid');
+            $existingStops = $line->stops()->where('status', '!=', StopStatus::Archived->value)->get()->keyBy('uuid');
+            $frozenStopUuids = $line->departures()->whereNotNull('stop_times')->pluck('stop_times')
+                ->flatMap(fn ($stopTimes): array => array_column(is_array($stopTimes) ? $stopTimes : (json_decode((string) $stopTimes, true) ?: []), 'stop_uuid'))
+                ->unique()->all();
             $previousPhysicalIds = $existingStops->pluck('physical_stop_id')->filter()->unique()->all();
             $incomingUuids = collect($stops)->pluck('uuid')->filter()->all();
 
@@ -36,6 +42,7 @@ class SyncLineStopsAction
             Stop::query()
                 ->where('line_id', $line->id)
                 ->whereNull('deleted_at')
+                ->where('status', '!=', StopStatus::Archived->value)
                 ->update(['stop_order' => DB::raw('stop_order + 1000')]);
 
             foreach ($stops as $index => $data) {
@@ -62,11 +69,17 @@ class SyncLineStopsAction
 
             $existingStops
                 ->reject(fn (Stop $stop): bool => in_array($stop->uuid, $incomingUuids, true))
-                ->each(function (Stop $stop): void {
+                ->each(function (Stop $stop) use ($frozenStopUuids): void {
                     if ($stop->originFares()->exists() || $stop->destinationFares()->exists()) {
                         throw ValidationException::withMessages([
                             'stops' => "L'arrêt « {$stop->name} » ne peut pas être retiré : des tarifs y sont rattachés.",
                         ]);
+                    }
+
+                    if (in_array($stop->uuid, $frozenStopUuids, true)) {
+                        Stop::query()->whereKey($stop->id)->update(['status' => StopStatus::Archived->value, 'stop_order' => 100000 + $stop->id]);
+
+                        return;
                     }
 
                     $stop->delete();
