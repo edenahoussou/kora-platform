@@ -5247,6 +5247,26 @@ paths:
                           message:
                             type: string
                             example: "Le fournisseur OAuth n'a pas retourné d'adresse email. Un email est obligatoire pour créer un compte KORA."
+        '503':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: provider_not_configured
+                    message: "La connexion avec TikTok n'est pas configurée sur cet environnement."
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: provider_not_configured
+                      message:
+                        type: string
+                        example: "La connexion avec TikTok n'est pas configurée sur cet environnement."
       tags:
         - Auth
       requestBody:

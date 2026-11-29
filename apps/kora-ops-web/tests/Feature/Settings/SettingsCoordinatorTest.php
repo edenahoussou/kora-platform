@@ -168,6 +168,49 @@ it('rejects enabling Firebase push when the service account project does not mat
     ))->toThrow(ValidationException::class);
 });
 
+it('rejects a social provider configured with only half of its credentials', function (array $values, string $field): void {
+    $admin = settingsAdmin();
+    $this->actingAs($admin);
+    $coordinator = app(SettingsCoordinator::class);
+
+    try {
+        $coordinator->update(
+            SettingsGroup::Integrations,
+            new IntegrationsSettingsUpdate($values),
+            $admin,
+        );
+
+        $this->fail('La mise à jour aurait dû être refusée.');
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toHaveKey($field);
+    }
+})->with([
+    'facebook client id without secret' => [
+        ['facebookOauthClientId' => '1234567890'],
+        'facebookOauthClientSecret',
+    ],
+    'tiktok secret without client id' => [
+        ['tiktokOauthClientSecret' => 'tiktok-secret'],
+        'tiktokOauthClientId',
+    ],
+]);
+
+it('rejects an oauth redirect that is neither an absolute path nor an https url', function (): void {
+    $admin = settingsAdmin();
+    $this->actingAs($admin);
+    $coordinator = app(SettingsCoordinator::class);
+
+    expect(fn () => $coordinator->update(
+        SettingsGroup::Integrations,
+        new IntegrationsSettingsUpdate([
+            'tiktokOauthClientId' => 'tiktok-client-key',
+            'tiktokOauthClientSecret' => 'tiktok-client-secret',
+            'tiktokOauthRedirect' => 'javascript:alert(1)',
+        ]),
+        $admin,
+    ))->toThrow(ValidationException::class);
+});
+
 it('rejects unauthorized updates, invalid values and no-op audit writes', function (): void {
     $viewer = User::factory()->create();
     $viewer->givePermissionTo('settings.general.view');
