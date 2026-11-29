@@ -584,9 +584,21 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
         foreach (['google', 'facebook', 'tiktok'] as $provider) {
             $clientId = $provider.'OauthClientId';
             $clientSecret = $provider.'OauthClientSecret';
+            $redirect = $provider.'OauthRedirect';
 
             if (filled($values[$clientId]) && blank($values[$clientSecret])) {
                 $errors[$clientSecret] = 'Le secret client OAuth est requis lorsque l’identifiant client est renseigné.';
+            }
+
+            // Un secret seul ne permet pas d'activer le fournisseur : il
+            // est presque toujours le signe d'un Client ID oublié, et
+            // l'activation échouerait silencieusement côté API.
+            if (blank($values[$clientId]) && filled($values[$clientSecret])) {
+                $errors[$clientId] = 'L’identifiant client OAuth est requis lorsque le secret client est renseigné.';
+            }
+
+            if (! $this->isValidOAuthRedirect((string) $values[$redirect])) {
+                $errors[$redirect] = 'L’URI de redirection doit être un chemin absolu (/api/...) ou une URL https complète.';
             }
         }
 
@@ -631,6 +643,26 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
         return $host !== ''
             && ! isset($parts['user'], $parts['pass'])
             && ($host === $suffix || str_ends_with($host, '.'.$suffix));
+    }
+
+    private function isValidOAuthRedirect(string $redirect): bool
+    {
+        $redirect = trim($redirect);
+
+        if ($redirect === '') {
+            return false;
+        }
+
+        if (str_starts_with($redirect, '/')) {
+            return ! str_starts_with($redirect, '//');
+        }
+
+        $parts = parse_url($redirect);
+
+        return is_array($parts)
+            && strtolower((string) ($parts['scheme'] ?? '')) === 'https'
+            && ($parts['host'] ?? '') !== ''
+            && ! isset($parts['user'], $parts['pass']);
     }
 
     private function hasExactHost(mixed $url, string $expectedHost): bool
