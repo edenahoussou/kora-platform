@@ -8665,6 +8665,16 @@ paths:
                   description: 'Le champ value ne doit pas dépasser 128 caractères.'
                   example: j
                   nullable: true
+                payer_name:
+                  type: string
+                  description: 'Le champ value ne doit pas dépasser 120 caractères.'
+                  example: 'n'
+                  nullable: true
+                payer_phone:
+                  type: string
+                  description: 'Le champ value ne doit pas dépasser 32 caractères.'
+                  example: i
+                  nullable: true
               required:
                 - idempotency_key
                 - method
@@ -8680,6 +8690,8 @@ paths:
               cash_received_amount: 16
               agency_payment_account_uuid: 00000000-0000-4000-8000-000000000000
               provider_reference: j
+              payer_name: 'n'
+              payer_phone: i
     parameters:
       -
         in: path
