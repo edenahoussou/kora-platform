@@ -174,7 +174,11 @@ class ParcelController extends Controller
     public function tracking(string $reference): JsonResponse
     {
         $parcel = Parcel::query()->where('reference', $reference)
-            ->with(ParcelPublicTrackingResource::relations())->firstOrFail();
+            ->with(ParcelPublicTrackingResource::relations())->first();
+
+        if ($parcel === null) {
+            return $this->publicNotFound();
+        }
 
         return (new ParcelPublicTrackingResource($parcel))->response()->header('Cache-Control', 'no-store');
     }
@@ -196,9 +200,24 @@ class ParcelController extends Controller
     public function shared(string $token): JsonResponse
     {
         $parcel = Parcel::query()->where('share_hash', hash('sha256', $token))
-            ->with(ParcelPublicTrackingResource::relations())->firstOrFail();
+            ->with(ParcelPublicTrackingResource::relations())->first();
+
+        if ($parcel === null) {
+            return $this->publicNotFound();
+        }
 
         return (new ParcelPublicTrackingResource($parcel))->response()->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Réponse 404 neutre des endpoints publics de suivi.
+     *
+     * Un suivi public ne doit jamais divulguer de détail interne, même si le
+     * rendu des exceptions est en mode verbeux sur un environnement donné.
+     */
+    private function publicNotFound(): JsonResponse
+    {
+        return response()->json(['message' => 'Not Found'], 404)->header('Cache-Control', 'no-store');
     }
 
     /**

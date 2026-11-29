@@ -50,6 +50,13 @@
                 ]
               },
               {
+                "group": "Colis passager",
+                "icon": "box",
+                "pages": [
+                  "guides/parcel-passenger-flow"
+                ]
+              },
+              {
                 "group": "Compte & sécurité",
                 "icon": "shield",
                 "pages": [
@@ -175,6 +182,13 @@
                   "reference/wallet/topup-create",
                   "reference/wallet/topup-status",
                   "reference/wallet/referral"
+                ]
+              },
+              {
+                "group": "Mise à jour application",
+                "icon": "package",
+                "pages": [
+                  "reference/app-distribution/passenger-mobile-update"
                 ]
               },
               {

@@ -1,0 +1,191 @@
+---
+title: Parcours Colis côté application passager
+description: Enchaînement complet des appels Colis, du choix du corridor au retrait au hub, avec les états, l'idempotence et les erreurs à gérer à l'écran.
+---
+
+Cette page relie les endpoints Colis dans l'ordre où l'application les appelle. Chaque opération a sa page de référence détaillée ; ici, on décrit le parcours, ce que le serveur décide et ce que l'interface doit afficher.
+
+Prérequis : jeton Sanctum valide (`Authorization: Bearer $KORA_TOKEN`) et compte disposant de la permission `parcels.customer`. Les endpoints `corridors`, `quote`, `tracking` et `shared` sont publics et ne demandent pas de jeton.
+
+## Vue d'ensemble
+
+| Étape | Qui agit | Endpoint | Statut colis après l'appel |
+| --- | --- | --- | --- |
+| 1. Choisir le trajet | App | `GET /api/v1/parcels/corridors` | — |
+| 2. Estimer le prix | App | `POST /api/v1/parcels/quote` | — |
+| 3. Pré-enregistrer | App | `POST /api/v1/parcels` | `preregistered` |
+| 4. Déposer et peser au hub | Guichet OPS | — | `weighed` ou `refused` |
+| 5. Devis final + paiement | App | `POST /api/v1/parcels/{uuid}/payments` | `registered` |
+| 6. Suivre l'envoi | App | `GET /api/v1/parcels/{uuid}` ou `/tracking/{reference}` | `ready` → `assigned` → `in_transit` → `arrived` → `available` |
+| 7. Retirer ou recevoir | Guichet OPS | — | `withdrawn` |
+| 8. Reçu, étiquette, incident | App | `documents`, `incidents` | — |
+
+Trois points structurants à ne pas confondre dans l'interface :
+
+- Le pré-enregistrement crée un colis **sans référence définitive**. La référence `KC-YYYYMMDD-#####` apparaît une fois le colis pesé et payé.
+- Le poids déclaré (`declared_grams`) n'est qu'une estimation pour le devis indicatif. Le devis qui fait foi est celui du poids vérifié (`weight_grams`) après pesée au hub.
+- Aucun montant n'est calculé côté application. L'app affiche ce que le serveur retourne, et envoie ce montant tel quel au paiement.
+
+## 1. Choisir le corridor
+
+`GET /api/v1/parcels/corridors` — public, 30 requêtes par minute.
+
+Retourne uniquement les corridors activés dont les deux hubs sont actifs, non archivés et disponibles. Chaque hub n'expose que son UUID public, sa ville et son nom.
+
+```bash cURL
+curl -X GET 'https://staging.koraexpress.app/api/v1/parcels/corridors' \
+  -H 'Accept: application/json'
+```
+
+Si la liste est vide, l'onglet Colis doit afficher un état « service indisponible sur cet axe » plutôt qu'un formulaire inutilisable. Un corridor peut disparaître entre l'affichage et la soumission : le pré-enregistrement renverra alors `422`, et l'écran doit revenir au choix du trajet. Voir [Lister les corridors](/reference/parcels/corridors).
+
+## 2. Estimer le prix avant dépôt
+
+`POST /api/v1/parcels/quote` — public, 30 requêtes par minute.
+
+L'app envoie le corridor et le poids déclaré, jamais un montant. La réponse contient les paliers, la TVA et le total TTC.
+
+```bash cURL
+curl -X POST 'https://staging.koraexpress.app/api/v1/parcels/quote' \
+  -H 'Accept: application/json' \
+  -H 'Content-Type: application/json' \
+  --data '{"corridor_uuid":"00000000-0000-4000-8000-000000000001","weight_grams":5000}'
+```
+
+Ce total est **indicatif** : il sera recalculé sur le poids réel après pesée. Affichez-le comme une estimation, avec la mention que le tarif final dépend de la pesée au hub. Voir [Estimer le prix](/reference/parcels/quote).
+
+## 3. Pré-enregistrer le colis
+
+`POST /api/v1/parcels` — 20 requêtes par minute.
+
+Fournir soit `corridor_uuid`, soit `deposit_hub_uuid` + `destination_hub_uuid`. `idempotency_key` est **obligatoire** : c'est un UUID généré une fois par tentative de création et conservé tant que le résultat n'est pas connu.
+
+```bash cURL
+curl -X POST 'https://staging.koraexpress.app/api/v1/parcels' \
+  -H 'Authorization: Bearer $KORA_TOKEN' \
+  -H 'Accept: application/json' \
+  -H 'Content-Type: application/json' \
+  --data '{"corridor_uuid":"00000000-0000-4000-8000-000000000001","idempotency_key":"00000000-0000-4000-8000-000000000099","weight_grams":5000,"sender_name":"Expéditeur Exemple","sender_phone":"+22900000000","recipient_name":"Destinataire Exemple","recipient_phone":"+22900000001","contents":"Documents"}'
+```
+
+Règles de rejeu :
+
+| Cas | Réponse |
+| --- | --- |
+| Première création | `201` avec le colis |
+| Rejeu exact de la même clé et du même poids | `200`, même colis, aucun doublon |
+| Rejeu de la même clé avec un poids différent | `409` |
+| Nouvelle clé | Nouveau colis |
+
+Concrètement : après une coupure réseau, l'app rejoue **la même clé**, jamais une nouvelle. Une nouvelle clé doit être générée uniquement quand l'utilisateur modifie réellement le colis. Voir [Pré-enregistrer un colis](/reference/parcels/store).
+
+## 4. Dépôt et pesée au hub
+
+Cette étape n'a pas d'appel côté application : l'agent de guichet reçoit le colis, vérifie le contenu et enregistre le poids réel. Le colis passe alors en `weighed`, ou en `refused` si le contenu est non conforme.
+
+L'application doit donc **interroger le colis** pour savoir où il en est :
+
+`GET /api/v1/parcels/{uuid}` retourne `status`, `inspection_state`, `declared_grams`, `weight_grams`, `expires_at` et `quote`.
+
+- `inspection_state = pending_inspection` : colis pré-enregistré, en attente de dépôt. Afficher les consignes de dépôt et l'échéance `expires_at`.
+- `inspection_state = accepted` et `status = weighed` : la pesée est faite. Le champ `quote` contient le devis final (`net`, `tax`, `total`, `currency`) et `weight_grams` le poids vérifié. C'est le moment d'afficher l'écran de paiement.
+- `inspection_state = refused` : afficher `inspection.refusal_reason`. Aucun paiement n'est possible, le parcours s'arrête là.
+- `status = cancelled` ou `expired` : le pré-enregistrement n'est plus valable, proposer de recommencer.
+
+Un colis pré-enregistré peut être annulé par l'expéditeur via `POST /api/v1/parcels/{parcel_uuid}/cancel`, uniquement avant paiement. Après paiement, l'annulation renvoie `409`. Voir [Consulter un colis](/reference/parcels/show) et [Annuler un colis](/reference/parcels/cancel).
+
+## 5. Payer le devis final
+
+Deux appels précèdent le paiement :
+
+- `GET /api/v1/parcels/{parcel_uuid}/payment-methods` : pays, devise et moyens autorisés pour ce corridor. L'application cliente ne propose **jamais** `cash` ; seuls `mobile_money`, `card` et `wallet` sont acceptés, conformément à la validation serveur.
+- Le montant à envoyer est `quote.total` du dernier devis pesé, tel quel.
+
+`POST /api/v1/parcels/{parcel_uuid}/payments` — 10 requêtes par minute.
+
+```bash cURL
+curl -X POST 'https://staging.koraexpress.app/api/v1/parcels/00000000-0000-4000-8000-000000000010/payments' \
+  -H 'Authorization: Bearer $KORA_TOKEN' \
+  -H 'Accept: application/json' \
+  -H 'Content-Type: application/json' \
+  --data '{"idempotency_key":"00000000-0000-4000-8000-000000000021","method":"mobile_money","amount":1500,"provider":"fedapay","mobile_money_network":"mtn"}'
+```
+
+Réponses attendues :
+
+| Cas | Réponse |
+| --- | --- |
+| Paiement confirmé immédiatement (wallet) | `201`, `status: confirmed`, `next_action: show_parcel` |
+| Paiement à confirmer chez le prestataire | `201`, `status: pending`, `next_action: verify`, `polling_interval_seconds: 10` |
+| Montant différent du devis | `409` |
+| Un paiement est déjà en cours sur ce colis | `409` |
+| Colis refusé, expiré, incident bloquant ou non pesé | `409` |
+| Rejeu de la même clé | Même paiement, aucun second débit |
+
+Pendant `pending`, l'app appelle `GET /api/v1/parcels/{parcel_uuid}/payments/{uuid}` toutes les `polling_interval_seconds`, et peut déclencher `POST .../verify` après le retour de l'utilisateur depuis son opérateur. Les états terminaux sont `confirmed`, `failed`, `cancelled`, `refunded` : dès qu'un état terminal est atteint, arrêter le polling.
+
+Après confirmation, le colis passe en `registered` et reçoit sa référence. Voir [Payer un colis](/reference/parcels/pay), [Consulter un paiement](/reference/parcels/payment) et [Vérifier un paiement](/reference/parcels/verify).
+
+## 6. Suivre l'envoi
+
+Deux contrats distincts, à ne pas mélanger :
+
+- `GET /api/v1/parcels` : liste paginée de 25 colis du titulaire, sans `timeline`. Pour l'onglet « Mes colis ».
+- `GET /api/v1/parcels/{uuid}` : détail privé, avec `timeline` si la relation `events` est demandée. Pour l'écran de suivi connecté.
+- `GET /api/v1/parcels/tracking/{reference}` : suivi public par référence `KC-YYYYMMDD-#####`, 15 requêtes par minute, sans donnée personnelle. Pour la page partagée ou le QR.
+
+Le suivi public ne contient ni nom, ni téléphone, ni contenu détaillé, ni code de retrait. Ne jamais tenter de reconstituer ces informations dans l'interface à partir d'autres sources.
+
+Un lien de partage peut être créé (`POST /{parcel_uuid}/share`) puis révoqué (`DELETE /{parcel_uuid}/share`). Le jeton fait 48 caractères, n'est stocké que haché, et un nouveau partage invalide l'ancien. Après révocation, l'ancien lien renvoie `404` : l'écran doit l'afficher comme « lien expiré », sans indiquer si le colis existe encore.
+
+Les statuts publics à mapper à l'écran : `preregistered`, `weighed`, `refused`, `registered`, `ready`, `assigned`, `loaded`, `in_transit`, `return_transit`, `unloaded`, `arrived`, `available`, `withdrawn`, `expired`, `return_pending`, `return_arrived`, `returned`, `return_handed_over`, `cancelled`.
+
+## 7. Reçu, étiquette et incident
+
+- `GET /api/v1/parcels/{parcel_uuid}/documents?type=label` : accessible au titulaire et au destinataire autorisé, sans nom ni téléphone.
+- `type=receipt` : réservé à l'expéditeur propriétaire, et uniquement si la charge est réglée. Sinon `403`.
+- `type=handoff_proof` : opération OPS uniquement, renvoie `404` côté application.
+- `POST /api/v1/parcels/{parcel_uuid}/incidents` — 5 requêtes par minute : incident non bloquant, accessible au titulaire ou au destinataire vérifié. La réponse ne contient que l'UUID de l'incident et `blocking`.
+
+Voir [Obtenir l'étiquette ou le reçu](/reference/parcels/documents) et [Signaler un incident](/reference/parcels/incident).
+
+## Idempotence : la règle à retenir
+
+Deux opérations seulement exigent une clé d'idempotence : la création du colis et le paiement. Dans les deux cas, la clé est générée **une fois**, conservée en mémoire ou sur disque local avec l'état « envoi en cours », et réutilisée à l'identique tant que la réponse n'est pas connue.
+
+| Situation | Ce que fait l'app |
+| --- | --- |
+| Double appui sur le bouton | Désactiver le bouton et réutiliser la clé déjà générée |
+| Timeout ou coupure réseau | Rejouer la même requête avec la même clé |
+| Utilisateur modifie le poids ou le moyen de paiement | Nouvelle clé |
+| Réponse `409` « paiement déjà en cours » | Interroger l'état du paiement existant, ne pas régénérer |
+
+## Codes d'erreur à traiter
+
+| Code | Sens | Réaction attendue à l'écran |
+| --- | --- | --- |
+| `401` | Jeton absent ou expiré | Reconnecter, puis reprendre |
+| `403` | Permission `parcels.customer` manquante, ou document non autorisé | Message explicite, pas de boucle de retry |
+| `404` | Colis inexistant ou non accessible. Sur le suivi public, la réponse est toujours `{"message":"Not Found"}`, sans indice sur l'existence du colis | « Envoi introuvable » sans détail |
+| `409` | Conflit : montant, rejeu incohérent, paiement en cours, colis non payable | Message métier précis, avec l'action possible |
+| `422` | Validation : corridor fermé, poids hors bornes, champ manquant | Erreur sur le champ concerné |
+| `429` | Limite de débit atteinte | Attendre et réessayer, sans relance en boucle |
+
+Le format d'erreur est uniforme : `{"error":{"code":"...","message":"..."}}`. Utilisez `code` pour la logique et `message` pour l'affichage, les messages étant déjà rédigés en français.
+
+## Ce qui n'est pas dans cette phase
+
+La collecte à domicile, la livraison à domicile et le retrait en KORA POINT ne sont pas exposés par ces endpoints. Ils restent hors périmètre : aucun écran ne doit les proposer, et aucun contrat ne doit être anticipé côté application.
+
+## Vérifier sur staging
+
+Base publique : `https://staging.koraexpress.app`. Les endpoints publics sont testables sans compte, ce qui permet de valider le contrat avant même de brancher les écrans.
+
+```bash cURL
+curl -s 'https://staging.koraexpress.app/api/v1/parcels/corridors' -H 'Accept: application/json'
+curl -s -X POST 'https://staging.koraexpress.app/api/v1/parcels/quote' \
+  -H 'Accept: application/json' -H 'Content-Type: application/json' \
+  --data '{"corridor_uuid":"00000000-0000-4000-8000-000000000001","weight_grams":5000}'
+```
+
+Les réponses réelles de staging font foi. Si un exemple de cette page diverge d'une réponse observée, ouvrez un ticket : c'est le contrat qui doit être corrigé, pas l'application.
