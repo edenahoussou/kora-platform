@@ -178,6 +178,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('departures/{departure:uuid}', [DepartureController::class, 'update'])->name('departures.update');
     Route::patch('departures/{departure:uuid}/status', [DepartureController::class, 'changeStatus'])->name('departures.status');
     Route::patch('departures/{departure:uuid}/delay', [DepartureController::class, 'recordDelay'])->name('departures.delay');
+    Route::patch('departures/{departure:uuid}/crew', [DepartureController::class, 'assignCrew'])->name('departures.crew');
     Route::post('departures/{departure:uuid}/no-show', [DepartureController::class, 'noShow'])->name('departures.no-show');
     Route::post('departures/{departure:uuid}/early-exit', [DepartureController::class, 'earlyExit'])->name('departures.early-exit');
     Route::post('departures/{departure:uuid}/close-no-shows', [DepartureController::class, 'closeNoShows'])->name('departures.close-no-shows');

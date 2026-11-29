@@ -31,12 +31,14 @@ class DepartureDetailService
     public function payload(Departure $departure, User $user): array
     {
         $departure->load([
-            'line.stops' => fn ($q) => $q->where('status', 'active')->orderBy('stop_order')->with('physicalStop:id,uuid,name,city'),
+            'line.stops' => fn ($q) => $q->whereIn('status', ['active', 'archived'])->orderBy('stop_order')->with('physicalStop:id,uuid,name,city'),
             'bus:id,uuid,registration_number,seat_count,composition_id',
             'bus.composition',
             'bus.seats' => fn ($q) => $q->orderByRaw('LENGTH(code), code'),
             'driver:id,uuid,name',
             'conductor:id,uuid,name',
+            'secondaryDriver:id,uuid,name',
+            'mechanic:id,uuid,name',
             'creator:id,name',
             'plannedOccurrence.programme:id,uuid',
         ]);
@@ -64,6 +66,8 @@ class DepartureDetailService
             'parcelSummary' => $user->can('parcels.network') ? app(ParcelRevenue::class)->departure($departure) : null,
             'boardingSummary' => $this->manifestSerializer->summary($segments, $departure->status),
             'timeline' => $this->buildTimeline($departure),
+            'crewOptions' => $this->crewOptions(),
+            'routeDrifted' => $this->routeDrifted($departure),
             'permissions' => [
                 'canUpdate' => Gate::allows('update', $departure),
                 'canCancel' => Gate::allows('delete', $departure),
@@ -174,6 +178,12 @@ class DepartureDetailService
             'conductorUuid' => $departure->conductor?->uuid,
             'conductorName' => $departure->conductor?->name,
             'conductorAvatar' => $departure->conductor?->getFirstMediaUrl('avatar', 'thumb') ?: null,
+            'secondaryDriverUuid' => $departure->secondaryDriver?->uuid,
+            'secondaryDriverName' => $departure->secondaryDriver?->name,
+            'secondaryDriverAvatar' => $departure->secondaryDriver?->getFirstMediaUrl('avatar', 'thumb') ?: null,
+            'mechanicUuid' => $departure->mechanic?->uuid,
+            'mechanicName' => $departure->mechanic?->name,
+            'mechanicAvatar' => $departure->mechanic?->getFirstMediaUrl('avatar', 'thumb') ?: null,
             'creatorName' => $departure->creator?->name,
             'fillRate' => $occupancy['peakFillRate'],
             'averageFillRate' => $occupancy['averageFillRate'],
@@ -184,6 +194,29 @@ class DepartureDetailService
             'createdAt' => $departure->created_at?->toIso8601String(),
             'updatedAt' => $departure->updated_at?->toIso8601String(),
         ];
+    }
+
+    /** @return array{drivers: array<int, array{uuid: string, label: string}>, conductors: array<int, array{uuid: string, label: string}>, mechanics: array<int, array{uuid: string, label: string}>} */
+    private function crewOptions(): array
+    {
+        $byRole = fn (string $role): array => User::query()->role($role)->where('status', 'active')->orderBy('name')->get(['uuid', 'name'])
+            ->map(fn (User $user): array => ['uuid' => (string) $user->uuid, 'label' => (string) $user->name])->values()->all();
+
+        return ['drivers' => $byRole('bus_driver'), 'conductors' => $byRole('conductor'), 'mechanics' => $byRole('mechanic')];
+    }
+
+    /** Le départ circule sur un parcours figé qui ne correspond plus aux arrêts actifs de la ligne. */
+    private function routeDrifted(Departure $departure): bool
+    {
+        $frozen = array_column($departure->stop_times ?? [], 'stop_uuid');
+        if ($frozen === []) {
+            return false;
+        }
+        $active = $departure->line->stops->filter(fn ($stop): bool => $stop->getRawOriginal('status') === 'active')->pluck('uuid')->all();
+        sort($frozen);
+        sort($active);
+
+        return $frozen !== $active;
     }
 
     /**
