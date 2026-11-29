@@ -5246,7 +5246,7 @@
     }
 
     .search-route select,
-    .search-route input[type="date"] {
+    .search-route input[type='date'] {
         border: 1px solid rgba(255, 255, 255, 0.15);
         color: white;
         background: rgba(255, 255, 255, 0.08);
@@ -5459,7 +5459,8 @@
         right: 0;
     }
 
-    .itinerary-route-stop:is(:hover, :focus-visible) .itinerary-route-stop-label {
+    .itinerary-route-stop:is(:hover, :focus-visible)
+        .itinerary-route-stop-label {
         display: block;
     }
 

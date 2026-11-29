@@ -104,9 +104,7 @@ export function CrewAssignmentDialog({
     const dirty = fields.some(
         ({ field }) => form.data[field] !== (initial[field] ?? ''),
     );
-    const generalErrors = Object.entries(
-        form.errors as Record<string, string>,
-    )
+    const generalErrors = Object.entries(form.errors as Record<string, string>)
         .filter(([key]) => !fields.some(({ field }) => field === key))
         .map(([, message]) => message);
 
@@ -162,8 +160,7 @@ export function CrewAssignmentDialog({
                         <Info className="mt-0.5 size-4 shrink-0 text-gold" />
                         <div className="space-y-0.5">
                             <strong className="block font-bold text-foreground">
-                                Postes distincts, affectation partielle
-                                acceptée
+                                Postes distincts, affectation partielle acceptée
                             </strong>
                             <p className="text-[11px] leading-relaxed text-muted-foreground">
                                 Une même personne ne peut pas occuper deux
@@ -174,67 +171,76 @@ export function CrewAssignmentDialog({
                     </div>
 
                     <div className="grid gap-2.5 sm:grid-cols-2">
-                        {fields.map(({ field, label, hint, icon: Icon, pool }) => {
-                            const taken = fields
-                                .filter((other) => other.field !== field)
-                                .map((other) => form.data[other.field])
-                                .filter(Boolean);
-                            const error = (
-                                form.errors as Record<string, string>
-                            )[field];
+                        {fields.map(
+                            ({ field, label, hint, icon: Icon, pool }) => {
+                                const taken = fields
+                                    .filter((other) => other.field !== field)
+                                    .map((other) => form.data[other.field])
+                                    .filter(Boolean);
+                                const error = (
+                                    form.errors as Record<string, string>
+                                )[field];
 
-                            return (
-                                <div key={field} className="cash-opening-row">
-                                    <div className="cash-opening-row-head">
-                                        <span className="cash-opening-icon">
-                                            <Icon className="size-4" />
-                                        </span>
-                                        <div>
-                                            <strong>{label}</strong>
-                                            <small>{hint}</small>
+                                return (
+                                    <div
+                                        key={field}
+                                        className="cash-opening-row"
+                                    >
+                                        <div className="cash-opening-row-head">
+                                            <span className="cash-opening-icon">
+                                                <Icon className="size-4" />
+                                            </span>
+                                            <div>
+                                                <strong>{label}</strong>
+                                                <small>{hint}</small>
+                                            </div>
                                         </div>
+                                        <label className="field">
+                                            <span className="sr-only">
+                                                {label}
+                                            </span>
+                                            <select
+                                                value={form.data[field]}
+                                                aria-invalid={
+                                                    error ? true : undefined
+                                                }
+                                                onChange={(e) =>
+                                                    form.setData(
+                                                        field,
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                className="control w-full"
+                                            >
+                                                <option value="">
+                                                    Non affecté
+                                                </option>
+                                                {options[pool]
+                                                    .filter(
+                                                        (person) =>
+                                                            !taken.includes(
+                                                                person.uuid,
+                                                            ),
+                                                    )
+                                                    .map((person) => (
+                                                        <option
+                                                            key={person.uuid}
+                                                            value={person.uuid}
+                                                        >
+                                                            {person.label}
+                                                        </option>
+                                                    ))}
+                                            </select>
+                                            {error && (
+                                                <small className="field-error-text">
+                                                    {error}
+                                                </small>
+                                            )}
+                                        </label>
                                     </div>
-                                    <label className="field">
-                                        <span className="sr-only">{label}</span>
-                                        <select
-                                            value={form.data[field]}
-                                            aria-invalid={error ? true : undefined}
-                                            onChange={(e) =>
-                                                form.setData(
-                                                    field,
-                                                    e.target.value,
-                                                )
-                                            }
-                                            className="control w-full"
-                                        >
-                                            <option value="">
-                                                Non affecté
-                                            </option>
-                                            {options[pool]
-                                                .filter(
-                                                    (person) =>
-                                                        !taken.includes(
-                                                            person.uuid,
-                                                        ),
-                                                )
-                                                .map((person) => (
-                                                    <option
-                                                        key={person.uuid}
-                                                        value={person.uuid}
-                                                    >
-                                                        {person.label}
-                                                    </option>
-                                                ))}
-                                        </select>
-                                        {error && (
-                                            <small className="field-error-text">
-                                                {error}
-                                            </small>
-                                        )}
-                                    </label>
-                                </div>
-                            );
-                        })}
+                                );
+                            },
+                        )}
                     </div>
 
                     {generalErrors.length > 0 && (
@@ -271,9 +277,7 @@ export function CrewAssignmentDialog({
                                 className="size-4 motion-safe:animate-spin"
                             />
                         )}
-                        {form.processing
-                            ? 'Enregistrement…'
-                            : 'Enregistrer'}
+                        {form.processing ? 'Enregistrement…' : 'Enregistrer'}
                     </button>
                 </div>
             </section>
