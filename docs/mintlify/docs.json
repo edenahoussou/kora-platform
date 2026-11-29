@@ -50,6 +50,13 @@
                 ]
               },
               {
+                "group": "Colis passager",
+                "icon": "box",
+                "pages": [
+                  "guides/parcel-passenger-flow"
+                ]
+              },
+              {
                 "group": "Compte & sécurité",
                 "icon": "shield",
                 "pages": [
