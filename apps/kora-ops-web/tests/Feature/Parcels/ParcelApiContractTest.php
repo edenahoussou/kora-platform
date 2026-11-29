@@ -148,6 +148,17 @@ it('exposes only the public tracking contract and keeps PII out of reference and
     expect($revoked->getContent())->not->toContain('Destinataire privé');
 });
 
+it('returns a neutral 404 on unknown public tracking routes', function (): void {
+    $unknownReference = $this->getJson('/api/v1/parcels/tracking/KC-20260101-99999')->assertNotFound();
+    $unknownToken = $this->getJson('/api/v1/parcels/shared/'.str_repeat('a', 48))->assertNotFound();
+
+    foreach ([$unknownReference, $unknownToken] as $response) {
+        expect($response->json('message'))->toBe('Not Found')
+            ->and($response->getContent())->not->toContain('App\\\\Modules\\\\Parcels')
+            ->and($response->getContent())->not->toContain('No query results');
+    }
+});
+
 it('keeps holder creation idempotent and exposes only UUIDs and public references', function (): void {
     extract(apiParcelScenario());
     Sanctum::actingAs($sender);

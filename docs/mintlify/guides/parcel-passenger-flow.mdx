@@ -166,7 +166,7 @@ Deux opérations seulement exigent une clé d'idempotence : la création du coli
 | --- | --- | --- |
 | `401` | Jeton absent ou expiré | Reconnecter, puis reprendre |
 | `403` | Permission `parcels.customer` manquante, ou document non autorisé | Message explicite, pas de boucle de retry |
-| `404` | Colis inexistant ou non accessible | « Envoi introuvable » sans détail |
+| `404` | Colis inexistant ou non accessible. Sur le suivi public, la réponse est toujours `{"message":"Not Found"}`, sans indice sur l'existence du colis | « Envoi introuvable » sans détail |
 | `409` | Conflit : montant, rejeu incohérent, paiement en cours, colis non payable | Message métier précis, avec l'action possible |
 | `422` | Validation : corridor fermé, poids hors bornes, champ manquant | Erreur sur le champ concerné |
 | `429` | Limite de débit atteinte | Attendre et réessayer, sans relance en boucle |
