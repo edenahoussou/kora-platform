@@ -5,6 +5,7 @@ use App\Modules\IdentityAccess\Data\UserStatus;
 use App\Modules\IdentityAccess\Models\UserSocialAccount;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Facades\Hash;
+use Inertia\Testing\AssertableInertia;
 use Laravel\Socialite\Contracts\Factory as SocialiteFactory;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as SocialiteUser;
@@ -328,3 +329,52 @@ it('maps a refused provider authorisation to a readable error', function (): voi
 
     expect(User::query()->count())->toBe(0);
 });
+
+it('authenticates with facebook and tiktok using credentials saved from the administration page', function (string $provider, string $label): void {
+    // Environnement vide : seule la configuration enregistrée par l'admin compte.
+    config([
+        "services.$provider.client_id" => null,
+        "services.$provider.client_secret" => null,
+    ]);
+
+    $admin = User::factory()->create();
+    $admin->assignRole('system_admin');
+
+    // Avant toute saisie en admin : le fournisseur est bien considéré comme absent.
+    $this->postJson('/api/v1/auth/oauth/token', oauthPayload(['provider' => $provider, 'device_name' => $label.' OPS']))
+        ->assertStatus(503)
+        ->assertJsonPath('error.code', 'provider_not_configured');
+
+    $this->actingAs($admin)
+        ->patch(route('administration.settings.integrations.update'), [
+            'values' => [
+                $provider.'OauthClientId' => 'ops-'.$provider.'-id',
+                $provider.'OauthClientSecret' => 'ops-'.$provider.'-secret',
+                $provider.'OauthRedirect' => '/api/v1/auth/oauth/'.$provider.'/callback',
+            ],
+        ])
+        ->assertRedirect();
+
+    $this->get(route('administration.settings.integrations'))
+        ->assertSuccessful()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('snapshot.values.'.$provider.'OauthClientId', 'ops-'.$provider.'-id')
+            ->where('snapshot.values.'.$provider.'OauthClientSecret', true),
+        );
+
+    mockSocialiteUser($provider, $provider.'-admin-account', 'admin.'.$provider.'@example.com', 'Compte '.$label);
+
+    $this->postJson('/api/v1/auth/oauth/token', oauthPayload([
+        'provider' => $provider,
+        'device_name' => $label.' OPS',
+        'device_fingerprint' => str_repeat('b', 24),
+    ]))
+        ->assertCreated()
+        ->assertJsonPath('data.user.email', 'admin.'.$provider.'@example.com');
+
+    expect(config('services.'.$provider.'.client_id'))->toBe('ops-'.$provider.'-id')
+        ->and(config('services.'.$provider.'.client_secret'))->toBe('ops-'.$provider.'-secret');
+})->with([
+    'facebook' => ['facebook', 'Facebook'],
+    'tiktok' => ['tiktok', 'TikTok'],
+]);

@@ -2840,7 +2840,7 @@ export default function SettingsPage({
             )}
             {renderIntegrationGroup(
                 'Autres intégrations',
-                'Connexions OAuth des fournisseurs sociaux.',
+                'Connexions OAuth des fournisseurs sociaux. Les valeurs saisies ici priment sur les variables d’environnement ; sans Client ID et secret, l’API refuse la connexion avec une erreur 503 explicite.',
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     {renderIntegrationCard(
                         'googleOauth',
