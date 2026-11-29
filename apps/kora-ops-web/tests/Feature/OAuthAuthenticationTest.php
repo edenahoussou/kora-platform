@@ -47,6 +47,17 @@ function oauthPayload(array $overrides = []): array
 
 beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
+
+    // Identifiants de test : les trois fournisseurs sont considérés comme
+    // configurés sauf lorsque le test les efface explicitement pour
+    // vérifier le comportement « non configuré ».
+    foreach (['google', 'facebook', 'tiktok'] as $provider) {
+        config([
+            "services.$provider.client_id" => $provider.'-test-client-id',
+            "services.$provider.client_secret" => $provider.'-test-client-secret',
+            "services.$provider.redirect" => "/api/v1/auth/oauth/$provider/callback",
+        ]);
+    }
 });
 
 it('creates a new user on first oauth login and returns a sanctum token', function (): void {
@@ -224,4 +235,96 @@ it('registers a trusted device on oauth login', function (): void {
 
     expect($user->devices)->toHaveCount(1)
         ->and($user->devices->first()->trusted_at)->not->toBeNull();
+});
+
+it('creates a passenger account on a first facebook login', function (): void {
+    mockSocialiteUser('facebook', 'fb-first-001', 'facebook.first@example.com', 'Awa Facebook');
+
+    $this->postJson('/api/v1/auth/oauth/token', oauthPayload(['provider' => 'facebook']))
+        ->assertCreated()
+        ->assertJsonPath('data.user.email', 'facebook.first@example.com')
+        ->assertJsonPath('data.user.status', 'active');
+
+    $user = User::query()->where('email', 'facebook.first@example.com')->firstOrFail();
+
+    expect($user->hasRole('passenger'))->toBeTrue()
+        ->and(UserSocialAccount::query()->where('provider', 'facebook')->where('provider_user_id', 'fb-first-001')->count())->toBe(1);
+});
+
+it('creates a passenger account on a first tiktok login', function (): void {
+    mockSocialiteUser('tiktok', 'tt-first-001', 'tiktok.first@example.com', 'Koffi TikTok');
+
+    $this->postJson('/api/v1/auth/oauth/token', oauthPayload(['provider' => 'tiktok']))
+        ->assertCreated()
+        ->assertJsonPath('data.user.email', 'tiktok.first@example.com');
+
+    $account = UserSocialAccount::query()
+        ->where('provider', 'tiktok')
+        ->where('provider_user_id', 'tt-first-001')
+        ->firstOrFail();
+
+    expect($account->user->hasRole('passenger'))->toBeTrue();
+});
+
+it('reconnects the same account twice without creating a duplicate', function (string $provider, string $providerId, string $email): void {
+    mockSocialiteUser($provider, $providerId, $email, 'Reconnect User');
+
+    $first = $this->postJson('/api/v1/auth/oauth/token', oauthPayload(['provider' => $provider]))
+        ->assertCreated()
+        ->json('data.user.uuid');
+
+    mockSocialiteUser($provider, $providerId, $email, 'Reconnect User');
+
+    $second = $this->postJson('/api/v1/auth/oauth/token', oauthPayload(['provider' => $provider]))
+        ->assertOk()
+        ->json('data.user.uuid');
+
+    expect($second)->toBe($first)
+        ->and(User::query()->where('email', $email)->count())->toBe(1)
+        ->and(UserSocialAccount::query()->where('provider', $provider)->where('provider_user_id', $providerId)->count())->toBe(1);
+})->with([
+    'facebook' => ['facebook', 'fb-reconnect-001', 'fb.reconnect@example.com'],
+    'tiktok' => ['tiktok', 'tt-reconnect-001', 'tt.reconnect@example.com'],
+]);
+
+it('rejects a tiktok profile without email with a business error', function (): void {
+    mockSocialiteUser('tiktok', 'tt-no-email', null, 'TikTok Sans Email', null, 'sansemail');
+
+    $this->postJson('/api/v1/auth/oauth/token', oauthPayload(['provider' => 'tiktok']))
+        ->assertUnprocessable()
+        ->assertJsonPath('error.code', 'email_required');
+
+    expect(User::query()->count())->toBe(0)
+        ->and(UserSocialAccount::query()->count())->toBe(0);
+});
+
+it('returns an actionable error when the provider has no credentials', function (string $provider, string $label): void {
+    // Aucun identifiant : ni en base, ni en environnement.
+    config([
+        "services.$provider.client_id" => null,
+        "services.$provider.client_secret" => null,
+    ]);
+
+    Socialite::shouldReceive('driver')->never();
+
+    $this->postJson('/api/v1/auth/oauth/token', oauthPayload(['provider' => $provider]))
+        ->assertStatus(503)
+        ->assertJsonPath('error.code', 'provider_not_configured')
+        ->assertJsonPath('error.provider', $provider)
+        ->assertJsonPath('error.message', "La connexion avec $label n'est pas configurée sur cet environnement. Renseignez le Client ID et le Client secret dans KORA OPS → Paramétrage → Intégrations.");
+})->with([
+    'facebook' => ['facebook', 'Facebook'],
+    'tiktok' => ['tiktok', 'TikTok'],
+]);
+
+it('maps a refused provider authorisation to a readable error', function (): void {
+    Socialite::shouldReceive('driver')
+        ->with('facebook')
+        ->andThrow(new RuntimeException('Access denied by user'));
+
+    $this->postJson('/api/v1/auth/oauth/token', oauthPayload(['provider' => 'facebook']))
+        ->assertUnprocessable()
+        ->assertJsonPath('error.code', 'invalid_oauth_token');
+
+    expect(User::query()->count())->toBe(0);
 });

@@ -9,9 +9,9 @@ use App\Modules\IdentityAccess\Data\OAuthProvider;
 use App\Modules\IdentityAccess\Data\UserStatus;
 use App\Modules\IdentityAccess\Exceptions\AuthSuspendedException;
 use App\Modules\IdentityAccess\Exceptions\OAuthEmailRequiredException;
+use App\Modules\IdentityAccess\Exceptions\OAuthProviderNotConfiguredException;
 use App\Modules\IdentityAccess\Jobs\SendAccountWelcomeJob;
 use App\Modules\IdentityAccess\Models\UserSocialAccount;
-use App\Modules\Settings\Settings\IntegrationsSettings;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
@@ -23,6 +23,7 @@ class AuthSocialService
     public function __construct(
         private IssueDeviceTokenAction $issueDeviceToken,
         private UpsertTrustedDeviceAction $upsertTrustedDevice,
+        private OAuthProviderConfigurator $configurator,
     ) {}
 
     /**
@@ -38,28 +39,16 @@ class AuthSocialService
      * @return array{user: User, device: mixed, token: string, token_expires_at: CarbonInterface|null, created: bool}
      *
      * @throws AuthSuspendedException Si le compte est suspendu.
+     * @throws OAuthProviderNotConfiguredException Si le fournisseur n'a pas encore d'identifiants.
      * @throws Throwable Si le token OAuth est invalide ou le provider injoignable.
      */
     public function loginWithOAuth(array $input): array
     {
-        $settings = app(IntegrationsSettings::class);
-        config([
-            'services.google' => [
-                'client_id' => $settings->googleOauthClientId,
-                'client_secret' => $settings->googleOauthClientSecret,
-                'redirect' => $settings->googleOauthRedirect,
-            ],
-            'services.facebook' => [
-                'client_id' => $settings->facebookOauthClientId,
-                'client_secret' => $settings->facebookOauthClientSecret,
-                'redirect' => $settings->facebookOauthRedirect,
-            ],
-            'services.tiktok' => [
-                'client_id' => $settings->tiktokOauthClientId,
-                'client_secret' => $settings->tiktokOauthClientSecret,
-                'redirect' => $settings->tiktokOauthRedirect,
-            ],
-        ]);
+        if (! $this->configurator->isConfigured($input['provider'])) {
+            throw new OAuthProviderNotConfiguredException($input['provider']);
+        }
+
+        $this->configurator->applyToSocialite($input['provider']);
 
         $socialUser = Socialite::driver($input['provider']->value)
             ->userFromToken($input['provider_token']); // @phpstan-ignore-line — userFromToken() est défini sur Two\Provider, pas sur l'interface Provider

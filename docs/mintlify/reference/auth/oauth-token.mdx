@@ -7,6 +7,12 @@ authMethod: none
 
 Les passagers peuvent créer un compte ou se connecter via **Google**, **Facebook** ou **TikTok** sans OTP. L'app mobile authentifie via le SDK natif, récupère un access token, et l'échange contre une session KORA.
 
+## Prérequis côté serveur
+
+Chaque fournisseur doit être activé dans **KORA OPS → Administration → Paramétrage → Intégrations** avec un **Client ID** et un **Client secret**. Un fournisseur incomplet est refusé à l'enregistrement, et un appel sur un fournisseur non configuré renvoie `503 provider_not_configured` : le mobile doit alors afficher un message d'indisponibilité plutôt que de retenter l'échange.
+
+Le mobile n'envoie jamais le Client secret : uniquement l'access token obtenu via le SDK natif.
+
 ## Paramètres
 
 <ParamField body="provider" type="string" required>
@@ -35,7 +41,7 @@ Les passagers peuvent créer un compte ou se connecter via **Google**, **Faceboo
 
 <RequestExample>
 
-```bash cURL
+```bash cURL — Google
 curl -X POST https://staging.koraexpress.app/api/v1/auth/oauth/token \
   -H 'Content-Type: application/json' \
   -d '{
@@ -47,11 +53,35 @@ curl -X POST https://staging.koraexpress.app/api/v1/auth/oauth/token \
   }'
 ```
 
+```bash cURL — Facebook
+curl -X POST https://staging.koraexpress.app/api/v1/auth/oauth/token \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "provider": "facebook",
+    "provider_token": "EAAGm0PX4ZCpsBA...",
+    "device_name": "Samsung Galaxy S24",
+    "platform": "android",
+    "device_fingerprint": "f6e5d4c3b2a1f6e5d4c3b2a1f6e5"
+  }'
+```
+
+```bash cURL — TikTok
+curl -X POST https://staging.koraexpress.app/api/v1/auth/oauth/token \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "provider": "tiktok",
+    "provider_token": "act.example1234.0500-1b2c3d...",
+    "device_name": "iPhone 15 Pro",
+    "platform": "ios",
+    "device_fingerprint": "9a8b7c6d5e4f3a2b9a8b7c6d5e4f"
+  }'
+```
+
 ```javascript JavaScript
 const res = await fetch('https://staging.koraexpress.app/api/v1/auth/oauth/token', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ provider: 'google', provider_token, device_name, platform, device_fingerprint }),
+  body: JSON.stringify({ provider, provider_token, device_name, platform, device_fingerprint }),
 });
 const { data } = await res.json();
 ```
@@ -66,14 +96,12 @@ const data: AuthSession = (await res.json()).data;
 ```
 
 ```dart Dart
-// 1. Authentifier via le SDK natif Google
-final GoogleSignInAccount? account = await GoogleSignIn().signIn();
-final GoogleSignInAuthentication auth = await account!.authentication;
-
+// 1. Authentifier via le SDK natif du provider (Google, Facebook ou TikTok)
+//    puis récupérer l'access token du provider.
 // 2. Échanger contre une session KORA
 final res = await dio.post('/api/v1/auth/oauth/token', data: {
-  'provider': 'google',
-  'provider_token': auth.accessToken,
+  'provider': 'facebook',
+  'provider_token': providerAccessToken,
   'device_name': 'Samsung Galaxy S24',
   'platform': 'android',
   'device_fingerprint': 'f6e5d4c3b2a1f6e5d4c3b2a1f6e5',
@@ -114,34 +142,76 @@ final token = res.data['data']['token'];
 }
 ```
 
-```json 422 — Jeton invalide
+```json 200 — Utilisateur existant
+{
+  "data": {
+    "token": "3|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef",
+    "token_type": "Bearer",
+    "expires_at": "2026-08-27T13:05:00.000Z",
+    "user": {
+      "uuid": "977e5426-8d13-3824-86aa-b092f8ae52c5",
+      "name": "Aïcha Hounkpè",
+      "email": "aicha.hounkpe@gmail.com",
+      "phone": null,
+      "country_code": null,
+      "birth_date": null,
+      "avatar_url": "https://staging.koraexpress.app/media/avatars/123/thumb.jpg",
+      "status": "active",
+      "permissions": ["bookings.create", "bookings.view-own", "tickets.view"]
+    },
+    "device": {
+      "uuid": "a3091549-9179-454e-8440-58179f2208df",
+      "name": "Samsung Galaxy S24",
+      "platform": "android",
+      "trusted_at": "2026-08-17T13:05:00.000Z",
+      "last_seen_at": "2026-08-17T13:05:00.000Z",
+      "status": "active"
+    }
+  }
+}
+```
+
+```json 422 — Jeton invalide ou autorisation refusée
 { "error": { "code": "invalid_oauth_token", "message": "Le jeton OAuth fourni n'est pas valide ou a expiré." } }
 ```
 
 ```json 422 — Email manquant
-{ "error": { "code": "email_required", "message": "Le fournisseur OAuth n'a pas retourné d'adresse email." } }
+{ "error": { "code": "email_required", "message": "Le fournisseur OAuth n'a pas retourné d'adresse email. Un email est obligatoire pour créer un compte KORA." } }
 ```
 
 ```json 403 — Compte suspendu
 { "error": { "code": "account_suspended", "message": "Le compte est suspendu. Contactez le support." } }
 ```
 
+```json 503 — Fournisseur non configuré
+{
+  "error": {
+    "code": "provider_not_configured",
+    "message": "La connexion avec TikTok n'est pas configurée sur cet environnement. Renseignez le Client ID et le Client secret dans KORA OPS → Paramétrage → Intégrations.",
+    "provider": "tiktok"
+  }
+}
+```
+
 </ResponseExample>
 
 ## Providers supportés
 
-| Provider | Valeur `provider` | SDK Flutter |
-|----------|-------------------|------------|
-| Google | `google` | `google_sign_in` |
-| Facebook | `facebook` | `flutter_facebook_auth` |
-| TikTok | `tiktok` | `tiktok_login` |
+| Provider | Valeur `provider` | SDK Flutter | Email garanti |
+|----------|-------------------|------------|---------------|
+| Google | `google` | `google_sign_in` | Oui |
+| Facebook | `facebook` | `flutter_facebook_auth` | Oui si le scope `email` est accordé |
+| TikTok | `tiktok` | `tiktok_login` | Non — voir ci-dessous |
+
+TikTok ne retourne pas systématiquement d'adresse email : lorsque le profil n'en contient pas et qu'aucun compte KORA n'est déjà lié, l'API renvoie `422 email_required`. Le mobile doit alors proposer la création de compte par OTP plutôt que de réessayer.
 
 ## Codes de réponse
 
 | Code | Description |
 |------|-------------|
 | `201` | Nouvel utilisateur créé — token émis. |
-| `200` | Utilisateur existant connecté — token émis. |
+| `200` | Utilisateur existant connecté — token émis (aucun doublon de compte). |
 | `403` | `account_suspended`. |
 | `422` | `invalid_oauth_token`, `email_required`, ou validation échouée. |
 | `429` | Rate limit `auth-login` dépassé (5/min). |
+| `503` | `provider_not_configured` — le fournisseur n'a pas d'identifiants sur cet environnement. |
