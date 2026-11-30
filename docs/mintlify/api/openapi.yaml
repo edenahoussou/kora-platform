@@ -11692,6 +11692,7 @@ paths:
                     - fedapay
                     - mtn_momo
                     - kkiapay
+                    - stripe
                 idempotency_key:
                   type: string
                   description: 'Clé d’idempotence de la recharge. Le champ value ne doit pas dépasser 255 caractères.'
