@@ -102,6 +102,23 @@ extension ColisCorridorList on List<ColisCorridor> {
     return hubs;
   }
 
+  /// Les hubs d'arrivée proposés dans [city], pour un départ depuis
+  /// [from].
+  ///
+  /// Le départ compte : deux gares d'une même ville d'arrivée ne sont
+  /// pas forcément desservies depuis le même point de départ.
+  List<ColisHubRef> destinationHubsIn(String city, {required String from}) {
+    final hubs = <ColisHubRef>[];
+    for (final corridor in this) {
+      if (corridor.destination.city != city) continue;
+      if (from.isNotEmpty && corridor.origin.city != from) continue;
+      if (!hubs.any((hub) => hub.uuid == corridor.destination.uuid)) {
+        hubs.add(corridor.destination);
+      }
+    }
+    return hubs;
+  }
+
   /// Le corridor qui relie ces deux hubs, ou `null` s'il n'existe pas.
   ///
   /// C'est son `uuid` qu'attendent le devis et le pré-enregistrement :

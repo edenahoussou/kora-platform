@@ -5,15 +5,21 @@
 // le poids déclaré ne se confond jamais avec la pesée, et aucune
 // référence officielle n'existe avant le paiement.
 
+import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:kora_app_passenger/core/di/injector.dart';
+import 'package:kora_app_passenger/core/error/failures.dart';
 import 'package:kora_app_passenger/core/l10n/app_localization.dart';
 import 'package:kora_app_passenger/core/router/app_router.dart';
 import 'package:kora_app_passenger/features/colis/data/datasources/colis_network_mock.dart';
+import 'package:kora_app_passenger/features/colis/domain/entities/colis_corridor.dart';
+import 'package:kora_app_passenger/features/colis/domain/repositories/colis_repository.dart';
+import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_corridors_cubit.dart';
 import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_draft_cubit.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_contacts_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_content_page.dart';
@@ -35,6 +41,43 @@ Widget _picker(GoRouterState state, CityField field) {
   );
 }
 
+/// Les liaisons que le serveur ouvrirait.
+///
+/// L'écran d'itinéraire ne propose plus que ce que le réseau dessert, et
+/// il lit ses corridors dans l'injecteur. Ce double rejoue donc la grille
+/// de `docs/runbooks/colis-interurbain.md`, avec les identifiants de hub
+/// du catalogue local : les deux façons de composer un brouillon — par
+/// l'écran ou par le cubit — désignent ainsi le même guichet.
+const _kServedPairs = <List<String>>[
+  ['ctn-gare-centrale', 'pkx-gare-nord'],
+  ['ctn-etoile-rouge', 'pkx-gare-nord'],
+  ['ctn-gare-centrale', 'boh-carrefour'],
+  ['ctn-gare-centrale', 'pno-gare'],
+  ['ctn-gare-centrale', 'djo-gare'],
+  ['pkx-gare-nord', 'ctn-gare-centrale'],
+  ['pno-gare', 'ctn-gare-centrale'],
+  ['djo-gare', 'ctn-gare-centrale'],
+];
+
+class _ColisNetwork implements ColisRepository {
+  const _ColisNetwork();
+
+  @override
+  Future<Either<Failure, List<ColisCorridor>>> corridors() async => Right([
+    for (final pair in _kServedPairs)
+      ColisCorridor(
+        uuid: '${pair.first}>${pair.last}',
+        origin: _ref(pair.first),
+        destination: _ref(pair.last),
+      ),
+  ]);
+
+  static ColisHubRef _ref(String id) {
+    final hub = colisHubById(id);
+    return ColisHubRef(uuid: hub.id, city: hub.city, name: hub.name);
+  }
+}
+
 void main() {
   late ColisDraftCubit draft;
 
@@ -43,9 +86,16 @@ void main() {
   setUp(() {
     draft = ColisDraftCubit()
       ..start(senderName: 'Koffi MENSAH', senderPhone: '+229 97 12 34 45');
+
+    getIt.registerFactory<ColisCorridorsCubit>(
+      () => ColisCorridorsCubit(const _ColisNetwork()),
+    );
   });
 
-  tearDown(() => draft.close());
+  tearDown(() async {
+    await draft.close();
+    await getIt.reset();
+  });
 
   Widget wrap(Widget child) =>
       BlocProvider<ColisDraftCubit>.value(value: draft, child: child);
@@ -201,8 +251,11 @@ void main() {
     // le voyageur se présenter au guichet.
     await pumpFlow(tester);
 
+    // Le sélecteur de destination ne propose que ce que l'origine
+    // atteint : la liaison absente ne se compose qu'en changeant
+    // l'origine après coup, sans que la destination soit revalidée.
+    await chooseRoute(tester);
     await chooseHub(tester, slot: 'VILLE ET HUB DE DÉPÔT', city: 'Porto-Novo');
-    await chooseHub(tester, slot: 'VILLE ET HUB DE RETRAIT', city: 'Djougou');
 
     expect(find.text('Liaison non desservie'), findsOneWidget);
     expect(

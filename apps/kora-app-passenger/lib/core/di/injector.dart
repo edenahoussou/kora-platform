@@ -49,6 +49,10 @@ import '../../features/booking/presentation/bloc/seat_hold_bloc.dart';
 import '../../features/booking/presentation/bloc/seats_bloc.dart';
 import '../../features/booking/presentation/bloc/ticket_document_cubit.dart';
 import '../../features/booking/presentation/bloc/tickets_bloc.dart';
+import '../../features/colis/data/datasources/colis_remote_data_source.dart';
+import '../../features/colis/data/repositories/colis_repository_impl.dart';
+import '../../features/colis/domain/repositories/colis_repository.dart';
+import '../../features/colis/presentation/bloc/colis_corridors_cubit.dart';
 import '../../features/colis/presentation/bloc/colis_draft_cubit.dart';
 import '../../features/home/presentation/bloc/home_bloc.dart';
 import '../../features/language/data/datasources/language_local_data_source.dart';
@@ -408,6 +412,22 @@ void _registerBookingFeature() {
   // Un singleton : le brouillon survit aux cinq écrans du parcours
   // d'envoi, et c'est tout son intérêt.
   getIt.registerLazySingleton<ColisDraftCubit>(ColisDraftCubit.new);
+
+  // L'API Colis, en remplacement progressif des simulations. Les
+  // corridors d'abord : tout le parcours en dépend, puisque sans
+  // liaison ouverte il n'y a ni prix à calculer ni envoi à déposer.
+  getIt.registerLazySingleton<ColisRemoteDataSource>(
+    () => ColisRemoteDataSourceImpl(getIt<Dio>()),
+  );
+  getIt.registerLazySingleton<ColisRepository>(
+    () => ColisRepositoryImpl(getIt<ColisRemoteDataSource>()),
+  );
+  // Une fabrique et non un singleton : l'écran d'itinéraire relit le
+  // réseau à chaque ouverture, parce qu'un corridor peut fermer entre
+  // deux envois.
+  getIt.registerFactory<ColisCorridorsCubit>(
+    () => ColisCorridorsCubit(getIt<ColisRepository>()),
+  );
   getIt.registerFactory<AssistanceRequestCubit>(
     () => AssistanceRequestCubit(getIt()),
   );

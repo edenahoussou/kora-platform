@@ -3,12 +3,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/di/injector.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../../booking/domain/entities/city.dart';
 import '../../../home/presentation/pages/city_picker_page.dart';
 import '../../data/datasources/colis_network_mock.dart';
+import '../../domain/entities/colis_corridor.dart';
+import '../bloc/colis_corridors_cubit.dart';
 import '../bloc/colis_draft_cubit.dart';
 import '../widgets/colis_step_scaffold.dart';
 import '../widgets/colis_surface.dart';
@@ -39,22 +42,35 @@ class _ColisRoutePageState extends State<ColisRoutePage> {
   /// remplir.
   Future<void> _pickCity(BuildContext context, {required bool origin}) async {
     final draft = context.read<ColisDraftCubit>().state;
+    final corridors = context.read<ColisCorridorsCubit>().state.corridors;
     final current = origin ? draft.originHub : draft.destinationHub;
+
+    // Les villes viennent des corridors, jamais d'une liste à plat :
+    // une ville de départ n'atteint pas forcément toutes les autres, et
+    // l'ADR 0028 refuse toute substitution de hub. Proposer une
+    // destination que le serveur ne dessert pas ferait venir quelqu'un
+    // au guichet pour rien.
+    final names = origin
+        ? corridors.originCities
+        : corridors.destinationCitiesFrom(draft.originHub?.city ?? '');
 
     final city = await context.push<City>(
       origin ? AppRouter.originPath : AppRouter.destinationPath,
       extra: CityPickerArgs(
-        cities: [for (final name in kColisCities) City.named(name)],
+        cities: [for (final name in names) City.named(name)],
         selected: current == null ? null : City.named(current.city),
         purpose: CityPickerPurpose.parcel,
       ),
     );
     if (city == null || !context.mounted) return;
 
-    final hubs = [
-      for (final hub in kColisHubs)
-        if (hub.city == city.name) hub,
-    ];
+    final refs = origin
+        ? corridors.originHubsIn(city.name)
+        : corridors.destinationHubsIn(
+            city.name,
+            from: draft.originHub?.city ?? '',
+          );
+    final hubs = [for (final ref in refs) _hubOf(ref)];
     if (hubs.isEmpty) return;
 
     // Une seule gare dans la ville : inutile de la faire choisir.
@@ -94,70 +110,139 @@ class _ColisRoutePageState extends State<ColisRoutePage> {
     );
   }
 
+  /// Le hub du serveur, dans la forme que le brouillon sait porter.
+  ///
+  /// Le guichet, le quartier, l'adresse et le téléphone restent vides :
+  /// `GET parcels/corridors` ne publie que l'identifiant, la ville et
+  /// le nom. L'écran tait donc ces lignes plutôt que d'inventer une
+  /// adresse — c'est un manque de contrat, signalé au back.
+  static ColisHub _hubOf(ColisHubRef ref) => ColisHub(
+    id: ref.uuid,
+    city: ref.city,
+    name: ref.name.isEmpty ? ref.city : ref.name,
+    counter: '',
+    zone: '',
+    address: '',
+    phone: '',
+  );
+
   void _choose(ColisHub hub, {required bool origin}) {
     final cubit = context.read<ColisDraftCubit>();
     // L'emplacement à remplir ne se souligne plus : la maquette le dit
     // par la pastille du rail, pleine dès qu'un guichet est retenu, et
     // une bordure dorée en plus brouillait les deux signaux.
     if (origin) {
-      cubit.chooseOrigin(hub.id);
+      cubit.chooseOriginHub(hub);
       return;
     }
-    cubit.chooseDestination(hub.id);
+    cubit.chooseDestinationHub(hub);
+  }
+
+  /// Le corridor composé existe-t-il vraiment ?
+  ///
+  /// C'est le serveur qui tranche dès qu'il a répondu : un hub de
+  /// départ et un hub d'arrivée ne font pas une liaison (ADR 0028).
+  /// Tant que le réseau n'est pas lu — premier affichage, panne —, on
+  /// retombe sur la règle locale plutôt que de bloquer un brouillon
+  /// déjà composé. Une réponse vide, elle, ne dessert rien : les
+  /// sélecteurs ne proposent alors aucune ville, et l'encart le dit.
+  bool _served(ColisCorridorsState network, ColisDraft draft) {
+    if (network.isLoading || network.hasFailed) return draft.isRouteServed;
+
+    final origin = draft.originHub?.id;
+    final destination = draft.destinationHub?.id;
+    if (origin == null || destination == null) return false;
+
+    return network.corridors.between(origin, destination) != null;
   }
 
   @override
   Widget build(BuildContext context) {
+    // Le réseau se relit à chaque ouverture de l'écran : un corridor
+    // peut fermer entre deux envois, et afficher une liaison qui n'est
+    // plus desservie ferait venir quelqu'un au guichet pour rien.
+    return BlocProvider<ColisCorridorsCubit>(
+      create: (_) => getIt<ColisCorridorsCubit>()..load(),
+      child: Builder(builder: _body),
+    );
+  }
+
+  Widget _body(BuildContext context) {
     final l10n = context.l10n;
 
-    return BlocBuilder<ColisDraftCubit, ColisDraft>(
-      builder: (context, draft) {
-        final served = draft.isRouteServed;
+    return BlocBuilder<ColisCorridorsCubit, ColisCorridorsState>(
+      builder: (context, network) => BlocBuilder<ColisDraftCubit, ColisDraft>(
+        builder: (context, draft) {
+          final served = _served(network, draft);
 
-        return ColisStepScaffold(
-          step: 1,
-          stepLabel: l10n.colisStepRoute,
-          title: l10n.colisRouteTitle,
-          subtitle: l10n.colisRouteSubtitle,
-          footer: ColisStepFooter(
-            label: l10n.colisRouteCta,
-            onContinue: served
-                ? () => colisAdvance(context, AppRouter.colisContentPath)
-                : null,
-            onCancel: () => context.go('/colis'),
-          ),
-          children: [
-            _RouteCard(
-              draft: draft,
-              onPickOrigin: () => _pickCity(context, origin: true),
-              onPickDestination: () => _pickCity(context, origin: false),
-              onSwap: context.read<ColisDraftCubit>().swapHubs,
+          return ColisStepScaffold(
+            step: 1,
+            stepLabel: l10n.colisStepRoute,
+            title: l10n.colisRouteTitle,
+            subtitle: l10n.colisRouteSubtitle,
+            footer: ColisStepFooter(
+              label: l10n.colisRouteCta,
+              onContinue: served
+                  ? () => colisAdvance(context, AppRouter.colisContentPath)
+                  : null,
+              onCancel: () => context.go('/colis'),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            if (draft.hasRoute && !served)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                // Aucun transfert implicite, aucun hub de substitution :
-                // l'ADR 0028 refuse de rattraper une liaison absente, et
-                // l'écran doit le dire plutôt que de laisser continuer.
-                child: KoraAlert(
-                  variant: KoraAlertVariant.warning,
-                  icon: Icons.block_rounded,
-                  title: l10n.colisRouteUnservedTitle,
-                  message: l10n.colisRouteUnservedText,
-                ),
+            children: [
+              _RouteCard(
+                draft: draft,
+                onPickOrigin: () => _pickCity(context, origin: true),
+                onPickDestination: () => _pickCity(context, origin: false),
+                onSwap: context.read<ColisDraftCubit>().swapHubs,
               ),
-            ColisNote(
-              // Le bouclier de la maquette, pas l'étincelle : ce qui
-              // est promis ici est une garantie d'acheminement, pas un
-              // tour de magie.
-              icon: Icons.verified_user_outlined,
-              title: l10n.colisAutoAssignTitle,
-              message: l10n.colisAutoAssignText,
-            ),
-          ],
-        );
-      },
+              const SizedBox(height: AppSpacing.sm),
+              // Le réseau n'a rien à proposer : ce n'est pas une panne, et
+              // le dire autrement enverrait appuyer sur « Réessayer » en
+              // boucle.
+              if (network.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: KoraAlert(
+                    variant: KoraAlertVariant.warning,
+                    icon: Icons.near_me_disabled_rounded,
+                    title: l10n.colisRouteNetworkEmptyTitle,
+                    message: l10n.colisRouteNetworkEmptyText,
+                  ),
+                ),
+              if (network.hasFailed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: KoraAlert(
+                    variant: KoraAlertVariant.critical,
+                    icon: Icons.wifi_off_rounded,
+                    title: l10n.colisRouteNetworkFailedTitle,
+                    message: l10n.colisRouteNetworkFailedText,
+                  ),
+                ),
+              if (draft.hasRoute && !served)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  // Aucun transfert implicite, aucun hub de substitution :
+                  // l'ADR 0028 refuse de rattraper une liaison absente, et
+                  // l'écran doit le dire plutôt que de laisser continuer.
+                  child: KoraAlert(
+                    variant: KoraAlertVariant.warning,
+                    icon: Icons.block_rounded,
+                    title: l10n.colisRouteUnservedTitle,
+                    message: l10n.colisRouteUnservedText,
+                  ),
+                ),
+              ColisNote(
+                // Le bouclier de la maquette, pas l'étincelle : ce qui
+                // est promis ici est une garantie d'acheminement, pas un
+                // tour de magie.
+                icon: Icons.verified_user_outlined,
+                title: l10n.colisAutoAssignTitle,
+                message: l10n.colisAutoAssignText,
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -486,19 +571,23 @@ class _HubTile extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      hub.counter,
-                      style: AppTextStyles.caption(koraColors.textMuted),
-                    ),
+                    if (hub.counter.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        hub.counter,
+                        style: AppTextStyles.caption(koraColors.textMuted),
+                      ),
+                    ],
                     // Le quartier et le rang du hub : c'est ce qui
                     // distingue deux gares d'une même ville quand on
                     // ne connaît que leur nom.
-                    const SizedBox(height: 2),
-                    Text(
-                      hub.zone,
-                      style: AppTextStyles.caption(koraColors.textMuted),
-                    ),
+                    if (hub.zone.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        hub.zone,
+                        style: AppTextStyles.caption(koraColors.textMuted),
+                      ),
+                    ],
                     const SizedBox(height: 2),
                     // Le réseau dépasse le Bénin : une gare de Lomé ne
                     // se choisit pas par inadvertance.

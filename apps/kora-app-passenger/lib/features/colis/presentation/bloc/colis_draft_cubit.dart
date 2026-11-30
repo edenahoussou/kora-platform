@@ -64,6 +64,8 @@ class ColisDraft extends Equatable {
     this.stage = ColisDraftStage.draft,
     this.originHubId,
     this.destinationHubId,
+    this.originHubRef,
+    this.destinationHubRef,
     this.nature = ColisNature.documents,
     this.content = '',
     this.declaredValue = 0,
@@ -84,6 +86,15 @@ class ColisDraft extends Equatable {
 
   final String? originHubId;
   final String? destinationHubId;
+
+  /// Le hub tel que l'API l'a rendu, quand il en vient.
+  ///
+  /// Les simulations rangeaient les hubs dans une table locale, et un
+  /// identifiant suffisait à les retrouver. Un hub du serveur n'est
+  /// dans aucune table : il voyage donc avec le brouillon. Nul tant
+  /// que l'écran concerné lit encore la simulation.
+  final ColisHub? originHubRef;
+  final ColisHub? destinationHubRef;
 
   /// La catégorie déclarée : elle commande l'inspection au guichet.
   final ColisNature nature;
@@ -146,9 +157,10 @@ class ColisDraft extends Equatable {
       : '${recipientCountry.code} ${recipientPhone.trim()}';
 
   ColisHub? get originHub =>
-      originHubId == null ? null : colisHubById(originHubId!);
+      originHubRef ?? (originHubId == null ? null : colisHubById(originHubId!));
   ColisHub? get destinationHub =>
-      destinationHubId == null ? null : colisHubById(destinationHubId!);
+      destinationHubRef ??
+      (destinationHubId == null ? null : colisHubById(destinationHubId!));
 
   /// Le poids qui fait foi pour le prix : la balance si elle a parlé,
   /// la déclaration sinon.
@@ -216,6 +228,8 @@ class ColisDraft extends Equatable {
     ColisDraftStage? stage,
     String? originHubId,
     String? destinationHubId,
+    ColisHub? originHubRef,
+    ColisHub? destinationHubRef,
     ColisNature? nature,
     String? content,
     int? declaredValue,
@@ -234,6 +248,8 @@ class ColisDraft extends Equatable {
     return ColisDraft(
       stage: stage ?? this.stage,
       originHubId: originHubId ?? this.originHubId,
+      originHubRef: originHubRef ?? this.originHubRef,
+      destinationHubRef: destinationHubRef ?? this.destinationHubRef,
       destinationHubId: destinationHubId ?? this.destinationHubId,
       nature: nature ?? this.nature,
       content: content ?? this.content,
@@ -257,6 +273,8 @@ class ColisDraft extends Equatable {
     stage,
     originHubId,
     destinationHubId,
+    originHubRef,
+    destinationHubRef,
     nature,
     content,
     declaredValue,
@@ -292,12 +310,21 @@ class ColisDraftCubit extends Cubit<ColisDraft> {
   void chooseDestination(String hubId) =>
       emit(state.copyWith(destinationHubId: hubId));
 
+  /// Retient un hub venu de l'API, avec ce que le serveur en dit.
+  void chooseOriginHub(ColisHub hub) =>
+      emit(state.copyWith(originHubId: hub.id, originHubRef: hub));
+
+  void chooseDestinationHub(ColisHub hub) =>
+      emit(state.copyWith(destinationHubId: hub.id, destinationHubRef: hub));
+
   /// Échange départ et arrivée — le retour est le cas le plus courant.
   void swapHubs() => emit(
     ColisDraft(
       stage: state.stage,
       originHubId: state.destinationHubId,
       destinationHubId: state.originHubId,
+      originHubRef: state.destinationHubRef,
+      destinationHubRef: state.originHubRef,
       nature: state.nature,
       content: state.content,
       declaredValue: state.declaredValue,

@@ -402,6 +402,15 @@ class AppLocalization {
   String get colisOriginHub => translate('colis_origin_hub');
   String get colisDestinationHub => translate('colis_destination_hub');
   String get colisHubPlaceholder => translate('colis_hub_placeholder');
+  String get colisRouteNetworkEmptyTitle =>
+      translate('colis_route_network_empty_title');
+  String get colisRouteNetworkEmptyText =>
+      translate('colis_route_network_empty_text');
+  String get colisRouteNetworkFailedTitle =>
+      translate('colis_route_network_failed_title');
+  String get colisRouteNetworkFailedText =>
+      translate('colis_route_network_failed_text');
+
   String get colisRouteUnservedTitle => translate('colis_route_unserved_title');
   String get colisRouteUnservedText => translate('colis_route_unserved_text');
   String get colisAutoAssignTitle => translate('colis_auto_assign_title');

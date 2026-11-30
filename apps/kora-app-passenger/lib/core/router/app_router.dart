@@ -96,6 +96,7 @@ import '../../features/welcome/presentation/pages/onboarding_page.dart';
 import '../../features/welcome/presentation/pages/splash_page.dart';
 import '../../features/welcome/presentation/pages/welcome_page.dart';
 import '../di/injector.dart';
+import '../env/app_env.dart';
 import '../l10n/app_localization.dart';
 import 'auth_flow_navigator.dart';
 
@@ -1129,7 +1130,8 @@ class AppRouter {
 /// L'onglet Voyages dans la barre du bas, dans l'ordre des branches.
 const int _voyagesBranch = 1;
 
-/// L'onglet Colis, présent dans la barre mais sans écran à ouvrir.
+/// L'onglet Colis, présent dans la barre mais sans écran à ouvrir en
+/// production.
 const int _colisBranch = 2;
 
 /// Le `Scaffold` commun à tous les onglets : il porte la [KoraBottomNav]
@@ -1166,10 +1168,11 @@ class _ScaffoldWithNavBar extends StatelessWidget {
           ],
           currentIndex: navigationShell.currentIndex,
           onTap: (index) {
-            // Colis s'annonce sans s'ouvrir : tant que le module n'est pas
-            // livré, l'appui ne mène nulle part plutôt que sur un écran
-            // qu'on ne veut pas encore montrer.
-            if (index == _colisBranch) return;
+            // Colis s'annonce sans s'ouvrir en production : tant que le
+            // module n'est pas livré, l'appui n'y mène nulle part plutôt
+            // que sur un écran qu'on ne veut pas encore montrer. Hors
+            // production, la porte s'ouvre pour voir l'écran réel.
+            if (index == _colisBranch && !AppEnv.current.opensColis) return;
 
             // Ouvrir Voyages relit les billets : l'émission suit le
             // paiement de quelques secondes, et la branche garde son

@@ -4,6 +4,7 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/app_env.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/widgets/section_title.dart';
@@ -167,14 +168,17 @@ class _HomeContent extends StatelessWidget {
               // promettre de l'ouvrir.
               onTap: null,
             ),
-            // Colis a son écran, mais le module n'ouvre pas encore : la
-            // tuile l'annonce sans y mener, comme celle de Ride. Masquer
-            // l'onglet et laisser cette porte ouverte reviendrait à ne
-            // rien masquer du tout.
+            // Colis a son écran, mais le module n'ouvre pas encore en
+            // production : la tuile l'y annonce sans y mener, comme celle
+            // de Ride. Laisser cette porte ouverte pendant que l'onglet
+            // reste fermé reviendrait à ne rien masquer du tout : les
+            // deux suivent donc la même règle.
             QuickAccessItem(
               label: context.l10n.homeQuickParcels,
               icon: _quickIcon(context, KoraNavIconType.parcel),
-              onTap: null,
+              onTap: AppEnv.current.opensColis
+                  ? () => context.go('/colis')
+                  : null,
             ),
             QuickAccessItem(
               label: context.l10n.homeQuickWallet,

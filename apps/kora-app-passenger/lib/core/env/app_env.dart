@@ -51,6 +51,14 @@ class AppEnv {
   bool get isStaging => environment == Environment.staging;
   bool get isProd => environment == Environment.prod;
 
+  /// Le module Colis s'ouvre-t-il ?
+  ///
+  /// L'écran d'itinéraire lit désormais les corridors du serveur, mais
+  /// le réseau n'est pas ouvert : rien n'est promis aux voyageurs en
+  /// production, où l'onglet reste une annonce. Dev et staging ouvrent
+  /// la porte, pour regarder le vrai écran avec les vraies réponses.
+  bool get opensColis => !isProd;
+
   // URLs des déploiements réels (`docs/runbooks/deployment.md`), et non
   // celles de `quickstart.mdx` : `staging-api.korabus.app` et
   // `api.korabus.app` n'existent pas en DNS, une requête vers elles
