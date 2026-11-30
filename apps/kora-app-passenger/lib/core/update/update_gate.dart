@@ -109,11 +109,16 @@ class _UpdateGateState extends State<UpdateGate> with WidgetsBindingObserver {
     // raisons.
     //
     // Elle reste **refusable**, y compris quand le serveur marque la
-    // version obligatoire. Ce que change `mandatory`, c'est l'insistance
-    // et non le verrou : le refus n'est pas retenu, et la proposition
-    // revient au contrôle suivant — reprise au premier plan comprise.
-    // Bloquer l'écran empêcherait d'ouvrir un billet déjà payé, ce que
-    // le ticket interdit.
+    // version obligatoire : bloquer l'écran empêcherait d'ouvrir un
+    // billet déjà payé, ce que le ticket interdit. Ce que change
+    // `mandatory`, c'est le texte, pas le verrou.
+    //
+    // Un refus vaut pour toute la session, release obligatoire comprise
+    // (MEZ-186) : la proposition revient au prochain lancement à froid,
+    // ou tout de suite si le voyageur clique sur l'annonce. La faire
+    // revenir à chaque reprise se vivrait comme du harcèlement, sans
+    // rien imposer de plus — le contrôle du lancement suivant reposera
+    // la question de toute façon.
     final accepted = await KoraDialogs.confirm(
       context,
       title: l10n.updateAvailableTitle,
@@ -126,7 +131,7 @@ class _UpdateGateState extends State<UpdateGate> with WidgetsBindingObserver {
     );
 
     if (!accepted) {
-      if (!release.mandatory) _postponed = true;
+      _postponed = true;
       return;
     }
 

@@ -220,11 +220,6 @@ class _PushListenerState extends State<PushListener> {
   }
 }
 
-/// L'écran vers lequel mène [message], selon ce que le serveur en dit.
-///
-/// Hors de la classe pour être éprouvé sans monter l'application : c'est
-/// la seule règle de cette page qui décide de quelque chose.
-@visibleForTesting
 /// Le `type` que porte l'annonce d'une nouvelle version.
 ///
 /// Le serveur l'envoie au topic de la plateforme : c'est la seule
@@ -235,6 +230,11 @@ const String kUpdateAnnouncementType = 'app_update';
 bool announcesUpdate(PushMessage message) =>
     message.data['type'] == kUpdateAnnouncementType;
 
+/// L'écran vers lequel mène [message], selon ce que le serveur en dit.
+///
+/// Hors de la classe pour être éprouvé sans monter l'application : c'est
+/// la seule règle de cette page qui décide de quelque chose.
+@visibleForTesting
 String pushDestination(PushMessage message) {
   final route = message.route;
   if (route != null && route.startsWith('/')) return route;

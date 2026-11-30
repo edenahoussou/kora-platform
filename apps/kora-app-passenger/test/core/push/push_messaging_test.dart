@@ -8,11 +8,11 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kora_app_passenger/core/env/app_env.dart';
 import 'package:kora_app_passenger/core/push/firebase_configuration.dart';
 import 'package:kora_app_passenger/core/push/push_configuration_store.dart';
 import 'package:kora_app_passenger/core/push/push_gateway.dart';
 import 'package:kora_app_passenger/core/push/push_messaging.dart';
-import 'package:kora_app_passenger/core/env/app_env.dart';
 import 'package:kora_app_passenger/core/push/push_remote_data_source.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
