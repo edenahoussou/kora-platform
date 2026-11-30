@@ -31,7 +31,7 @@ class InitiateTopUpRequest extends FormRequest
         return [
             'amount' => ['required', 'integer', 'min:1'],
             'method' => ['required', 'string', Rule::in(['mobile_money', 'card'])],
-            'provider' => ['required', 'string', Rule::in(['fedapay', 'mtn_momo', 'kkiapay'])],
+            'provider' => ['required', 'string', Rule::in(['fedapay', 'mtn_momo', 'kkiapay', 'stripe'])],
             'idempotency_key' => ['required', 'string', 'max:255'],
             'phone' => [
                 Rule::requiredIf(fn (): bool => $this->input('method') === 'mobile_money' && $this->input('provider') !== 'kkiapay'),

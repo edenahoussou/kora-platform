@@ -99,6 +99,8 @@ const sensitiveKeys = new Set([
     'kkiapayPrivateKey',
     'kkiapaySecretKey',
     'kkiapayWebhookSecret',
+    'stripeSecretKey',
+    'stripeWebhookSecret',
     'mapGoogleApiKey',
     'genukaToken',
     'genukaConnectionId',
@@ -574,6 +576,50 @@ const integrationFields: Record<string, IntegrationFieldDefinition[]> = {
             source: 'Dashboard KKiaPay → Webhook → secret (valeur à inventer, identique ici).',
             secret: true,
             icon: LockKeyhole,
+        },
+    ],
+    stripe: [
+        {
+            key: 'stripePublishableKey',
+            label: 'Clé publique (Publishable key)',
+            hint: 'pk_test_… ou pk_live_… — utilisée par le client s’il initialise Stripe directement.',
+            source: 'Dashboard Stripe → Développeurs → Clés API → Publishable key.',
+            icon: KeyRound,
+        },
+        {
+            key: 'stripeSecretKey',
+            label: 'Clé secrète (Secret key)',
+            hint: 'sk_test_… ou sk_live_… — crée les sessions Checkout et lit leur statut côté serveur.',
+            source: 'Dashboard Stripe → Développeurs → Clés API → Secret key.',
+            secret: true,
+            icon: LockKeyhole,
+            required: true,
+        },
+        {
+            key: 'stripeWebhookSecret',
+            label: 'Secret de signature webhook',
+            hint: 'whsec_… — vérifie l’en-tête Stripe-Signature. Seule confirmation fiable du paiement.',
+            source: 'Dashboard Stripe → Développeurs → Webhooks → endpoint /api/v1/payments/webhook/stripe → Signing secret.',
+            secret: true,
+            icon: LockKeyhole,
+            required: true,
+        },
+        {
+            key: 'stripeSuccessUrl',
+            label: 'URL de retour après paiement',
+            hint: 'Page où Stripe renvoie le client après un paiement réussi (le session_id est ajouté automatiquement).',
+            source: 'Page web ou deep link de retour de votre application.',
+            type: 'url',
+            icon: Link2,
+            required: true,
+        },
+        {
+            key: 'stripeCancelUrl',
+            label: 'URL de retour en cas d’abandon',
+            hint: 'Page où Stripe renvoie le client s’il annule le paiement.',
+            source: 'Page web ou deep link d’abandon de votre application.',
+            type: 'url',
+            icon: Link2,
         },
     ],
     mtnMomo: [
@@ -2689,6 +2735,37 @@ export default function SettingsPage({
                         },
                     )}
                     {renderIntegrationCard(
+                        'stripe',
+                        'Stripe (carte)',
+                        'Unique fournisseur de paiement par carte : Checkout hébergé, 3DS géré par Stripe.',
+                        {
+                            enabledKey: 'stripeEnabled',
+                            environmentKey: 'stripeEnvironment',
+                            probeProvider: 'stripe',
+                            result: probeResults.stripe,
+                            icon: CreditCard,
+                            children: (
+                                <div className="mt-5 max-w-xl">
+                                    {selectField(
+                                        'stripeEnvironment',
+                                        'Environnement',
+                                        'Test pour les cartes de test Stripe, live pour l’encaissement réel.',
+                                        [
+                                            {
+                                                value: 'test',
+                                                label: 'Test',
+                                            },
+                                            {
+                                                value: 'live',
+                                                label: 'Live',
+                                            },
+                                        ],
+                                    )}
+                                </div>
+                            ),
+                        },
+                    )}
+                    {renderIntegrationCard(
                         'mtnMomo',
                         'MTN MoMo',
                         'Paiement direct via le protocole Collection MTN MoMo.',
@@ -2703,7 +2780,7 @@ export default function SettingsPage({
                     {renderIntegrationCard(
                         'kkiapay',
                         'KKiaPay',
-                        'Agrégateur widget : Mobile Money, carte et wallet multi-pays.',
+                        'Agrégateur widget : Mobile Money et wallet multi-pays. Le paiement par carte est assuré par Stripe.',
                         {
                             enabledKey: 'kkiapayEnabled',
                             environmentKey: 'kkiapayEnvironment',

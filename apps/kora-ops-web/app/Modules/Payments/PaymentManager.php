@@ -8,6 +8,7 @@ use App\Modules\Payments\Providers\Fake\FakePaymentProvider;
 use App\Modules\Payments\Providers\FedaPayAdapter;
 use App\Modules\Payments\Providers\KKiaPayAdapter;
 use App\Modules\Payments\Providers\MtnMomoAdapter;
+use App\Modules\Payments\Providers\StripeAdapter;
 use App\Modules\Settings\Settings\GeneralSettings;
 use App\Modules\Settings\Settings\IntegrationsSettings;
 use App\Modules\Settings\Settings\WalletSettings;
@@ -33,6 +34,7 @@ class PaymentManager
             'fedapay' => FedaPayAdapter::class,
             'mtn_momo' => MtnMomoAdapter::class,
             'kkiapay' => KKiaPayAdapter::class,
+            'stripe' => StripeAdapter::class,
             'fake' => FakePaymentProvider::class,
         ];
     }
@@ -124,18 +126,24 @@ class PaymentManager
                 'polling_interval_seconds' => 10,
                 'verification' => 'server_verify',
             ];
+            $countries = array_merge($countries, $kkiapayCountries);
+        }
+
+        // Card payments are exclusively settled by Stripe checkout. KKiaPay
+        // and FedaPay are kept for Mobile Money only, so the card method is
+        // enabled only when Stripe itself is configured and active.
+        if ($this->isAvailable('stripe')) {
             $cardProviders[] = [
-                'code' => 'kkiapay',
-                'label' => 'KKiaPay',
+                'code' => 'stripe',
+                'label' => 'Carte bancaire (Stripe)',
                 'enabled' => true,
                 'networks' => [],
-                'countries' => $kkiapayCountries,
+                'countries' => [],
                 'requires' => [],
-                'interaction' => 'sdk_widget',
+                'interaction' => 'redirect',
                 'polling_interval_seconds' => 10,
-                'verification' => 'server_verify',
+                'verification' => 'webhook_or_server_verify',
             ];
-            $countries = array_merge($countries, $kkiapayCountries);
         }
 
         $countries = array_values(array_unique($countries));
@@ -206,6 +214,7 @@ class PaymentManager
             'fedapay' => $settings->fedapayEnabled,
             'mtn_momo' => $settings->mtnMomoEnabled,
             'kkiapay' => $settings->kkiapayEnabled,
+            'stripe' => $settings->stripeEnabled,
             default => false,
         };
 
@@ -234,12 +243,25 @@ class PaymentManager
             throw ValidationException::withMessages(['method' => 'Le mode de paiement n’est pas disponible dans l’application mobile.']);
         }
 
+        if ($method === 'card' && in_array($provider, ['kkiapay', 'fedapay'], true)) {
+            // Card acquiring failed repeatedly on the aggregators: Stripe is
+            // now the single card provider, whatever the client sends.
+            throw ValidationException::withMessages([
+                'provider' => 'Le paiement par carte est traité uniquement par Stripe.',
+            ]);
+        }
+
         if (! $this->supports($provider) || ($provider !== 'fake' && ! $this->isAvailable($provider) && ! app()->environment('testing'))) {
             throw ValidationException::withMessages(['provider' => 'Ce fournisseur de paiement n’est pas configuré ou actif.']);
         }
 
         if ($method === 'card' && ! $this->resolve($provider)->supports($method, $provider)) {
             throw ValidationException::withMessages(['provider' => 'Ce fournisseur ne prend pas en charge le paiement par carte.']);
+        }
+
+        if ($method === 'mobile_money' && $provider === 'stripe') {
+            // Stripe settles cards only: it must never collect Mobile Money.
+            throw ValidationException::withMessages(['provider' => 'Ce fournisseur ne prend pas en charge ce mode de paiement.']);
         }
 
         if ($method !== 'mobile_money') {
@@ -339,6 +361,7 @@ class PaymentManager
             'kkiapay' => filled($settings->kkiapayPublicKey)
                 && filled($settings->kkiapayPrivateKey)
                 && filled($settings->kkiapaySecretKey),
+            'stripe' => filled($settings->stripeSecretKey),
             default => true,
         };
     }

@@ -21,7 +21,7 @@ class InitiatePaymentRequest extends FormRequest
         return [
             'reservation_uuid' => ['required', 'uuid', 'exists:reservations,uuid'],
             'method' => ['required', 'string', Rule::in(['mobile_money', 'card', 'wallet'])],
-            'provider' => ['required_if:method,mobile_money', 'required_if:method,card', 'nullable', 'string', Rule::in(['fedapay', 'mtn_momo', 'kkiapay'])],
+            'provider' => ['required_if:method,mobile_money', 'required_if:method,card', 'nullable', 'string', Rule::in(['fedapay', 'mtn_momo', 'kkiapay', 'stripe'])],
             'idempotency_key' => ['required', 'string', 'max:255'],
             'phone' => [
                 Rule::requiredIf(fn (): bool => $this->input('method') === 'mobile_money' && $this->input('provider') !== 'kkiapay'),

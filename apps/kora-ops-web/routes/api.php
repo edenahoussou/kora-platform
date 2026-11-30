@@ -420,6 +420,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         ->name('payments.webhook.mtn-momo');
     Route::post('payments/webhook/kkiapay', [PaymentController::class, 'webhookKkiapay'])
         ->name('payments.webhook.kkiapay');
+    Route::post('payments/webhook/stripe', [PaymentController::class, 'webhookStripe'])
+        ->middleware('throttle:120,1')
+        ->name('payments.webhook.stripe');
 
     // Provider callback endpoint (redirect or POST after payment processing).
     Route::match(['get', 'post'], 'payments/callback/fedapay', [PaymentController::class, 'callbackFedaPay'])

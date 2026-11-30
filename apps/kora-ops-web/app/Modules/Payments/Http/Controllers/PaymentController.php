@@ -27,6 +27,13 @@ use Illuminate\Support\Str;
  */
 class PaymentController extends Controller
 {
+    /** Stripe events that can move a KORA card payment forward. */
+    private const STRIPE_WEBHOOK_EVENTS = [
+        'checkout.session.completed',
+        'checkout.session.expired',
+        'payment_intent.payment_failed',
+    ];
+
     /**
      * Initiate a payment for a held reservation.
      *
@@ -449,6 +456,41 @@ class PaymentController extends Controller
     }
 
     /**
+     * Stripe webhook endpoint.
+     *
+     * Stripe Checkout is the only card confirmation signal. The signature is
+     * verified with Stripe-Signature, then the checkout session is re-read
+     * server-side: the event body is never trusted as a status source.
+     *
+     * @unauthenticated
+     *
+     * @response 200 scenario="Payment confirmed" {
+     *   "status": "confirmed",
+     *   "payment_uuid": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb80",
+     *   "reservation_uuid": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb70",
+     *   "reservation_status": "paid"
+     * }
+     * @response 200 scenario="Unrelated event ignored" {
+     *   "status": "ignored"
+     * }
+     * @response 400 scenario="Payment reference not found in webhook" {
+     *   "error": "Payment reference not found in webhook."
+     * }
+     * @response 403 scenario="Invalid webhook signature" {
+     *   "error": "Invalid webhook signature."
+     * }
+     * @response 404 scenario="Payment not found" {
+     *   "error": "Payment not found."
+     * }
+     */
+    public function webhookStripe(
+        Request $request,
+        PaymentManager $manager,
+    ): JsonResponse {
+        return $this->processProviderWebhook($request, $manager, 'stripe');
+    }
+
+    /**
      * Process a provider webhook by verifying the signature and confirming the payment.
      */
     private function processProviderWebhook(
@@ -461,6 +503,16 @@ class PaymentController extends Controller
 
         if ($verifiedPayload === null) {
             return response()->json(['error' => 'Invalid webhook signature.'], 403);
+        }
+
+        if ($providerKey === 'stripe') {
+            // Stripe fans out many event types on the same endpoint. Only the
+            // checkout lifecycle changes a KORA payment, and branch transfers
+            // are irrelevant here: acknowledge them so Stripe stops retrying.
+            $event = (string) ($verifiedPayload['event'] ?? '');
+            if (! in_array($event, self::STRIPE_WEBHOOK_EVENTS, true)) {
+                return response()->json(['status' => 'ignored', 'event' => $event]);
+            }
         }
 
         if ($providerKey === 'fedapay') {
@@ -614,7 +666,7 @@ class PaymentController extends Controller
      */
     private function verificationCandidate(Payment $payment, string $providerKey, ?string $transactionId): Payment
     {
-        if ($transactionId === null || ! in_array($providerKey, ['kkiapay', 'fedapay'], true)) {
+        if ($transactionId === null || ! in_array($providerKey, ['kkiapay', 'fedapay', 'stripe'], true)) {
             return $payment;
         }
 
@@ -633,6 +685,12 @@ class PaymentController extends Controller
             'kkiapay' => $payload['transactionId'] ?? null,
             'fedapay' => $payload['id'] ?? null,
             'mtn_momo' => $payload['financialTransactionId'] ?? null,
+            // Only a checkout session id identifies the Stripe object KORA
+            // stores. A payment_intent id is not a session: passing it to
+            // Session::retrieve() would only produce a verification error.
+            'stripe' => data_get($payload, 'data.object') === 'checkout.session'
+                ? data_get($payload, 'data.id')
+                : null,
             default => null,
         };
 

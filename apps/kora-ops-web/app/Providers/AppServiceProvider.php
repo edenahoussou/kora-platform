@@ -48,6 +48,7 @@ use App\Modules\Payments\Models\PaymentRefund;
 use App\Modules\Payments\Providers\FedaPayAdapter;
 use App\Modules\Payments\Providers\KKiaPayAdapter;
 use App\Modules\Payments\Providers\MtnMomoAdapter;
+use App\Modules\Payments\Providers\StripeAdapter;
 use App\Modules\Settings\Contracts\SettingsCoordinator;
 use App\Modules\Settings\Services\DatabaseSettingsCoordinator;
 use App\Modules\Settings\Settings\IntegrationsSettings;
@@ -198,6 +199,19 @@ class AppServiceProvider extends ServiceProvider
                 callbackUrl: $settings->kkiapayCallbackUrl,
                 webhookSecret: $settings->kkiapayWebhookSecret,
                 countries: $settings->kkiapayCountries,
+            );
+        });
+
+        $this->app->bind(StripeAdapter::class, function (): StripeAdapter {
+            $settings = app(IntegrationsSettings::class);
+
+            // OPS values win; config/env is the bootstrap fallback for CI and
+            // fresh environments where nothing was saved yet.
+            return new StripeAdapter(
+                secretKey: (string) ($settings->stripeSecretKey ?? config('services.stripe.secret_key') ?? ''),
+                webhookSecret: $settings->stripeWebhookSecret ?? config('services.stripe.webhook_secret'),
+                successUrl: $settings->stripeSuccessUrl ?? config('services.stripe.success_url'),
+                cancelUrl: $settings->stripeCancelUrl ?? config('services.stripe.cancel_url'),
             );
         });
 

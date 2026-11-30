@@ -45,7 +45,10 @@ it('exposes kkiapay as a widget provider in the catalog', function (): void {
         ->assertJsonPath('data.methods.0.providers.0.interaction', 'sdk_widget')
         ->assertJsonPath('data.methods.0.providers.0.countries', ['BJ', 'TG', 'CI'])
         ->assertJsonPath('data.methods.1.code', 'card')
-        ->assertJsonPath('data.methods.1.enabled', true)
+        // Card acquiring is Stripe-only now: with Stripe disabled the card
+        // method stays hidden even though KKiaPay is active for Mobile Money.
+        ->assertJsonPath('data.methods.1.enabled', false)
+        ->assertJsonPath('data.methods.1.providers', [])
         ->assertJsonMissingPath('data.methods.0.providers.0.private_key');
 });
 
@@ -66,14 +69,14 @@ it('initiates a kkiapay payment and returns the widget configuration', function 
         ->assertJsonPath('data.widget.key', 'kpk-test-public')
         ->assertJsonPath('data.widget.sandbox', true)
         ->assertJsonPath('data.widget.amount', 15000)
-        ->assertJsonPath('data.widget.paymentmethod', ['momo', 'card', 'wallet'])
+        ->assertJsonPath('data.widget.paymentmethod', ['momo', 'wallet'])
         ->assertJsonPath('data.widget.countries', ['BJ', 'TG', 'CI']);
 
     expect($response->json('data.widget.partnerId'))
         ->toBe($response->json('data.uuid'));
 });
 
-it('initiates a card payment through the kkiapay widget', function (): void {
+it('refuses card payments on the kkiapay widget', function (): void {
     $scenario = kkiapayScenario();
     Sanctum::actingAs($scenario['user']);
 
@@ -82,11 +85,9 @@ it('initiates a card payment through the kkiapay widget', function (): void {
         'method' => 'card',
         'provider' => 'kkiapay',
         'idempotency_key' => (string) Str::uuid(),
-    ])->assertCreated()
-        ->assertJsonPath('data.method', 'card')
-        ->assertJsonPath('data.provider', 'kkiapay');
+    ])->assertUnprocessable()->assertJsonValidationErrors('provider');
 
-    $this->assertDatabaseHas('payments', ['method' => 'card', 'provider' => 'kkiapay']);
+    $this->assertDatabaseMissing('payments', ['method' => 'card', 'provider' => 'kkiapay']);
 });
 
 it('rejects card payments on providers that do not support them', function (): void {

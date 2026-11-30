@@ -33,7 +33,8 @@
         "spatie/laravel-health": "^1.40",
         "spatie/laravel-medialibrary": "^11.23",
         "spatie/laravel-permission": "^8.3",
-        "spatie/laravel-settings": "^3.9"
+        "spatie/laravel-settings": "^3.9",
+        "stripe/stripe-php": "^23.1"
     },
     "require-dev": {
         "barryvdh/laravel-debugbar": "^4.4",
