@@ -1216,6 +1216,21 @@ class AppLocalization {
   String get cityPickerStopLead => translate('city_picker_stop_lead');
   String get cityPickerStopAll => translate('city_picker_stop_all');
   String get cityPickerStopAllLead => translate('city_picker_stop_all_lead');
+
+  /// La proposition de mise à jour, là où la boutique ne la fait pas
+  /// elle-même.
+  String get updateAvailableTitle => translate('update_available_title');
+
+  String updateAvailableText(String version) =>
+      _withArgs('update_available_text', {'version': version});
+
+  /// Le même écran, quand le serveur impose la version.
+  String updateRequiredText(String version) =>
+      _withArgs('update_required_text', {'version': version});
+
+  String get updateAction => translate('update_action');
+  String get updateLater => translate('update_later');
+  String get updateStoreFailed => translate('update_store_failed');
   String cityPickerNoResult(String query) =>
       _withArgs('city_picker_no_result', {'query': query});
   String get departuresEyebrow => translate('departures_eyebrow');

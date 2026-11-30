@@ -1,15 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_design_system/flutter_design_system.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../di/injector.dart';
+import '../l10n/app_localization.dart';
 import 'app_update.dart';
+import 'release_catalog.dart';
+import 'update_prompts.dart';
 
-/// Demande à Google Play, une fois par lancement, s'il y a une mise à
-/// jour à installer.
+/// Demande s'il y a une mise à jour à installer, et la propose.
 ///
-/// Ce widget ne dessine rien et n'affiche jamais de message : toute
-/// l'interface vient de Play, qui sait déjà le faire dans la langue du
-/// téléphone. Il se contente de poser la question après la première
-/// image, pour ne pas retarder l'affichage.
+/// Trois moments, et c'est voulu : au **lancement**, parce qu'une version
+/// peut être sortie pendant que l'app dormait ; au **retour au premier
+/// plan**, parce qu'une app mobile reste ouverte des semaines sans être
+/// relancée ; et au **clic sur la notification** qui annonce la version,
+/// parce que ce geste dit qu'on veut la voir.
+///
+/// Sur Android, tout vient de Google Play et ce widget n'affiche rien :
+/// Play sait déjà le faire, dans la langue du téléphone. Sur iOS, Apple
+/// ne publie aucune API de mise à jour en place : c'est l'app qui compare
+/// et qui propose, et « Mettre à jour » ouvre la fiche de la boutique.
+///
+/// Rien de tout cela ne peut empêcher d'utiliser l'application : toute
+/// panne du contrôle se termine en silence.
 class UpdateGate extends StatefulWidget {
   const UpdateGate({required this.child, super.key});
 
@@ -19,19 +34,122 @@ class UpdateGate extends StatefulWidget {
   State<UpdateGate> createState() => _UpdateGateState();
 }
 
-class _UpdateGateState extends State<UpdateGate> {
+class _UpdateGateState extends State<UpdateGate> with WidgetsBindingObserver {
+  /// Vrai dès que le voyageur a répondu « Plus tard ».
+  ///
+  /// Gardé **en mémoire seulement** : il disparaît avec le processus,
+  /// donc la proposition revient au prochain lancement à froid. Le
+  /// stocker sur le disque le ferait taire des semaines, et une version
+  /// corrective ne serait jamais installée.
+  var _postponed = false;
+
+  /// Un contrôle est déjà en vol : deux propositions superposées
+  /// vaudraient deux boîtes de dialogue pour une seule mise à jour.
+  var _checking = false;
+
+  StreamSubscription<void>? _prompts;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
+    // Le clic sur la notification passe outre « Plus tard » : c'est un
+    // geste volontaire, qui dit l'inverse de « pas tout de suite ».
+    _prompts = getIt<UpdatePrompts>().requests.listen(
+      (_) => unawaited(_check(force: true)),
+    );
+
+    // Après la première image : la question ne doit pas retarder
+    // l'affichage.
     WidgetsBinding.instance.addPostFrameCallback((_) => _check());
   }
 
-  Future<void> _check() async {
+  @override
+  void dispose() {
+    unawaited(_prompts?.cancel());
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_check());
+  }
+
+  Future<void> _check({bool force = false}) async {
+    if (_checking || (_postponed && !force)) return;
+    _checking = true;
+
     try {
-      await getIt<AppUpdate>().run();
+      final update = getIt<AppUpdate>();
+
+      // Android d'abord : quand Play prend la main, il occupe l'écran et
+      // il n'y a rien à proposer par-dessus.
+      await update.run();
+
+      final release = await update.storeUpdate();
+      if (release == null || !mounted) return;
+
+      await _propose(release);
     } on Exception {
       // Rien de ce qui touche à la mise à jour ne doit empêcher
       // d'utiliser l'application.
+    } finally {
+      _checking = false;
+    }
+  }
+
+  Future<void> _propose(StoreRelease release) async {
+    final l10n = context.l10n;
+    final version = release.version.toString();
+
+    // La modale de KORA, comme partout ailleurs dans l'app : un dialogue
+    // Material au milieu d'écrans KORA se voit, et pas pour les bonnes
+    // raisons.
+    //
+    // Elle reste **refusable**, y compris quand le serveur marque la
+    // version obligatoire : bloquer l'écran empêcherait d'ouvrir un
+    // billet déjà payé, ce que le ticket interdit. Ce que change
+    // `mandatory`, c'est le texte, pas le verrou.
+    //
+    // Un refus vaut pour toute la session, release obligatoire comprise
+    // (MEZ-186) : la proposition revient au prochain lancement à froid,
+    // ou tout de suite si le voyageur clique sur l'annonce. La faire
+    // revenir à chaque reprise se vivrait comme du harcèlement, sans
+    // rien imposer de plus — le contrôle du lancement suivant reposera
+    // la question de toute façon.
+    final accepted = await KoraDialogs.confirm(
+      context,
+      title: l10n.updateAvailableTitle,
+      description: release.mandatory
+          ? l10n.updateRequiredText(version)
+          : l10n.updateAvailableText(version),
+      confirmLabel: l10n.updateAction,
+      cancelLabel: l10n.updateLater,
+      buttonsAxis: Axis.vertical,
+    );
+
+    if (!accepted) {
+      _postponed = true;
+      return;
+    }
+
+    if (!mounted) return;
+
+    await _open(release.storeUrl);
+  }
+
+  Future<void> _open(String url) async {
+    final target = Uri.tryParse(url);
+    if (target == null) return;
+
+    try {
+      await launchUrl(target, mode: LaunchMode.externalApplication);
+    } on Exception {
+      // Boutique introuvable sur cet appareil : on ne peut rien faire de
+      // plus, et surtout pas retenir le voyageur.
+      if (mounted) KoraToaster.show(context, context.l10n.updateStoreFailed);
     }
   }
 

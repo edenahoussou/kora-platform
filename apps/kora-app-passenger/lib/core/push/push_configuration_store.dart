@@ -36,6 +36,19 @@ class PushConfigurationStore {
     );
   }
 
+  /// Retient le topic d'annonces auquel l'appareil est abonné.
+  Future<void> saveTopic(String topic) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(StorageKeys.releaseTopic, topic);
+  }
+
+  /// Le topic actuellement souscrit, ou `null` si aucun ne l'a été.
+  Future<String?> readTopic() async {
+    final preferences = await SharedPreferences.getInstance();
+
+    return preferences.getString(StorageKeys.releaseTopic);
+  }
+
   /// Oublie la configuration.
   ///
   /// Appelé quand le serveur annonce l'intégration désactivée : garder

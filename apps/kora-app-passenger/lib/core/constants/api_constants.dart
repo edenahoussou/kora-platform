@@ -9,6 +9,24 @@
 /// `core/env/app_env.dart`). Ce fichier ne contient que ce qui ne change
 /// jamais selon l'environnement : timeouts et chemins d'endpoints.
 class ApiConstants {
+  /// L'identifiant de la fiche iOS, tel que le porte le projet Xcode.
+  ///
+  /// Sert à demander à Apple quelle version est **en ligne** : l'app
+  /// installée ne peut pas le savoir d'elle-même, puisqu'elle est
+  /// antérieure à la publication qu'on cherche à annoncer.
+  static const String iosBundleId = 'com.koraexpress.passenger';
+
+  /// Le contrôle de version, public et limité en débit.
+  ///
+  /// C'est la release **confirmée** côté KORA qui fait foi : elle dit en
+  /// plus si la mise à jour est obligatoire, ce que la boutique ne sait
+  /// pas dire.
+  static const String appUpdateCheck = '$_v1/apps/passenger_mobile/update';
+
+  /// La boutique interrogée. Une fiche publiée au Bénin seulement
+  /// répondrait « introuvable » à une recherche sans pays.
+  static const String storeCountry = 'bj';
+
   const ApiConstants._();
 
   /// Délai maximum (en millisecondes) pour établir la connexion.

@@ -6,8 +6,10 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../di/injector.dart';
+import '../env/app_env.dart';
 import '../l10n/app_localization.dart';
 import '../router/app_router.dart';
+import '../update/update_prompts.dart';
 import 'notification_presenter.dart';
 import 'push_gateway.dart';
 import 'push_messaging.dart';
@@ -49,6 +51,18 @@ class _PushListenerState extends State<PushListener> {
   /// garde-fou, chaque reconstruction du widget relancerait la demande
   /// de permission et un appel réseau.
   var _registered = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // L'abonnement aux annonces de version ne dépend d'aucune session :
+    // il se prend au tout premier lancement, avant même qu'un compte
+    // existe. C'est la version qui s'abonne qui amorce la couverture —
+    // tant que le parc n'est pas abonné, une annonce ne touche
+    // personne.
+    unawaited(_push.subscribeToReleases(AppEnv.current.environment));
+  }
 
   @override
   void dispose() {
@@ -149,6 +163,15 @@ class _PushListenerState extends State<PushListener> {
   void _open(PushMessage message) {
     if (!mounted) return;
 
+    // L'annonce d'une nouvelle version ne mène à aucun écran : elle
+    // demande un contrôle, et c'est la boutique qui prend le relais.
+    // L'envoyer sur la liste des voyages, faute de mieux, laisserait le
+    // voyageur devant un écran qui n'a rien à voir avec ce qu'il a lu.
+    if (announcesUpdate(message)) {
+      getIt<UpdatePrompts>().request();
+      return;
+    }
+
     AppRouter.router.go(pushDestination(message));
   }
 
@@ -196,6 +219,16 @@ class _PushListenerState extends State<PushListener> {
     );
   }
 }
+
+/// Le `type` que porte l'annonce d'une nouvelle version.
+///
+/// Le serveur l'envoie au topic de la plateforme : c'est la seule
+/// notification qui ne parle d'aucune réservation.
+const String kUpdateAnnouncementType = 'app_update';
+
+/// Vrai quand la notification annonce une version, et rien d'autre.
+bool announcesUpdate(PushMessage message) =>
+    message.data['type'] == kUpdateAnnouncementType;
 
 /// L'écran vers lequel mène [message], selon ce que le serveur en dit.
 ///

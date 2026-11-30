@@ -76,6 +76,22 @@ class FirebasePushGateway implements PushGateway {
   Future<String?> token() async => _ready ? _instance.getToken() : null;
 
   @override
+  Future<void> unsubscribeFromTopic(String topic) async {
+    if (!_ready) return;
+
+    await _instance.unsubscribeFromTopic(topic);
+  }
+
+  @override
+  Future<void> subscribeToTopic(String topic) async {
+    // Firebase doit tourner : sans `initialize`, l'abonnement n'a aucune
+    // instance à qui parler.
+    if (!_ready) return;
+
+    await _instance.subscribeToTopic(topic);
+  }
+
+  @override
   Stream<String> get tokenRefreshes =>
       // ignore: deprecated_member_use
       _ready ? _instance.onTokenRefresh : const Stream.empty();

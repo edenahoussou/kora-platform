@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kora_app_passenger/core/env/app_env.dart';
 import 'package:kora_app_passenger/core/push/firebase_configuration.dart';
 import 'package:kora_app_passenger/core/push/push_configuration_store.dart';
 import 'package:kora_app_passenger/core/push/push_gateway.dart';
@@ -33,6 +34,12 @@ class FakeGateway implements PushGateway {
   var permissionsAsked = 0;
   var tokensDeleted = 0;
 
+  /// Les topics auxquels on a demandé de s'abonner, dans l'ordre.
+  final topics = <String>[];
+
+  /// Ceux qu'on a résiliés.
+  final unsubscribed = <String>[];
+
   final _refreshes = StreamController<String>.broadcast();
 
   void refreshToken(String token) => _refreshes.add(token);
@@ -50,6 +57,13 @@ class FakeGateway implements PushGateway {
 
   @override
   Future<String?> token() async => deviceToken;
+
+  @override
+  Future<void> subscribeToTopic(String topic) async => topics.add(topic);
+
+  @override
+  Future<void> unsubscribeFromTopic(String topic) async =>
+      unsubscribed.add(topic);
 
   @override
   Stream<String> get tokenRefreshes => _refreshes.stream;
@@ -295,5 +309,110 @@ void main() {
         token: 'jeton-apres-logout',
       ),
     );
+  });
+
+  group('abonnement aux annonces de version', () {
+    test(
+      's’abonne au topic de sa plateforme et de son environnement',
+      () async {
+        serverAnswers();
+
+        final subscribed = await push.subscribeToReleases(Environment.prod);
+
+        expect(subscribed, isTrue);
+        expect(gateway.topics, ['passenger-android-prod']);
+        expect(gateway.initialized, 1);
+      },
+    );
+
+    test('ne demande aucune permission pour s’abonner', () async {
+      // S'abonner n'affiche rien. Réclamer les notifications au tout
+      // premier lancement, avant d'avoir montré à quoi sert l'app, les
+      // ferait refuser — et un refus est difficile à rattraper.
+      serverAnswers();
+
+      await push.subscribeToReleases(Environment.prod);
+
+      expect(gateway.permissionsAsked, 0);
+    });
+
+    test('le développement partage le topic de la recette', () async {
+      // Le dev tape sur le serveur de staging : viser un topic « dev »
+      // que personne n'alimente ne servirait à rien.
+      serverAnswers();
+
+      await push.subscribeToReleases(Environment.dev);
+      await push.subscribeToReleases(Environment.staging);
+
+      expect(gateway.topics, [
+        'passenger-android-staging',
+        'passenger-android-staging',
+      ]);
+    });
+
+    test('une intégration coupée n’abonne à rien', () async {
+      serverAnswers(configuration: FirebaseConfiguration.disabled);
+
+      final subscribed = await push.subscribeToReleases(Environment.prod);
+
+      expect(subscribed, isFalse);
+      expect(gateway.topics, isEmpty);
+      expect(gateway.initialized, 0);
+    });
+
+    test('un serveur muet n’abonne à rien, et ne fait rien tomber', () async {
+      when(() => remote.configuration(any())).thenThrow(
+        DioException(
+          requestOptions: RequestOptions(path: '/firebase-configuration'),
+          type: DioExceptionType.connectionError,
+        ),
+      );
+
+      final subscribed = await push.subscribeToReleases(Environment.prod);
+
+      expect(subscribed, isFalse);
+      expect(gateway.topics, isEmpty);
+    });
+
+    test('un changement d’environnement résilie l’ancien topic', () async {
+      // Une installation passée de la recette à la production resterait
+      // sinon abonnée aux deux, et recevrait les annonces de recette.
+      serverAnswers();
+
+      await push.subscribeToReleases(Environment.staging);
+      await push.subscribeToReleases(Environment.prod);
+
+      expect(gateway.topics, [
+        'passenger-android-staging',
+        'passenger-android-prod',
+      ]);
+      expect(gateway.unsubscribed, ['passenger-android-staging']);
+    });
+
+    test('un abonnement inchangé ne résilie rien', () async {
+      serverAnswers();
+
+      await push.subscribeToReleases(Environment.prod);
+      await push.subscribeToReleases(Environment.prod);
+
+      expect(gateway.unsubscribed, isEmpty);
+    });
+
+    test('la déconnexion ne coupe pas les annonces de version', () async {
+      // Supprimer le jeton emporte les abonnements de l'installation :
+      // Firebase les rattache au jeton, pas au compte. Sans
+      // réabonnement, l'appareil serait muet jusqu'au prochain
+      // lancement à froid, alors que ces annonces ne dépendent d'aucune
+      // session.
+      serverAnswers();
+      await push.register('appareil-1');
+      await push.subscribeToReleases(Environment.prod);
+      gateway.topics.clear();
+
+      await push.unregister();
+
+      expect(gateway.tokensDeleted, 1);
+      expect(gateway.topics, ['passenger-android-prod']);
+    });
   });
 }
