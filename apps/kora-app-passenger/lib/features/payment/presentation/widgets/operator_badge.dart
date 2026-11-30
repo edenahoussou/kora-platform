@@ -67,6 +67,21 @@ class OperatorBadge extends StatelessWidget {
     final koraColors = context.koraColors;
 
     final logo = logoFor(network);
+
+    // Le logo MoMo apporte son propre fond, imposé par l'avenant : il
+    // remplit la vignette, sans blanc ni liseré autour.
+    if (logo == 'mtn_momo') {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: Image.asset(
+          'assets/images/operators/$logo.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+        ),
+      );
+    }
+
     if (logo != null) {
       return Container(
         width: size,
