@@ -5,6 +5,7 @@ use App\Modules\Wallet\Actions\AttachReferralCodeAction;
 use App\Modules\Wallet\Actions\CreditLegPointsAction;
 use App\Modules\Wallet\Actions\GrantAnniversaryBonusesAction;
 use App\Modules\Wallet\Models\Wallet;
+use Illuminate\Support\Carbon;
 
 function walletUsageScenario(): array
 {
@@ -37,6 +38,28 @@ it('grants the nth-usage bonus once per calendar month', function (): void {
     $action->handle($scenario['reservation']->fresh());
 
     expect($scenario['wallet']->fresh()->points_balance)->toBe(350);
+});
+
+it('counts a usage recorded in the first hour of the Porto-Novo month', function (): void {
+    // 00:30 in Porto-Novo is still the previous UTC day: the monthly window
+    // must be converted to the application timezone, not compared as wall time.
+    Carbon::setTestNow(Carbon::parse('2026-11-30 23:30:00', 'UTC'));
+
+    try {
+        $settings = app(WalletSettings::class);
+        $settings->bonusUsageNth = 1;
+        $settings->bonusWelcomePoints = 0;
+        $settings->save();
+
+        $scenario = walletUsageScenario();
+        $action = app(CreditLegPointsAction::class);
+
+        $action->handle($scenario['reservation']);
+
+        expect($scenario['wallet']->fresh()->points_balance)->toBe(350);
+    } finally {
+        Carbon::setTestNow();
+    }
 });
 
 it('grants the referral bonus to the referrer at the referee first use', function (): void {
