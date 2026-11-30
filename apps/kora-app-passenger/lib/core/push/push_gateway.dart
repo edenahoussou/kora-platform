@@ -94,6 +94,13 @@ abstract class PushGateway {
   /// gens qui ne se sont jamais connectés.
   Future<void> subscribeToTopic(String topic);
 
+  /// Résilie un abonnement.
+  ///
+  /// Indispensable quand l'environnement change : une installation
+  /// passée de la recette à la production resterait sinon abonnée aux
+  /// deux, et recevrait les annonces de recette.
+  Future<void> unsubscribeFromTopic(String topic);
+
   /// Firebase renouvelle le jeton de sa propre initiative. Sans cette
   /// écoute, l'appareil cesse silencieusement de recevoir.
   Stream<String> get tokenRefreshes;

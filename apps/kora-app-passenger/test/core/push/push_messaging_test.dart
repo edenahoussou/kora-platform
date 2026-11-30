@@ -37,6 +37,9 @@ class FakeGateway implements PushGateway {
   /// Les topics auxquels on a demandé de s'abonner, dans l'ordre.
   final topics = <String>[];
 
+  /// Ceux qu'on a résiliés.
+  final unsubscribed = <String>[];
+
   final _refreshes = StreamController<String>.broadcast();
 
   void refreshToken(String token) => _refreshes.add(token);
@@ -57,6 +60,10 @@ class FakeGateway implements PushGateway {
 
   @override
   Future<void> subscribeToTopic(String topic) async => topics.add(topic);
+
+  @override
+  Future<void> unsubscribeFromTopic(String topic) async =>
+      unsubscribed.add(topic);
 
   @override
   Stream<String> get tokenRefreshes => _refreshes.stream;
@@ -365,6 +372,47 @@ void main() {
 
       expect(subscribed, isFalse);
       expect(gateway.topics, isEmpty);
+    });
+
+    test('un changement d’environnement résilie l’ancien topic', () async {
+      // Une installation passée de la recette à la production resterait
+      // sinon abonnée aux deux, et recevrait les annonces de recette.
+      serverAnswers();
+
+      await push.subscribeToReleases(Environment.staging);
+      await push.subscribeToReleases(Environment.prod);
+
+      expect(gateway.topics, [
+        'passenger-android-staging',
+        'passenger-android-prod',
+      ]);
+      expect(gateway.unsubscribed, ['passenger-android-staging']);
+    });
+
+    test('un abonnement inchangé ne résilie rien', () async {
+      serverAnswers();
+
+      await push.subscribeToReleases(Environment.prod);
+      await push.subscribeToReleases(Environment.prod);
+
+      expect(gateway.unsubscribed, isEmpty);
+    });
+
+    test('la déconnexion ne coupe pas les annonces de version', () async {
+      // Supprimer le jeton emporte les abonnements de l'installation :
+      // Firebase les rattache au jeton, pas au compte. Sans
+      // réabonnement, l'appareil serait muet jusqu'au prochain
+      // lancement à froid, alors que ces annonces ne dépendent d'aucune
+      // session.
+      serverAnswers();
+      await push.register('appareil-1');
+      await push.subscribeToReleases(Environment.prod);
+      gateway.topics.clear();
+
+      await push.unregister();
+
+      expect(gateway.tokensDeleted, 1);
+      expect(gateway.topics, ['passenger-android-prod']);
     });
   });
 }

@@ -107,11 +107,21 @@ class PushMessaging {
 
       await _store.save(configuration);
       await _gateway.initialize(configuration);
-      await _gateway.subscribeToTopic(
-        releaseTopic(platform: platform, environment: environment),
-      );
 
-      if (logs) debugPrint('[push] abonnement aux versions : ok');
+      final topic = releaseTopic(platform: platform, environment: environment);
+
+      // Le topic d'avant, s'il n'est plus le bon : une installation
+      // passée de la recette à la production resterait abonnée aux
+      // deux, et recevrait les annonces de recette.
+      final previous = await _store.readTopic();
+      if (previous != null && previous != topic) {
+        await _gateway.unsubscribeFromTopic(previous);
+      }
+
+      await _gateway.subscribeToTopic(topic);
+      await _store.saveTopic(topic);
+
+      if (logs) debugPrint('[push] abonnement aux versions : $topic');
 
       return true;
     } on Exception catch (error) {
@@ -199,6 +209,15 @@ class PushMessaging {
 
     try {
       await _gateway.deleteToken();
+
+      // Supprimer le jeton **emporte les abonnements aux topics** de
+      // cette installation : Firebase les rattache au jeton, pas au
+      // compte. Sans ce réabonnement, l'appareil cesserait d'être
+      // joignable pour les annonces de version jusqu'au prochain
+      // lancement à froid — alors que ces annonces ne dépendent
+      // d'aucune session.
+      final topic = await _store.readTopic();
+      if (topic != null) await _gateway.subscribeToTopic(topic);
     } on Exception {
       // Firebase non initialisé : il n'y avait alors aucun jeton.
     }

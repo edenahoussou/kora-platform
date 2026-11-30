@@ -91,4 +91,11 @@ class StorageKeys {
   /// réseau, et doit initialiser Firebase avec ce qu'il trouve sur
   /// l'appareil.
   static const String firebaseConfiguration = 'kora_firebase_configuration';
+
+  /// Le topic d'annonces auquel cette installation est abonnée.
+  ///
+  /// Gardé pour pouvoir le **résilier** le jour où il change — passage
+  /// de la recette à la production, par exemple. Sans cette trace, on
+  /// ne saurait pas quoi résilier.
+  static const String releaseTopic = 'kora_release_topic';
 }
