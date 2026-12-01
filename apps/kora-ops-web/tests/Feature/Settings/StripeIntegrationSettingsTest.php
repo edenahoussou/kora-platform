@@ -151,6 +151,19 @@ it('fails the Stripe probe with an explicit message when no secret key is stored
         ->and($result->safeMessage)->toContain('clé secrète Stripe n’est pas configurée');
 });
 
+it('probes Stripe with the environment key when the OPS secret is empty', function (): void {
+    config()->set('services.stripe.secret_key', 'sk_test_env');
+    $client = new FakeStripeHttpClient;
+    $client->queueJson(['object' => 'balance', 'available' => [], 'pending' => []]);
+    ApiRequestor::setHttpClient($client);
+
+    $result = app(IntegrationConnectionProbeManager::class)->test('stripe');
+
+    expect($result->status)->toBe('success')
+        ->and($client->requests[0]['url'])->toEndWith('/v1/balance')
+        ->and((string) json_encode($result->toArray()))->not->toContain('sk_test_env');
+});
+
 it('rejects enabling Stripe without credentials, webhook secret or return URL', function (string $override, string $field): void {
     $admin = stripeAdministrator();
 

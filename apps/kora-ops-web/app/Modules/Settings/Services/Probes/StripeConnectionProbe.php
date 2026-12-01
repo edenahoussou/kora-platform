@@ -28,7 +28,11 @@ final class StripeConnectionProbe implements IntegrationConnectionProbe
     {
         $startedAt = microtime(true);
         $environment = $this->settings->stripeEnvironment ?: 'test';
-        $secretKey = (string) ($this->settings->stripeSecretKey ?? config('services.stripe.secret_key') ?? '');
+        // An emptied OPS secret decrypts to '' (not null), hence `filled()`:
+        // the config/env fallback must still apply for freshly installed apps.
+        $secretKey = filled($this->settings->stripeSecretKey)
+            ? (string) $this->settings->stripeSecretKey
+            : (string) (config('services.stripe.secret_key') ?? '');
 
         if (blank($secretKey)) {
             return ConnectionProbeResult::failure(
