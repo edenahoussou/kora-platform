@@ -191,6 +191,22 @@ it('exposes stripe as the only card provider in the catalog', function (): void 
         ->and(array_column($card['providers'], 'code'))->toBe(['stripe']);
 });
 
+it('disables the card method until Stripe is configured in OPS', function (): void {
+    $settings = app(IntegrationsSettings::class);
+    $settings->stripeEnabled = false;
+    $settings->stripeSecretKey = null;
+    $settings->save();
+
+    Sanctum::actingAs(User::factory()->create());
+
+    $response = $this->getJson('/api/v1/payments/methods')->assertOk();
+
+    $card = collect($response->json('data.methods'))->firstWhere('code', 'card');
+
+    expect($card['enabled'])->toBeFalse()
+        ->and($card['providers'])->toBe([]);
+});
+
 it('rejects card payments routed to the legacy aggregators', function (string $provider): void {
     $scenario = stripeScenario();
     Sanctum::actingAs($scenario['user']);
