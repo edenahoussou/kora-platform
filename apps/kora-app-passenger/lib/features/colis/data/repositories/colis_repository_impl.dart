@@ -3,6 +3,9 @@ import 'package:dartz/dartz.dart';
 import '../../../../core/error/api_failure_mapper.dart';
 import '../../../../core/error/failures.dart';
 import '../../domain/entities/colis_corridor.dart';
+import '../../domain/entities/colis_intake.dart';
+import '../../domain/entities/colis_parcel.dart';
+import '../../domain/entities/colis_quote.dart';
 import '../../domain/repositories/colis_repository.dart';
 import '../datasources/colis_remote_data_source.dart';
 
@@ -21,4 +24,16 @@ class ColisRepositoryImpl with ApiFailureMapper implements ColisRepository {
   @override
   Future<Either<Failure, List<ColisCorridor>>> corridors() =>
       attempt(_remote.corridors);
+
+  @override
+  Future<Either<Failure, ColisQuote>> quote({
+    required String corridorUuid,
+    required int weightGrams,
+  }) => attempt(
+    () => _remote.quote(corridorUuid: corridorUuid, weightGrams: weightGrams),
+  );
+
+  @override
+  Future<Either<Failure, ColisParcel>> preregister(ColisIntake intake) =>
+      attempt(() => _remote.preregister(intake));
 }

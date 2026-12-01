@@ -3,7 +3,12 @@ import 'package:dio/dio.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_json.dart';
 import '../../domain/entities/colis_corridor.dart';
+import '../../domain/entities/colis_intake.dart';
+import '../../domain/entities/colis_parcel.dart';
+import '../../domain/entities/colis_quote.dart';
 import '../models/colis_corridor_model.dart';
+import '../models/colis_parcel_model.dart';
+import '../models/colis_quote_model.dart';
 
 /// Couche DATA : l'API Colis, côté passager.
 ///
@@ -13,6 +18,13 @@ import '../models/colis_corridor_model.dart';
 /// tout le parcours en dépend.
 abstract class ColisRemoteDataSource {
   Future<List<ColisCorridor>> corridors();
+
+  Future<ColisQuote> quote({
+    required String corridorUuid,
+    required int weightGrams,
+  });
+
+  Future<ColisParcel> preregister(ColisIntake intake);
 }
 
 class ColisRemoteDataSourceImpl implements ColisRemoteDataSource {
@@ -34,5 +46,51 @@ class ColisRemoteDataSourceImpl implements ColisRemoteDataSource {
       for (final corridor in ApiJson.list(response.data))
         ?ColisCorridorModel(corridor).toEntity(),
     ];
+  }
+
+  /// `POST parcels/quote` : ce que coûterait l'envoi, au poids déclaré.
+  ///
+  /// Le serveur connaît la grille en vigueur et la TVA ; l'app ne
+  /// recompose jamais ce calcul. Le prix reste **estimatif** tant que le
+  /// guichet n'a pas pesé.
+  @override
+  Future<ColisQuote> quote({
+    required String corridorUuid,
+    required int weightGrams,
+  }) async {
+    final response = await _dio.post<dynamic>(
+      ApiConstants.parcelQuoteV1,
+      data: {'corridor_uuid': corridorUuid, 'weight_grams': weightGrams},
+    );
+
+    final quote = ColisQuoteModel(
+      ApiJson.map(ApiJson.map(response.data)['data']),
+    ).toEntity();
+
+    if (quote == null) throw const FormatException('devis sans montant');
+
+    return quote;
+  }
+
+  /// `POST parcels` : dépose le dossier, avant que le colis n'arrive.
+  ///
+  /// Rejouable : la clé d'idempotence portée par [intake] fait qu'un
+  /// second appel rend le même dossier au lieu d'en créer un autre. Le
+  /// serveur répond 201 la première fois, 200 ensuite — l'app n'a pas à
+  /// les distinguer.
+  @override
+  Future<ColisParcel> preregister(ColisIntake intake) async {
+    final response = await _dio.post<dynamic>(
+      ApiConstants.parcels,
+      data: intake.toJson(),
+    );
+
+    final parcel = ColisParcelModel(
+      ApiJson.map(ApiJson.map(response.data)['data']),
+    ).toEntity();
+
+    if (parcel == null) throw const FormatException('colis sans identifiant');
+
+    return parcel;
   }
 }

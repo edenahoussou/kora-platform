@@ -138,6 +138,22 @@ class _ColisRoutePageState extends State<ColisRoutePage> {
     cubit.chooseDestinationHub(hub);
   }
 
+  /// Retient la liaison que forment les deux guichets choisis.
+  static void _rememberCorridor(
+    BuildContext context,
+    ColisCorridorsState network,
+    ColisDraft draft,
+  ) {
+    final origin = draft.originHub?.id;
+    final destination = draft.destinationHub?.id;
+    if (origin == null || destination == null) return;
+
+    final corridor = network.corridors.between(origin, destination);
+    if (corridor == null) return;
+
+    context.read<ColisDraftCubit>().chooseCorridor(corridor.uuid);
+  }
+
   /// Le corridor composé existe-t-il vraiment ?
   ///
   /// C'est le serveur qui tranche dès qu'il a répondu : un hub de
@@ -183,7 +199,13 @@ class _ColisRoutePageState extends State<ColisRoutePage> {
             footer: ColisStepFooter(
               label: l10n.colisRouteCta,
               onContinue: served
-                  ? () => colisAdvance(context, AppRouter.colisContentPath)
+                  ? () {
+                      // La liaison retenue part avec le brouillon : le
+                      // devis se calcule sur le corridor, pas sur la
+                      // paire de villes, et c'est ici qu'on le connaît.
+                      _rememberCorridor(context, network, draft);
+                      colisAdvance(context, AppRouter.colisContentPath);
+                    }
                   : null,
               onCancel: () => context.go('/colis'),
             ),

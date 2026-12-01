@@ -1,8 +1,10 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/network/idempotency_key.dart';
 import '../../../auth/domain/entities/phone_country.dart';
 import '../../data/datasources/colis_network_mock.dart';
+import '../../domain/entities/colis_parcel.dart';
 
 /// Où en est le dossier d'envoi, du brouillon au paiement.
 ///
@@ -76,6 +78,9 @@ class ColisDraft extends Equatable {
     this.recipientPhone = '',
     this.recipientCountry = PhoneCountry.benin,
     this.certifiedWeightKg,
+    this.corridorUuid,
+    this.idempotencyKey,
+    this.parcelUuid,
     this.reference,
     this.editing = false,
     this.certified = false,
@@ -125,6 +130,27 @@ class ColisDraft extends Equatable {
   /// Le poids lu sur la balance du hub. `null` tant que rien n'est pesé —
   /// et c'est bien ce `null` qui interdit d'afficher un prix définitif.
   final double? certifiedWeightKg;
+
+  /// La liaison retenue, telle que le serveur la nomme.
+  ///
+  /// Le devis l'exige : le prix dépend du corridor, pas de la paire de
+  /// villes. Nul tant que les deux guichets ne composent pas une
+  /// liaison ouverte.
+  final String? corridorUuid;
+
+  /// La clé qui rend le pré-enregistrement rejouable.
+  ///
+  /// Tirée une fois pour un envoi, et conservée : c'est elle qui fait
+  /// qu'un double appui, ou une reprise après coupure, ne crée pas deux
+  /// dossiers. La régénérer à chaque tentative annulerait sa raison
+  /// d'être.
+  final String? idempotencyKey;
+
+  /// L'identifiant du dossier, dès que le serveur l'a créé.
+  ///
+  /// À ne pas confondre avec [reference] : le colis existe côté serveur
+  /// bien avant d'avoir une référence, qui elle naît au paiement.
+  final String? parcelUuid;
 
   /// `KC-AAAAMMJJ-NNNNN`, émise au paiement et pas avant.
   final String? reference;
@@ -240,6 +266,9 @@ class ColisDraft extends Equatable {
     String? recipientPhone,
     PhoneCountry? recipientCountry,
     double? certifiedWeightKg,
+    String? corridorUuid,
+    String? idempotencyKey,
+    String? parcelUuid,
     String? reference,
     bool? editing,
     bool? certified,
@@ -261,6 +290,9 @@ class ColisDraft extends Equatable {
       recipientPhone: recipientPhone ?? this.recipientPhone,
       recipientCountry: recipientCountry ?? this.recipientCountry,
       certifiedWeightKg: certifiedWeightKg ?? this.certifiedWeightKg,
+      corridorUuid: corridorUuid ?? this.corridorUuid,
+      idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+      parcelUuid: parcelUuid ?? this.parcelUuid,
       reference: reference ?? this.reference,
       editing: editing ?? this.editing,
       certified: certified ?? this.certified,
@@ -285,6 +317,9 @@ class ColisDraft extends Equatable {
     recipientPhone,
     recipientCountry,
     certifiedWeightKg,
+    corridorUuid,
+    idempotencyKey,
+    parcelUuid,
     reference,
     editing,
     certified,
@@ -375,9 +410,35 @@ class ColisDraftCubit extends Cubit<ColisDraft> {
 
   void setSenderName(String name) => emit(state.copyWith(senderName: name));
 
-  /// Le dossier part au système d'escale : toujours sans référence.
-  void preregister() =>
-      emit(state.copyWith(stage: ColisDraftStage.preregistered));
+  /// La liaison retenue, retenue elle aussi : le devis en dépend.
+  void chooseCorridor(String uuid) => emit(state.copyWith(corridorUuid: uuid));
+
+  /// Le dossier est déposé côté serveur : on retient ce qu'il en dit.
+  ///
+  /// Toujours sans référence — elle naît au paiement — mais avec
+  /// l'identifiant du dossier, sans lequel ni le devis final ni le
+  /// paiement ne peuvent le désigner.
+  void preregistered(ColisParcel parcel) => emit(
+    state.copyWith(
+      stage: ColisDraftStage.preregistered,
+      parcelUuid: parcel.uuid,
+      reference: parcel.reference,
+    ),
+  );
+
+  /// La clé d'idempotence de cet envoi, tirée au premier besoin.
+  ///
+  /// Elle survit aux tentatives : c'est tout l'intérêt. Elle ne se
+  /// renouvelle qu'avec un nouvel envoi.
+  String rememberIdempotencyKey() {
+    final existing = state.idempotencyKey;
+    if (existing != null) return existing;
+
+    final key = idempotencyKey();
+    emit(state.copyWith(idempotencyKey: key));
+
+    return key;
+  }
 
   /// Le guichet a pesé : le prix cesse d'être indicatif.
   void confirmWeight(double certifiedKg) => emit(

@@ -184,8 +184,12 @@ void main() {
       );
     }
 
-    // Colis s'annonce mais n'ouvre pas : l'onglet reste à sa place, et
-    // l'appui laisse le voyageur où il est.
+    // Hors production, l'onglet Colis ouvre son écran : c'est ainsi
+    // qu'on regarde le module avant de l'annoncer. Ces tests tournent
+    // en environnement de développement. La règle elle-même — fermé en
+    // production, ouvert ailleurs — se vérifie dans
+    // `test/core/env/app_env_test.dart`, sans monter l'application :
+    // l'environnement ne se choisit qu'une fois par processus.
     await tester.tap(
       find.descendant(
         of: find.byType(KoraBottomNav),
@@ -195,8 +199,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.byType(ColisPage), findsNothing);
-    expect(find.text('Rechercher un voyage'), findsOneWidget);
+    expect(find.byType(ColisPage), findsOneWidget);
   });
 
   testWidgets('l’onglet Wallet ouvre le Wallet, pas un écran d’attente', (

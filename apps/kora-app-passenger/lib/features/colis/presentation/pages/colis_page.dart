@@ -266,6 +266,7 @@ class _Hero extends StatelessWidget {
                     style: TextStyle(
                       color: AppColors.white.withValues(alpha: 0.74),
                       fontSize: 11,
+                      fontWeight: FontWeight.w700,
                       height: 1.4,
                     ),
                   ),

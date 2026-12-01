@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/di/injector.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../data/datasources/colis_network_mock.dart';
+import '../../domain/entities/colis_intake.dart';
 import '../bloc/colis_draft_cubit.dart';
+import '../bloc/colis_preregistration_cubit.dart';
 import '../widgets/colis_step_scaffold.dart';
 import '../widgets/colis_surface.dart';
 
@@ -32,9 +37,68 @@ void _edit(BuildContext context, String step) {
 class ColisSummaryPage extends StatelessWidget {
   const ColisSummaryPage({super.key});
 
+  /// Dépose le dossier, puis n'avance que si le serveur l'a accepté.
+  ///
+  /// Le pré-enregistrement est le premier appel du parcours qui écrit :
+  /// avancer sans sa réponse ferait croire à un envoi déposé alors que
+  /// rien n'existerait côté guichet. En cas d'échec, on reste ici et on
+  /// le dit — la clé d'idempotence rend la seconde tentative sans
+  /// danger.
+  static Future<void> _preregister(BuildContext context) async {
+    final drafts = context.read<ColisDraftCubit>();
+    final draft = drafts.state;
+    final origin = draft.originHub;
+    final destination = draft.destinationHub;
+    if (origin == null || destination == null) return;
+
+    final parcel = await context.read<ColisPreregistrationCubit>().send(
+      ColisIntake(
+        depositHubUuid: origin.id,
+        destinationHubUuid: destination.id,
+        corridorUuid: draft.corridorUuid,
+        idempotencyKey: drafts.rememberIdempotencyKey(),
+        // Le serveur compte en grammes, l'écran en kilos.
+        weightGrams: (draft.declaredWeightKg * 1000).round(),
+        senderName: draft.senderName,
+        senderPhone: draft.senderPhone,
+        recipientName: draft.recipientName,
+        recipientPhone: draft.recipientPhoneFull,
+        contents: draft.content,
+      ),
+    );
+
+    if (!context.mounted) return;
+
+    if (parcel == null) {
+      final message = context.read<ColisPreregistrationCubit>().state.message;
+      KoraToaster.show(
+        context,
+        message ?? context.l10n.colisPreregistrationFailed,
+      );
+
+      return;
+    }
+
+    drafts.preregistered(parcel);
+    unawaited(context.push(AppRouter.colisPreregisteredPath));
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocProvider(
+    create: (_) => getIt<ColisPreregistrationCubit>(),
+    child: const _SummaryBody(),
+  );
+}
+
+class _SummaryBody extends StatelessWidget {
+  const _SummaryBody();
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final sending = context.select<ColisPreregistrationCubit, bool>(
+      (cubit) => cubit.state.isSending,
+    );
 
     return BlocBuilder<ColisDraftCubit, ColisDraft>(
       builder: (context, draft) {
@@ -50,10 +114,12 @@ class ColisSummaryPage extends StatelessWidget {
           footer: ColisStepFooter(
             label: l10n.colisSummaryCta,
             hint: l10n.colisSummaryHint,
-            onContinue: () {
-              context.read<ColisDraftCubit>().preregister();
-              context.push(AppRouter.colisPreregisteredPath);
-            },
+            // Grisé le temps de l'aller-retour : un second appui
+            // n'ouvrirait pas un second dossier — la clé d'idempotence
+            // y veille — mais il n'y a rien à gagner à l'autoriser.
+            onContinue: sending
+                ? null
+                : () => unawaited(ColisSummaryPage._preregister(context)),
             onCancel: () => context.go('/colis'),
           ),
           children: [

@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:kora_app_passenger/core/di/injector.dart';
+import 'package:kora_app_passenger/core/env/app_env.dart';
 import 'package:kora_app_passenger/core/error/failures.dart';
 import 'package:kora_app_passenger/core/l10n/app_localization.dart';
 import 'package:kora_app_passenger/core/router/app_router.dart';
@@ -49,6 +50,9 @@ void main() {
 
   setUpAll(() async {
     registerFallbackValue(const NoParams());
+    // Comme bootstrap() : l'accueil lit l'environnement pour savoir si
+    // la tuile Colis ouvre quelque chose.
+    AppEnv.current = AppEnv.dev;
     // L'app le fait dans bootstrap() ; les tests d'écran ne passent pas
     // par là, mais les cartes affichent des dates formatées en français.
     await initializeDateFormatting(KoraDateFormats.locale);

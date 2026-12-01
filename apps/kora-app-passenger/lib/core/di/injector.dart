@@ -54,6 +54,7 @@ import '../../features/colis/data/repositories/colis_repository_impl.dart';
 import '../../features/colis/domain/repositories/colis_repository.dart';
 import '../../features/colis/presentation/bloc/colis_corridors_cubit.dart';
 import '../../features/colis/presentation/bloc/colis_draft_cubit.dart';
+import '../../features/colis/presentation/bloc/colis_preregistration_cubit.dart';
 import '../../features/home/presentation/bloc/home_bloc.dart';
 import '../../features/language/data/datasources/language_local_data_source.dart';
 import '../../features/language/data/repositories/language_repository_impl.dart';
@@ -425,6 +426,9 @@ void _registerBookingFeature() {
   // Une fabrique et non un singleton : l'écran d'itinéraire relit le
   // réseau à chaque ouverture, parce qu'un corridor peut fermer entre
   // deux envois.
+  getIt.registerFactory<ColisPreregistrationCubit>(
+    () => ColisPreregistrationCubit(getIt<ColisRepository>()),
+  );
   getIt.registerFactory<ColisCorridorsCubit>(
     () => ColisCorridorsCubit(getIt<ColisRepository>()),
   );

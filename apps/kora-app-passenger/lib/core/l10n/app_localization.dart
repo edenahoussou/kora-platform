@@ -411,6 +411,10 @@ class AppLocalization {
   String get colisRouteNetworkFailedText =>
       translate('colis_route_network_failed_text');
 
+  /// Le dépôt du dossier a échoué : on reste sur le récapitulatif.
+  String get colisPreregistrationFailed =>
+      translate('colis_preregistration_failed');
+
   String get colisRouteUnservedTitle => translate('colis_route_unserved_title');
   String get colisRouteUnservedText => translate('colis_route_unserved_text');
   String get colisAutoAssignTitle => translate('colis_auto_assign_title');

@@ -56,6 +56,21 @@ class ApiConstants {
   /// n'a pas encore de compte.
   static const String parcelCorridors = '$_v1/parcels/corridors';
 
+  /// `POST parcels/quote` : le prix d'un corridor pour un poids donné.
+  ///
+  /// Publique elle aussi, et limitée à 30 appels par minute : le devis
+  /// se demande quand le poids est posé, pas à chaque pression sur le
+  /// curseur. **Le calcul fait autorité côté serveur** — l'app n'envoie
+  /// jamais de montant.
+  static const String parcelQuoteV1 = '$_v1/parcels/quote';
+
+  /// `POST parcels` : le pré-enregistrement d'un envoi.
+  ///
+  /// Demande une session et le droit `parcels.customer`, et porte une
+  /// clé d'idempotence : deux appels qui la partagent ne créent qu'un
+  /// seul dossier. Limitée à 20 appels par minute.
+  static const String parcels = '$_v1/parcels';
+
   // --- Authentification (documentée) ---
 
   /// Demande d'un code à 6 chiffres. Corps : `email` + `purpose`.

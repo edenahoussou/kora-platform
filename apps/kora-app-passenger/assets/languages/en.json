@@ -119,6 +119,7 @@
   "colis_hub_placeholder": "Choose a city or a station",
   "colis_route_network_empty_title": "No open link",
   "colis_route_network_empty_text": "The Colis network has no open link right now. Try again later.",
+  "colis_preregistration_failed": "The shipment could not be filed. Please try again.",
   "colis_route_network_failed_title": "Links unavailable",
   "colis_route_network_failed_text": "We could not read the links we serve. Check your connection, then try again.",
   "colis_route_unserved_title": "Link not served",

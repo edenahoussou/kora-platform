@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kora_app_passenger/core/l10n/app_localization.dart';
 import 'package:kora_app_passenger/core/router/app_router.dart';
+import 'package:kora_app_passenger/features/colis/domain/entities/colis_parcel.dart';
 import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_draft_cubit.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_checkout_args.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_gateway_page.dart';
@@ -21,6 +22,16 @@ import 'package:kora_app_passenger/features/colis/presentation/pages/colis_momo_
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_payment_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_pending_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_receipt_page.dart';
+
+/// Le dossier tel que le serveur le rendrait au pré-enregistrement :
+/// un identifiant, un état, et toujours pas de référence.
+const _filed = ColisParcel(
+  uuid: '00000000-0000-4000-8000-000000000001',
+  status: 'registered',
+  weightGrams: 3000,
+  declaredGrams: 3000,
+  inspectionState: 'pending_inspection',
+);
 
 void main() {
   late ColisDraftCubit draft;
@@ -34,7 +45,7 @@ void main() {
       ..chooseDestination('pkx-gare-nord')
       ..describe('2 pagnes')
       ..setRecipient(name: 'Amina KOTO', phone: '0195000088')
-      ..preregister()
+      ..preregistered(_filed)
       // Le montant se fige à la pesée : sans elle, l'écran encaisserait
       // une déclaration.
       ..confirmWeight(3.4);

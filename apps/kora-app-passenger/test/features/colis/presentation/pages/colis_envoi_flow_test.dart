@@ -18,9 +18,13 @@ import 'package:kora_app_passenger/core/l10n/app_localization.dart';
 import 'package:kora_app_passenger/core/router/app_router.dart';
 import 'package:kora_app_passenger/features/colis/data/datasources/colis_network_mock.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_corridor.dart';
+import 'package:kora_app_passenger/features/colis/domain/entities/colis_intake.dart';
+import 'package:kora_app_passenger/features/colis/domain/entities/colis_parcel.dart';
+import 'package:kora_app_passenger/features/colis/domain/entities/colis_quote.dart';
 import 'package:kora_app_passenger/features/colis/domain/repositories/colis_repository.dart';
 import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_corridors_cubit.dart';
 import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_draft_cubit.dart';
+import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_preregistration_cubit.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_contacts_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_content_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_preregistered_page.dart';
@@ -48,6 +52,16 @@ Widget _picker(GoRouterState state, CityField field) {
 /// de `docs/runbooks/colis-interurbain.md`, avec les identifiants de hub
 /// du catalogue local : les deux façons de composer un brouillon — par
 /// l'écran ou par le cubit — désignent ainsi le même guichet.
+/// Le dossier tel que le serveur le rendrait au pré-enregistrement :
+/// un identifiant, un état, et toujours pas de référence.
+const _filed = ColisParcel(
+  uuid: '00000000-0000-4000-8000-000000000001',
+  status: 'registered',
+  weightGrams: 3000,
+  declaredGrams: 3000,
+  inspectionState: 'pending_inspection',
+);
+
 const _kServedPairs = <List<String>>[
   ['ctn-gare-centrale', 'pkx-gare-nord'],
   ['ctn-etoile-rouge', 'pkx-gare-nord'],
@@ -61,6 +75,18 @@ const _kServedPairs = <List<String>>[
 
 class _ColisNetwork implements ColisRepository {
   const _ColisNetwork();
+
+  /// Le reste du contrat n'est pas joué ici : ces tests s'arrêtent au
+  /// récapitulatif, et le dépôt du dossier a les siens.
+  @override
+  Future<Either<Failure, ColisQuote>> quote({
+    required String corridorUuid,
+    required int weightGrams,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Either<Failure, ColisParcel>> preregister(ColisIntake intake) async =>
+      const Right(_filed);
 
   @override
   Future<Either<Failure, List<ColisCorridor>>> corridors() async => Right([
@@ -89,6 +115,9 @@ void main() {
 
     getIt.registerFactory<ColisCorridorsCubit>(
       () => ColisCorridorsCubit(const _ColisNetwork()),
+    );
+    getIt.registerFactory<ColisPreregistrationCubit>(
+      () => ColisPreregistrationCubit(const _ColisNetwork()),
     );
   });
 
@@ -396,7 +425,7 @@ void main() {
       ..describe('Documents administratifs et fournitures de bureau')
       ..certify(true)
       ..setRecipient(name: 'Amina BIO', phone: '95000088')
-      ..preregister();
+      ..preregistered(_filed);
 
     await pumpFlow(tester);
     await tester.tap(find.text('Continuer vers les informations du colis'));

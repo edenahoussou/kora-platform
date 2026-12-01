@@ -119,6 +119,7 @@
   "colis_hub_placeholder": "Choisir une ville ou une gare",
   "colis_route_network_empty_title": "Aucune liaison ouverte",
   "colis_route_network_empty_text": "Le réseau Colis n’ouvre aucune liaison pour le moment. Réessayez plus tard.",
+  "colis_preregistration_failed": "Le dossier n’a pas pu être déposé. Réessayez.",
   "colis_route_network_failed_title": "Liaisons indisponibles",
   "colis_route_network_failed_text": "Nous n’avons pas pu lire les liaisons desservies. Vérifiez votre connexion, puis réessayez.",
   "colis_route_unserved_title": "Liaison non desservie",
