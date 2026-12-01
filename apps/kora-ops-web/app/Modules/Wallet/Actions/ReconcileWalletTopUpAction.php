@@ -83,7 +83,7 @@ final class ReconcileWalletTopUpAction
         }
 
         $candidate = clone $payment;
-        if (in_array($payment->provider, ['kkiapay', 'fedapay'], true) && filled($transactionId)) {
+        if (in_array($payment->provider, ['kkiapay', 'fedapay', 'stripe'], true) && filled($transactionId)) {
             $candidate->provider_transaction_id = $transactionId;
         }
 
@@ -103,6 +103,7 @@ final class ReconcileWalletTopUpAction
             'fedapay' => data_get($data, 'custom_metadata.kora_payment_uuid'),
             'kkiapay' => $data['partnerId'] ?? $authenticatedEvent['partnerId'] ?? null,
             'mtn_momo' => $data['externalId'] ?? null,
+            'stripe' => data_get($data, 'custom_metadata.kora_payment_uuid'),
             default => null,
         };
         $currency = data_get($data, 'currency.iso') ?? ($data['currency'] ?? null);

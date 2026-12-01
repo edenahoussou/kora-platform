@@ -163,6 +163,20 @@ final class IntegrationsSettings extends Settings
     /** @var list<string> */
     public array $kkiapayCountries = ['BJ', 'TG', 'CI'];
 
+    public bool $stripeEnabled = false;
+
+    public ?string $stripePublishableKey = null;
+
+    public ?string $stripeSecretKey = null;
+
+    public ?string $stripeWebhookSecret = null;
+
+    public string $stripeEnvironment = 'test';
+
+    public ?string $stripeSuccessUrl = null;
+
+    public ?string $stripeCancelUrl = null;
+
     public string $mapProvider = 'openstreetmap';
 
     public ?string $mapGoogleApiKey = null;
@@ -239,6 +253,8 @@ final class IntegrationsSettings extends Settings
             'kkiapayPrivateKey',
             'kkiapaySecretKey',
             'kkiapayWebhookSecret',
+            'stripeSecretKey',
+            'stripeWebhookSecret',
             'mapGoogleApiKey',
             'genukaToken',
             'genukaConnectionId',

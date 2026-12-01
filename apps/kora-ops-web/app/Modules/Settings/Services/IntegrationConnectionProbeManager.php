@@ -9,6 +9,7 @@ use App\Modules\Settings\Services\Probes\EmecfConnectionProbe;
 use App\Modules\Settings\Services\Probes\FedaPayConnectionProbe;
 use App\Modules\Settings\Services\Probes\KKiaPayConnectionProbe;
 use App\Modules\Settings\Services\Probes\MtnMomoConnectionProbe;
+use App\Modules\Settings\Services\Probes\StripeConnectionProbe;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -23,6 +24,7 @@ final class IntegrationConnectionProbeManager
         MtnMomoConnectionProbe $mtnMomo,
         KKiaPayConnectionProbe $kkiapay,
         ConexteoConnectionProbe $conexteo,
+        StripeConnectionProbe $stripe,
     ) {
         $this->probes = [
             $emecf->provider() => $emecf,
@@ -30,6 +32,7 @@ final class IntegrationConnectionProbeManager
             $mtnMomo->provider() => $mtnMomo,
             $kkiapay->provider() => $kkiapay,
             $conexteo->provider() => $conexteo,
+            $stripe->provider() => $stripe,
         ];
     }
 

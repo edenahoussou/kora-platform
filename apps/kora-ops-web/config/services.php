@@ -142,4 +142,25 @@ return [
         'pin' => (string) env('STORE_REVIEW_PIN', '2468'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Stripe (carte bancaire)
+    |--------------------------------------------------------------------------
+    |
+    | Valeurs de repli quand OPS → Paramétrage → Intégrations n'est pas encore
+    | renseigné. Les clés saisies dans OPS ont la priorité (elles sont chiffrées
+    | en base), ces variables servent à l'amorçage et aux environnements de CI.
+    |
+    */
+
+    'stripe' => [
+        'enabled' => filter_var(env('STRIPE_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'publishable_key' => env('STRIPE_PUBLISHABLE_KEY'),
+        'secret_key' => env('STRIPE_SECRET_KEY'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        'environment' => env('STRIPE_ENVIRONMENT', 'test'),
+        'success_url' => env('STRIPE_SUCCESS_URL'),
+        'cancel_url' => env('STRIPE_CANCEL_URL'),
+    ],
+
 ];

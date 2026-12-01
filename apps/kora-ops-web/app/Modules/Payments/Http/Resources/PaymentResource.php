@@ -51,7 +51,10 @@ class PaymentResource extends JsonResource
             'confirmed_at' => $this->confirmed_at?->toIso8601String(),
             'last_verified_at' => $this->last_verified_at?->toIso8601String(),
             'next_action' => $this->nextAction(),
-            'checkout_url' => $this->when($this->parcel_charge_id !== null && isset($this->provider_payload['checkout_url']), fn () => $this->provider_payload['checkout_url']),
+            // Any provider that hands the client a hosted payment page (Stripe
+            // Checkout, and previously FedaPay card) exposes the same field so
+            // the app can open it in a WebView.
+            'checkout_url' => $this->when(isset($this->provider_payload['checkout_url']), fn () => $this->provider_payload['checkout_url']),
             'widget' => $this->when($this->provider === 'kkiapay', fn () => $this->provider_payload['widget'] ?? null),
             'failure' => $this->when($this->failure_code !== null || $this->failure_message !== null, [
                 'code' => $this->failure_code,

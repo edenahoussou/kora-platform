@@ -378,6 +378,13 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
             'kkiapayWebhookSecret' => ['nullable', 'string', 'max:500'],
             'kkiapayCountries' => ['required', 'array', 'min:1'],
             'kkiapayCountries.*' => ['string', Rule::in(['BJ', 'TG', 'CI', 'SN', 'NE'])],
+            'stripeEnabled' => ['required', 'boolean'],
+            'stripePublishableKey' => ['nullable', 'string', 'max:500'],
+            'stripeSecretKey' => ['nullable', 'string', 'max:500'],
+            'stripeWebhookSecret' => ['nullable', 'string', 'max:500'],
+            'stripeEnvironment' => ['required', 'in:test,live'],
+            'stripeSuccessUrl' => ['nullable', 'url:http,https', 'max:500'],
+            'stripeCancelUrl' => ['nullable', 'url:http,https', 'max:500'],
             'mapProvider' => ['required', 'in:openstreetmap,google'],
             'mapGoogleApiKey' => ['nullable', 'string', 'max:500'],
             'mapOsmTileUrl' => ['required', 'regex:/^https?:\\/\\/.+/', 'max:500'],
@@ -556,6 +563,18 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
         if ((bool) $values['kkiapayEnabled']
             && (blank($values['kkiapayPublicKey']) || blank($values['kkiapayPrivateKey']) || blank($values['kkiapaySecretKey']))) {
             $errors['kkiapayPublicKey'] = 'Les trois clés API KKiaPay sont requises pour activer le provider.';
+        }
+
+        if ((bool) $values['stripeEnabled'] && (blank($values['stripeSecretKey']) || blank($values['stripePublishableKey']))) {
+            $errors['stripeSecretKey'] = 'Les clés publique et secrète Stripe sont requises pour activer le paiement par carte.';
+        }
+
+        if ((bool) $values['stripeEnabled'] && blank($values['stripeWebhookSecret'])) {
+            $errors['stripeWebhookSecret'] = 'Le secret de webhook Stripe est requis : c’est la seule confirmation fiable du paiement.';
+        }
+
+        if ((bool) $values['stripeEnabled'] && blank($values['stripeSuccessUrl'])) {
+            $errors['stripeSuccessUrl'] = 'L’URL de retour après paiement est requise pour Stripe Checkout.';
         }
 
         if ($values['mapProvider'] === 'google' && blank($values['mapGoogleApiKey'])) {

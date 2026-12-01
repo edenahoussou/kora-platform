@@ -42,6 +42,16 @@ return [
             ],
         ],
 
+        'stripe' => [
+            'enabled' => env('STRIPE_ENABLED', false),
+            'publishable_key' => env('STRIPE_PUBLISHABLE_KEY'),
+            'secret_key' => env('STRIPE_SECRET_KEY'),
+            'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+            'environment' => env('STRIPE_ENVIRONMENT', 'test'),
+            'success_url' => env('STRIPE_SUCCESS_URL'),
+            'cancel_url' => env('STRIPE_CANCEL_URL'),
+        ],
+
         'mtn_momo' => [
             'enabled' => env('MTN_MOMO_ENABLED', false),
             'subscription_key' => env('MTN_MOMO_SUBSCRIPTION_KEY'),
@@ -97,7 +107,7 @@ return [
             'mtn_momo' => 'mtn_momo',
             'fedapay' => 'fedapay',
         ],
-        'card' => 'fedapay',
+        'card' => 'stripe',
         'wallet' => 'fedapay',
         'cash' => null,
     ],

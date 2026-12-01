@@ -48,6 +48,7 @@ use App\Modules\Payments\Models\PaymentRefund;
 use App\Modules\Payments\Providers\FedaPayAdapter;
 use App\Modules\Payments\Providers\KKiaPayAdapter;
 use App\Modules\Payments\Providers\MtnMomoAdapter;
+use App\Modules\Payments\Providers\StripeAdapter;
 use App\Modules\Settings\Contracts\SettingsCoordinator;
 use App\Modules\Settings\Services\DatabaseSettingsCoordinator;
 use App\Modules\Settings\Settings\IntegrationsSettings;
@@ -198,6 +199,23 @@ class AppServiceProvider extends ServiceProvider
                 callbackUrl: $settings->kkiapayCallbackUrl,
                 webhookSecret: $settings->kkiapayWebhookSecret,
                 countries: $settings->kkiapayCountries,
+            );
+        });
+
+        $this->app->bind(StripeAdapter::class, function (): StripeAdapter {
+            $settings = app(IntegrationsSettings::class);
+
+            // OPS values win; config/env is the bootstrap fallback for CI and
+            // fresh environments where nothing was saved yet. An emptied (or
+            // never filled) secret decrypts to '' rather than null, so the
+            // fallback must use `filled()` and not `??`.
+            $opsValue = static fn (?string $value, ?string $fallback): ?string => filled($value) ? $value : $fallback;
+
+            return new StripeAdapter(
+                secretKey: (string) ($opsValue($settings->stripeSecretKey, config('services.stripe.secret_key')) ?? ''),
+                webhookSecret: $opsValue($settings->stripeWebhookSecret, config('services.stripe.webhook_secret')),
+                successUrl: $opsValue($settings->stripeSuccessUrl, config('services.stripe.success_url')),
+                cancelUrl: $opsValue($settings->stripeCancelUrl, config('services.stripe.cancel_url')),
             );
         });
 

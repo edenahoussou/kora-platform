@@ -9,18 +9,17 @@ use App\Modules\Payments\Data\PaymentStatus;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\PaymentManager;
 use App\Modules\Payments\Providers\Fake\FakePaymentProvider;
-use App\Modules\Payments\Providers\FedaPayAdapter;
 use App\Modules\Payments\Providers\KKiaPayAdapter;
 use App\Modules\Payments\Providers\MtnMomoAdapter;
+use App\Modules\Settings\Settings\IntegrationsSettings;
 use App\Modules\Settings\Settings\WalletSettings;
-use App\Modules\Wallet\Actions\ReconcileWalletTopUpAction;
 use App\Modules\Wallet\Models\WalletTopUp;
-use FedaPay\HttpClient\ClientInterface;
-use FedaPay\Requestor;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Kkiapay\Kkiapay;
 use Laravel\Sanctum\Sanctum;
+use Stripe\ApiRequestor;
+use Tests\Support\FakeStripeHttpClient;
 
 beforeEach(function (): void {
     $this->app->bind(PaymentManager::class, function (): PaymentManager {
@@ -208,51 +207,50 @@ it('opens a real KKiaPay adapter widget on creation and only credits the verifie
         ->and($wallet->transactions()->count())->toBe(1);
 });
 
-it('resumes a FedaPay checkout on the same collection after token generation fails', function (): void {
+it('hands the traveler a Stripe checkout url for a card top-up and replays it idempotently', function (): void {
     walletCashEnabled();
-    $client = Mockery::mock(ClientInterface::class);
-    Requestor::setHttpClient($client);
-    $adapter = new FedaPayAdapter('test-key', 'sandbox', null);
-    $manager = app(PaymentManager::class);
-    (new ReflectionClass($manager))->getProperty('resolved')->setValue($manager, ['fedapay' => $adapter]);
-    $this->instance(PaymentManager::class, $manager);
 
-    $collection = [
-        'id' => 34, 'klass' => 'v1/transaction', 'reference' => 'FEDA-34', 'amount' => 5000,
-        'status' => 'pending', 'currency' => ['iso' => 'XOF'],
-    ];
-    $client->shouldReceive('request')->once()->withArgs(function ($method, $url, $params) use (&$collection): bool {
-        if ($method !== 'post' || ! str_ends_with($url, '/v1/transactions')) {
-            return false;
-        }
-        expect($params['description'])->toContain('recharge')
-            ->and($params['custom_metadata'])->toHaveKey('kora_wallet_topup_uuid')
-            ->not->toHaveKey('kora_reservation_uuid');
-        $collection['custom_metadata'] = $params['custom_metadata'];
+    $settings = app(IntegrationsSettings::class);
+    $settings->stripeEnabled = true;
+    $settings->stripePublishableKey = 'pk_test_wallet';
+    $settings->stripeSecretKey = 'sk_test_wallet';
+    $settings->stripeEnvironment = 'test';
+    $settings->stripeSuccessUrl = 'https://app.koraexpress.app/paiement/retour';
+    $settings->save();
 
-        return true;
-    })->andReturnUsing(fn () => [json_encode(['v1/transaction' => array_merge($collection)]), 200, []]);
-    $client->shouldReceive('request')->withArgs(fn ($method, $url) => $method === 'post' && str_ends_with($url, '/34/token'))
-        ->twice()->andReturn([json_encode(['message' => 'unavailable']), 503, []], [json_encode(['url' => 'https://checkout.example.test/FEDA-34']), 200, []]);
-    $client->shouldReceive('request')->withArgs(fn ($method, $url) => $method === 'get' && str_ends_with($url, '/34'))
-        ->twice()->andReturnUsing(function () use (&$collection): array {
-            return [json_encode(['v1/transaction' => $collection]), 200, []];
-        });
+    $client = new FakeStripeHttpClient;
+    ApiRequestor::setHttpClient($client);
 
     Sanctum::actingAs(User::factory()->create());
+
     try {
-        $payload = walletTopUpPayload(['method' => 'card', 'phone' => null, 'mobile_money_network' => null]);
-        $uuid = $this->postJson('/api/v1/wallet/topups', $payload)
-            ->assertCreated()->assertJsonPath('data.payment.failure.retryable', false)
-            ->assertJsonPath('data.payment.provider_reference', 'FEDA-34')->json('data.uuid');
-        $topup = WalletTopUp::query()->where('uuid', $uuid)->firstOrFail();
-        expect($topup->payment->provider_transaction_id)->toBe('34');
-        app(ReconcileWalletTopUpAction::class)->recover($topup);
+        $payload = walletTopUpPayload(['method' => 'card', 'provider' => 'stripe', 'phone' => null, 'mobile_money_network' => null]);
+
+        // Two attempts: the first checkout session is created, the replay must
+        // return the exact same stored handoff without a second Stripe call.
+        $client->queueJson([
+            'id' => 'cs_test_wallet',
+            'object' => 'checkout.session',
+            'status' => 'open',
+            'payment_status' => 'unpaid',
+            'amount_total' => 5000,
+            'currency' => 'xof',
+            'url' => 'https://checkout.stripe.com/c/pay/cs_test_wallet',
+        ]);
+
         $this->postJson('/api/v1/wallet/topups', $payload)
-            ->assertOk()->assertJsonPath('data.payment.next_action', 'open_url')
-            ->assertJsonPath('data.payment.checkout_url', 'https://checkout.example.test/FEDA-34');
+            ->assertCreated()
+            ->assertJsonPath('data.payment.next_action', 'open_url')
+            ->assertJsonPath('data.payment.checkout_url', 'https://checkout.stripe.com/c/pay/cs_test_wallet')
+            ->assertJsonPath('data.payment.provider_reference', 'cs_test_wallet');
+
+        $this->postJson('/api/v1/wallet/topups', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.payment.checkout_url', 'https://checkout.stripe.com/c/pay/cs_test_wallet');
+
+        expect($client->requests)->toHaveCount(1);
     } finally {
-        Requestor::setHttpClient(null);
+        ApiRequestor::setHttpClient(null);
     }
 });
 

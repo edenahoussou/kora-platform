@@ -142,12 +142,6 @@ final class FedaPayAdapter implements PaymentProvider
                 $transaction->sendNowWithToken($mode, $token, ['phone_number' => $phone]);
             } elseif ($method === 'mobile_money') {
                 $transaction->sendNow($mode, $phone);
-            } elseif ($method === 'card' && $isTopUp) {
-                $url = (string) data_get($transaction->generateToken(), 'url');
-                if (! filter_var($url, FILTER_VALIDATE_URL) || parse_url($url, PHP_URL_SCHEME) !== 'https') {
-                    throw new UnexpectedValueException('FedaPay checkout URL missing or invalid.');
-                }
-                $instructions['checkout_url'] = $url;
             }
 
             return new ProviderResponse(
@@ -288,7 +282,9 @@ final class FedaPayAdapter implements PaymentProvider
             return false;
         }
 
-        return in_array($method, ['mobile_money', 'card', 'wallet'], true);
+        // Card acquiring is exclusive to Stripe: FedaPay only collects
+        // Mobile Money.
+        return in_array($method, ['mobile_money', 'wallet'], true);
     }
 
     public function name(): string
