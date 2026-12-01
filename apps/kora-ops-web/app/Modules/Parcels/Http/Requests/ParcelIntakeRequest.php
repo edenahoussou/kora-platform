@@ -22,6 +22,78 @@ class ParcelIntakeRequest extends FormRequest
             || $user->can('parcels.customer');
     }
 
+    /** @return array<string, array<string, mixed>> */
+    public function bodyParameters(): array
+    {
+        return match ($this->route()?->getActionMethod()) {
+            'quote' => [
+                'corridor_uuid' => [
+                    'description' => 'UUID public du corridor retourné par GET /parcels/corridors.',
+                    'example' => '00000000-0000-4000-8000-000000000001',
+                    'required' => true,
+                ],
+                'weight_grams' => [
+                    'description' => 'Poids déclaré en grammes, entre 1 et 1 000 000. Le prix est calculé par le serveur.',
+                    'example' => 5000,
+                    'required' => true,
+                ],
+            ],
+            'store' => [
+                'corridor_uuid' => [
+                    'description' => 'UUID public du corridor. Obligatoire sauf si deposit_hub_uuid et destination_hub_uuid sont fournis.',
+                    'example' => '00000000-0000-4000-8000-000000000001',
+                    'required' => false,
+                ],
+                'deposit_hub_uuid' => [
+                    'description' => 'UUID public du hub de dépôt, utilisé avec destination_hub_uuid quand aucun corridor n’est fourni.',
+                    'example' => '00000000-0000-4000-8000-000000000002',
+                    'required' => false,
+                ],
+                'destination_hub_uuid' => [
+                    'description' => 'UUID public du hub d’arrivée, utilisé avec deposit_hub_uuid quand aucun corridor n’est fourni.',
+                    'example' => '00000000-0000-4000-8000-000000000003',
+                    'required' => false,
+                ],
+                'idempotency_key' => [
+                    'description' => 'Clé d’idempotence UUID générée par le client. Rejouer la même clé avec le même contenu renvoie le même colis sans doublon.',
+                    'example' => '00000000-0000-4000-8000-000000000099',
+                    'required' => true,
+                ],
+                'weight_grams' => [
+                    'description' => 'Poids déclaré en grammes, entre 1 et 1 000 000.',
+                    'example' => 5000,
+                    'required' => true,
+                ],
+                'sender_name' => [
+                    'description' => 'Nom complet de l’expéditeur, 120 caractères maximum.',
+                    'example' => 'Expéditeur test',
+                    'required' => true,
+                ],
+                'sender_phone' => [
+                    'description' => 'Téléphone de l’expéditeur, 32 caractères maximum. Facultatif.',
+                    'example' => '+22990000000',
+                    'required' => false,
+                ],
+                'recipient_name' => [
+                    'description' => 'Nom complet du destinataire, 120 caractères maximum.',
+                    'example' => 'Destinataire test',
+                    'required' => true,
+                ],
+                'recipient_phone' => [
+                    'description' => 'Téléphone du destinataire, requis pour la notification d’arrivée.',
+                    'example' => '+22991111111',
+                    'required' => true,
+                ],
+                'contents' => [
+                    'description' => 'Description factuelle du contenu, 500 caractères maximum. Ne jamais y mettre de secret.',
+                    'example' => 'Documents administratifs',
+                    'required' => true,
+                ],
+            ],
+            default => [],
+        };
+    }
+
     /** @return array<string, list<string>> */
     public function rules(): array
     {
