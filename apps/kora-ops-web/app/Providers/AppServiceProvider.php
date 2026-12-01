@@ -206,12 +206,16 @@ class AppServiceProvider extends ServiceProvider
             $settings = app(IntegrationsSettings::class);
 
             // OPS values win; config/env is the bootstrap fallback for CI and
-            // fresh environments where nothing was saved yet.
+            // fresh environments where nothing was saved yet. An emptied (or
+            // never filled) secret decrypts to '' rather than null, so the
+            // fallback must use `filled()` and not `??`.
+            $opsValue = static fn (?string $value, ?string $fallback): ?string => filled($value) ? $value : $fallback;
+
             return new StripeAdapter(
-                secretKey: (string) ($settings->stripeSecretKey ?? config('services.stripe.secret_key') ?? ''),
-                webhookSecret: $settings->stripeWebhookSecret ?? config('services.stripe.webhook_secret'),
-                successUrl: $settings->stripeSuccessUrl ?? config('services.stripe.success_url'),
-                cancelUrl: $settings->stripeCancelUrl ?? config('services.stripe.cancel_url'),
+                secretKey: (string) ($opsValue($settings->stripeSecretKey, config('services.stripe.secret_key')) ?? ''),
+                webhookSecret: $opsValue($settings->stripeWebhookSecret, config('services.stripe.webhook_secret')),
+                successUrl: $opsValue($settings->stripeSuccessUrl, config('services.stripe.success_url')),
+                cancelUrl: $opsValue($settings->stripeCancelUrl, config('services.stripe.cancel_url')),
             );
         });
 

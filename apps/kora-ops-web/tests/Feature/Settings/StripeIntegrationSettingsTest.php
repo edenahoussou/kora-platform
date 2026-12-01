@@ -91,6 +91,24 @@ it('falls back to the environment Stripe credentials when OPS has none', functio
         ->and((new ReflectionProperty(StripeAdapter::class, 'webhookSecret'))->getValue($adapter))->toBe('whsec_env');
 });
 
+it('treats an emptied OPS secret as absent and keeps the environment fallback', function (): void {
+    // A fresh install migrated from an .env with empty STRIPE_* keys stores an
+    // empty (encrypted) secret, which decrypts to '' and not to null: the
+    // fallback must therefore rely on `filled()`.
+    $settings = app(IntegrationsSettings::class);
+    $settings->stripeSecretKey = '';
+    $settings->stripeWebhookSecret = '';
+    $settings->save();
+
+    config()->set('services.stripe.secret_key', 'sk_test_env');
+    config()->set('services.stripe.webhook_secret', 'whsec_env');
+
+    $adapter = app(StripeAdapter::class);
+
+    expect((new ReflectionProperty(StripeAdapter::class, 'secretKey'))->getValue($adapter))->toBe('sk_test_env')
+        ->and((new ReflectionProperty(StripeAdapter::class, 'webhookSecret'))->getValue($adapter))->toBe('whsec_env');
+});
+
 it('reports a successful Stripe connection probe without leaking the secret', function (): void {
     storeStripeSettings();
     $client = new FakeStripeHttpClient;
