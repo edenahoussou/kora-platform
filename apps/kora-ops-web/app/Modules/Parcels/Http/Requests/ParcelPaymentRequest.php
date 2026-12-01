@@ -48,6 +48,83 @@ class ParcelPaymentRequest extends FormRequest
         };
     }
 
+    /** @return array<string, array<string, mixed>> */
+    public function bodyParameters(): array
+    {
+        return match ($this->route()?->getActionMethod()) {
+            'pay' => [
+                'idempotency_key' => [
+                    'description' => 'Clé d’idempotence UUID. Rejouer la même clé évite tout double débit.',
+                    'example' => '00000000-0000-4000-8000-000000000098',
+                    'required' => true,
+                ],
+                'method' => [
+                    'description' => 'Moyen de paiement : mobile_money, card ou wallet depuis l’application (cash réservé au guichet).',
+                    'example' => 'mobile_money',
+                    'required' => true,
+                ],
+                'amount' => [
+                    'description' => 'Montant à régler, identique au dernier devis pesé renvoyé par le serveur. Un écart déclenche un 409.',
+                    'example' => 1500,
+                    'required' => true,
+                ],
+                'provider' => [
+                    'description' => 'Prestataire souhaité, facultatif. Le serveur retient un prestataire autorisé pour le pays du corridor.',
+                    'example' => 'fedapay',
+                    'required' => false,
+                ],
+                'mobile_money_network' => [
+                    'description' => 'Réseau Mobile Money visé, facultatif (mtn, moov…).',
+                    'example' => 'mtn',
+                    'required' => false,
+                ],
+                'wallet_amount' => [
+                    'description' => 'Montant payé depuis le Wallet KORA. Requis lorsque le moyen wallet est utilisé.',
+                    'example' => 1500,
+                    'required' => false,
+                ],
+                'points_amount' => [
+                    'description' => 'Nombre de points de fidélité appliqués, facultatif. Borné par le minimum du corridor.',
+                    'example' => 100,
+                    'required' => false,
+                ],
+                'cash_received_amount' => [
+                    'description' => 'Montant espèces reçu au guichet, facultatif (routes OPS uniquement).',
+                    'example' => 2000,
+                    'required' => false,
+                ],
+                'agency_payment_account_uuid' => [
+                    'description' => 'Compte d’encaissement de l’agence, facultatif (routes OPS uniquement).',
+                    'example' => '00000000-0000-4000-8000-000000000080',
+                    'required' => false,
+                ],
+                'provider_reference' => [
+                    'description' => 'Référence externe déjà connue du client, facultatif. Jamais de secret.',
+                    'example' => 'TEST-REF-001',
+                    'required' => false,
+                ],
+                'payer_name' => [
+                    'description' => 'Nom du payeur si différent de l’expéditeur, facultatif.',
+                    'example' => 'Payeur test',
+                    'required' => false,
+                ],
+                'payer_phone' => [
+                    'description' => 'Téléphone du payeur si différent de l’expéditeur, facultatif.',
+                    'example' => '+22992222222',
+                    'required' => false,
+                ],
+            ],
+            'verify' => [
+                'transaction_id' => [
+                    'description' => 'Identifiant de transaction renvoyé par le prestataire, 128 caractères maximum. Facultatif : sans lui, la vérification reprend la référence enregistrée.',
+                    'example' => 'TEST-TX-001',
+                    'required' => false,
+                ],
+            ],
+            default => [],
+        };
+    }
+
     /** @return array<string, string> */
     public function messages(): array
     {

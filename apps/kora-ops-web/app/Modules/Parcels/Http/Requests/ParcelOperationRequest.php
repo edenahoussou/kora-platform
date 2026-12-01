@@ -104,8 +104,14 @@ class ParcelOperationRequest extends FormRequest
     /** @return array<string, array{description: string}> */
     public function bodyParameters(): array
     {
+        if ($this->route()?->getActionMethod() === 'documents') {
+            return [
+                'kind' => ['description' => 'Document demandé : label (étiquette QR, défaut), receipt (reçu) ou return_receipt (reçu de retour).'],
+            ];
+        }
+
         return [
-            'kind' => ['description' => 'Nature du signalement : loss, damage ou custody_discrepancy.'],
+            'kind' => ['description' => 'Nature du signalement : loss, damage ou custody_discrepancy.', 'example' => 'damage'],
             'description' => ['description' => 'Description factuelle de l’incident, sans code de retrait.'],
             'idempotency_key' => ['description' => 'Clé d’idempotence pour rejouer la déclaration sans créer un second incident.'],
             'blocking' => ['description' => 'Indique si l’incident bloque la suite du parcours.'],
