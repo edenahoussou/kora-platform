@@ -248,12 +248,16 @@ final class CreditLegPointsAction
 
         $this->grantBonus->handle($wallet, LoyaltyBonusKind::Welcome, 'once');
 
-        $monthKey = Carbon::now('Africa/Porto-Novo')->format('Y-m');
+        $localNow = Carbon::now('Africa/Porto-Novo');
+        $monthKey = $localNow->format('Y-m');
+        // used_at is stored in the application timezone (UTC): the Porto-Novo
+        // month window must be converted before being compared, otherwise the
+        // first hour of a month falls outside its own window.
         $monthlyUsages = WalletUsage::query()
             ->where('wallet_id', $wallet->getKey())
             ->whereBetween('used_at', [
-                Carbon::now('Africa/Porto-Novo')->startOfMonth(),
-                Carbon::now('Africa/Porto-Novo')->endOfMonth(),
+                $localNow->copy()->startOfMonth()->utc(),
+                $localNow->copy()->endOfMonth()->utc(),
             ])
             ->count();
 
