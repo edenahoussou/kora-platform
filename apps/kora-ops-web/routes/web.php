@@ -105,7 +105,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('sale/{reservation:uuid}/payment', [CounterSaleController::class, 'storePayment'])->name('sale.payment');
     Route::get('sale/wallet-lookup', OpsWalletLookupController::class)->name('sale.wallet-lookup');
     Route::post('sale/{reservation:uuid}/tickets/retry', [CounterSaleController::class, 'retryTicketIssuance'])->name('sale.tickets.retry');
-    Route::inertia('sale/parcels', 'sale-parcels-index')->middleware('can:parcels.view')->name('sale.parcels');
+    Route::inertia('sale/parcels', 'parcels')->middleware('can:parcels.view')->name('sale.parcels');
     Route::inertia('sale/parcels/new', 'sale-parcels')->middleware('can:parcels.intake')->name('sale.parcels.new');
     Route::get('sale/{any}', function () {
         session()->reflash();
