@@ -6574,11 +6574,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Too Many Attempts.'
+                  message: 'Trop de tentatives. Réessayez dans un instant.'
                 properties:
                   message:
                     type: string
-                    example: 'Too Many Attempts.'
+                    example: 'Trop de tentatives. Réessayez dans un instant.'
       tags:
         - 'KORA App Colis'
       security: []
@@ -6670,11 +6670,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Too Many Attempts.'
+                  message: 'Trop de tentatives. Réessayez dans un instant.'
                 properties:
                   message:
                     type: string
-                    example: 'Too Many Attempts.'
+                    example: 'Trop de tentatives. Réessayez dans un instant.'
       tags:
         - 'KORA App Colis'
       requestBody:
@@ -6828,11 +6828,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Not Found'
+                  message: 'Ressource introuvable.'
                 properties:
                   message:
                     type: string
-                    example: 'Not Found'
+                    example: 'Ressource introuvable.'
         '429':
           description: 'Quota de requêtes atteint'
           content:
@@ -6840,11 +6840,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Too Many Attempts.'
+                  message: 'Trop de tentatives. Réessayez dans un instant.'
                 properties:
                   message:
                     type: string
-                    example: 'Too Many Attempts.'
+                    example: 'Trop de tentatives. Réessayez dans un instant.'
       tags:
         - 'KORA App Colis'
       security: []
@@ -6966,11 +6966,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Not Found'
+                  message: 'Ressource introuvable.'
                 properties:
                   message:
                     type: string
-                    example: 'Not Found'
+                    example: 'Ressource introuvable.'
         '429':
           description: 'Quota de requêtes atteint'
           content:
@@ -6978,11 +6978,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Too Many Attempts.'
+                  message: 'Trop de tentatives. Réessayez dans un instant.'
                 properties:
                   message:
                     type: string
-                    example: 'Too Many Attempts.'
+                    example: 'Trop de tentatives. Réessayez dans un instant.'
       tags:
         - 'KORA App Colis'
       security: []
@@ -7372,11 +7372,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Too Many Attempts.'
+                  message: 'Trop de tentatives. Réessayez dans un instant.'
                 properties:
                   message:
                     type: string
-                    example: 'Too Many Attempts.'
+                    example: 'Trop de tentatives. Réessayez dans un instant.'
         '401':
           description: Unauthenticated
           content:
@@ -7587,11 +7587,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Not Found'
+                  message: 'Ressource introuvable.'
                 properties:
                   message:
                     type: string
-                    example: 'Not Found'
+                    example: 'Ressource introuvable.'
         '401':
           description: Unauthenticated
           content:
@@ -7712,11 +7712,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Not Found'
+                  message: 'Ressource introuvable.'
                 properties:
                   message:
                     type: string
-                    example: 'Not Found'
+                    example: 'Ressource introuvable.'
         '409':
           description: 'Annulation impossible dans ce statut'
           content:
@@ -7798,11 +7798,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Not Found'
+                  message: 'Ressource introuvable.'
                 properties:
                   message:
                     type: string
-                    example: 'Not Found'
+                    example: 'Ressource introuvable.'
         '401':
           description: Unauthenticated
           content:
@@ -7844,11 +7844,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Not Found'
+                  message: 'Ressource introuvable.'
                 properties:
                   message:
                     type: string
-                    example: 'Not Found'
+                    example: 'Ressource introuvable.'
         '401':
           description: Unauthenticated
           content:
@@ -7946,11 +7946,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Not Found'
+                  message: 'Ressource introuvable.'
                 properties:
                   message:
                     type: string
-                    example: 'Not Found'
+                    example: 'Ressource introuvable.'
         '409':
           description: 'Colis non référencé ou clé d’idempotence déjà utilisée pour un autre signalement'
           content:
@@ -7958,11 +7958,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'The parcel has no logistics reference.'
+                  message: 'Ce colis n’a pas de référence logistique.'
                 properties:
                   message:
                     type: string
-                    example: 'The parcel has no logistics reference.'
+                    example: 'Ce colis n’a pas de référence logistique.'
         '422':
           description: 'Nature ou description du signalement invalide'
           content:
@@ -7994,11 +7994,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Too Many Attempts.'
+                  message: 'Trop de tentatives. Réessayez dans un instant.'
                 properties:
                   message:
                     type: string
-                    example: 'Too Many Attempts.'
+                    example: 'Trop de tentatives. Réessayez dans un instant.'
         '401':
           description: Unauthenticated
           content:
@@ -8141,11 +8141,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Not Found'
+                  message: 'Ressource introuvable.'
                 properties:
                   message:
                     type: string
-                    example: 'Not Found'
+                    example: 'Ressource introuvable.'
         '409':
           description: 'Document indisponible dans cet état'
           content:
@@ -8322,11 +8322,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Not Found'
+                  message: 'Ressource introuvable.'
                 properties:
                   message:
                     type: string
-                    example: 'Not Found'
+                    example: 'Ressource introuvable.'
         '401':
           description: Unauthenticated
           content:
@@ -8548,11 +8548,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Not Found'
+                  message: 'Ressource introuvable.'
                 properties:
                   message:
                     type: string
-                    example: 'Not Found'
+                    example: 'Ressource introuvable.'
         '409':
           description: 'Montant différent du devis serveur ou paiement déjà en cours'
           content:
@@ -8596,11 +8596,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Too Many Attempts.'
+                  message: 'Trop de tentatives. Réessayez dans un instant.'
                 properties:
                   message:
                     type: string
-                    example: 'Too Many Attempts.'
+                    example: 'Trop de tentatives. Réessayez dans un instant.'
         '401':
           description: Unauthenticated
           content:
@@ -8806,11 +8806,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Not Found'
+                  message: 'Ressource introuvable.'
                 properties:
                   message:
                     type: string
-                    example: 'Not Found'
+                    example: 'Ressource introuvable.'
         '401':
           description: Unauthenticated
           content:
@@ -8955,11 +8955,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Not Found'
+                  message: 'Ressource introuvable.'
                 properties:
                   message:
                     type: string
-                    example: 'Not Found'
+                    example: 'Ressource introuvable.'
         '422':
           description: 'transaction_id invalide'
           content:
@@ -8991,11 +8991,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Too Many Attempts.'
+                  message: 'Trop de tentatives. Réessayez dans un instant.'
                 properties:
                   message:
                     type: string
-                    example: 'Too Many Attempts.'
+                    example: 'Trop de tentatives. Réessayez dans un instant.'
         '401':
           description: Unauthenticated
           content:

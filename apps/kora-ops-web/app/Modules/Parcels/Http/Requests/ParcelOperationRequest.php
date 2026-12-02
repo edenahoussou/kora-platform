@@ -2,10 +2,13 @@
 
 namespace App\Modules\Parcels\Http\Requests;
 
+use App\Modules\Parcels\Http\Requests\Concerns\HasParcelValidationAttributes;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ParcelOperationRequest extends FormRequest
 {
+    use HasParcelValidationAttributes;
+
     public function authorize(): bool
     {
         $user = $this->user();

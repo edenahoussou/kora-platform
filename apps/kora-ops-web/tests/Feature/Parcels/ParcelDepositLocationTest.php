@@ -117,7 +117,7 @@ test('an internal agency cannot be attached to two deposit locations', function 
     $this->actingAs($ops, 'web')->putJson('/parcels/data/hubs', [
         'agency_uuid' => $agency->uuid, 'stop_uuid' => $destination->uuid, 'enabled' => true,
     ])->assertUnprocessable()
-        ->assertJsonPath('message', 'Internal agency is already attached to another deposit location.');
+        ->assertJsonPath('message', 'Cette agence est déjà rattachée à un autre lieu de dépôt.');
 
     expect(ParcelHub::query()->where('agency_id', $agency->id)->count())->toBe(1);
 });
