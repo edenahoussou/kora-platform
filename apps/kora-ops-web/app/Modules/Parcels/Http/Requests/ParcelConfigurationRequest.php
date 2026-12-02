@@ -24,6 +24,11 @@ class ParcelConfigurationRequest extends FormRequest
                 'stop_uuid' => ['required', 'uuid'],
                 'enabled' => ['required', 'boolean'],
                 'supports_weighing' => ['sometimes', 'boolean'],
+                'counter_label' => ['sometimes', 'nullable', 'string', 'max:120'],
+                'address' => ['sometimes', 'nullable', 'string', 'max:255'],
+                'phone' => ['sometimes', 'nullable', 'string', 'max:32'],
+                'hours_weekday' => ['sometimes', 'nullable', 'string', 'max:120'],
+                'hours_weekend' => ['sometimes', 'nullable', 'string', 'max:120'],
             ],
             'routing' => [
                 'origin_hub_uuid' => ['required', 'uuid'],

@@ -89,6 +89,11 @@ export type DepositHubPayload = {
     stop_uuid: string;
     enabled: boolean;
     supports_weighing: boolean;
+    counter_label?: string | null;
+    address?: string | null;
+    phone?: string | null;
+    hours_weekday?: string | null;
+    hours_weekend?: string | null;
 };
 
 export type CorridorPayload = {

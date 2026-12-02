@@ -6506,11 +6506,23 @@ paths:
                       origin:
                         uuid: 00000000-0000-4000-8000-000000000002
                         city: Cotonou
-                        name: 'Cotonou · Dantokpa'
+                        name: 'Guichet Dantokpa'
+                        counter_label: 'Guichet Dantokpa'
+                        address: 'Rue 12.045, Dantokpa'
+                        phone: '+229 97 00 00 01'
+                        hours:
+                          weekday: '08h00 – 19h00'
+                          weekend: '09h00 – 14h00'
                       destination:
                         uuid: 00000000-0000-4000-8000-000000000003
                         city: Parakou
                         name: 'Parakou · Gare centrale'
+                        counter_label: null
+                        address: null
+                        phone: null
+                        hours:
+                          weekday: null
+                          weekend: null
                 properties:
                   data:
                     type: array
@@ -6520,11 +6532,23 @@ paths:
                         origin:
                           uuid: 00000000-0000-4000-8000-000000000002
                           city: Cotonou
-                          name: 'Cotonou · Dantokpa'
+                          name: 'Guichet Dantokpa'
+                          counter_label: 'Guichet Dantokpa'
+                          address: 'Rue 12.045, Dantokpa'
+                          phone: '+229 97 00 00 01'
+                          hours:
+                            weekday: '08h00 – 19h00'
+                            weekend: '09h00 – 14h00'
                         destination:
                           uuid: 00000000-0000-4000-8000-000000000003
                           city: Parakou
                           name: 'Parakou · Gare centrale'
+                          counter_label: null
+                          address: null
+                          phone: null
+                          hours:
+                            weekday: null
+                            weekend: null
                     items:
                       type: object
                       properties:
@@ -6542,7 +6566,25 @@ paths:
                               example: Cotonou
                             name:
                               type: string
-                              example: 'Cotonou · Dantokpa'
+                              example: 'Guichet Dantokpa'
+                            counter_label:
+                              type: string
+                              example: 'Guichet Dantokpa'
+                            address:
+                              type: string
+                              example: 'Rue 12.045, Dantokpa'
+                            phone:
+                              type: string
+                              example: '+229 97 00 00 01'
+                            hours:
+                              type: object
+                              properties:
+                                weekday:
+                                  type: string
+                                  example: '08h00 – 19h00'
+                                weekend:
+                                  type: string
+                                  example: '09h00 – 14h00'
                         destination:
                           type: object
                           properties:
@@ -6555,6 +6597,29 @@ paths:
                             name:
                               type: string
                               example: 'Parakou · Gare centrale'
+                            counter_label:
+                              type: string
+                              example: null
+                              nullable: true
+                            address:
+                              type: string
+                              example: null
+                              nullable: true
+                            phone:
+                              type: string
+                              example: null
+                              nullable: true
+                            hours:
+                              type: object
+                              properties:
+                                weekday:
+                                  type: string
+                                  example: null
+                                  nullable: true
+                                weekend:
+                                  type: string
+                                  example: null
+                                  nullable: true
               example:
                 data:
                   -
@@ -6562,11 +6627,23 @@ paths:
                     origin:
                       uuid: 00000000-0000-4000-8000-000000000002
                       city: Cotonou
-                      name: 'Cotonou · Dantokpa'
+                      name: 'Guichet Dantokpa'
+                      counter_label: 'Guichet Dantokpa'
+                      address: 'Rue 12.045, Dantokpa'
+                      phone: '+229 97 00 00 01'
+                      hours:
+                        weekday: '08h00 – 19h00'
+                        weekend: '09h00 – 14h00'
                     destination:
                       uuid: 00000000-0000-4000-8000-000000000003
                       city: Parakou
                       name: 'Parakou · Gare centrale'
+                      counter_label: null
+                      address: null
+                      phone: null
+                      hours:
+                        weekday: null
+                        weekend: null
         '429':
           description: 'Quota de requêtes atteint'
           content:

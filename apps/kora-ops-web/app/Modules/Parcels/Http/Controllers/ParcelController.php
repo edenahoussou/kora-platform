@@ -42,30 +42,43 @@ class ParcelController extends Controller
      *
      * @unauthenticated
      *
-     * @response 200 scenario="Corridor Colis ouvert renvoyé" {"data":[{"uuid":"00000000-0000-4000-8000-000000000001","origin":{"uuid":"00000000-0000-4000-8000-000000000002","city":"Cotonou","name":"Cotonou · Dantokpa"},"destination":{"uuid":"00000000-0000-4000-8000-000000000003","city":"Parakou","name":"Parakou · Gare centrale"}}]}
+     * @response 200 scenario="Corridor Colis ouvert renvoyé" {"data":[{"uuid":"00000000-0000-4000-8000-000000000001","origin":{"uuid":"00000000-0000-4000-8000-000000000002","city":"Cotonou","name":"Guichet Dantokpa","counter_label":"Guichet Dantokpa","address":"Rue 12.045, Dantokpa","phone":"+229 97 00 00 01","hours":{"weekday":"08h00 – 19h00","weekend":"09h00 – 14h00"}},"destination":{"uuid":"00000000-0000-4000-8000-000000000003","city":"Parakou","name":"Parakou · Gare centrale","counter_label":null,"address":null,"phone":null,"hours":{"weekday":null,"weekend":null}}}]}
      * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      *
      * @responseField data.*.uuid string UUID public du corridor, utilisé pour le devis et le pré-enregistrement.
      * @responseField data.*.origin.uuid string UUID public du hub de départ.
      * @responseField data.*.origin.city string Ville du hub de départ.
-     * @responseField data.*.origin.name string Libellé du hub de départ (agence ou point partenaire).
+     * @responseField data.*.origin.name string Libellé affiché du hub de départ : libellé de comptoir s’il est renseigné, sinon nom de l’arrêt.
+     * @responseField data.*.origin.counter_label string|null Libellé de comptoir saisi par l’exploitation, qui distingue deux hubs d’une même ville.
+     * @responseField data.*.origin.address string|null Adresse du comptoir, reprise de l’adresse du point partenaire à défaut.
+     * @responseField data.*.origin.phone string|null Téléphone du comptoir, repris du point partenaire à défaut.
+     * @responseField data.*.origin.hours object Horaires d’ouverture : `weekday` en semaine, `weekend` le week-end.
+     * @responseField data.*.origin.hours.weekday string|null Horaires en semaine.
+     * @responseField data.*.origin.hours.weekend string|null Horaires le week-end.
      * @responseField data.*.destination.uuid string UUID public du hub d’arrivée.
      * @responseField data.*.destination.city string Ville du hub d’arrivée.
-     * @responseField data.*.destination.name string Libellé du hub d’arrivée (agence ou point partenaire).
+     * @responseField data.*.destination.name string Libellé affiché du hub d’arrivée : libellé de comptoir s’il est renseigné, sinon nom de l’arrêt.
+     * @responseField data.*.destination.counter_label string|null Libellé de comptoir du hub d’arrivée.
+     * @responseField data.*.destination.address string|null Adresse du comptoir d’arrivée.
+     * @responseField data.*.destination.phone string|null Téléphone du comptoir d’arrivée.
+     * @responseField data.*.destination.hours object Horaires d’ouverture du comptoir d’arrivée.
      */
     public function corridors(ParcelRouting $routing): JsonResponse
     {
         $corridors = ParcelCorridor::query()->where('enabled', true)
             ->whereHas('originHub', fn ($query) => $query->where('enabled', true)->whereNull('archived_at'))
             ->whereHas('destinationHub', fn ($query) => $query->where('enabled', true)->whereNull('archived_at'))
-            ->with(['originHub.stop', 'destinationHub.stop'])->get();
+            ->with([
+                'originHub.stop', 'originHub.koraPoint',
+                'destinationHub.stop', 'destinationHub.koraPoint',
+            ])->get();
 
         $corridors = $routing->filterOperationallyAvailable($corridors);
 
         return response()->json(['data' => $corridors->map(fn (ParcelCorridor $corridor): array => [
             'uuid' => $corridor->uuid,
-            'origin' => ['uuid' => $corridor->originHub?->uuid, 'city' => $corridor->originHub?->stop?->city, 'name' => $corridor->originHub?->stop?->name],
-            'destination' => ['uuid' => $corridor->destinationHub?->uuid, 'city' => $corridor->destinationHub?->stop?->city, 'name' => $corridor->destinationHub?->stop?->name],
+            'origin' => $corridor->originHub?->publicProfile(),
+            'destination' => $corridor->destinationHub?->publicProfile(),
         ])]);
     }
 
