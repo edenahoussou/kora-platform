@@ -204,6 +204,7 @@ export function UserFormModal({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="user-modal-title"
+                noValidate
                 onSubmit={onSubmit}
             >
                 {/* Header */}
@@ -500,6 +501,7 @@ export function UserFormModal({
                                     className="control"
                                     value={form.data.agency_uuid}
                                     disabled={forbidsAgency || !form.data.role}
+                                    required={requiresAgency}
                                     onChange={(e) =>
                                         form.setData(
                                             'agency_uuid',
@@ -565,6 +567,7 @@ export function UserFormModal({
                                         form.errors
                                             .kora_point_organization_uuid,
                                     )}
+                                    required
                                 >
                                     <option value="">
                                         Sélectionner une organisation…

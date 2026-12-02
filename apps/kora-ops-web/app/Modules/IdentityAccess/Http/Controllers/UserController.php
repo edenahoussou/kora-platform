@@ -21,11 +21,13 @@ use App\Modules\IdentityAccess\Models\KoraPointWebAccessInvitation;
 use App\Modules\IdentityAccess\Models\Role;
 use App\Modules\KoraPoints\Models\KoraPoint;
 use App\Modules\KoraPoints\Models\KoraPointOrganization;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -145,7 +147,11 @@ class UserController extends Controller
 
     public function store(StoreUserRequest $request, CreateUserAction $createUser): RedirectResponse
     {
-        $result = $createUser->execute($request->payload(), $request->user());
+        try {
+            $result = $createUser->execute($request->payload(), $request->user());
+        } catch (UniqueConstraintViolationException $exception) {
+            $this->throwUserContactConflict($exception);
+        }
 
         if ($result['temporary_password'] !== null) {
             Inertia::flash('temporaryPassword', $result['temporary_password']);
@@ -164,11 +170,32 @@ class UserController extends Controller
 
     public function update(UpdateUserRequest $request, User $user, UpdateUserAction $updateUser): RedirectResponse
     {
-        $updateUser->execute($user, $request->payload(), $request->user());
+        try {
+            $updateUser->execute($user, $request->payload(), $request->user());
+        } catch (UniqueConstraintViolationException $exception) {
+            $this->throwUserContactConflict($exception);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Utilisateur mis à jour avec succès.')]);
 
         return back();
+    }
+
+    private function throwUserContactConflict(UniqueConstraintViolationException $exception): never
+    {
+        $message = $exception->getPrevious()?->getMessage() ?? '';
+
+        if (str_contains($message, 'unique constraint "users_phone_active_unique"')
+            || str_ends_with($message, 'UNIQUE constraint failed: users.phone')) {
+            throw ValidationException::withMessages(['phone' => StoreUserRequest::DUPLICATE_PHONE]);
+        }
+
+        if (str_contains($message, 'unique constraint "users_email_active_unique"')
+            || str_ends_with($message, 'UNIQUE constraint failed: users.email')) {
+            throw ValidationException::withMessages(['email' => StoreUserRequest::DUPLICATE_EMAIL]);
+        }
+
+        throw $exception;
     }
 
     public function destroy(User $user, ArchiveUserAction $archiveUser): RedirectResponse

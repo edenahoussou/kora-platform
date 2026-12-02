@@ -28,12 +28,6 @@ class UpdateUserRequest extends StoreUserRequest
                 'max:255',
                 Rule::unique('users', 'email')->ignore($userId)->whereNull('deleted_at'),
             ],
-            'phone' => [
-                'nullable',
-                'string',
-                'max:32',
-                Rule::unique('users', 'phone')->ignore($userId)->whereNull('deleted_at'),
-            ],
         ];
     }
 }
