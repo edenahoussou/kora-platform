@@ -153,12 +153,24 @@ export function ParcelListPanel({
     onCreate,
     refreshKey = 0,
 }: Props) {
+    const [initialReference] = useState(() => {
+        if (typeof window === 'undefined') {
+            return '';
+        }
+
+        return (
+            new URLSearchParams(window.location.search)
+                .get('reference')
+                ?.trim()
+                .toUpperCase() ?? ''
+        );
+    });
     const [status, setStatus] = useState('');
-    const [reference, setReference] = useState('');
+    const [reference, setReference] = useState(initialReference);
     const [corridorUuid, setCorridorUuid] = useState('');
     const [applied, setApplied] = useState({
         status: '',
-        reference: '',
+        reference: initialReference,
         corridor: '',
     });
     const [page, setPage] = useState(1);

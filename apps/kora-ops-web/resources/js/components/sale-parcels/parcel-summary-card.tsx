@@ -9,7 +9,7 @@ import {
     Users,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { PARCEL_NATURE_OPTIONS } from './mock-data';
+import { PARCEL_NATURE_OPTIONS } from './parcel-natures';
 import type { ParcelIntakeDraft, ParcelQuoteBreakdown } from './types';
 
 interface Props {

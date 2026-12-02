@@ -772,7 +772,13 @@ export default function SaleParcelsPage() {
                         </p>
                         <div className="mt-4 flex justify-center gap-2">
                             <Link
-                                href="/sale/parcels"
+                                href={
+                                    lookupQuery.trim() === ''
+                                        ? '/sale/parcels'
+                                        : `/sale/parcels?reference=${encodeURIComponent(
+                                              lookupQuery.trim().toUpperCase(),
+                                          )}`
+                                }
                                 className="btn btn-primary btn-sm"
                             >
                                 Ouvrir le registre
