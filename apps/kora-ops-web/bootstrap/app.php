@@ -14,7 +14,6 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Sentry\Laravel\Integration;
@@ -65,19 +64,5 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(
             fn (AuthenticationException $exception, Request $request) => app(OpsSessionAuthenticationFailureResponder::class)->respond($request),
         );
-        // Colis : le quota de requêtes répond en français, le message du
-        // framework étant anglais par défaut.
-        $exceptions->render(function (ThrottleRequestsException $exception, Request $request) {
-            if (! str_contains($request->path(), 'parcel')) {
-                return null;
-            }
-
-            return response()->json(
-                ['message' => __('parcels.throttled')],
-                429,
-                $exception->getHeaders(),
-            );
-        });
-
         Integration::handles($exceptions);
     })->create();

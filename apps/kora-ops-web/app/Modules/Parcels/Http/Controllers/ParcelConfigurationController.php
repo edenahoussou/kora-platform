@@ -226,26 +226,26 @@ class ParcelConfigurationController extends Controller
     {
         $this->access->require($request->user(), 'parcels.configure');
         $stop = Stop::query()->with('line')->where('uuid', $request->validated('stop_uuid'))->firstOrFail();
-        abort_unless($stop->status === StopStatus::Active, 422, __('parcels.deposit_stop_inactive'));
-        abort_unless($stop->line !== null && $stop->line->status === LineStatus::Active, 422, __('parcels.deposit_stop_no_active_line'));
+        abort_unless($stop->status === StopStatus::Active, 422, 'Deposit stop is not active.');
+        abort_unless($stop->line !== null && $stop->line->status === LineStatus::Active, 422, 'Deposit stop is not attached to an active line.');
 
         if ($request->filled('kora_point_uuid')) {
             $point = KoraPoint::query()->where('uuid', $request->validated('kora_point_uuid'))->with('agency')->firstOrFail();
             $agency = $point->agency;
-            abort_unless($agency !== null && $agency->kind === 'partner' && $agency->status === AgencyStatus::Active, 422, __('parcels.point_no_partner_agency'));
-            abort_unless($point->status === 'active', 422, __('parcels.point_inactive'));
+            abort_unless($agency !== null && $agency->kind === 'partner' && $agency->status === AgencyStatus::Active, 422, 'Partner point is not bound to an active partner agency.');
+            abort_unless($point->status === 'active', 422, 'Partner point is not active.');
             $kind = ParcelHub::KIND_PARTNER_POINT;
             $pointId = $point->id;
         } else {
             $agency = Agency::query()->where('uuid', $request->validated('agency_uuid'))->where('kind', 'internal')->firstOrFail();
-            abort_unless($agency->status === AgencyStatus::Active, 422, __('parcels.agency_inactive'));
+            abort_unless($agency->status === AgencyStatus::Active, 422, 'Internal agency is not active.');
             $kind = ParcelHub::KIND_AGENCY;
             $pointId = null;
         }
 
-        abort_unless(strtoupper((string) $agency->country) === strtoupper((string) $stop->country), 422, __('parcels.deposit_hub_country_mismatch'));
-        abort_if($kind === ParcelHub::KIND_AGENCY && ParcelHub::query()->where('agency_id', $agency->id)->where('stop_id', '!=', $stop->id)->exists(), 422, __('parcels.agency_already_linked'));
-        abort_if($pointId !== null && ParcelHub::query()->where('kora_point_id', $pointId)->where('stop_id', '!=', $stop->id)->exists(), 422, __('parcels.point_already_linked'));
+        abort_unless(strtoupper((string) $agency->country) === strtoupper((string) $stop->country), 422, 'The deposit hub and its stop must be in the same country.');
+        abort_if($kind === ParcelHub::KIND_AGENCY && ParcelHub::query()->where('agency_id', $agency->id)->where('stop_id', '!=', $stop->id)->exists(), 422, 'Internal agency is already attached to another deposit location.');
+        abort_if($pointId !== null && ParcelHub::query()->where('kora_point_id', $pointId)->where('stop_id', '!=', $stop->id)->exists(), 422, 'Partner point is already attached to another deposit location.');
 
         return DB::transaction(function () use ($request, $agency, $stop, $kind, $pointId): JsonResponse {
             $values = [
@@ -278,7 +278,7 @@ class ParcelConfigurationController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Ce lieu de dépôt est déjà archivé."}
+     * @response 409 {"message":"Deposit location is already archived."}
      */
     public function archive(Request $request, ParcelHub $hub): JsonResponse
     {
@@ -286,7 +286,7 @@ class ParcelConfigurationController extends Controller
 
         return DB::transaction(function () use ($request, $hub): JsonResponse {
             $hub = ParcelHub::query()->lockForUpdate()->findOrFail($hub->id);
-            abort_if($hub->isArchived(), 409, __('parcels.deposit_already_archived'));
+            abort_if($hub->isArchived(), 409, 'Deposit location is already archived.');
             $hub->update(['enabled' => false, 'archived_at' => now()]);
             activity('parcels')->performedOn($hub)->causedBy($request->user())->log('parcel_hub_archived');
 
@@ -314,7 +314,7 @@ class ParcelConfigurationController extends Controller
 
         $corridor = ParcelCorridor::query()
             ->where('origin_hub_id', $origin->id)->where('destination_hub_id', $destination->id)->first();
-        abort_if($corridor === null || ! $corridor->enabled || ! $routing->isActiveHub($origin) || ! $routing->isActiveHub($destination), 409, __('parcels.corridor_not_enabled'));
+        abort_if($corridor === null || ! $corridor->enabled || ! $routing->isActiveHub($origin) || ! $routing->isActiveHub($destination), 409, 'Corridor is not configured or enabled.');
 
         $availability = $routing->availability($origin, $destination);
         $originStop = $origin->stop;
@@ -462,14 +462,14 @@ class ParcelConfigurationController extends Controller
             $corridor->fill(Arr::except($request->validated(), ['origin_hub_uuid', 'destination_hub_uuid']));
             if ($corridor->enabled) {
                 $routing->assertStructurallyRoutable($origin, $destination);
-                abort_unless($corridor->exists, 409, __('parcels.corridor_tariff_before_activation'));
+                abort_unless($corridor->exists, 409, 'Create the corridor and publish its tariff before activation.');
                 $pricing->ensureOpen($corridor);
                 $fiscalCountry = strtoupper(trim($integrations->emecfCountry));
-                abort_if($fiscalCountry === '', 409, __('parcels.no_fiscal_country'));
+                abort_if($fiscalCountry === '', 409, 'No fiscal country is configured for parcel collections.');
                 abort_unless(
                     strtoupper((string) $origin->agency?->country) === $fiscalCountry,
                     409,
-                    __('parcels.fiscal_provider_unsupported'),
+                    'The configured fiscal provider does not cover parcel collections in this country.',
                 );
                 $pricing->calculate($corridor, 1);
             }
@@ -495,12 +495,12 @@ class ParcelConfigurationController extends Controller
         return DB::transaction(function () use ($request, $corridor): JsonResponse {
             $corridor = ParcelCorridor::query()->with('originHub')->lockForUpdate()->findOrFail($corridor->id);
             $depositKind = (string) $corridor->originHub?->kind;
-            abort_if($depositKind === '', 409, __('parcels.deposit_kind_incomplete'));
+            abort_if($depositKind === '', 409, 'The parcel deposit location kind is incomplete.');
             $requestedKind = $request->validated('deposit_kind');
 
             if (is_string($requestedKind) && $requestedKind !== $depositKind) {
                 throw ValidationException::withMessages([
-                    'deposit_kind' => 'La grille tarifaire doit correspondre au type de lieu de dépôt du corridor.',
+                    'deposit_kind' => 'The tariff grid must match the corridor deposit location kind.',
                 ]);
             }
 

@@ -2,7 +2,6 @@
 
 namespace App\Modules\Parcels\Http\Requests;
 
-use App\Modules\Parcels\Http\Requests\Concerns\HasParcelValidationAttributes;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -11,8 +10,6 @@ use Illuminate\Validation\Rule;
  */
 class ParcelDocumentRequest extends FormRequest
 {
-    use HasParcelValidationAttributes;
-
     public function authorize(): bool
     {
         return $this->user()?->can('parcels.customer') ?? false;

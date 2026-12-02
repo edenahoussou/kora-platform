@@ -14,7 +14,7 @@ class ParcelDocuments
     /** @return array<string, mixed> */
     public function render(Parcel $parcel, string $kind, ?User $actor = null, ?TerminalP501 $terminal = null): array
     {
-        abort_if($parcel->reference === null, 409, __('parcels.parcel_no_reference'));
+        abort_if($parcel->reference === null, 409, 'The parcel has no logistics reference.');
         $parcel->loadMissing(['corridor.originHub.stop', 'corridor.destinationHub.stop']);
         $route = $parcel->corridor?->originHub?->stop?->city.' > '.$parcel->corridor?->destinationHub?->stop?->city;
         $result = ['kind' => $kind, 'width_mm' => 58, 'reference' => $parcel->reference];
@@ -60,12 +60,12 @@ class ParcelDocuments
     public function handoffProof(Parcel $parcel, User $actor): array
     {
         $this->access->require($actor, 'parcels.view');
-        abort_if($parcel->reference === null, 409, __('parcels.parcel_no_reference'));
-        abort_unless(in_array($parcel->status, ['withdrawn', 'returned'], true), 409, __('parcels.parcel_not_handed_over'));
+        abort_if($parcel->reference === null, 409, 'The parcel has no logistics reference.');
+        abort_unless(in_array($parcel->status, ['withdrawn', 'returned'], true), 409, 'The parcel has not been handed over.');
         $parcel->loadMissing(['corridor.originHub.stop', 'corridor.destinationHub.stop']);
         $delivered = $parcel->events()->whereIn('kind', ['withdrawn', 'return_handed_over'])
             ->with(['actor', 'hub.stop'])->latest('id')->first();
-        abort_if($delivered === null || $delivered->hub === null, 409, __('parcels.parcel_no_handoff'));
+        abort_if($delivered === null || $delivered->hub === null, 409, 'The parcel has no recorded handoff.');
         $this->access->atHub($actor, $delivered->hub, 'parcels.handoff');
         $received = $parcel->events()->whereIn('kind', ['available', 'returned'])
             ->with('actor')->latest('id')->first();

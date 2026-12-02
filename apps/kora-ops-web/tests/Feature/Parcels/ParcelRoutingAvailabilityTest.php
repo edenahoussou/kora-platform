@@ -148,7 +148,7 @@ test('corridor activation rejects a country outside the configured fiscal covera
         'wallet_cash_enabled' => false,
     ])
         ->assertConflict()
-        ->assertJsonPath('message', 'Le fournisseur fiscal configuré ne couvre pas l’encaissement des colis dans ce pays.');
+        ->assertJsonPath('message', 'The configured fiscal provider does not cover parcel collections in this country.');
 });
 
 test('corridor activation accepts a country covered by the configured fiscal provider', function (): void {

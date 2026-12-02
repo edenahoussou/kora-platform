@@ -14,7 +14,7 @@ class ParcelReceipts
     public function build(Parcel $parcel, string $kind = 'receipt'): array
     {
         abort_unless(in_array($kind, ['receipt', 'return_receipt'], true), 422);
-        abort_if($parcel->reference === null, 409, __('parcels.parcel_no_reference'));
+        abort_if($parcel->reference === null, 409, 'The parcel has no logistics reference.');
         $parcel->loadMissing(['corridor.originHub.stop', 'corridor.destinationHub.stop']);
         $returnLeg = $kind === 'return_receipt';
         $charge = $parcel->charges()->with('tariff')->where('return_leg', $returnLeg)

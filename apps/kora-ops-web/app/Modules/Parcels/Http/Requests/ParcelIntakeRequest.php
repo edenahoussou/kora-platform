@@ -3,14 +3,11 @@
 namespace App\Modules\Parcels\Http\Requests;
 
 use App\Modules\Parcels\Data\ParcelInspectionCategory;
-use App\Modules\Parcels\Http\Requests\Concerns\HasParcelValidationAttributes;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class ParcelIntakeRequest extends FormRequest
 {
-    use HasParcelValidationAttributes;
-
     public function authorize(): bool
     {
         $user = $this->user();

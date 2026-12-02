@@ -2,13 +2,10 @@
 
 namespace App\Modules\Parcels\Http\Requests;
 
-use App\Modules\Parcels\Http\Requests\Concerns\HasParcelValidationAttributes;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ParcelSettingsRequest extends FormRequest
 {
-    use HasParcelValidationAttributes;
-
     public function authorize(): bool
     {
         return $this->user()?->can('parcels.configure') === true;
