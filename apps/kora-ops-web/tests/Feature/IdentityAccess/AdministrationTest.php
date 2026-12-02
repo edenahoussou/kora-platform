@@ -118,6 +118,76 @@ it('delays first web access until a suspended account is activated once', functi
     Queue::assertPushed(SendAccountWelcomeJob::class, 1);
 });
 
+it('reports a normalized phone duplicate on the user form', function (string $method): void {
+    $admin = administrationUser();
+    $existing = User::factory()->create(['phone' => '+2290197000001']);
+    $target = User::factory()->create(['phone' => null]);
+    $data = [
+        'name' => 'Agent OPS',
+        'email' => $target->email,
+        'phone' => '01 97 00 00 01',
+        'country_code' => 'BJ',
+        'status' => 'active',
+        'role' => 'operations_director',
+    ];
+
+    $this->actingAs($admin)->from(route('users'));
+    $response = $method === 'create'
+        ? $this->post(route('users.store'), [...$data, 'email' => 'new.ops@example.test'])
+        : $this->patch(route('users.update', $target), $data);
+
+    $response->assertRedirect(route('users', absolute: false))
+        ->assertSessionHasErrors(['phone' => 'Ce numéro de téléphone est déjà associé à un compte.']);
+
+    expect($target->refresh()->phone)->toBeNull();
+    $this->assertDatabaseMissing('users', ['email' => 'new.ops@example.test']);
+
+    $this->patch(route('users.update', $existing), [...$data, 'email' => $existing->email])
+        ->assertSessionHasNoErrors();
+    expect($existing->refresh()->phone)->toBe('+2290197000001');
+})->with(['create', 'update']);
+
+it('shares French validation errors for every user form field with Inertia', function (string $method): void {
+    app()->setLocale('en');
+
+    $admin = administrationUser();
+    $target = User::factory()->create();
+    $data = [
+        'name' => '',
+        'email' => 'adresse-invalide',
+        'phone' => str_repeat('1', 33),
+        'country_code' => 'B1',
+        'birth_date' => now()->addDay()->toDateString(),
+        'status' => 'locked',
+        'role' => 'missing_role',
+        'agency_uuid' => 'incorrect',
+        'kora_point_organization_uuid' => 'incorrect',
+    ];
+    $errors = [
+        'name' => 'Le nom complet est obligatoire.',
+        'email' => 'Saisissez une adresse e-mail valide.',
+        'phone' => 'Le numéro de téléphone ne doit pas dépasser 32 caractères.',
+        'country_code' => 'Le code pays doit contenir exactement deux lettres.',
+        'birth_date' => 'La date de naissance ne peut pas être dans le futur.',
+        'status' => 'Sélectionnez le statut Actif ou Suspendu.',
+        'role' => 'Sélectionnez un rôle web actif.',
+        'agency_uuid' => 'Sélectionnez une agence existante et non archivée.',
+        'kora_point_organization_uuid' => 'Sélectionnez une organisation KORA POINT active.',
+    ];
+
+    $this->actingAs($admin)->from(route('users'));
+    $response = $method === 'create'
+        ? $this->post(route('users.store'), $data)
+        : $this->patch(route('users.update', $target), $data);
+
+    $response->assertRedirect(route('users', absolute: false))
+        ->assertSessionHasErrors($errors);
+
+    $this->withCookie(config('session.cookie'), session()->getId())
+        ->get(route('users'))
+        ->assertInertia(fn (Assert $page) => $page->where('errors', $errors));
+})->with(['create', 'update']);
+
 it('rejects an agency role without an agency', function (): void {
     $admin = administrationUser();
 

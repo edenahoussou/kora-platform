@@ -3,6 +3,7 @@
 namespace App\Modules\IdentityAccess\Http\Requests;
 
 use App\Models\User;
+use App\Modules\IdentityAccess\Contracts\PassengerIdentityResolver;
 use App\Modules\IdentityAccess\Data\SystemRole;
 use App\Modules\IdentityAccess\Data\UserStatus;
 use App\Modules\IdentityAccess\Models\Role;
@@ -12,6 +13,10 @@ use Illuminate\Validation\Rule;
 
 class StoreUserRequest extends FormRequest
 {
+    public const string DUPLICATE_EMAIL = 'Cette adresse e-mail est déjà associée à un compte. Affectez ce compte existant au lieu de créer un doublon.';
+
+    public const string DUPLICATE_PHONE = 'Ce numéro de téléphone est déjà associé à un compte.';
+
     protected function prepareForValidation(): void
     {
         $email = $this->input('email');
@@ -39,12 +44,7 @@ class StoreUserRequest extends FormRequest
                 'max:255',
                 Rule::unique('users', 'email')->whereNull('deleted_at'),
             ],
-            'phone' => [
-                'nullable',
-                'string',
-                'max:32',
-                Rule::unique('users', 'phone')->whereNull('deleted_at'),
-            ],
+            'phone' => ['nullable', 'string', 'max:32'],
             'country_code' => ['nullable', 'string', 'size:2', 'alpha'],
             'birth_date' => ['nullable', 'date', 'before_or_equal:today'],
             'status' => ['required', Rule::in([UserStatus::Active->value, UserStatus::Suspended->value])],
@@ -71,8 +71,14 @@ class StoreUserRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function ($validator): void {
+            $this->validatePhoneUniqueness($validator);
+
+            if ($validator->errors()->has('role')) {
+                return;
+            }
+
             $role = Role::query()
-                ->where('name', (string) $this->input('role'))
+                ->where('name', $this->input('role'))
                 ->where('guard_name', 'web')
                 ->where('is_active', true)
                 ->first();
@@ -109,11 +115,56 @@ class StoreUserRequest extends FormRequest
         });
     }
 
+    private function validatePhoneUniqueness(Validator $validator): void
+    {
+        if ($validator->errors()->hasAny(['phone', 'country_code']) || ! $this->filled('phone')) {
+            return;
+        }
+
+        $phone = app(PassengerIdentityResolver::class)->normalizePhone(
+            $this->input('phone'),
+            $this->input('country_code'),
+        );
+
+        if ($phone === null) {
+            return;
+        }
+
+        $user = $this->route('user');
+        $matches = User::query()->where('phone', $phone);
+
+        if ($user instanceof User) {
+            $matches->whereKeyNot($user->getKey());
+        }
+
+        if ($matches->exists()) {
+            $validator->errors()->add('phone', self::DUPLICATE_PHONE);
+        }
+    }
+
     /** @return array<string, string> */
     public function messages(): array
     {
         return [
-            'email.unique' => 'Cette adresse e-mail est déjà associée à un compte. Affectez ce compte existant au lieu de créer un doublon.',
+            'name.required' => 'Le nom complet est obligatoire.',
+            'name.string' => 'Le nom complet doit être du texte.',
+            'name.max' => 'Le nom complet ne doit pas dépasser :max caractères.',
+            'email.required' => 'L’adresse e-mail est obligatoire.',
+            'email.email' => 'Saisissez une adresse e-mail valide.',
+            'email.max' => 'L’adresse e-mail ne doit pas dépasser :max caractères.',
+            'email.unique' => self::DUPLICATE_EMAIL,
+            'phone.string' => 'Le numéro de téléphone doit être du texte.',
+            'phone.max' => 'Le numéro de téléphone ne doit pas dépasser :max caractères.',
+            'country_code.*' => 'Le code pays doit contenir exactement deux lettres.',
+            'birth_date.date' => 'Saisissez une date de naissance valide.',
+            'birth_date.before_or_equal' => 'La date de naissance ne peut pas être dans le futur.',
+            'status.required' => 'Le statut est obligatoire.',
+            'status.in' => 'Sélectionnez le statut Actif ou Suspendu.',
+            'agency_uuid.*' => 'Sélectionnez une agence existante et non archivée.',
+            'kora_point_organization_uuid.*' => 'Sélectionnez une organisation KORA POINT active.',
+            'role.required' => 'Le rôle est obligatoire.',
+            'role.string' => 'Sélectionnez un rôle valide.',
+            'role.exists' => 'Sélectionnez un rôle web actif.',
         ];
     }
 
