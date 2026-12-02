@@ -43,7 +43,7 @@ class ParcelController extends Controller
      * @unauthenticated
      *
      * @response 200 scenario="Corridor Colis ouvert renvoyé" {"data":[{"uuid":"00000000-0000-4000-8000-000000000001","origin":{"uuid":"00000000-0000-4000-8000-000000000002","city":"Cotonou","name":"Cotonou · Dantokpa"},"destination":{"uuid":"00000000-0000-4000-8000-000000000003","city":"Parakou","name":"Parakou · Gare centrale"}}]}
-     * @response 429 scenario="Quota de requêtes atteint" {"message":"Too Many Attempts."}
+     * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      *
      * @responseField data.*.uuid string UUID public du corridor, utilisé pour le devis et le pré-enregistrement.
      * @responseField data.*.origin.uuid string UUID public du hub de départ.
@@ -78,7 +78,7 @@ class ParcelController extends Controller
      * @response 200 scenario="Devis TTC calculé côté serveur" {"data":{"estimated":true,"weight_grams":5000,"total":1500,"net":1271,"tax":229,"currency":"XOF"}}
      * @response 409 scenario="Aucune grille tarifaire publiée ou corridor fermé" {"message":"Opération incompatible avec l’état du colis ou du corridor."}
      * @response 422 scenario="Corridor ou poids invalide" {"message":"Les données de cette opération sont invalides."}
-     * @response 429 scenario="Quota de requêtes atteint" {"message":"Too Many Attempts."}
+     * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      *
      * @responseField data.estimated boolean Toujours vrai : le montant est une estimation autoritative du serveur, avant pesée.
      * @responseField data.weight_grams integer Poids déclaré retenu pour le calcul, en grammes.
@@ -108,7 +108,7 @@ class ParcelController extends Controller
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
      * @response 409 scenario="Corridor ou état de colis incompatible" {"message":"Opération incompatible avec l’état du colis ou du corridor."}
      * @response 422 scenario="Données de pré-enregistrement invalides" {"message":"Les données de cette opération sont invalides."}
-     * @response 429 scenario="Quota de requêtes atteint" {"message":"Too Many Attempts."}
+     * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      *
      * @responseField data.uuid string UUID public du colis, à utiliser pour le détail, le paiement et le partage.
      * @responseField data.reference string Référence logistique publique. Null tant que l’inspection et le paiement ne sont pas réglés.
@@ -173,7 +173,7 @@ class ParcelController extends Controller
      *
      * @response 200 scenario="Détail du colis renvoyé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":"KC-20261119-95262","status":"registered","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":5000,"can_pay":false,"can_receipt":true,"withdraw_by":null,"eta":null,"timeline":[{"kind":"registered","observed_at":"2026-11-20T09:15:00+01:00"}]}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 scenario="Colis introuvable pour cet utilisateur" {"message":"Not Found"}
+     * @response 404 scenario="Colis introuvable pour cet utilisateur" {"message":"Ressource introuvable."}
      *
      * @responseField data.uuid string UUID public du colis.
      * @responseField data.reference string Référence logistique publique.
@@ -206,7 +206,7 @@ class ParcelController extends Controller
      *
      * @response 200 scenario="Colis pré-enregistré annulé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":null,"status":"cancelled","origin":"Cotonou","destination":"Parakou","can_pay":false,"timeline":[{"kind":"cancelled","observed_at":"2026-11-20T09:20:00+01:00"}]}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 scenario="Colis introuvable pour cet utilisateur" {"message":"Not Found"}
+     * @response 404 scenario="Colis introuvable pour cet utilisateur" {"message":"Ressource introuvable."}
      * @response 409 scenario="Annulation impossible dans ce statut" {"message":"Le colis ne peut pas être annulé dans son statut actuel."}
      *
      * @responseField data.uuid string UUID public du colis annulé.
@@ -233,8 +233,8 @@ class ParcelController extends Controller
      * @urlParam reference string required Référence logistique publique. Example: KC-20261119-95262
      *
      * @response 200 scenario="Suivi public du colis renvoyé" {"data":{"reference":"KC-20261119-95262","status":"in_transit","origin":"Cotonou","destination":"Parakou","weight_grams":5000,"withdraw_by":null,"eta":"2026-11-20T18:30:00+01:00","last_event_at":"2026-11-20T14:05:00+01:00","timeline":[{"kind":"registered","observed_at":"2026-11-19T10:15:00+01:00","city":"Cotonou"},{"kind":"assigned","observed_at":"2026-11-20T08:00:00+01:00","city":"Cotonou"},{"kind":"in_transit","observed_at":"2026-11-20T14:05:00+01:00","city":"Parakou"}]}}
-     * @response 404 scenario="Référence inconnue — 404 neutre" {"message":"Not Found"}
-     * @response 429 scenario="Quota de requêtes atteint" {"message":"Too Many Attempts."}
+     * @response 404 scenario="Référence inconnue — 404 neutre" {"message":"Ressource introuvable."}
+     * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      *
      * @responseField data.reference string Référence logistique publique recherchée.
      * @responseField data.status string Statut public : registered, assigned, in_transit, available, delivered, incident…
@@ -271,8 +271,8 @@ class ParcelController extends Controller
      * @urlParam token string required Jeton de partage opaque de 48 caractères. Example: AbCdEfGhIjKlMnOpQrStUvWxYz0123456789ABCDEFGHIJKL
      *
      * @response 200 scenario="Suivi public via lien partagé renvoyé" {"data":{"reference":"KC-20261119-95262","status":"available","origin":"Cotonou","destination":"Parakou","weight_grams":5000,"withdraw_by":"2026-12-19T10:00:00+01:00","eta":"2026-11-20T18:30:00+01:00","last_event_at":"2026-11-20T18:10:00+01:00","timeline":[{"kind":"registered","observed_at":"2026-11-19T10:15:00+01:00","city":"Cotonou"},{"kind":"available","observed_at":"2026-11-20T18:10:00+01:00","city":"Parakou"}]}}
-     * @response 404 scenario="Lien inconnu ou révoqué — 404 neutre" {"message":"Not Found"}
-     * @response 429 scenario="Quota de requêtes atteint" {"message":"Too Many Attempts."}
+     * @response 404 scenario="Lien inconnu ou révoqué — 404 neutre" {"message":"Ressource introuvable."}
+     * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      */
     public function shared(string $token): JsonResponse
     {
@@ -294,7 +294,7 @@ class ParcelController extends Controller
      */
     private function publicNotFound(): JsonResponse
     {
-        return response()->json(['message' => 'Not Found'], 404)->header('Cache-Control', 'no-store');
+        return response()->json(['message' => __('parcels.not_found')], 404)->header('Cache-Control', 'no-store');
     }
 
     /**
@@ -308,14 +308,14 @@ class ParcelController extends Controller
      *
      * @response 200 scenario="Nouveau lien de suivi émis" {"data":{"path":"/api/v1/parcels/shared/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789ABCDEFGHIJKL"}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 scenario="Colis introuvable, non référencé ou non détenu par l’appelant" {"message":"Not Found"}
+     * @response 404 scenario="Colis introuvable, non référencé ou non détenu par l’appelant" {"message":"Ressource introuvable."}
      *
      * @responseField data.path string Chemin relatif du lien de suivi, à préfixer par l’URL de l’API. Le jeton complet n’est jamais renvoyé deux fois.
      */
     public function share(Request $request, Parcel $parcel): JsonResponse
     {
         $this->access->require($request->user(), 'parcels.customer');
-        abort_unless($parcel->sender_user_id === $request->user()->id && $parcel->reference !== null, 404, 'Not Found');
+        abort_unless($parcel->sender_user_id === $request->user()->id && $parcel->reference !== null, 404, __('parcels.not_found'));
         $token = Str::random(48);
         DB::transaction(function () use ($parcel, $request, $token): void {
             $parcel = Parcel::query()->lockForUpdate()->findOrFail($parcel->id);
@@ -336,12 +336,12 @@ class ParcelController extends Controller
      *
      * @response 204 scenario="Lien de suivi révoqué — aucun contenu renvoyé"
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 scenario="Colis introuvable ou non détenu par l’appelant" {"message":"Not Found"}
+     * @response 404 scenario="Colis introuvable ou non détenu par l’appelant" {"message":"Ressource introuvable."}
      */
     public function revokeShare(Request $request, Parcel $parcel): JsonResponse
     {
         $this->access->require($request->user(), 'parcels.customer');
-        abort_unless($parcel->sender_user_id === $request->user()->id, 404, 'Not Found');
+        abort_unless($parcel->sender_user_id === $request->user()->id, 404, __('parcels.not_found'));
         DB::transaction(function () use ($parcel, $request): void {
             $parcel = Parcel::query()->lockForUpdate()->findOrFail($parcel->id);
             $parcel->update(['share_hash' => null]);
@@ -362,7 +362,7 @@ class ParcelController extends Controller
      *
      * @response 200 scenario="Moyens de paiement autorisés pour le corridor" {"data":{"country":"BJ","currency":"XOF","methods":[{"code":"mobile_money","label":"Mobile Money","enabled":false,"providers":[]},{"code":"card","label":"Carte bancaire","enabled":false,"providers":[]},{"code":"wallet","label":"Wallet KORA","enabled":true,"availability":"points_only","providers":[],"requires":["wallet_amount"],"capabilities":{"cash":false,"points":true},"min_points_amount":100,"point_value_fcfa":1}]}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 scenario="Colis introuvable ou non détenu par l’appelant" {"message":"Not Found"}
+     * @response 404 scenario="Colis introuvable ou non détenu par l’appelant" {"message":"Ressource introuvable."}
      *
      * @responseField data.country string Pays ISO du corridor, qui filtre les prestataires disponibles.
      * @responseField data.currency string Devise ISO des montants.
@@ -379,7 +379,7 @@ class ParcelController extends Controller
     public function methods(Request $request, Parcel $parcel, PaymentManager $manager): JsonResponse
     {
         $this->access->require($request->user(), 'parcels.customer');
-        abort_unless($parcel->sender_user_id === $request->user()->id, 404, 'Not Found');
+        abort_unless($parcel->sender_user_id === $request->user()->id, 404, __('parcels.not_found'));
         $country = strtoupper((string) $parcel->corridor?->originHub?->agency?->country);
         $catalog = $manager->catalog();
         $methods = array_map(function (array $method) use ($country, $parcel): array {
@@ -410,10 +410,10 @@ class ParcelController extends Controller
      * @response 201 scenario="Paiement initié" {"data":{"uuid":"00000000-0000-4000-8000-000000000020","status":"confirmed","amount":1500,"currency":"XOF","method":"wallet","provider":"wallet","provider_reference":null,"provider_transaction_id":null,"confirmed_at":"2026-11-20T09:30:00+01:00","last_verified_at":null,"next_action":"show_parcel","polling_interval_seconds":10}}
      * @response 200 scenario="Rejeu idempotent : paiement existant renvoyé" {"data":{"uuid":"00000000-0000-4000-8000-000000000020","status":"confirmed","amount":1500,"currency":"XOF","method":"wallet","provider":"wallet","provider_reference":null,"provider_transaction_id":null,"confirmed_at":"2026-11-20T09:30:00+01:00","last_verified_at":null,"next_action":"show_parcel","polling_interval_seconds":10}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 scenario="Colis ou paiement introuvable" {"message":"Not Found"}
+     * @response 404 scenario="Colis ou paiement introuvable" {"message":"Ressource introuvable."}
      * @response 409 scenario="Montant différent du devis serveur ou paiement déjà en cours" {"message":"Le montant doit correspondre au dernier devis pesé ou un paiement est en cours."}
      * @response 422 scenario="Moyen de paiement refusé ou données invalides" {"message":"Le moyen de paiement cash n’est pas disponible depuis l’application.","errors":{"method":["Le moyen de paiement cash n’est pas disponible depuis l’application."]}}
-     * @response 429 scenario="Quota de requêtes atteint" {"message":"Too Many Attempts."}
+     * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      *
      * @responseField data.uuid string UUID public du paiement, à réutiliser pour la consultation et la vérification.
      * @responseField data.status string État du paiement : pending, confirmed, failed.
@@ -444,7 +444,7 @@ class ParcelController extends Controller
      *
      * @response 200 scenario="État courant du paiement renvoyé" {"data":{"uuid":"00000000-0000-4000-8000-000000000020","status":"pending","amount":1500,"currency":"XOF","method":"mobile_money","provider":"fedapay","provider_reference":"TEST-REF-001","confirmed_at":null,"last_verified_at":null,"next_action":"verify","polling_interval_seconds":10}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 scenario="Colis ou paiement introuvable" {"message":"Not Found"}
+     * @response 404 scenario="Colis ou paiement introuvable" {"message":"Ressource introuvable."}
      */
     public function payment(Request $request, Parcel $parcel, Payment $payment): PaymentResource
     {
@@ -465,9 +465,9 @@ class ParcelController extends Controller
      *
      * @response 200 scenario="Vérification prestataire appliquée" {"data":{"uuid":"00000000-0000-4000-8000-000000000020","status":"confirmed","amount":1500,"currency":"XOF","method":"mobile_money","provider":"fedapay","provider_reference":"TEST-REF-001","provider_transaction_id":"TEST-TX-001","confirmed_at":"2026-11-20T09:35:00+01:00","last_verified_at":"2026-11-20T09:35:00+01:00","next_action":"show_parcel","polling_interval_seconds":10}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 scenario="Colis ou paiement introuvable" {"message":"Not Found"}
+     * @response 404 scenario="Colis ou paiement introuvable" {"message":"Ressource introuvable."}
      * @response 422 scenario="transaction_id invalide" {"message":"The transaction id field must not be greater than 128 characters.","errors":{"transaction_id":["The transaction id field must not be greater than 128 characters."]}}
-     * @response 429 scenario="Quota de requêtes atteint" {"message":"Too Many Attempts."}
+     * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      *
      * @responseField data.status string État après vérification : pending ou confirmed.
      * @responseField data.confirmed_at string Horodatage de confirmation si le prestataire a validé la transaction.
@@ -502,7 +502,7 @@ class ParcelController extends Controller
      *
      * @response 200 scenario="Étiquette QR ou reçu renvoyé selon kind" {"data":{"kind":"label","width_mm":58,"reference":"KC-20261119-95262","qr_payload":"https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262","esc_pos_base64":"G1A="}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 scenario="Colis introuvable, document non autorisé ou handoff_proof hors API client" {"message":"Not Found"}
+     * @response 404 scenario="Colis introuvable, document non autorisé ou handoff_proof hors API client" {"message":"Ressource introuvable."}
      * @response 409 scenario="Document indisponible dans cet état" {"message":"Opération incompatible avec l’état du colis ou du corridor."}
      *
      * @responseField data.kind string Document renvoyé : label, receipt ou return_receipt.
@@ -522,9 +522,9 @@ class ParcelController extends Controller
     {
         $parcel = $this->access->customer($request->user())->findOrFail($parcel->id);
         $kind = $request->validated('kind') ?? 'label';
-        abort_unless(in_array($kind, ['label', 'receipt', 'return_receipt'], true), 404, 'Unsupported document kind.');
+        abort_unless(in_array($kind, ['label', 'receipt', 'return_receipt'], true), 404, __('parcels.document_kind_unsupported'));
         if ($kind !== 'label') {
-            abort_unless($parcel->sender_user_id === $request->user()->id, 404, 'Not Found');
+            abort_unless($parcel->sender_user_id === $request->user()->id, 404, __('parcels.not_found'));
         }
 
         return response()->json(['data' => $documents->render($parcel, $kind)]);
@@ -546,10 +546,10 @@ class ParcelController extends Controller
      * @response 200 scenario="Signalement déjà enregistré pour cette clé d’idempotence" {"data":{"uuid":"00000000-0000-4000-8000-000000000030","blocking":false}}
      * @response 201 scenario="Incident non bloquant enregistré" {"data":{"uuid":"00000000-0000-4000-8000-000000000030","blocking":false}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 scenario="Colis introuvable pour cet utilisateur" {"message":"Not Found"}
-     * @response 409 scenario="Colis non référencé ou clé d’idempotence déjà utilisée pour un autre signalement" {"message":"The parcel has no logistics reference."}
+     * @response 404 scenario="Colis introuvable pour cet utilisateur" {"message":"Ressource introuvable."}
+     * @response 409 scenario="Colis non référencé ou clé d’idempotence déjà utilisée pour un autre signalement" {"message":"Ce colis n’a pas de référence logistique."}
      * @response 422 scenario="Nature ou description du signalement invalide" {"message":"La valeur sélectionnée pour kind est invalide.","errors":{"kind":["La valeur sélectionnée pour kind est invalide."]}}
-     * @response 429 scenario="Quota de requêtes atteint" {"message":"Too Many Attempts."}
+     * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      */
     public function incident(ParcelOperationRequest $request, Parcel $parcel, ParcelNotifications $notifications): JsonResponse
     {
@@ -561,7 +561,7 @@ class ParcelController extends Controller
 
         return DB::transaction(function () use ($request, $parcel, $notifications, $data, $idempotencyKey): JsonResponse {
             $parcel = Parcel::query()->lockForUpdate()->findOrFail($parcel->id);
-            abort_if($parcel->reference === null, 409, 'The parcel has no logistics reference.');
+            abort_if($parcel->reference === null, 409, __('parcels.parcel_no_reference'));
 
             if ($idempotencyKey !== null) {
                 $existing = $parcel->incidents()->where('idempotency_key', $idempotencyKey)->first();
@@ -571,7 +571,7 @@ class ParcelController extends Controller
                         && $existing->kind === $data['kind']
                         && $existing->description === $data['description'],
                         409,
-                        'This idempotency key was already used for another incident.',
+                        __('parcels.incident_idempotency_conflict'),
                     );
 
                     return response()->json(['data' => ['uuid' => $existing->uuid, 'blocking' => false]], 200);

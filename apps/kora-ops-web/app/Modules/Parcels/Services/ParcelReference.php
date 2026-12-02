@@ -35,6 +35,6 @@ class ParcelReference
             }
         }
 
-        throw new RuntimeException('Unable to allocate a unique parcel reference.');
+        throw new RuntimeException(__('parcels.reference_allocation_failed'));
     }
 }

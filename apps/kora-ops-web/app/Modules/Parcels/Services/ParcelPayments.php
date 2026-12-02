@@ -68,23 +68,23 @@ class ParcelPayments
             }
 
             $charge = $parcel->charges()->where('return_leg', $parcel->status === 'returned')->whereNull('superseded_at')->latest('id')->first();
-            abort_if($charge === null, 409, 'This parcel has no collectible quote.');
+            abort_if($charge === null, 409, __('parcels.parcel_no_collectible_quote'));
             $fingerprint = hash('sha256', json_encode($input, JSON_THROW_ON_ERROR));
             $attempts = Payment::query()->where('parcel_charge_id', $charge->id);
             $existing = (clone $attempts)->where('idempotency_key', $input['idempotency_key'])->first();
             if ($existing !== null) {
-                abort_unless($existing->request_fingerprint === $fingerprint, 409, 'This payment key has already been used.');
+                abort_unless($existing->request_fingerprint === $fingerprint, 409, __('parcels.payment_key_reused'));
 
                 return $existing;
             }
-            abort_unless($this->isPayable($parcel, $charge), 409, 'This parcel quote can no longer be collected.');
-            abort_if($attempts->where('status', PaymentStatus::Pending)->exists(), 409, 'A payment is already in progress.');
-            abort_unless((int) $input['amount'] === (int) $charge->total, 409, 'The amount must match the latest weighed quote.');
+            abort_unless($this->isPayable($parcel, $charge), 409, __('parcels.quote_no_longer_collectible'));
+            abort_if($attempts->where('status', PaymentStatus::Pending)->exists(), 409, __('parcels.payment_in_progress'));
+            abort_unless((int) $input['amount'] === (int) $charge->total, 409, __('parcels.amount_must_match_quote'));
 
             $method = PaymentMethod::from($input['method']);
             $walletAmount = (int) ($input['wallet_amount'] ?? 0);
             $points = (int) ($input['points_amount'] ?? 0);
-            abort_if($walletAmount > 0 && ! $parcel->corridor->wallet_cash_enabled, 422, 'The parcel wallet balance is disabled.');
+            abort_if($walletAmount > 0 && ! $parcel->corridor->wallet_cash_enabled, 422, __('parcels.wallet_disabled'));
             $funding = WalletPurchaseFunding::purchase((int) $charge->total, $walletAmount, $points, $this->walletSettings->pointValueFcfa);
             $provider = $input['provider'] ?? '';
             $network = MobileMoneyNetwork::tryFrom($input['mobile_money_network'] ?? '');
@@ -94,7 +94,7 @@ class ParcelPayments
                 $cashAttributes = $this->counterAttributes($actor, (int) $charge->total, $method, $network, $input, (int) $hub?->agency_id);
                 $provider = $method === PaymentMethod::Cash ? 'cash' : $network?->value;
             } elseif ($method === PaymentMethod::Wallet) {
-                abort_unless($funding->providerAmount === 0, 422, 'The wallet must cover the payment amount.');
+                abort_unless($funding->providerAmount === 0, 422, __('parcels.wallet_must_cover'));
                 $provider = 'wallet';
             } else {
                 abort_unless($funding->providerAmount > 0 && in_array($method, [PaymentMethod::MobileMoney, PaymentMethod::Card], true), 422);
@@ -104,7 +104,7 @@ class ParcelPayments
                 $networkCountry = $network !== null ? strtoupper($network->country()) : null;
                 $kkiapayUnsupported = $provider === 'kkiapay'
                     && ! in_array($country, app(IntegrationsSettings::class)->kkiapayCountries, true);
-                abort_if(($networkCountry !== null && $networkCountry !== $country) || $kkiapayUnsupported, 422, 'The selected payment provider is not available in this country.');
+                abort_if(($networkCountry !== null && $networkCountry !== $country) || $kkiapayUnsupported, 422, __('parcels.payment_provider_unsupported'));
                 $providerFunding = $this->providers->providerAmount($provider, $funding->providerAmount, app(GeneralSettings::class)->currency);
                 $cashAttributes = ['provider_amount' => $providerFunding['amount'], 'provider_currency' => $providerFunding['currency']];
             }
@@ -362,7 +362,7 @@ class ParcelPayments
         if ($actor->isKoraPointUser()) {
             if ($method === PaymentMethod::Cash) {
                 $received = (int) ($input['cash_received_amount'] ?? 0);
-                abort_if($received < $total, 422, 'The amount received is insufficient.');
+                abort_if($received < $total, 422, __('parcels.amount_received_insufficient'));
 
                 return $payer + [
                     'cash_received_amount' => $received,
@@ -373,9 +373,9 @@ class ParcelPayments
                 ];
             }
 
-            abort_unless($network !== null && filled($input['provider_reference'] ?? null), 422, 'Choose a Mobile Money network and enter the provider reference.');
+            abort_unless($network !== null && filled($input['provider_reference'] ?? null), 422, __('parcels.mobile_money_network_required'));
             $reference = trim((string) $input['provider_reference']);
-            abort_if(Payment::query()->where('provider', $network->value)->where('provider_reference', $reference)->exists(), 409, 'This Mobile Money reference has already been recorded.');
+            abort_if(Payment::query()->where('provider', $network->value)->where('provider_reference', $reference)->exists(), 409, __('parcels.mobile_money_reference_duplicate'));
 
             return $payer + [
                 'provider_reference' => $reference,
@@ -388,29 +388,29 @@ class ParcelPayments
         $session = CashSession::query()->where('agent_id', $actor->id)->where('agency_id', $actor->agency_id)
             ->whereDate('business_date', now()->toDateString())->where('status', CashSessionStatus::Open)->lockForUpdate()->first();
         if ($session === null) {
-            throw ValidationException::withMessages(['cash_session' => 'Open your cash register before collecting a payment.']);
+            throw ValidationException::withMessages(['cash_session' => 'Ouvrez votre caisse avant d’encaisser un paiement.']);
         }
-        abort_unless($session->agency_id === $hubAgencyId, 409, 'The open cash register does not belong to the parcel deposit agency.');
+        abort_unless($session->agency_id === $hubAgencyId, 409, __('parcels.cash_register_wrong_agency'));
         $ledger = CashLedger::query()->where('cash_session_id', $session->id);
         $extra = [];
         if ($method === PaymentMethod::Cash) {
             $received = (int) ($input['cash_received_amount'] ?? 0);
-            abort_if($received < $total, 422, 'The amount received is insufficient.');
+            abort_if($received < $total, 422, __('parcels.amount_received_insufficient'));
             $ledger->where('kind', CashLedgerKind::Cash);
             $extra = ['cash_received_amount' => $received, 'change_amount' => $received - $total];
         } else {
-            abort_unless($network !== null && filled($input['provider_reference'] ?? null), 422, 'Choose a Mobile Money network and enter the provider reference.');
+            abort_unless($network !== null && filled($input['provider_reference'] ?? null), 422, __('parcels.mobile_money_network_required'));
             $account = AgencyPaymentAccount::query()->where('uuid', $input['agency_payment_account_uuid'] ?? '')
                 ->where('agency_id', $actor->agency_id)->where('network', $network)->where('status', 'active')->lockForUpdate()->first();
-            abort_if($account === null, 422, 'The selected Mobile Money account is not active for this agency.');
+            abort_if($account === null, 422, __('parcels.mobile_money_account_inactive'));
             $ledger->where('agency_payment_account_id', $account->id);
             $reference = $input['provider_reference'];
-            abort_if(Payment::query()->where('agency_payment_account_id', $account->id)->where('provider', $network->value)->where('provider_reference', $reference)->exists(), 409, 'This Mobile Money reference has already been recorded.');
+            abort_if(Payment::query()->where('agency_payment_account_id', $account->id)->where('provider', $network->value)->where('provider_reference', $reference)->exists(), 409, __('parcels.mobile_money_reference_duplicate'));
             $extra = ['agency_payment_account_id' => $account->id, 'provider_reference' => $reference];
         }
 
         $cashLedger = $ledger->where('status', 'open')->lockForUpdate()->first();
-        abort_if($cashLedger === null, 409, 'This cash register has no open ledger for the selected payment method.');
+        abort_if($cashLedger === null, 409, __('parcels.cash_ledger_missing'));
 
         return $payer + $extra + [
             'cash_session_id' => $session->id, 'cash_ledger_id' => $cashLedger->id,

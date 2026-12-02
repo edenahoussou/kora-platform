@@ -159,7 +159,7 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Parcel corridor is unavailable."}
+     * @response 409 {"message":"Le corridor Colis n’est pas disponible."}
      */
     public function quote(ParcelConfigurationRequest $request, ParcelPricing $pricing): ParcelQuoteResource
     {
@@ -172,7 +172,7 @@ class OpsParcelController extends Controller
             ->where('origin_hub_id', $deposit->id)
             ->where('destination_hub_id', $destination->id)
             ->first();
-        abort_if($corridor === null, 409, 'No parcel corridor connects this deposit location to the requested destination.');
+        abort_if($corridor === null, 409, __('parcels.no_corridor_for_route'));
 
         $pricing->ensureOpen($corridor);
         $quote = $pricing->calculate($corridor, $request->integer('weight_grams'));
@@ -266,7 +266,7 @@ class OpsParcelController extends Controller
     {
         $parcel->loadMissing('corridor.originHub.agency');
         $hub = $parcel->corridor?->originHub;
-        abort_if($hub === null, 409, 'The parcel has no deposit hub.');
+        abort_if($hub === null, 409, __('parcels.parcel_no_deposit_hub'));
         $this->access->atHub($request->user(), $hub, 'parcels.intake');
         $session = CashSession::query()
             ->where('agent_id', $request->user()->id)
@@ -513,7 +513,7 @@ class OpsParcelController extends Controller
         $this->access->operations($request->user())->findOrFail($parcel->id);
         $parcel->loadMissing('corridor.originHub');
         $hub = $parcel->corridor?->originHub;
-        abort_if($hub === null, 409, 'The parcel has no deposit hub.');
+        abort_if($hub === null, 409, __('parcels.parcel_no_deposit_hub'));
         $this->access->atHub($request->user(), $hub, 'parcels.intake');
         $kind = $request->query('kind', 'receipt');
         abort_unless(in_array($kind, ['receipt', 'return_receipt'], true), 422);
@@ -613,7 +613,7 @@ class OpsParcelController extends Controller
                         && $existing->kind === $data['kind']
                         && $existing->description === $data['description'],
                         409,
-                        'This idempotency key was already used for another incident.',
+                        __('parcels.incident_idempotency_conflict'),
                     );
 
                     return response()->json(['data' => ['uuid' => $existing->uuid, 'blocking' => $blocking]], 200);
@@ -645,7 +645,7 @@ class OpsParcelController extends Controller
      *
      * @response 204
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 {"message":"Not Found"}
+     * @response 404 {"message":"Ressource introuvable."}
      */
     public function resolveIncident(ParcelOperationRequest $request, Parcel $parcel, ParcelIncident $incident): JsonResponse
     {
@@ -678,7 +678,7 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":[]}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 {"message":"Not Found"}
+     * @response 404 {"message":"Ressource introuvable."}
      */
     public function incidents(Request $request, Parcel $parcel): AnonymousResourceCollection
     {
@@ -698,7 +698,7 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 404 {"message":"Not Found"}
+     * @response 404 {"message":"Ressource introuvable."}
      */
     public function showIncident(Request $request, Parcel $parcel, ParcelIncident $incident): ParcelIncidentResource
     {

@@ -45,8 +45,8 @@ class ParcelLabelDocument
     /** @return array<string, mixed> */
     public function build(Parcel $parcel): array
     {
-        abort_if($parcel->reference === null || $parcel->reference === '', 409, 'The parcel has no logistics reference.');
-        abort_unless(self::statusAllowsPrinting($parcel->status), 409, 'The parcel status does not allow a shipping label.');
+        abort_if($parcel->reference === null || $parcel->reference === '', 409, __('parcels.parcel_no_reference'));
+        abort_unless(self::statusAllowsPrinting($parcel->status), 409, __('parcels.label_status_forbidden'));
         $parcel->loadMissing([
             'corridor.originHub.stop',
             'corridor.destinationHub.stop',

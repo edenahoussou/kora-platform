@@ -21,7 +21,7 @@ class ParcelPricing
 
         abort_unless($corridor->enabled
             && $corridor->originHub?->enabled && $corridor->originHub->archived_at === null && $corridor->originHub->agency?->status === AgencyStatus::Active
-            && $corridor->destinationHub?->enabled && $corridor->destinationHub->archived_at === null && $corridor->destinationHub->agency?->status === AgencyStatus::Active, 409, 'Parcel corridor is unavailable.');
+            && $corridor->destinationHub?->enabled && $corridor->destinationHub->archived_at === null && $corridor->destinationHub->agency?->status === AgencyStatus::Active, 409, __('parcels.corridor_unavailable'));
     }
 
     /**
@@ -37,20 +37,20 @@ class ParcelPricing
     {
         $corridor->loadMissing(['originHub.agency', 'destinationHub.agency']);
         $depositKind = (string) $corridor->originHub?->kind;
-        abort_if($depositKind === '', 409, 'The parcel deposit location kind is incomplete.');
+        abort_if($depositKind === '', 409, __('parcels.deposit_kind_incomplete'));
 
         $tariff = $corridor->tariffs()
             ->where('deposit_kind', $depositKind)
             ->latest('version')
             ->latest('id')
             ->first();
-        abort_unless($tariff instanceof ParcelTariff, 409, 'No tariff grid is published for this deposit location kind.');
+        abort_unless($tariff instanceof ParcelTariff, 409, __('parcels.no_tariff_published'));
 
         $maximum = (int) $tariff->maximum_grams;
 
         if ($grams < 1 || (! $return && $grams > $maximum)) {
             throw ValidationException::withMessages([
-                'weight_grams' => "The weight must be between 1 g and {$maximum} g for this tariff grid.",
+                'weight_grams' => "Le poids doit être compris entre 1 g et {$maximum} g pour cette grille tarifaire.",
             ]);
         }
 
@@ -63,7 +63,7 @@ class ParcelPricing
             ->whereDate('starts_on', '<=', $today)
             ->where(fn ($query) => $query->whereNull('ends_on')->orWhereDate('ends_on', '>=', $today))
             ->limit(2)->get();
-        abort_unless($rules->count() === 1, 409, 'Configure exactly one active parcel tax rule for the collection country.');
+        abort_unless($rules->count() === 1, 409, __('parcels.single_tax_rule_required'));
         $rule = $rules->firstOrFail();
 
         $group = match ((float) $rule->tax_rate) {

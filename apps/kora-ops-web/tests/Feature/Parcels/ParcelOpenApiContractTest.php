@@ -158,7 +158,7 @@ it('publishes a complete and non-leaking OpenAPI contract for every parcel clien
         ->toBe(['loss', 'damage', 'custody_discrepancy'])
         ->and($incidentSchema['properties']['description']['maxLength'])->toBe(2000)
         ->and($incident['responses'][409]['content']['application/json']['schema']['example']['message'])
-        ->toBe('The parcel has no logistics reference.')
+        ->toBe('Ce colis n’a pas de référence logistique.')
         ->and($incident['responses'][422]['content']['application/json']['schema']['example']['message'])
         ->toBe('La valeur sélectionnée pour kind est invalide.');
 
