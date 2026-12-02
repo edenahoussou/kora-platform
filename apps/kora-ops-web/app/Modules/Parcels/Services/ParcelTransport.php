@@ -34,7 +34,7 @@ class ParcelTransport
             $hub = $parcel->corridor->originHub;
             $this->access->atHub($actor, $hub, 'parcels.intake');
             abort_unless($parcel->status === 'registered', 409);
-            abort_unless($this->settledCharge($parcel, false), 409, 'The deposit charge must be settled before the parcel is ready.');
+            abort_unless($this->settledCharge($parcel, false), 409, __('parcels.deposit_charge_unsettled_ready'));
             $parcel->update(['status' => 'ready']);
             $parcel->record('ready', $actor, $hub);
             $this->notifications->milestone($parcel, 'ready');
@@ -48,7 +48,7 @@ class ParcelTransport
         return DB::transaction(function () use ($departure, $grams): ParcelSouteBudget {
             $departure = Departure::query()->lockForUpdate()->findOrFail($departure->id);
             abort_unless(in_array($departure->status, [DepartureStatus::Scheduled, DepartureStatus::Boarding], true), 409);
-            abort_if($this->reservedGrams($departure) > $grams, 409, 'Capacity is lower than the reserved weight.');
+            abort_if($this->reservedGrams($departure) > $grams, 409, __('parcels.capacity_below_reserved'));
 
             return ParcelSouteBudget::query()->updateOrCreate(['departure_id' => $departure->id], [
                 'bus_id' => $departure->bus_id, 'capacity_grams' => $grams,
@@ -67,11 +67,11 @@ class ParcelTransport
 
         $parcel = Parcel::query()->with(['corridor.originHub.stop', 'corridor.destinationHub.stop', 'charges.settledPayment', 'assignments'])->findOrFail($parcel->id);
         $this->ensureUnblocked($parcel);
-        abort_unless(in_array($parcel->status, ['ready', 'assigned', 'return_pending'], true), 409, 'The parcel must be ready before a departure can be selected.');
+        abort_unless(in_array($parcel->status, ['ready', 'assigned', 'return_pending'], true), 409, __('parcels.parcel_not_ready'));
         $return = $parcel->status === 'return_pending';
-        abort_if(! $return && ! $this->settledCharge($parcel, false), 409, 'The parcel charge must be settled before assignment.');
+        abort_if(! $return && ! $this->settledCharge($parcel, false), 409, __('parcels.parcel_charge_unsettled_assignment'));
         [$origin, $destination] = $this->hubs($parcel, $return);
-        abort_if($origin->stop === null || $destination->stop === null, 409, 'The parcel route is incomplete.');
+        abort_if($origin->stop === null || $destination->stop === null, 409, __('parcels.parcel_route_incomplete'));
 
         $current = $parcel->assignments->first(fn (ParcelAssignment $assignment): bool => $assignment->released_at === null && $assignment->unloaded_at === null);
         $today = CarbonImmutable::now()->startOfDay();
@@ -151,19 +151,19 @@ class ParcelTransport
             abort_unless(in_array($departure->status, [DepartureStatus::Scheduled, DepartureStatus::Boarding], true), 409);
             $return = $parcel->status === 'return_pending';
             [$origin, $destination] = $this->hubs($parcel, $return);
-            abort_if(! $return && ! $this->settledCharge($parcel, false), 409, 'The parcel charge must be settled before assignment.');
+            abort_if(! $return && ! $this->settledCharge($parcel, false), 409, __('parcels.parcel_charge_unsettled_assignment'));
             $stops = $departure->tripStops()->pluck('id');
             $from = $stops->search($origin->stop_id, true);
             $to = $stops->search($destination->stop_id, true);
-            abort_unless($from !== false && $to !== false && $from < $to, 409, 'The hubs must be served in the correct order.');
+            abort_unless($from !== false && $to !== false && $from < $to, 409, __('parcels.hubs_wrong_order'));
 
             $old = $parcel->assignments()->whereNull('released_at')->latest('id')->first();
-            abort_if($old?->loaded_at !== null, 409, 'Unload the parcel before reassigning it.');
+            abort_if($old?->loaded_at !== null, 409, __('parcels.parcel_unload_before_reassign'));
             if ($old !== null && $old->departure_id === $departure->id && $old->bus_id === $departure->bus_id) {
                 return $parcel;
             }
             $budget = ParcelSouteBudget::query()->where('departure_id', $departure->id)->where('bus_id', $departure->bus_id)->first();
-            abort_unless($budget !== null && $this->reservedGrams($departure, $parcel->id) + $parcel->weight_grams <= $budget->capacity_grams, 409, 'Insufficient parcel hold capacity or capacity has not been approved.');
+            abort_unless($budget !== null && $this->reservedGrams($departure, $parcel->id) + $parcel->weight_grams <= $budget->capacity_grams, 409, __('parcels.hold_capacity_insufficient'));
             if ($old !== null) {
                 $old->update(['released_at' => now()]);
                 $parcel->record('assignment_released', $actor, $origin, $old);
@@ -210,10 +210,10 @@ class ParcelTransport
             abort_unless($assignment !== null && $assignment->bus_id === $departure->bus_id, 409, 'Affectation de soute invalide.');
             [$origin, $destination] = $this->hubs($parcel, $assignment->return_leg);
             $hub = $loading ? $origin : $destination;
-            abort_unless($hub->stop?->uuid === $stopUuid, 409, 'Incorrect scan stop.');
+            abort_unless($hub->stop?->uuid === $stopUuid, 409, __('parcels.scan_stop_incorrect'));
 
             $this->ensureUnblocked($parcel);
-            abort_if($observedAt->isFuture() || $observedAt->lt($assignment->created_at->copy()->startOfSecond()), 409, 'Scan timestamp is outside the assignment window.');
+            abort_if($observedAt->isFuture() || $observedAt->lt($assignment->created_at->copy()->startOfSecond()), 409, __('parcels.scan_outside_window'));
             if ($loading) {
                 abort_unless(in_array($parcel->status, ['ready', 'assigned', 'return_pending'], true)
                     && $assignment->loaded_at === null
@@ -304,7 +304,7 @@ class ParcelTransport
 
     private function ensureUnblocked(Parcel $parcel): void
     {
-        abort_if($parcel->incidents()->where('blocking', true)->whereNull('resolved_at')->exists(), 409, 'The parcel is blocked by an unresolved incident.');
+        abort_if($parcel->incidents()->where('blocking', true)->whereNull('resolved_at')->exists(), 409, __('parcels.parcel_blocked_by_incident'));
     }
 
     /** @return array{ParcelHub, ParcelHub} */
