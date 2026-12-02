@@ -29,7 +29,7 @@ import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
 import phoneLabels from 'react-phone-number-input/locale/fr.json';
 import { ParcelButton } from '@/components/parcels/parcel-button';
 import { cn } from '@/lib/utils';
-import { PARCEL_NATURE_OPTIONS } from './mock-data';
+import { PARCEL_NATURE_OPTIONS } from './parcel-natures';
 import type {
     KnownParcelClient,
     ParcelGoodsCategory,

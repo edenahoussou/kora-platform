@@ -287,3 +287,38 @@ test('the ops web intake route requires the intake permission', function (): voi
         ])
         ->assertForbidden();
 });
+
+test('a parcel pre-registered from the app shows up in the live counter registry', function (): void {
+    $fixture = counterIntakeFixture();
+    $service = app(ParcelIntake::class);
+
+    $fromApp = $service->createForDeposit(
+        $fixture['origin'], $fixture['destination'], $fixture['sender'], counterIntakePayload(), false,
+    );
+    $atCounter = $service->createForDeposit(
+        $fixture['origin'], $fixture['destination'], $fixture['agent'], counterIntakePayload(), true,
+    );
+
+    $response = $this->actingAs($fixture['agent'], 'web')
+        ->getJson('/parcels/data?status=preregistered')
+        ->assertSuccessful();
+
+    $references = collect($response->json('data'))->pluck('reference')->all();
+
+    expect($references)->toContain($fromApp->reference);
+    expect($references)->toContain($atCounter->reference);
+    expect($response->json('data.0'))->toHaveKey('can_pay');
+});
+
+test('the counter registry finds a pre-registration by its reference', function (): void {
+    $fixture = counterIntakeFixture();
+    $parcel = app(ParcelIntake::class)->createForDeposit(
+        $fixture['origin'], $fixture['destination'], $fixture['sender'], counterIntakePayload(), false,
+    );
+
+    $this->actingAs($fixture['agent'], 'web')
+        ->getJson('/parcels/data?status=preregistered&reference='.$parcel->reference)
+        ->assertSuccessful()
+        ->assertJsonPath('data.0.uuid', $parcel->uuid)
+        ->assertJsonPath('data.0.reference', $parcel->reference);
+});
