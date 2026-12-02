@@ -86,6 +86,7 @@ function emptyDraft(originHub: ParcelHub): ParcelIntakeDraft {
         weightKg: 2.5,
         dimensions: '35 × 25 × 15 cm',
         declaredValueFcfa: 0,
+        goodsCategory: '',
         prohibitedAccepted: false,
         notes: '',
         paymentMethod: 'cash',
@@ -431,6 +432,8 @@ export default function SaleParcelsPage() {
                     contents:
                         draft.notes.trim() ||
                         `${draft.nature} — ${draft.weightKg} kg`,
+                    declared_value: Math.round(draft.declaredValueFcfa),
+                    goods_category: draft.goodsCategory || null,
                     idempotency_key: crypto.randomUUID(),
                 });
                 intakeRef.current = {

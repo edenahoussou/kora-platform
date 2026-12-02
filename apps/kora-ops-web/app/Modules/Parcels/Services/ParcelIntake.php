@@ -20,6 +20,7 @@ class ParcelIntake
         private ParcelRouting $routing,
         private ParcelReference $reference,
         private PassengerIdentityResolver $identity,
+        private ParcelZoneResolver $zones,
     ) {}
 
     /**
@@ -110,6 +111,11 @@ class ParcelIntake
                 $sender = null;
             }
 
+            $outOfGauge = filter_var($input['is_out_of_gauge'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $pricingZone = $outOfGauge
+                ? null
+                : $this->zones->forCountries($depositHub->stop?->country, $destinationHub->stop?->country);
+
             $fingerprint = $this->fingerprint($depositHub, $destinationHub, $input, $senderPhone, $recipientPhone);
             $attributes = [
                 'corridor_id' => $corridor->id,
@@ -124,6 +130,11 @@ class ParcelIntake
                 'recipient_phone_hash' => ParcelAccess::phoneHash($recipientPhone),
                 'contents' => $input['contents'],
                 'declared_grams' => $input['weight_grams'],
+                'declared_value' => $input['declared_value'] ?? null,
+                'goods_category' => $input['goods_category'] ?? null,
+                'pricing_zone' => $pricingZone?->value,
+                'is_out_of_gauge' => $outOfGauge,
+                'out_of_gauge_item' => $outOfGauge ? trim((string) ($input['out_of_gauge_item'] ?? '')) : null,
                 'intake_fingerprint' => $fingerprint,
                 'expires_at' => now()->addHours(app(OperationsSettings::class)->parcelIntakeExpiryHours),
             ];
@@ -284,6 +295,10 @@ class ParcelIntake
             'recipient_phone' => $recipientPhone,
             'contents' => trim((string) $input['contents']),
             'weight_grams' => (int) $input['weight_grams'],
+            'declared_value' => $input['declared_value'] ?? null,
+            'goods_category' => $input['goods_category'] ?? null,
+            'is_out_of_gauge' => filter_var($input['is_out_of_gauge'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'out_of_gauge_item' => $input['out_of_gauge_item'] ?? null,
         ];
 
         return hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));

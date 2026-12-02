@@ -1101,6 +1101,7 @@ export const INITIAL_INTAKE_DRAFT: ParcelIntakeDraft = {
     weightKg: 2.5,
     dimensions: '35 × 25 × 15 cm',
     declaredValueFcfa: 25000,
+    goodsCategory: '',
     prohibitedAccepted: true,
     notes: '',
     paymentMethod: 'cash',

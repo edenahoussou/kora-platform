@@ -6,7 +6,9 @@ use App\Models\User;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\IdentityAccess\Models\TerminalP501;
 use App\Modules\Parcels\Data\ParcelEventKind;
+use App\Modules\Parcels\Data\ParcelGoodsCategory;
 use App\Modules\Parcels\Data\ParcelInspectionCategory;
+use App\Modules\Parcels\Data\ParcelPricingZone;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Support\Models\KoraModel;
 use Carbon\CarbonImmutable;
@@ -22,12 +24,14 @@ use InvalidArgumentException;
  * @property CarbonImmutable|null $available_at
  * @property CarbonImmutable|null $inspected_at
  * @property ParcelInspectionCategory|null $inspection_category
+ * @property ParcelGoodsCategory|null $goods_category
+ * @property ParcelPricingZone|null $pricing_zone
  * @property CarbonImmutable|null $return_due_at
  * @property CarbonImmutable|null $return_handed_over_at
  */
 class Parcel extends KoraModel
 {
-    protected $fillable = ['reference', 'corridor_id', 'deposit_hub_id', 'selling_agency_id', 'idempotency_key', 'intake_fingerprint', 'sender_user_id', 'custody_hub_id', 'status', 'sender_name', 'sender_phone', 'recipient_name', 'recipient_phone', 'recipient_phone_hash', 'contents', 'declared_grams', 'weight_grams', 'inspection_category', 'inspection_refusal_reason', 'inspected_at', 'inspection_hub_id', 'expires_at', 'available_at', 'return_due_at', 'return_handed_over_at', 'handoff_hash', 'handoff_attempts', 'share_hash'];
+    protected $fillable = ['reference', 'corridor_id', 'deposit_hub_id', 'selling_agency_id', 'idempotency_key', 'intake_fingerprint', 'sender_user_id', 'custody_hub_id', 'status', 'sender_name', 'sender_phone', 'recipient_name', 'recipient_phone', 'recipient_phone_hash', 'contents', 'declared_grams', 'declared_value', 'goods_category', 'pricing_zone', 'is_out_of_gauge', 'out_of_gauge_item', 'weight_grams', 'inspection_category', 'inspection_refusal_reason', 'inspected_at', 'inspection_hub_id', 'expires_at', 'available_at', 'return_due_at', 'return_handed_over_at', 'handoff_hash', 'handoff_attempts', 'share_hash'];
 
     protected $hidden = ['id', 'sender_name', 'sender_phone', 'recipient_name', 'recipient_phone', 'recipient_phone_hash', 'contents', 'handoff_hash', 'share_hash'];
 
@@ -40,6 +44,10 @@ class Parcel extends KoraModel
             'recipient_phone' => 'encrypted',
             'contents' => 'encrypted',
             'inspection_category' => ParcelInspectionCategory::class,
+            'goods_category' => ParcelGoodsCategory::class,
+            'pricing_zone' => ParcelPricingZone::class,
+            'is_out_of_gauge' => 'boolean',
+            'declared_value' => 'integer',
             'inspected_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'available_at' => 'immutable_datetime',

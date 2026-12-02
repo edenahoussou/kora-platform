@@ -7327,6 +7327,12 @@ paths:
                     recipient_name: 'Destinataire privé'
                     weight_grams: null
                     declared_grams: 5000
+                    declared_value: 75000
+                    goods_category: personal_goods
+                    pricing_zone: null
+                    out_of_gauge:
+                      is_out_of_gauge: false
+                      item: null
                     inspection_state: pending_inspection
                     can_pay: false
                     expires_at: '2026-11-22T10:00:00+01:00'
@@ -7375,6 +7381,29 @@ paths:
                         type: integer
                         example: 5000
                         description: 'Poids déclaré par l’expéditeur, en grammes.'
+                      declared_value:
+                        type: integer
+                        example: 75000
+                        description: 'Valeur déclarée des biens en francs CFA. Null si non renseignée ; sert de plafond d’indemnisation.'
+                      goods_category:
+                        type: string
+                        example: personal_goods
+                        description: 'Nature déclarée des biens (staple_food, personal_goods, electronics_valuables). Null si non renseignée.'
+                      pricing_zone:
+                        type: string
+                        example: null
+                        description: 'Bande de distance du corridor (A, B ou C). Null pour un envoi national ou hors gabarit.'
+                      out_of_gauge:
+                        type: object
+                        properties:
+                          is_out_of_gauge:
+                            type: boolean
+                            example: false
+                          item:
+                            type: string
+                            example: null
+                            nullable: true
+                        description: 'Bloc hors gabarit : is_out_of_gauge (booléen) et item (désignation de l’objet).'
                       inspection_state:
                         type: string
                         example: pending_inspection
@@ -7402,6 +7431,12 @@ paths:
                   recipient_name: 'Destinataire privé'
                   weight_grams: null
                   declared_grams: 5000
+                  declared_value: 75000
+                  goods_category: personal_goods
+                  pricing_zone: null
+                  out_of_gauge:
+                    is_out_of_gauge: false
+                    item: null
                   inspection_state: pending_inspection
                   can_pay: false
                   expires_at: '2026-11-22T10:00:00+01:00'
@@ -7517,6 +7552,26 @@ paths:
                   type: string
                   description: 'Description factuelle du contenu, 500 caractères maximum. Ne jamais y mettre de secret. Le champ value ne doit pas dépasser 500 caractères.'
                   example: 'Documents administratifs'
+                declared_value:
+                  type: integer
+                  description: 'Valeur déclarée des biens, en francs CFA entiers (base d’indemnisation).'
+                  example: 75000
+                  nullable: true
+                goods_category:
+                  type: string
+                  description: 'Nature des biens déclarée : staple_food, personal_goods ou electronics_valuables.'
+                  example: personal_goods
+                  nullable: true
+                is_out_of_gauge:
+                  type: boolean
+                  description: 'Vrai pour un envoi hors gabarit, facturé à la pièce.'
+                  example: false
+                  nullable: true
+                out_of_gauge_item:
+                  type: string
+                  description: 'Désignation de l’objet hors gabarit, obligatoire quand is_out_of_gauge est vrai.'
+                  example: Vélo
+                  nullable: true
               required:
                 - idempotency_key
                 - weight_grams
@@ -7535,6 +7590,10 @@ paths:
               recipient_name: 'Destinataire test'
               recipient_phone: '+22991111111'
               contents: 'Documents administratifs'
+              declared_value: 75000
+              goods_category: personal_goods
+              is_out_of_gauge: false
+              out_of_gauge_item: Vélo
   '/api/v1/parcels/{uuid}':
     get:
       summary: 'Détail d’un colis du titulaire ou d’un destinataire vérifié.'
