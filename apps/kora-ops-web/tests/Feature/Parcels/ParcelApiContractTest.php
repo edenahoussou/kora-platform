@@ -153,7 +153,7 @@ it('returns a neutral 404 on unknown public tracking routes', function (): void 
     $unknownToken = $this->getJson('/api/v1/parcels/shared/'.str_repeat('a', 48))->assertNotFound();
 
     foreach ([$unknownReference, $unknownToken] as $response) {
-        expect($response->json('message'))->toBe('Not Found')
+        expect($response->json('message'))->toBe('Ressource introuvable.')
             ->and($response->getContent())->not->toContain('App\\\\Modules\\\\Parcels')
             ->and($response->getContent())->not->toContain('No query results');
     }
@@ -264,7 +264,7 @@ it('returns explicit business messages for client payment, cancellation and unre
     $this->postJson('/api/v1/parcels/'.$parcel->uuid.'/incidents', [
         'kind' => 'damage', 'description' => 'Carton enfoncé',
     ])->assertStatus(409)
-        ->assertJsonPath('message', 'The parcel has no logistics reference.');
+        ->assertJsonPath('message', 'Ce colis n’a pas de référence logistique.');
 });
 
 it('enforces the public tracking rate limit', function (): void {
@@ -278,5 +278,5 @@ it('enforces the public tracking rate limit', function (): void {
 
     $this->getJson('/api/v1/parcels/tracking/'.$parcel->reference)
         ->assertTooManyRequests()
-        ->assertJsonPath('message', 'Too Many Attempts.');
+        ->assertJsonPath('message', 'Trop de tentatives. Réessayez dans un instant.');
 });

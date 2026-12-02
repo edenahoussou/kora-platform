@@ -40,12 +40,12 @@ class ParcelIntake
                 ->firstOrFail();
             $deposit = $corridor->originHub;
             $destination = $corridor->destinationHub;
-            abort_if($deposit === null || $destination === null, 409, 'Corridor deposit locations are incomplete.');
+            abort_if($deposit === null || $destination === null, 409, __('parcels.corridor_locations_incomplete'));
 
             $requestedDeposit = $input['deposit_hub_uuid'] ?? null;
             $requestedDestination = $input['destination_hub_uuid'] ?? null;
-            abort_if(is_string($requestedDeposit) && $requestedDeposit !== $deposit->uuid, 409, 'Deposit location does not match the corridor.');
-            abort_if(is_string($requestedDestination) && $requestedDestination !== $destination->uuid, 409, 'Destination location does not match the corridor.');
+            abort_if(is_string($requestedDeposit) && $requestedDeposit !== $deposit->uuid, 409, __('parcels.deposit_mismatch_corridor'));
+            abort_if(is_string($requestedDestination) && $requestedDestination !== $destination->uuid, 409, __('parcels.destination_mismatch_corridor'));
 
             return ['deposit' => $deposit, 'destination' => $destination, 'corridor' => $corridor];
         }
@@ -63,7 +63,7 @@ class ParcelIntake
             ->where('destination_hub_id', $destination->id)
             ->with(['originHub.stop', 'destinationHub.stop'])
             ->first();
-        abort_if($corridor === null, 409, 'No parcel corridor connects this deposit location to the requested destination.');
+        abort_if($corridor === null, 409, __('parcels.no_corridor_for_route'));
 
         return ['deposit' => $deposit, 'destination' => $destination, 'corridor' => $corridor];
     }
@@ -74,7 +74,7 @@ class ParcelIntake
         $corridor->loadMissing(['originHub', 'destinationHub']);
         $deposit = $corridor->originHub;
         $destination = $corridor->destinationHub;
-        abort_if($deposit === null || $destination === null, 409, 'Corridor deposit locations are incomplete.');
+        abort_if($deposit === null || $destination === null, 409, __('parcels.corridor_locations_incomplete'));
 
         return $this->createForDeposit($deposit, $destination, $actor, $input, $counter);
     }
@@ -88,7 +88,7 @@ class ParcelIntake
                 ->where('destination_hub_id', $destinationHub->id)
                 ->lockForUpdate()
                 ->first();
-            abort_if($corridor === null, 409, 'No parcel corridor connects this deposit location to the requested destination.');
+            abort_if($corridor === null, 409, __('parcels.no_corridor_for_route'));
 
             if ($counter) {
                 $this->access->atHub($actor, $depositHub, 'parcels.intake');
@@ -97,8 +97,8 @@ class ParcelIntake
             }
 
             $this->pricing->ensureOpen($corridor);
-            abort_if(! $depositHub->isActive(), 409, 'Deposit location is not open for parcel intake.');
-            abort_if(! $destinationHub->isActive(), 409, 'Destination location is not open for parcel intake.');
+            abort_if(! $depositHub->isActive(), 409, __('parcels.deposit_not_open_intake'));
+            abort_if(! $destinationHub->isActive(), 409, __('parcels.destination_not_open_intake'));
             $this->routing->assertDepositMatchesCorridor($depositHub, $corridor);
             $this->routing->assertOperationallyAvailable($depositHub, $destinationHub, (int) $input['weight_grams']);
 
@@ -129,7 +129,7 @@ class ParcelIntake
             ];
 
             $idempotencyKey = $input['idempotency_key'] ?? null;
-            abort_unless(is_string($idempotencyKey) && $idempotencyKey !== '', 422, 'An idempotency key is required.');
+            abort_unless(is_string($idempotencyKey) && $idempotencyKey !== '', 422, __('parcels.idempotency_key_required'));
 
             $parcel = Parcel::query()->createOrFirst(
                 ['idempotency_key' => $idempotencyKey, 'selling_agency_id' => $depositHub->agency_id],
@@ -139,7 +139,7 @@ class ParcelIntake
             if (! $parcel->wasRecentlyCreated) {
                 $stored = $parcel->intake_fingerprint;
                 abort_unless(is_string($stored) && hash_equals($stored, $fingerprint), 409,
-                    'This idempotency key was already used with different intake data.');
+                    __('parcels.intake_idempotency_conflict'));
 
                 return $parcel;
             }
@@ -161,16 +161,16 @@ class ParcelIntake
                 ->findOrFail($parcel->id);
             $corridor = $parcel->corridor;
             $hub = $parcel->depositHub ?? $corridor?->originHub;
-            abort_if($corridor === null || $hub === null, 409, 'Parcel deposit location is unavailable.');
+            abort_if($corridor === null || $hub === null, 409, __('parcels.deposit_unavailable'));
 
             $this->access->atHub($actor, $hub, 'parcels.intake');
             abort_unless(
                 in_array($parcel->status, ['preregistered', 'weighed'], true) && $parcel->expires_at->isFuture(),
                 409,
-                'Parcel is not open for inspection.',
+                __('parcels.parcel_not_open_inspection'),
             );
-            abort_unless($hub->isActive(), 409, 'Deposit location is not open for inspection.');
-            abort_unless($hub->supports_weighing, 409, 'Deposit location has no approved weighing equipment.');
+            abort_unless($hub->isActive(), 409, __('parcels.deposit_not_open_inspection'));
+            abort_unless($hub->supports_weighing, 409, __('parcels.deposit_no_scale'));
 
             $this->pricing->ensureOpen($corridor);
 
@@ -200,7 +200,7 @@ class ParcelIntake
             }
 
             if ($reasonCode === null && $weight === null) {
-                throw ValidationException::withMessages(['weight_grams' => 'The measured weight is required to accept a parcel.']);
+                throw ValidationException::withMessages(['weight_grams' => 'Le poids mesuré est obligatoire pour accepter un colis.']);
             }
 
             $parcel->charges()->whereNull('superseded_at')->update(['superseded_at' => now()]);
@@ -292,6 +292,6 @@ class ParcelIntake
     private function normalize(string $phone, string $field): string
     {
         return $this->identity->normalizePhone($phone)
-            ?? throw ValidationException::withMessages([$field => 'Invalid phone number.']);
+            ?? throw ValidationException::withMessages([$field => 'Numéro de téléphone invalide.']);
     }
 }

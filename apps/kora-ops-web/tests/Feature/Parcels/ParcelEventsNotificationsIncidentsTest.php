@@ -291,7 +291,7 @@ it('rate limits client incident declarations', function (): void {
         'kind' => 'damage',
         'description' => 'Signalement 6',
         'idempotency_key' => (string) Str::uuid(),
-    ])->assertStatus(429)->assertJsonPath('message', 'Too Many Attempts.');
+    ])->assertStatus(429)->assertJsonPath('message', 'Trop de tentatives. Réessayez dans un instant.');
 });
 
 it('exports incident counters without identity or incident text', function (): void {
