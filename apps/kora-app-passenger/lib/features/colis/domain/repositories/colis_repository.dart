@@ -1,10 +1,14 @@
 import 'package:dartz/dartz.dart';
 
 import '../../../../core/error/failures.dart';
+import '../../../payment/domain/entities/payment_attempt.dart';
+import '../../../payment/domain/entities/payment_catalog.dart';
 import '../entities/colis_corridor.dart';
+import '../entities/colis_document.dart';
 import '../entities/colis_intake.dart';
 import '../entities/colis_parcel.dart';
 import '../entities/colis_quote.dart';
+import '../entities/colis_tracking.dart';
 
 /// Couche DOMAIN : ce que l'app sait demander à l'API Colis.
 ///
@@ -26,4 +30,62 @@ abstract class ColisRepository {
   /// Dépose le dossier. Rejouable grâce à la clé d'idempotence que
   /// porte [intake].
   Future<Either<Failure, ColisParcel>> preregister(ColisIntake intake);
+
+  /// L'état d'un envoi déjà déposé : poids constaté, issue du contrôle
+  /// et devis arrêté, quand le guichet est passé.
+  Future<Either<Failure, ColisParcel>> parcel(String uuid);
+
+  /// Les envois du titulaire, les plus récents d'abord.
+  Future<Either<Failure, List<ColisParcel>>> parcels();
+
+  /// Le suivi public d'un colis par sa référence. Aucune donnée
+  /// personnelle : la route se partage.
+  Future<Either<Failure, ColisTracking>> tracking(String reference);
+
+  /// Les moyens de paiement acceptés pour cet envoi.
+  Future<Either<Failure, PaymentCatalog>> paymentMethods(String parcelUuid);
+
+  /// Règle l'envoi. [amount] est le montant du serveur, relu sur le
+  /// colis et jamais recomposé.
+  Future<Either<Failure, PaymentAttempt>> pay({
+    required String parcelUuid,
+    required String method,
+    required int amount,
+    required String idempotencyKey,
+    String? provider,
+    String? network,
+    String? payerPhone,
+    int? walletAmount,
+    int? pointsAmount,
+  });
+
+  /// Relit l'état d'un paiement, sans rien demander au prestataire.
+  Future<Either<Failure, PaymentAttempt>> paymentStatus({
+    required String parcelUuid,
+    required String paymentUuid,
+  });
+
+  /// Demande au serveur d'interroger le prestataire maintenant.
+  Future<Either<Failure, PaymentAttempt>> verifyPayment({
+    required String parcelUuid,
+    required String paymentUuid,
+    String? transactionId,
+  });
+
+  /// Étiquette, reçu ou reçu de retour, rendus par le serveur.
+  Future<Either<Failure, ColisDocument>> document(
+    String parcelUuid, {
+    required String kind,
+  });
+
+  /// Ouvre un signalement, et rend le numéro du dossier.
+  Future<Either<Failure, String>> reportIncident({
+    required String parcelUuid,
+    required String kind,
+    required String description,
+    String? idempotencyKey,
+  });
+
+  /// Abandonne un envoi encore pré-enregistré.
+  Future<Either<Failure, ColisParcel>> cancel(String parcelUuid);
 }

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,8 +12,10 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../../../core/widgets/brand_mini.dart';
 import '../../../../core/widgets/screen_header.dart';
+import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../data/datasources/colis_mock_data.dart';
 import '../bloc/colis_draft_cubit.dart';
+import '../bloc/colis_tracking_cubit.dart';
 import '../widgets/colis_surface.dart';
 
 /// Écran 01 de la maquette KORA Colis — l'accueil de l'onglet : suivre un
@@ -31,20 +36,83 @@ class ColisPage extends StatefulWidget {
 class _ColisPageState extends State<ColisPage> {
   final _reference = TextEditingController();
 
+  /// Pris au conteneur, comme le brouillon : l'accueil vit dans la
+  /// coquille à onglets, hors de tout fournisseur local.
+  ///
+  /// Résolu à la construction, et non à la première lecture : un champ
+  /// `late` jamais initialisé se faisait instancier par `dispose()`,
+  /// qui échouait alors au lieu de libérer.
+  late final ColisTrackingCubit _tracking;
+
+  @override
+  void initState() {
+    super.initState();
+    _tracking = getIt<ColisTrackingCubit>();
+  }
+
   @override
   void dispose() {
     _reference.dispose();
+    unawaited(_tracking.close());
     super.dispose();
   }
 
   void _soon() => KoraToaster.show(context, context.l10n.parcelsSoon);
 
-  void _track() {
-    if (_reference.text.trim().isEmpty) {
+  /// Ouvre un envoi, le déposant pris sur **le compte connecté**.
+  ///
+  /// Il était écrit en dur — « Koffi MENSAH » — depuis les maquettes, si
+  /// bien que le récapitulatif et le pré-enregistrement annonçaient un
+  /// déposant qui n'était pas celui qui expédie. Le serveur garde ce
+  /// nom sur le colis et le recopie sur le reçu : il doit être le bon.
+  void _startShipment() {
+    final user = context.read<AuthBloc>().state.session?.user;
+    final phone = (user?.phone ?? '').trim();
+    final dialCode = (user?.countryCode ?? '').trim();
+
+    // Le compte garde le numéro entier ; quand il arrive sans son
+    // indicatif, on le rétablit à partir du pays du compte.
+    final senderPhone =
+        phone.isEmpty || phone.startsWith('+') || dialCode.isEmpty
+        ? phone
+        : '$dialCode $phone';
+
+    // Pris au conteneur, et non au contexte : l'accueil vit dans la
+    // coquille à onglets, hors du fournisseur qui couvre les cinq
+    // écrans du parcours.
+    getIt<ColisDraftCubit>().start(
+      senderName: (user?.name ?? '').trim(),
+      senderPhone: senderPhone,
+    );
+    context.push(AppRouter.colisRoutePath);
+  }
+
+  /// Le suivi rapide interroge vraiment la route publique.
+  ///
+  /// Elle répond sans session, ce qui compte : un destinataire sans
+  /// compte KORA doit pouvoir suivre le colis qu'on lui envoie. Une
+  /// référence inconnue reçoit un 404, et on le dit plutôt que d'ouvrir
+  /// un écran qui montrerait l'envoi de quelqu'un d'autre.
+  Future<void> _track() async {
+    final reference = _reference.text.trim();
+
+    if (reference.isEmpty) {
       KoraToaster.show(context, context.l10n.parcelsTrackEmpty);
       return;
     }
-    _soon();
+
+    if (_tracking.state.isLoading) return;
+
+    final found = await _tracking.load(reference);
+
+    if (!mounted) return;
+
+    if (found == null) {
+      KoraToaster.show(context, context.l10n.colisTrackingUnknown);
+      return;
+    }
+
+    await context.push(AppRouter.colisTrackingPath, extra: found);
   }
 
   @override
@@ -93,22 +161,7 @@ class _ColisPageState extends State<ColisPage> {
                       ),
                     ),
                     const SizedBox(height: 9),
-                    _CreateCta(
-                      onTap: () {
-                        // Le brouillon repart de zéro à chaque envoi,
-                        // mais garde le déposant : c'est le compte.
-                        //
-                        // Pris au conteneur, et non au contexte :
-                        // l'accueil vit dans la coquille à onglets, hors
-                        // du fournisseur qui couvre les cinq écrans du
-                        // parcours.
-                        getIt<ColisDraftCubit>().start(
-                          senderName: 'Koffi MENSAH',
-                          senderPhone: '+229 97 12 34 45',
-                        );
-                        context.push(AppRouter.colisRoutePath);
-                      },
-                    ),
+                    _CreateCta(onTap: _startShipment),
                     const SizedBox(height: 18),
                     _ActiveHead(
                       count: kMockColisShipments.length,

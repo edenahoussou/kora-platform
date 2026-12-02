@@ -176,7 +176,7 @@ class ColisFlatAction extends StatelessWidget {
         child: Container(
           height: height,
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.md),
             boxShadow: onSurface ? kColisCardShadow : null,
@@ -185,16 +185,23 @@ class ColisFlatAction extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, size: 18, color: iconTint ?? tint),
-              const SizedBox(width: 7),
+              const SizedBox(width: 6),
+              // Le libellé rétrécit plutôt que de se faire couper.
+              // Deux tuiles côte à côte sur un écran de 360 points ne
+              // laissent pas la place à « WhatsApp Gare » en 13,5 : il
+              // s'affichait « WhatsApp ga… », ce qui ne se lit pas.
               Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: tint,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: tint,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),

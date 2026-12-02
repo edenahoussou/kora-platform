@@ -5,6 +5,7 @@ import '../../../../core/network/idempotency_key.dart';
 import '../../../auth/domain/entities/phone_country.dart';
 import '../../data/datasources/colis_network_mock.dart';
 import '../../domain/entities/colis_parcel.dart';
+import '../../domain/entities/colis_quote.dart';
 
 /// Où en est le dossier d'envoi, du brouillon au paiement.
 ///
@@ -78,6 +79,7 @@ class ColisDraft extends Equatable {
     this.recipientPhone = '',
     this.recipientCountry = PhoneCountry.benin,
     this.certifiedWeightKg,
+    this.settledQuote,
     this.corridorUuid,
     this.idempotencyKey,
     this.parcelUuid,
@@ -130,6 +132,14 @@ class ColisDraft extends Equatable {
   /// Le poids lu sur la balance du hub. `null` tant que rien n'est pesé —
   /// et c'est bien ce `null` qui interdit d'afficher un prix définitif.
   final double? certifiedWeightKg;
+
+  /// Le devis arrêté par le serveur après la pesée.
+  ///
+  /// Il remplace tout calcul local dès qu'il existe : c'est lui qui
+  /// sera encaissé, TVA comprise, et un montant recomposé dans l'app
+  /// finirait par diverger du jour où la grille change au guichet.
+  /// Nul tant que la balance n'a pas parlé.
+  final ColisQuote? settledQuote;
 
   /// La liaison retenue, telle que le serveur la nomme.
   ///
@@ -227,7 +237,12 @@ class ColisDraft extends Equatable {
           weightKg: billableWeightKg,
         );
 
-  int get total => transportFee == 0 ? 0 : transportFee + kColisSealFee;
+  /// Le montant dû. Celui du serveur dès qu'il existe : lui seul sera
+  /// encaissé, et la grille locale n'est qu'un pis-aller en attendant
+  /// que les écrans suivants soient branchés.
+  int get total =>
+      settledQuote?.total ??
+      (transportFee == 0 ? 0 : transportFee + kColisSealFee);
 
   /// La fourchette annoncée au pré-enregistrement.
   ///
@@ -266,6 +281,7 @@ class ColisDraft extends Equatable {
     String? recipientPhone,
     PhoneCountry? recipientCountry,
     double? certifiedWeightKg,
+    ColisQuote? settledQuote,
     String? corridorUuid,
     String? idempotencyKey,
     String? parcelUuid,
@@ -290,6 +306,7 @@ class ColisDraft extends Equatable {
       recipientPhone: recipientPhone ?? this.recipientPhone,
       recipientCountry: recipientCountry ?? this.recipientCountry,
       certifiedWeightKg: certifiedWeightKg ?? this.certifiedWeightKg,
+      settledQuote: settledQuote ?? this.settledQuote,
       corridorUuid: corridorUuid ?? this.corridorUuid,
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
       parcelUuid: parcelUuid ?? this.parcelUuid,
@@ -317,6 +334,7 @@ class ColisDraft extends Equatable {
     recipientPhone,
     recipientCountry,
     certifiedWeightKg,
+    settledQuote,
     corridorUuid,
     idempotencyKey,
     parcelUuid,
@@ -445,6 +463,24 @@ class ColisDraftCubit extends Cubit<ColisDraft> {
     state.copyWith(
       stage: ColisDraftStage.weighed,
       certifiedWeightKg: certifiedKg,
+    ),
+  );
+
+  /// Reprend le dossier tel que le serveur le tient après le guichet.
+  ///
+  /// Le poids vient de la balance et le montant du devis arrêté : ni
+  /// l'un ni l'autre ne se recompose dans l'app. La référence, elle,
+  /// reste nulle tant que rien n'est payé — c'est le serveur qui la
+  /// donnera.
+  void resume(ColisParcel parcel) => emit(
+    state.copyWith(
+      stage: parcel.isWeighed
+          ? ColisDraftStage.weighed
+          : ColisDraftStage.preregistered,
+      parcelUuid: parcel.uuid,
+      certifiedWeightKg: parcel.isWeighed ? parcel.weightGrams / 1000 : null,
+      settledQuote: parcel.quote,
+      reference: parcel.reference,
     ),
   );
 

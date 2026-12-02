@@ -33,10 +33,15 @@ class _ColisQuotePageState extends State<ColisQuotePage> {
     super.initState();
     // La pesée du guichet, simulée : la balance trouve 400 g de plus que
     // le déclaratif, ce qui est l'ordinaire d'un emballage oublié dans
-    // l'estimation. Le jour où l'API existe, c'est elle qui donnera ce
-    // chiffre.
+    // l'estimation.
+    //
+    // Cette simulation ne vaut plus que pour les écrans qui n'ont pas
+    // encore de dossier serveur. Dès qu'un colis existe côté escale,
+    // c'est `GET parcels/{uuid}` qui a donné le poids et le montant, et
+    // les écraser ici ferait payer un prix que personne n'a arrêté.
     final cubit = context.read<ColisDraftCubit>();
-    if (cubit.state.certifiedWeightKg == null) {
+    if (cubit.state.parcelUuid == null &&
+        cubit.state.certifiedWeightKg == null) {
       cubit.confirmWeight(cubit.state.declaredWeightKg + 0.4);
     }
   }
@@ -81,7 +86,14 @@ class _ColisQuotePageState extends State<ColisQuotePage> {
                           icon: Icons.scale_rounded,
                           tag: l10n.colisWeightCertifiedTag,
                           tagVariant: KoraTagVariant.success,
-                          caption: origin?.counter ?? '',
+                          // Le comptoir quand le serveur le nomme,
+                          // sinon le lieu : la légende restait vide
+                          // pour un hub venu de l'API.
+                          caption: origin == null
+                              ? ''
+                              : (origin.counter.isEmpty
+                                    ? origin.label
+                                    : origin.counter),
                           title: l10n.colisWeighedTitle,
                           text: l10n.colisWeighedText,
                         ),
@@ -501,24 +513,40 @@ class _PricingCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          ColisAmountRow(
-            label: l10n.colisTransportFee(
-              draft.destinationHub?.city ?? '',
-              colisWeightText(draft.billableWeightKg),
+          // Le devis du serveur se détaille en hors-taxe et TVA : c'est
+          // ce que portera la facture. La grille locale, elle, se lit
+          // en transport, scellé et assurance — deux décompositions qui
+          // ne se mélangent pas.
+          if (draft.settledQuote case final quote?) ...[
+            ColisAmountRow(
+              label: l10n.colisQuoteNet,
+              value: l10n.colisAmount(quote.net),
             ),
-            value: l10n.colisAmount(draft.transportFee),
-          ),
-          const SizedBox(height: 9),
-          ColisAmountRow(
-            label: l10n.colisPackagingFee,
-            value: l10n.colisAmount(kColisSealFee),
-          ),
-          const SizedBox(height: 9),
-          ColisAmountRow(
-            label: l10n.colisInsuranceFee,
-            value: l10n.colisInsuranceFree,
-            valueColor: AppColors.success,
-          ),
+            const SizedBox(height: 9),
+            ColisAmountRow(
+              label: l10n.colisQuoteTax,
+              value: l10n.colisAmount(quote.tax),
+            ),
+          ] else ...[
+            ColisAmountRow(
+              label: l10n.colisTransportFee(
+                draft.destinationHub?.city ?? '',
+                colisWeightText(draft.billableWeightKg),
+              ),
+              value: l10n.colisAmount(draft.transportFee),
+            ),
+            const SizedBox(height: 9),
+            ColisAmountRow(
+              label: l10n.colisPackagingFee,
+              value: l10n.colisAmount(kColisSealFee),
+            ),
+            const SizedBox(height: 9),
+            ColisAmountRow(
+              label: l10n.colisInsuranceFee,
+              value: l10n.colisInsuranceFree,
+              valueColor: AppColors.success,
+            ),
+          ],
           const SizedBox(height: 11),
           Divider(height: 1, color: koraColors.line),
           const SizedBox(height: 11),

@@ -53,8 +53,14 @@ import '../../features/colis/data/datasources/colis_remote_data_source.dart';
 import '../../features/colis/data/repositories/colis_repository_impl.dart';
 import '../../features/colis/domain/repositories/colis_repository.dart';
 import '../../features/colis/presentation/bloc/colis_corridors_cubit.dart';
+import '../../features/colis/presentation/bloc/colis_document_cubit.dart';
 import '../../features/colis/presentation/bloc/colis_draft_cubit.dart';
+import '../../features/colis/presentation/bloc/colis_incident_cubit.dart';
+import '../../features/colis/presentation/bloc/colis_parcel_cubit.dart';
+import '../../features/colis/presentation/bloc/colis_payment_cubit.dart';
 import '../../features/colis/presentation/bloc/colis_preregistration_cubit.dart';
+import '../../features/colis/presentation/bloc/colis_shipments_cubit.dart';
+import '../../features/colis/presentation/bloc/colis_tracking_cubit.dart';
 import '../../features/home/presentation/bloc/home_bloc.dart';
 import '../../features/language/data/datasources/language_local_data_source.dart';
 import '../../features/language/data/repositories/language_repository_impl.dart';
@@ -431,6 +437,24 @@ void _registerBookingFeature() {
   );
   getIt.registerFactory<ColisCorridorsCubit>(
     () => ColisCorridorsCubit(getIt<ColisRepository>()),
+  );
+  getIt.registerFactory<ColisParcelCubit>(
+    () => ColisParcelCubit(getIt<ColisRepository>()),
+  );
+  getIt.registerFactory<ColisShipmentsCubit>(
+    () => ColisShipmentsCubit(getIt<ColisRepository>()),
+  );
+  getIt.registerFactory<ColisTrackingCubit>(
+    () => ColisTrackingCubit(getIt<ColisRepository>()),
+  );
+  getIt.registerFactory<ColisPaymentCubit>(
+    () => ColisPaymentCubit(getIt<ColisRepository>()),
+  );
+  getIt.registerFactory<ColisDocumentCubit>(
+    () => ColisDocumentCubit(getIt<ColisRepository>()),
+  );
+  getIt.registerFactory<ColisIncidentCubit>(
+    () => ColisIncidentCubit(getIt<ColisRepository>()),
   );
   getIt.registerFactory<AssistanceRequestCubit>(
     () => AssistanceRequestCubit(getIt()),

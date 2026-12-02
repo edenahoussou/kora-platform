@@ -2,13 +2,21 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_json.dart';
+import '../../../payment/data/models/payment_attempt_model.dart';
+import '../../../payment/data/models/payment_catalog_model.dart';
+import '../../../payment/domain/entities/payment_attempt.dart';
+import '../../../payment/domain/entities/payment_catalog.dart';
 import '../../domain/entities/colis_corridor.dart';
+import '../../domain/entities/colis_document.dart';
 import '../../domain/entities/colis_intake.dart';
 import '../../domain/entities/colis_parcel.dart';
 import '../../domain/entities/colis_quote.dart';
+import '../../domain/entities/colis_tracking.dart';
 import '../models/colis_corridor_model.dart';
+import '../models/colis_document_model.dart';
 import '../models/colis_parcel_model.dart';
 import '../models/colis_quote_model.dart';
+import '../models/colis_tracking_model.dart';
 
 /// Couche DATA : l'API Colis, côté passager.
 ///
@@ -25,6 +33,48 @@ abstract class ColisRemoteDataSource {
   });
 
   Future<ColisParcel> preregister(ColisIntake intake);
+
+  Future<ColisParcel> parcel(String uuid);
+
+  Future<List<ColisParcel>> parcels();
+
+  Future<ColisTracking> tracking(String reference);
+
+  Future<PaymentCatalog> paymentMethods(String parcelUuid);
+
+  Future<PaymentAttempt> pay({
+    required String parcelUuid,
+    required String method,
+    required int amount,
+    required String idempotencyKey,
+    String? provider,
+    String? network,
+    String? payerPhone,
+    int? walletAmount,
+    int? pointsAmount,
+  });
+
+  Future<PaymentAttempt> paymentStatus({
+    required String parcelUuid,
+    required String paymentUuid,
+  });
+
+  Future<PaymentAttempt> verifyPayment({
+    required String parcelUuid,
+    required String paymentUuid,
+    String? transactionId,
+  });
+
+  Future<ColisDocument> document(String parcelUuid, {required String kind});
+
+  Future<String> reportIncident({
+    required String parcelUuid,
+    required String kind,
+    required String description,
+    String? idempotencyKey,
+  });
+
+  Future<ColisParcel> cancel(String parcelUuid);
 }
 
 class ColisRemoteDataSourceImpl implements ColisRemoteDataSource {
@@ -83,6 +133,237 @@ class ColisRemoteDataSourceImpl implements ColisRemoteDataSource {
     final response = await _dio.post<dynamic>(
       ApiConstants.parcels,
       data: intake.toJson(),
+    );
+
+    final parcel = ColisParcelModel(
+      ApiJson.map(ApiJson.map(response.data)['data']),
+    ).toEntity();
+
+    if (parcel == null) throw const FormatException('colis sans identifiant');
+
+    return parcel;
+  }
+
+  /// `GET parcels/{uuid}` : où en est le dossier, après le guichet.
+  ///
+  /// L'app relit le colis plutôt que de supposer : le poids vient de la
+  /// balance, l'issue du contrôle de l'agent, et le devis du serveur.
+  /// Tant que la pesée n'a pas eu lieu, la réponse le dit — elle ne
+  /// porte simplement pas encore de devis.
+  @override
+  Future<ColisParcel> parcel(String uuid) async {
+    final response = await _dio.get<dynamic>(ApiConstants.parcel(uuid));
+
+    final parcel = ColisParcelModel(
+      ApiJson.map(ApiJson.map(response.data)['data']),
+    ).toEntity();
+
+    if (parcel == null) throw const FormatException('colis sans identifiant');
+
+    return parcel;
+  }
+
+  /// `GET parcels` : les envois du titulaire, les plus récents d'abord.
+  ///
+  /// La réponse est paginée côté serveur (25 par page). L'app lit la
+  /// première page : « mes envois » montre ce qui est en cours, pas une
+  /// archive.
+  @override
+  Future<List<ColisParcel>> parcels() async {
+    final response = await _dio.get<dynamic>(ApiConstants.parcelsList);
+
+    return [
+      for (final parcel in ApiJson.list(response.data))
+        ?ColisParcelModel(parcel).toEntity(),
+    ];
+  }
+
+  /// `GET parcels/tracking/{reference}` : le suivi public.
+  ///
+  /// Route **publique**, limitée à 15 appels par minute, et sans aucune
+  /// donnée personnelle. Une référence inconnue répond 404, que le
+  /// dépôt traduira en échec métier.
+  @override
+  Future<ColisTracking> tracking(String reference) async {
+    // La route impose `KC-[0-9]{8}-[0-9]{5}` et ne tolère pas les
+    // minuscules : une référence recopiée d'un SMS en bas de casse
+    // recevrait un 404 qui se lirait comme « colis inconnu ». On
+    // normalise ici, pour que tout appelant en profite.
+    final response = await _dio.get<dynamic>(
+      ApiConstants.parcelTrackingByReference(reference.trim().toUpperCase()),
+    );
+
+    final tracking = ColisTrackingModel(
+      ApiJson.map(ApiJson.map(response.data)['data']),
+    ).toEntity();
+
+    if (tracking == null) throw const FormatException('suivi sans référence');
+
+    return tracking;
+  }
+
+  /// `GET parcels/{uuid}/payment-methods` : ce que le serveur accepte
+  /// pour cet envoi-là.
+  ///
+  /// Le catalogue n'est pas celui du billet : il dépend du pays du hub
+  /// de dépôt, et le Wallet n'apparaît que si le corridor autorise
+  /// l'encaissement au guichet. Le demander une fois pour toutes serait
+  /// une erreur.
+  @override
+  Future<PaymentCatalog> paymentMethods(String parcelUuid) async {
+    final response = await _dio.get<dynamic>(
+      ApiConstants.parcelPaymentMethods(parcelUuid),
+    );
+
+    return PaymentCatalogModel.fromJson(
+      ApiJson.map(ApiJson.map(response.data)['data']),
+    ).toEntity();
+  }
+
+  /// `POST parcels/{uuid}/payments` : règle l'envoi.
+  ///
+  /// Le montant est **celui du serveur**, relu sur le colis : l'app ne
+  /// le recompose pas, elle le renvoie. Le serveur refuse d'ailleurs un
+  /// montant qui ne correspond pas à la charge en cours.
+  ///
+  /// La clé d'idempotence est obligatoire ici, contrairement au billet :
+  /// un double appui sur « Payer » ne doit jamais ouvrir deux
+  /// encaissements.
+  @override
+  Future<PaymentAttempt> pay({
+    required String parcelUuid,
+    required String method,
+    required int amount,
+    required String idempotencyKey,
+    String? provider,
+    String? network,
+    String? payerPhone,
+    int? walletAmount,
+    int? pointsAmount,
+  }) async {
+    final response = await _dio.post<dynamic>(
+      ApiConstants.parcelPayments(parcelUuid),
+      data: {
+        'idempotency_key': idempotencyKey,
+        'method': method,
+        'amount': amount,
+        // Omis quand ils sont nuls : le serveur distingue « pas de
+        // Wallet dans ce paiement » de « zéro franc de Wallet », et
+        // refuse un encaisseur sur un paiement réglé au solde.
+        'provider': ?provider,
+        'mobile_money_network': ?network,
+        'payer_phone': ?payerPhone,
+        'wallet_amount': ?walletAmount,
+        'points_amount': ?pointsAmount,
+      },
+    );
+
+    return PaymentAttemptModel.fromJson(
+      ApiJson.map(ApiJson.map(response.data)['data']),
+    ).toEntity();
+  }
+
+  /// `GET parcels/{uuid}/payments/{payment}` : l'état connu, sans rien
+  /// demander au prestataire. C'est la relecture de la boucle d'attente.
+  @override
+  Future<PaymentAttempt> paymentStatus({
+    required String parcelUuid,
+    required String paymentUuid,
+  }) async {
+    final response = await _dio.get<dynamic>(
+      ApiConstants.parcelPayment(parcelUuid, paymentUuid),
+    );
+
+    return PaymentAttemptModel.fromJson(
+      ApiJson.map(ApiJson.map(response.data)['data']),
+    ).toEntity();
+  }
+
+  /// `POST …/verify` : demande au serveur d'interroger le prestataire
+  /// maintenant.
+  ///
+  /// Réservé au geste explicite du voyageur (« J'ai payé ») : la boucle
+  /// automatique passe par [paymentStatus], moins coûteuse pour un
+  /// prestataire qui impose ses propres limites d'appel.
+  @override
+  Future<PaymentAttempt> verifyPayment({
+    required String parcelUuid,
+    required String paymentUuid,
+    String? transactionId,
+  }) async {
+    final response = await _dio.post<dynamic>(
+      ApiConstants.parcelPaymentVerify(parcelUuid, paymentUuid),
+      data: transactionId == null ? null : {'transaction_id': transactionId},
+    );
+
+    return PaymentAttemptModel.fromJson(
+      ApiJson.map(ApiJson.map(response.data)['data']),
+    ).toEntity();
+  }
+
+  /// `GET parcels/{uuid}/documents` : étiquette ou reçu.
+  ///
+  /// Le reçu n'est rendu qu'à l'expéditeur, et seulement une fois la
+  /// référence émise : avant paiement, le serveur répond 409.
+  @override
+  Future<ColisDocument> document(
+    String parcelUuid, {
+    required String kind,
+  }) async {
+    final response = await _dio.get<dynamic>(
+      ApiConstants.parcelDocuments(parcelUuid),
+      queryParameters: {'kind': kind},
+    );
+
+    final document = ColisDocumentModel(
+      ApiJson.map(ApiJson.map(response.data)['data']),
+    ).toEntity();
+
+    if (document == null) throw const FormatException('document illisible');
+
+    return document;
+  }
+
+  /// `POST parcels/{uuid}/incidents` : ouvre un signalement.
+  ///
+  /// Un signalement ouvert depuis l'app n'est **jamais bloquant** : le
+  /// serveur force le drapeau, seul le guichet peut retenir un colis.
+  /// La clé d'idempotence évite d'ouvrir deux dossiers pour une seule
+  /// réclamation.
+  @override
+  Future<String> reportIncident({
+    required String parcelUuid,
+    required String kind,
+    required String description,
+    String? idempotencyKey,
+  }) async {
+    final response = await _dio.post<dynamic>(
+      ApiConstants.parcelIncidents(parcelUuid),
+      data: {
+        'kind': kind,
+        'description': description,
+        'idempotency_key': ?idempotencyKey,
+      },
+    );
+
+    final uuid = ApiJson.string(
+      ApiJson.map(ApiJson.map(response.data)['data'])['uuid'],
+    );
+
+    if (uuid.isEmpty) throw const FormatException('signalement sans dossier');
+
+    return uuid;
+  }
+
+  /// `POST parcels/{uuid}/cancel` : abandonne un envoi encore
+  /// pré-enregistré.
+  ///
+  /// Le serveur refuse (409) dès que le colis est inspecté, payé,
+  /// affecté ou remis : on n'annule que ce qui n'a pas commencé.
+  @override
+  Future<ColisParcel> cancel(String parcelUuid) async {
+    final response = await _dio.post<dynamic>(
+      ApiConstants.parcelCancel(parcelUuid),
     );
 
     final parcel = ColisParcelModel(

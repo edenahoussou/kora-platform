@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/di/injector.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
@@ -10,6 +13,7 @@ import '../../../../core/widgets/brand_mini.dart';
 import '../../../../core/widgets/screen_header.dart';
 import '../../data/datasources/colis_network_mock.dart';
 import '../bloc/colis_draft_cubit.dart';
+import '../bloc/colis_parcel_cubit.dart';
 import '../widgets/colis_surface.dart';
 
 /// Écran 06 — « Pré-enregistrement validé ».
@@ -21,10 +25,78 @@ import '../widgets/colis_surface.dart';
 class ColisPreregisteredPage extends StatelessWidget {
   const ColisPreregisteredPage({super.key});
 
+  /// Relit le dossier au serveur, et n'ouvre le devis que s'il est pesé.
+  ///
+  /// L'écran précédent ouvrait le devis sur simple pression, sans rien
+  /// demander à personne : le voyageur tombait alors sur un montant
+  /// qu'aucune balance n'avait justifié. On redemande donc, et on
+  /// n'avance que si le guichet est passé.
+  static Future<void> _openQuote(BuildContext context) async {
+    final drafts = context.read<ColisDraftCubit>();
+    final uuid = drafts.state.parcelUuid;
+
+    // Pas de dossier serveur : le parcours tourne encore sur les
+    // simulations, et l'écran garde son comportement d'avant.
+    if (uuid == null) {
+      unawaited(context.push(AppRouter.colisQuotePath));
+
+      return;
+    }
+
+    final parcels = context.read<ColisParcelCubit>();
+    final parcel = await parcels.load(uuid);
+
+    if (!context.mounted) return;
+
+    if (parcel == null) {
+      KoraToaster.show(
+        context,
+        parcels.state.message ?? context.l10n.colisParcelReadFailed,
+      );
+
+      return;
+    }
+
+    drafts.resume(parcel);
+
+    if (!parcels.state.isWeighed) {
+      KoraToaster.show(context, context.l10n.colisNotWeighedYet);
+
+      return;
+    }
+
+    unawaited(context.push(AppRouter.colisQuotePath));
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocProvider(
+    create: (_) => getIt<ColisParcelCubit>(),
+    child: const _PreregisteredBody(),
+  );
+}
+
+/// Comment nommer le guichet de dépôt.
+///
+/// Les maquettes nomment un comptoir — « Guichet Colis Dantokpa ».
+/// `GET parcels/corridors` ne publie que la ville et le nom de l'arrêt :
+/// dès que le hub vient du serveur, le comptoir est vide, et les écrans
+/// affichaient un blanc. On retombe alors sur le lieu, qu'on connaît.
+String _counterOf(ColisHub? hub) {
+  if (hub == null) return '';
+
+  return hub.counter.isEmpty ? hub.label : hub.counter;
+}
+
+class _PreregisteredBody extends StatelessWidget {
+  const _PreregisteredBody();
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final koraColors = context.koraColors;
+    final loading = context.select<ColisParcelCubit, bool>(
+      (cubit) => cubit.state.isLoading,
+    );
 
     return BlocBuilder<ColisDraftCubit, ColisDraft>(
       builder: (context, draft) {
@@ -49,7 +121,7 @@ class ColisPreregisteredPage extends StatelessWidget {
                     child: ListView(
                       padding: const EdgeInsets.only(bottom: AppSpacing.lg),
                       children: [
-                        _ValidatedBanner(hubCounter: origin?.counter ?? ''),
+                        _ValidatedBanner(hubCounter: _counterOf(origin)),
                         const SizedBox(height: AppSpacing.md),
                         _LinkCard(
                           origin: origin?.city ?? '',
@@ -71,7 +143,7 @@ class ColisPreregisteredPage extends StatelessWidget {
                         // Les quatre étapes dans une seule carte, comme
                         // la maquette : séparées, elles se lisaient
                         // comme quatre annonces sans lien entre elles.
-                        _ProtocolCard(counter: origin?.counter ?? ''),
+                        _ProtocolCard(counter: _counterOf(origin)),
                         const SizedBox(height: AppSpacing.sm),
                         // Ce qu'on refuse au guichet, dit avant le
                         // déplacement : sans pièce d'identité, le
@@ -92,9 +164,13 @@ class ColisPreregisteredPage extends StatelessWidget {
                           label: l10n.colisPreregisteredCta,
                           icon: Icons.arrow_forward_rounded,
                           iconPosition: KoraButtonIconPosition.edges,
-                          // Le guichet pèse, puis le devis s'ouvre.
-                          onPressed: () =>
-                              context.push(AppRouter.colisQuotePath),
+                          // Le guichet pèse, puis le devis s'ouvre — à
+                          // la condition que le serveur le confirme.
+                          onPressed: loading
+                              ? null
+                              : () => unawaited(
+                                  ColisPreregisteredPage._openQuote(context),
+                                ),
                         ),
                         const SizedBox(height: 10),
                         // Comment s'y rendre : la maquette en fait le
@@ -750,22 +826,35 @@ class _CounterCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  hub.counter,
+                  // Le nom du guichet quand on l'a ; sinon celui du
+                  // lieu. `GET parcels/corridors` ne publie que la
+                  // ville et le nom de l'arrêt : le titre restait vide
+                  // dès que le hub venait du serveur, et la carte
+                  // s'ouvrait sans dire de quel comptoir elle parle.
+                  hub.counter.isEmpty ? hub.label : hub.counter,
                   style: TextStyle(
                     color: context.koraTitleColor,
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               KoraTag(
                 label: l10n.colisCounterOpen,
                 variant: KoraTagVariant.success,
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(hub.address, style: AppTextStyles.caption(koraColors.textMuted)),
+          // L'adresse ne s'affiche que si on en a une : une ligne vide
+          // laissait un blanc inexpliqué sous le titre.
+          if (hub.address.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              hub.address,
+              style: AppTextStyles.caption(koraColors.textMuted),
+            ),
+          ],
           const SizedBox(height: 6),
           Text(
             l10n.colisCounterHours(hub.weekdayHours),
@@ -778,16 +867,23 @@ class _CounterCard extends StatelessWidget {
           // ont rejoint le bas de l'écran.
           Row(
             children: [
-              Expanded(
-                child: ColisFlatAction(
-                  label: hub.phone,
-                  icon: Icons.phone_outlined,
-                  background: koraColors.background,
-                  height: 46,
-                  onTap: () => KoraToaster.show(context, l10n.colisCounterCall),
+              // Le bouton d'appel ne s'affiche qu'avec un numéro. Sans
+              // lui il portait une tuile vide, qui ne disait rien et
+              // n'appelait personne : la conversation prend alors
+              // toute la largeur.
+              if (hub.phone.isNotEmpty) ...[
+                Expanded(
+                  child: ColisFlatAction(
+                    label: hub.phone,
+                    icon: Icons.phone_outlined,
+                    background: koraColors.background,
+                    height: 46,
+                    onTap: () =>
+                        KoraToaster.show(context, l10n.colisCounterCall),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: ColisFlatAction(
                   label: l10n.colisCounterWhatsapp,

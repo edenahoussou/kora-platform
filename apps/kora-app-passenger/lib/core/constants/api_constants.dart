@@ -71,6 +71,61 @@ class ApiConstants {
   /// seul dossier. Limitée à 20 appels par minute.
   static const String parcels = '$_v1/parcels';
 
+  /// `GET parcels/{uuid}` : l'état d'un envoi, tel que le guichet l'a
+  /// laissé.
+  ///
+  /// C'est cette route qui rend la main après la pesée : elle porte le
+  /// poids constaté sur la balance, l'issue du contrôle et le devis
+  /// arrêté. L'app ne devine aucun de ces trois-là.
+  static String parcel(String uuid) => '$_v1/parcels/$uuid';
+
+  /// `GET parcels/{uuid}/payment-methods` : les moyens acceptés pour cet
+  /// envoi.
+  ///
+  /// Le catalogue n'est pas celui du billet : il dépend du pays du hub
+  /// de dépôt, et le Wallet n'y figure que si le corridor autorise
+  /// l'encaissement au guichet.
+  static String parcelPaymentMethods(String uuid) =>
+      '$_v1/parcels/$uuid/payment-methods';
+
+  /// `POST parcels/{uuid}/payments` : règle l'envoi.
+  ///
+  /// Porte une clé d'idempotence, comme le pré-enregistrement : un
+  /// double appui ne doit jamais ouvrir deux encaissements.
+  static String parcelPayments(String uuid) => '$_v1/parcels/$uuid/payments';
+
+  /// `GET parcels/{uuid}/payments/{payment}` : l'état connu du paiement,
+  /// sans rien demander au prestataire.
+  static String parcelPayment(String parcelUuid, String paymentUuid) =>
+      '$_v1/parcels/$parcelUuid/payments/$paymentUuid';
+
+  /// `POST parcels/{uuid}/payments/{payment}/verify` : demande au
+  /// serveur d'interroger le prestataire maintenant.
+  static String parcelPaymentVerify(String parcelUuid, String paymentUuid) =>
+      '$_v1/parcels/$parcelUuid/payments/$paymentUuid/verify';
+
+  /// `GET parcels` : les envois du titulaire, les plus récents d'abord.
+  static const String parcelsList = parcels;
+
+  /// `GET parcels/tracking/{reference}` : le suivi public.
+  ///
+  /// **Route publique et volontairement pauvre** : ni nom, ni téléphone,
+  /// ni contenu, ni code de retrait. Elle se partage sans exposer
+  /// personne, et c'est tout son intérêt.
+  static String parcelTrackingByReference(String reference) =>
+      '$_v1/parcels/tracking/$reference';
+
+  /// `GET parcels/{uuid}/documents` : reçu, étiquette et preuve de
+  /// remise, quand ils existent.
+  static String parcelDocuments(String uuid) => '$_v1/parcels/$uuid/documents';
+
+  /// `POST parcels/{uuid}/incidents` : ouvre un signalement.
+  static String parcelIncidents(String uuid) => '$_v1/parcels/$uuid/incidents';
+
+  /// `POST parcels/{uuid}/cancel` : abandonne un envoi encore
+  /// pré-enregistré, avant inspection et paiement.
+  static String parcelCancel(String uuid) => '$_v1/parcels/$uuid/cancel';
+
   // --- Authentification (documentée) ---
 
   /// Demande d'un code à 6 chiffres. Corps : `email` + `purpose`.

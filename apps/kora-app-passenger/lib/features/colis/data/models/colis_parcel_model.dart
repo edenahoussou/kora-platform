@@ -27,7 +27,7 @@ class ColisParcelModel {
       uuid: uuid,
       reference: ApiJson.stringOrNull(_json['reference']),
       trackingUrl: ApiJson.stringOrNull(_json['tracking_url']),
-      status: ApiJson.string(_json['status'], 'registered'),
+      status: ApiJson.string(_json['status'], 'preregistered'),
       weightGrams: ApiJson.intOrNull(_json['weight_grams']) ?? declared,
       declaredGrams: declared,
       inspectionState: ApiJson.string(

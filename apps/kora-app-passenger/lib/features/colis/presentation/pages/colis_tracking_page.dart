@@ -8,6 +8,8 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../data/datasources/colis_network_mock.dart';
 import '../../data/datasources/colis_tracking_mock.dart';
+import '../../domain/entities/colis_tracking.dart' as api;
+import '../widgets/colis_server_tracking.dart';
 import '../widgets/colis_surface.dart';
 
 /// Écran 11 — le suivi détaillé d'un envoi.
@@ -20,11 +22,20 @@ import '../widgets/colis_surface.dart';
 /// Le titre, ici, c'est la référence — elle est en tête de la première
 /// carte, et c'est elle qu'on dicte au guichet.
 class ColisTrackingPage extends StatelessWidget {
-  const ColisTrackingPage({super.key, this.reference});
+  const ColisTrackingPage({super.key, this.reference, this.tracking});
 
   /// La référence suivie. `null` si l'écran est ouvert sans elle : on
   /// retombe alors sur le premier envoi plutôt que sur une page vide.
   final String? reference;
+
+  /// Le suivi rendu par le serveur, quand l'écran vient d'une vraie
+  /// recherche.
+  ///
+  /// Les cartes de démonstration de l'accueil ouvrent encore l'écran
+  /// avec une simple référence, et celles-là continuent de lire la
+  /// simulation. Dès qu'un suivi serveur est fourni, c'est lui qui
+  /// s'affiche — et seulement ce qu'il contient.
+  final api.ColisTracking? tracking;
 
   Future<void> _copy(BuildContext context, String value) async {
     final confirmation = context.l10n.parcelsReferenceCopied;
@@ -34,6 +45,29 @@ class ColisTrackingPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (tracking case final served?) return _served(served);
+
+    return _simulated(context);
+  }
+
+  /// Le suivi du serveur : rien d'autre que ce qu'il publie.
+  Widget _served(api.ColisTracking served) => Scaffold(
+    body: SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _TrackingHeader(),
+            Expanded(child: ColisServerTracking(tracking: served)),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _simulated(BuildContext context) {
     final l10n = context.l10n;
     final parcel = colisParcelByReference(reference ?? '');
     final ready = parcel.status == ColisTrackingStatus.readyForPickup;

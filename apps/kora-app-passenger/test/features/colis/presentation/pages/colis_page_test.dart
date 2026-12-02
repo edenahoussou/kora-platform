@@ -4,17 +4,46 @@
 // la bonne chose. Un envoi en cours, son trajet de hub à hub, et les
 // trois étapes qui ne doivent pas se confondre.
 
+import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kora_app_passenger/core/di/injector.dart';
+import 'package:kora_app_passenger/core/error/failures.dart';
 import 'package:kora_app_passenger/core/l10n/app_localization.dart';
 import 'package:kora_app_passenger/features/colis/data/datasources/colis_mock_data.dart';
+import 'package:kora_app_passenger/features/colis/domain/repositories/colis_repository.dart';
+import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_tracking_cubit.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_page.dart';
+
+/// Le suivi n'est pas l'objet de ces tests : l'accueil se contente de
+/// tenir son cubit prêt, sans jamais l'interroger.
+///
+/// `noSuchMethod` évite d'écrire treize stubs pour un dépôt dont aucune
+/// méthode n'est appelée ici — et fait échouer bruyamment le jour où
+/// l'écran se mettrait à en appeler une.
+class _NoTracking implements ColisRepository {
+  const _NoTracking();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      Future<Either<Failure, Never>>.value(
+        const Left(ServerFailure('appel inattendu')),
+      );
+}
 
 void main() {
   setUpAll(AppLocalization.preloadAll);
+
+  setUp(
+    () => getIt.registerFactory<ColisTrackingCubit>(
+      () => ColisTrackingCubit(const _NoTracking()),
+    ),
+  );
+
+  tearDown(getIt.reset);
 
   Future<void> pumpColis(WidgetTester tester) async {
     tester.view.physicalSize = const Size(390 * 3, 1800 * 3);

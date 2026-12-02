@@ -38,6 +38,7 @@ import '../../features/booking/presentation/pages/ticket_detail_page.dart';
 import '../../features/booking/presentation/pages/ticket_page.dart';
 import '../../features/booking/presentation/pages/tickets_page.dart';
 import '../../features/booking/presentation/widgets/seat_hold_watcher.dart';
+import '../../features/colis/domain/entities/colis_tracking.dart';
 import '../../features/colis/presentation/bloc/colis_draft_cubit.dart';
 import '../../features/colis/presentation/pages/colis_checkout_args.dart';
 import '../../features/colis/presentation/pages/colis_contacts_page.dart';
@@ -977,8 +978,17 @@ class AppRouter {
             ),
             GoRoute(
               path: colisTrackingPath,
-              builder: (context, state) =>
-                  ColisTrackingPage(reference: state.extra as String?),
+              // Deux entrées pour le même écran : une référence quand
+              // l'accueil ouvre une carte de démonstration, un suivi
+              // serveur quand la recherche a vraiment abouti.
+              builder: (context, state) => ColisTrackingPage(
+                reference: state.extra is String
+                    ? state.extra! as String
+                    : null,
+                tracking: state.extra is ColisTracking
+                    ? state.extra! as ColisTracking
+                    : null,
+              ),
             ),
             GoRoute(
               path: colisPickupPath,

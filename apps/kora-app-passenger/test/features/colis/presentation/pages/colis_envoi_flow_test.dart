@@ -18,12 +18,15 @@ import 'package:kora_app_passenger/core/l10n/app_localization.dart';
 import 'package:kora_app_passenger/core/router/app_router.dart';
 import 'package:kora_app_passenger/features/colis/data/datasources/colis_network_mock.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_corridor.dart';
+import 'package:kora_app_passenger/features/colis/domain/entities/colis_document.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_intake.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_parcel.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_quote.dart';
+import 'package:kora_app_passenger/features/colis/domain/entities/colis_tracking.dart';
 import 'package:kora_app_passenger/features/colis/domain/repositories/colis_repository.dart';
 import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_corridors_cubit.dart';
 import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_draft_cubit.dart';
+import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_parcel_cubit.dart';
 import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_preregistration_cubit.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_contacts_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_content_page.dart';
@@ -31,6 +34,8 @@ import 'package:kora_app_passenger/features/colis/presentation/pages/colis_prere
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_route_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_summary_page.dart';
 import 'package:kora_app_passenger/features/home/presentation/pages/city_picker_page.dart';
+import 'package:kora_app_passenger/features/payment/domain/entities/payment_attempt.dart';
+import 'package:kora_app_passenger/features/payment/domain/entities/payment_catalog.dart';
 
 /// Le sélecteur de villes, monté comme le routeur de l'app le monte.
 Widget _picker(GoRouterState state, CityField field) {
@@ -88,6 +93,72 @@ class _ColisNetwork implements ColisRepository {
   Future<Either<Failure, ColisParcel>> preregister(ColisIntake intake) async =>
       const Right(_filed);
 
+  /// Le dossier relu reste au stade du dépôt : ces tests s'arrêtent
+  /// avant le guichet, et la pesée a les siens.
+  @override
+  Future<Either<Failure, ColisParcel>> parcel(String uuid) async =>
+      const Right(_filed);
+
+  /// Le reste du contrat — liste, suivi, paiement, documents,
+  /// signalement, annulation — n'est jamais atteint par ce parcours.
+  /// Le laisser exploser vaut mieux que de rendre une valeur plausible
+  /// qui masquerait un appel qu'on n'attendait pas ici.
+  @override
+  Future<Either<Failure, List<ColisParcel>>> parcels() =>
+      throw UnimplementedError();
+
+  @override
+  Future<Either<Failure, ColisTracking>> tracking(String reference) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Either<Failure, PaymentCatalog>> paymentMethods(String parcelUuid) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Either<Failure, PaymentAttempt>> pay({
+    required String parcelUuid,
+    required String method,
+    required int amount,
+    required String idempotencyKey,
+    String? provider,
+    String? network,
+    String? payerPhone,
+    int? walletAmount,
+    int? pointsAmount,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Either<Failure, PaymentAttempt>> paymentStatus({
+    required String parcelUuid,
+    required String paymentUuid,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Either<Failure, PaymentAttempt>> verifyPayment({
+    required String parcelUuid,
+    required String paymentUuid,
+    String? transactionId,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Either<Failure, ColisDocument>> document(
+    String parcelUuid, {
+    required String kind,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Either<Failure, String>> reportIncident({
+    required String parcelUuid,
+    required String kind,
+    required String description,
+    String? idempotencyKey,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Either<Failure, ColisParcel>> cancel(String parcelUuid) =>
+      throw UnimplementedError();
+
   @override
   Future<Either<Failure, List<ColisCorridor>>> corridors() async => Right([
     for (final pair in _kServedPairs)
@@ -118,6 +189,9 @@ void main() {
     );
     getIt.registerFactory<ColisPreregistrationCubit>(
       () => ColisPreregistrationCubit(const _ColisNetwork()),
+    );
+    getIt.registerFactory<ColisParcelCubit>(
+      () => ColisParcelCubit(const _ColisNetwork()),
     );
   });
 

@@ -415,6 +415,12 @@ class AppLocalization {
   String get colisPreregistrationFailed =>
       translate('colis_preregistration_failed');
 
+  /// Le guichet n'a pas encore pesé : il n'y a pas de devis à ouvrir.
+  String get colisNotWeighedYet => translate('colis_not_weighed_yet');
+
+  /// La relecture du dossier a échoué.
+  String get colisParcelReadFailed => translate('colis_parcel_read_failed');
+
   String get colisRouteUnservedTitle => translate('colis_route_unserved_title');
   String get colisRouteUnservedText => translate('colis_route_unserved_text');
   String get colisAutoAssignTitle => translate('colis_auto_assign_title');
@@ -566,6 +572,12 @@ class AppLocalization {
   String get colisInsuranceFree => translate('colis_insurance_free');
   String get colisNetDue => translate('colis_net_due');
   String get colisTaxesIncluded => translate('colis_taxes_included');
+
+  /// Le devis du serveur se lit en deux lignes : la part hors taxe et
+  /// la TVA. Il ne connaît ni scellé ni assurance — ce sont des postes
+  /// de la grille locale, pas de la facture.
+  String get colisQuoteNet => translate('colis_quote_net');
+  String get colisQuoteTax => translate('colis_quote_tax');
   String get colisReferenceOnPaymentTitle =>
       translate('colis_reference_on_payment_title');
   String get colisReferenceOnPaymentText =>
@@ -710,6 +722,46 @@ class AppLocalization {
   String get colisStatusTransit => translate('colis_status_transit');
   String get colisStatusReady => translate('colis_status_ready');
   String get colisStatusCollected => translate('colis_status_collected');
+
+  /// L'état d'un colis, tel que le serveur le nomme.
+  ///
+  /// Un `switch` plutôt qu'une clé composée à la volée : une clé passée
+  /// en donnée échappe au compilateur, et un état inventé par le
+  /// serveur afficherait sa valeur technique au voyageur. L'inconnu
+  /// tombe donc sur une phrase neutre.
+  String colisState(String status) => switch (status) {
+    'preregistered' => translate('colis_state_preregistered'),
+    'weighed' => translate('colis_state_weighed'),
+    'paid' => translate('colis_state_paid'),
+    // `registered` vient **après** le paiement : le colis est
+    // formellement pris en charge, il n'attend plus le dépôt.
+    'registered' => translate('colis_state_registered'),
+    'ready' => translate('colis_state_ready'),
+    'assigned' => translate('colis_state_assigned'),
+    'loaded' => translate('colis_state_loaded'),
+    'in_transit' => translate('colis_state_in_transit'),
+    'arrived' => translate('colis_state_arrived'),
+    'available' => translate('colis_state_available'),
+    'withdrawn' => translate('colis_state_withdrawn'),
+    'cancelled' => translate('colis_state_cancelled'),
+    'refused' => translate('colis_state_refused'),
+    'return_pending' => translate('colis_state_return_pending'),
+    'return_transit' => translate('colis_state_return_transit'),
+    'return_arrived' => translate('colis_state_return_arrived'),
+    'returned' => translate('colis_state_returned'),
+    'incident' => translate('colis_state_incident'),
+    _ => translate('colis_state_unknown'),
+  };
+
+  String get colisTrackingUnknown => translate('colis_tracking_unknown');
+  String get colisTrackingWeight => translate('colis_tracking_weight');
+  String get colisTrackingEta => translate('colis_tracking_eta');
+  String get colisTrackingWithdrawBy => translate('colis_tracking_withdraw_by');
+  String colisTrackingReadAt(String time) =>
+      _withArgs('colis_tracking_read_at', {'time': time});
+  String get colisTrackingTimeline => translate('colis_tracking_timeline');
+  String get colisTrackingNoEvents => translate('colis_tracking_no_events');
+  String get colisTrackingIncident => translate('colis_tracking_incident');
   String get colisOfficialShipmentNo => translate('colis_official_shipment_no');
   String get colisActive => translate('colis_active');
   String get colisUpcoming => translate('colis_upcoming');
