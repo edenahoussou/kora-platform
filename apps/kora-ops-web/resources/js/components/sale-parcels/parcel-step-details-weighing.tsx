@@ -32,6 +32,7 @@ import { cn } from '@/lib/utils';
 import { PARCEL_NATURE_OPTIONS } from './mock-data';
 import type {
     KnownParcelClient,
+    ParcelGoodsCategory,
     ParcelIntakeDraft,
     ParcelItinerary,
     ParcelNatureId,
@@ -1131,6 +1132,41 @@ export function ParcelStepDetailsWeighing({
                                     Valeur marchande estimée du contenu. Sert de
                                     plafond d&apos;indemnisation en cas de perte
                                     ou d&apos;avarie.
+                                </small>
+                            </label>
+
+                            <label className="field">
+                                <span className="field-label">
+                                    <Package className="size-3.5" />
+                                    Nature des biens
+                                </span>
+                                <select
+                                    id="parcel-goods-category"
+                                    value={draft.goodsCategory}
+                                    onChange={(e) =>
+                                        onChange({
+                                            goodsCategory: e.target
+                                                .value as ParcelGoodsCategory | '',
+                                        })
+                                    }
+                                    className="control"
+                                >
+                                    <option value="">
+                                        Non précisée
+                                    </option>
+                                    <option value="staple_food">
+                                        Denrées de base
+                                    </option>
+                                    <option value="personal_goods">
+                                        Effets personnels
+                                    </option>
+                                    <option value="electronics_valuables">
+                                        Électronique et objets de valeur
+                                    </option>
+                                </select>
+                                <small className="text-[10px] leading-snug font-medium text-muted-foreground">
+                                    Sert au calcul de la provision douane sur
+                                    les liaisons transfrontalières.
                                 </small>
                             </label>
                         </div>

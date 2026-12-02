@@ -3,6 +3,7 @@ import type {
     FinalizedParcel,
     ParcelAgencyPaymentAccount,
     ParcelHub,
+    ParcelGoodsCategory,
     ParcelItinerary,
     ParcelMobileMoneyNetwork,
     ParcelQuoteBreakdown,
@@ -371,6 +372,8 @@ export async function createParcel(input: {
     recipient_name: string;
     recipient_phone: string;
     contents: string;
+    declared_value: number | null;
+    goods_category: ParcelGoodsCategory | null;
     idempotency_key: string;
 }): Promise<ParcelApiRecord> {
     const payload = await request<{ data: ParcelApiRecord }>('/parcels/data', {

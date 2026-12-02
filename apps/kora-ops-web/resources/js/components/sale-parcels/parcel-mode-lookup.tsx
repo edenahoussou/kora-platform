@@ -162,6 +162,7 @@ export function ParcelModeLookup({
             weightKg: actualWeightKg,
             dimensions: '30 × 20 × 15 cm',
             declaredValueFcfa: selectedParcel.declaredValueFcfa,
+            goodsCategory: '',
             prohibitedAccepted: true,
             notes: selectedParcel.notes,
             paymentMethod:

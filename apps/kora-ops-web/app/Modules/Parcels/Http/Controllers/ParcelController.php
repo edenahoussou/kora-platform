@@ -116,7 +116,12 @@ class ParcelController extends Controller
      *
      * @authenticated
      *
-     * @response 201 scenario="Pré-enregistrement créé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":null,"tracking_url":null,"qr_payload":null,"status":"preregistered","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":null,"declared_grams":5000,"inspection_state":"pending_inspection","can_pay":false,"expires_at":"2026-11-22T10:00:00+01:00","timeline":[]}}
+     * @bodyParam declared_value integer Valeur déclarée des biens, en francs CFA entiers (base d’indemnisation). Example: 75000
+     * @bodyParam goods_category string Nature des biens déclarée : staple_food, personal_goods ou electronics_valuables. Example: personal_goods
+     * @bodyParam is_out_of_gauge boolean Vrai pour un envoi hors gabarit, facturé à la pièce. Example: false
+     * @bodyParam out_of_gauge_item string Désignation de l’objet hors gabarit, obligatoire quand is_out_of_gauge est vrai. Example: Vélo
+     *
+     * @response 201 scenario="Pré-enregistrement créé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":null,"tracking_url":null,"qr_payload":null,"status":"preregistered","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":null,"declared_grams":5000,"declared_value":75000,"goods_category":"personal_goods","pricing_zone":null,"out_of_gauge":{"is_out_of_gauge":false,"item":null},"inspection_state":"pending_inspection","can_pay":false,"expires_at":"2026-11-22T10:00:00+01:00","timeline":[]}}
      * @response 200 scenario="Rejeu idempotent : colis existant renvoyé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":null,"status":"preregistered","origin":"Cotonou","destination":"Parakou","declared_grams":5000,"inspection_state":"pending_inspection","can_pay":false,"timeline":[]}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
      * @response 409 scenario="Corridor ou état de colis incompatible" {"message":"Opération incompatible avec l’état du colis ou du corridor."}
@@ -133,6 +138,10 @@ class ParcelController extends Controller
      * @responseField data.recipient_name string Nom du destinataire, tel que saisi au guichet.
      * @responseField data.weight_grams integer Poids constaté après pesée. Null avant inspection.
      * @responseField data.declared_grams integer Poids déclaré par l’expéditeur, en grammes.
+     * @responseField data.declared_value integer Valeur déclarée des biens en francs CFA. Null si non renseignée ; sert de plafond d’indemnisation.
+     * @responseField data.goods_category string Nature déclarée des biens (staple_food, personal_goods, electronics_valuables). Null si non renseignée.
+     * @responseField data.pricing_zone string Bande de distance du corridor (A, B ou C). Null pour un envoi national ou hors gabarit.
+     * @responseField data.out_of_gauge object Bloc hors gabarit : is_out_of_gauge (booléen) et item (désignation de l’objet).
      * @responseField data.inspection_state string État de l’inspection physique (pending_inspection, accepted, refused…).
      * @responseField data.can_pay boolean Vrai lorsque le colis est pesé, accepté et payable.
      * @responseField data.expires_at string Échéance du pré-enregistrement. Passé ce délai, le colis n’est plus payable.

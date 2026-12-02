@@ -64,6 +64,11 @@ export interface ParcelItinerary {
     tariffMultiplier: number;
 }
 
+export type ParcelGoodsCategory =
+    | 'staple_food'
+    | 'personal_goods'
+    | 'electronics_valuables';
+
 export type ParcelNatureId =
     'standard' | 'documents' | 'fragile' | 'express_valeur';
 
@@ -166,6 +171,7 @@ export interface ParcelIntakeDraft {
     weightKg: number;
     dimensions: string;
     declaredValueFcfa: number;
+    goodsCategory: ParcelGoodsCategory | '';
     prohibitedAccepted: boolean;
     notes: string;
 

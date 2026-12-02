@@ -2,6 +2,7 @@
 
 namespace App\Modules\Parcels\Http\Requests;
 
+use App\Modules\Parcels\Data\ParcelGoodsCategory;
 use App\Modules\Parcels\Data\ParcelInspectionCategory;
 use App\Modules\Parcels\Http\Requests\Concerns\HasParcelValidationAttributes;
 use Illuminate\Foundation\Http\FormRequest;
@@ -116,6 +117,10 @@ class ParcelIntakeRequest extends FormRequest
                 'recipient_name' => ['required', 'string', 'max:120'],
                 'recipient_phone' => ['required', 'string', 'max:32'],
                 'contents' => ['required', 'string', 'max:500'],
+                'declared_value' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+                'goods_category' => ['nullable', Rule::enum(ParcelGoodsCategory::class)],
+                'is_out_of_gauge' => ['nullable', 'boolean'],
+                'out_of_gauge_item' => ['required_if:is_out_of_gauge,1,true', 'nullable', 'string', 'min:2', 'max:80'],
             ],
             'inspect' => [
                 'weight_grams' => [

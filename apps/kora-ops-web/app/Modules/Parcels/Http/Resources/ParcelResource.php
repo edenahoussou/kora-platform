@@ -69,6 +69,13 @@ class ParcelResource extends JsonResource
             'contents' => $parcel->contents,
             'weight_grams' => $parcel->weight_grams,
             'declared_grams' => $parcel->declared_grams,
+            'declared_value' => $parcel->declared_value,
+            'goods_category' => $parcel->goods_category?->value,
+            'pricing_zone' => $parcel->pricing_zone?->value,
+            'out_of_gauge' => [
+                'is_out_of_gauge' => (bool) $parcel->is_out_of_gauge,
+                'item' => $parcel->out_of_gauge_item,
+            ],
             'inspection_state' => $inspectionState,
             'inspection' => [
                 'state' => $inspectionState,

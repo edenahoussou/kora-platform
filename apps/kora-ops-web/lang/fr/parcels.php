@@ -88,4 +88,8 @@ return [
     'wallet_disabled' => 'Le paiement par solde wallet est désactivé pour ce colis.',
     'wallet_must_cover' => 'Le solde wallet doit couvrir le montant du paiement.',
     'throttled' => 'Trop de tentatives. Réessayez dans un instant.',
+
+    'goods_category_staple_food' => 'Denrées de base',
+    'goods_category_personal_goods' => 'Effets personnels',
+    'goods_category_electronics_valuables' => 'Électronique et objets de valeur',
 ];
