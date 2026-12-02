@@ -65,9 +65,7 @@ export interface ParcelItinerary {
 }
 
 export type ParcelGoodsCategory =
-    | 'staple_food'
-    | 'personal_goods'
-    | 'electronics_valuables';
+    'staple_food' | 'personal_goods' | 'electronics_valuables';
 
 export type ParcelNatureId =
     'standard' | 'documents' | 'fragile' | 'express_valeur';

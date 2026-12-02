@@ -1145,15 +1145,13 @@ export function ParcelStepDetailsWeighing({
                                     value={draft.goodsCategory}
                                     onChange={(e) =>
                                         onChange({
-                                            goodsCategory: e.target
-                                                .value as ParcelGoodsCategory | '',
+                                            goodsCategory: e.target.value as
+                                                ParcelGoodsCategory | '',
                                         })
                                     }
                                     className="control"
                                 >
-                                    <option value="">
-                                        Non précisée
-                                    </option>
+                                    <option value="">Non précisée</option>
                                     <option value="staple_food">
                                         Denrées de base
                                     </option>
