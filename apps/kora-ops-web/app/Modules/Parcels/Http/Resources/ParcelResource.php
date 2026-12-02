@@ -121,6 +121,13 @@ class ParcelResource extends JsonResource
                 'uuid' => $parcel->depositHub->uuid,
                 'kind' => $parcel->depositHub->kind,
                 'city' => $parcel->depositHub->stop?->city,
+                'name' => $parcel->depositHub->displayName(),
+            ],
+            'destination_hub' => $parcel->corridor?->destinationHub === null ? null : [
+                'uuid' => $parcel->corridor->destinationHub->uuid,
+                'kind' => $parcel->corridor->destinationHub->kind,
+                'city' => $parcel->corridor->destinationHub->stop?->city,
+                'name' => $parcel->corridor->destinationHub->displayName(),
             ],
             'selling_agency_uuid' => $parcel->sellingAgency?->uuid,
             'selling_agency' => $parcel->sellingAgency === null ? null : [
@@ -177,6 +184,6 @@ class ParcelResource extends JsonResource
     /** @return list<string> */
     public static function relations(): array
     {
-        return ['corridor.originHub.stop', 'corridor.destinationHub.stop', 'custodyHub.stop', 'depositHub.stop', 'inspectionHub.stop', 'sellingAgency', 'charges.tariff', 'assignments.departure.latestTrackingSession', 'incidents', 'latestCustodyEvent.actor', 'latestCustodyEvent.hub.stop'];
+        return ['corridor.originHub.stop', 'corridor.destinationHub.stop', 'custodyHub.stop', 'depositHub.stop', 'depositHub.koraPoint', 'corridor.destinationHub.koraPoint', 'inspectionHub.stop', 'sellingAgency', 'charges.tariff', 'assignments.departure.latestTrackingSession', 'incidents', 'latestCustodyEvent.actor', 'latestCustodyEvent.hub.stop'];
     }
 }

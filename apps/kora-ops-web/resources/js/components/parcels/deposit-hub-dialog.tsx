@@ -71,6 +71,11 @@ export function DepositHubDialog({
     const [stopUuid, setStopUuid] = useState('');
     const [enabled, setEnabled] = useState(true);
     const [supportsWeighing, setSupportsWeighing] = useState(true);
+    const [counterLabel, setCounterLabel] = useState('');
+    const [address, setAddress] = useState('');
+    const [phone, setPhone] = useState('');
+    const [hoursWeekday, setHoursWeekday] = useState('');
+    const [hoursWeekend, setHoursWeekend] = useState('');
 
     const linkedAgencies = useMemo(
         () => new Set(linkedAgencyUuids),
@@ -168,6 +173,11 @@ export function DepositHubDialog({
             stop_uuid: stopUuid,
             enabled,
             supports_weighing: supportsWeighing,
+            counter_label: counterLabel.trim() === '' ? null : counterLabel,
+            address: address.trim() === '' ? null : address,
+            phone: phone.trim() === '' ? null : phone,
+            hours_weekday: hoursWeekday.trim() === '' ? null : hoursWeekday,
+            hours_weekend: hoursWeekend.trim() === '' ? null : hoursWeekend,
         });
     };
 
@@ -403,6 +413,116 @@ export function DepositHubDialog({
                         {selectedCountry && eligibleStops.length === 0 && (
                             <p className="text-xs text-amber-700">
                                 Aucun arrêt actif dans le pays de ce lieu.
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="field sm:col-span-2">
+                        <ParcelFieldLabel
+                            htmlFor="deposit-counter-label"
+                            icon={MapPin}
+                            hint="Affiché à l’expéditeur. Permet de distinguer deux guichets de la même ville."
+                        >
+                            Libellé du comptoir
+                        </ParcelFieldLabel>
+                        <input
+                            id="deposit-counter-label"
+                            value={counterLabel}
+                            onChange={(event) =>
+                                setCounterLabel(event.target.value)
+                            }
+                            className="control"
+                            placeholder="Ex. Guichet Dantokpa"
+                        />
+                        {firstError(validationErrors, 'counter_label') && (
+                            <p className="field-error-text">
+                                {firstError(validationErrors, 'counter_label')}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="field">
+                        <ParcelFieldLabel
+                            htmlFor="deposit-address"
+                            icon={MapPin}
+                        >
+                            Adresse
+                        </ParcelFieldLabel>
+                        <input
+                            id="deposit-address"
+                            value={address}
+                            onChange={(event) => setAddress(event.target.value)}
+                            className="control"
+                            placeholder="Rue, quartier"
+                        />
+                        {firstError(validationErrors, 'address') && (
+                            <p className="field-error-text">
+                                {firstError(validationErrors, 'address')}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="field">
+                        <ParcelFieldLabel htmlFor="deposit-phone" icon={Power}>
+                            Téléphone
+                        </ParcelFieldLabel>
+                        <input
+                            id="deposit-phone"
+                            value={phone}
+                            onChange={(event) => setPhone(event.target.value)}
+                            className="control"
+                            placeholder="+229 …"
+                            inputMode="tel"
+                        />
+                        {firstError(validationErrors, 'phone') && (
+                            <p className="field-error-text">
+                                {firstError(validationErrors, 'phone')}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="field">
+                        <ParcelFieldLabel
+                            htmlFor="deposit-hours-weekday"
+                            icon={Power}
+                            hint="Ex. 08h00 – 19h00"
+                        >
+                            Horaires en semaine
+                        </ParcelFieldLabel>
+                        <input
+                            id="deposit-hours-weekday"
+                            value={hoursWeekday}
+                            onChange={(event) =>
+                                setHoursWeekday(event.target.value)
+                            }
+                            className="control"
+                        />
+                        {firstError(validationErrors, 'hours_weekday') && (
+                            <p className="field-error-text">
+                                {firstError(validationErrors, 'hours_weekday')}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="field">
+                        <ParcelFieldLabel
+                            htmlFor="deposit-hours-weekend"
+                            icon={Power}
+                            hint="Ex. 09h00 – 14h00"
+                        >
+                            Horaires le week-end
+                        </ParcelFieldLabel>
+                        <input
+                            id="deposit-hours-weekend"
+                            value={hoursWeekend}
+                            onChange={(event) =>
+                                setHoursWeekend(event.target.value)
+                            }
+                            className="control"
+                        />
+                        {firstError(validationErrors, 'hours_weekend') && (
+                            <p className="field-error-text">
+                                {firstError(validationErrors, 'hours_weekend')}
                             </p>
                         )}
                     </div>

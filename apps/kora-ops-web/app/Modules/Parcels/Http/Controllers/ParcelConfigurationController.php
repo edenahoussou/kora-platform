@@ -257,6 +257,11 @@ class ParcelConfigurationController extends Controller
             if ($request->has('supports_weighing')) {
                 $values['supports_weighing'] = $request->boolean('supports_weighing');
             }
+            foreach (['counter_label', 'address', 'phone', 'hours_weekday', 'hours_weekend'] as $field) {
+                if ($request->has($field)) {
+                    $values[$field] = $request->validated($field);
+                }
+            }
             $hub = ParcelHub::query()->updateOrCreate(
                 ['agency_id' => $agency->id, 'stop_id' => $stop->id],
                 $values,
@@ -266,6 +271,10 @@ class ParcelConfigurationController extends Controller
             return response()->json(['data' => [
                 'uuid' => $hub->uuid, 'kind' => $hub->kind, 'enabled' => $hub->enabled,
                 'supports_weighing' => $hub->supports_weighing,
+                'counter_label' => $hub->counter_label,
+                'address' => $hub->address,
+                'phone' => $hub->phone,
+                'hours' => ['weekday' => $hub->hours_weekday, 'weekend' => $hub->hours_weekend],
                 'kora_point_uuid' => $hub->koraPoint?->uuid, 'archived_at' => $hub->archived_at?->toIso8601String(),
             ]]);
         });
