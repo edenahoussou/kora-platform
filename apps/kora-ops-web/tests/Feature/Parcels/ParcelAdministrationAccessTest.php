@@ -123,7 +123,7 @@ test('agency and point operators cannot open the administration screen', functio
     $this->actingAs($agencyAgent, 'web')
         ->get('/sale/parcels')
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('sale-parcels-index'));
+        ->assertInertia(fn (Assert $page) => $page->component('parcels'));
 
     $this->actingAs($agencyAgent, 'web')
         ->get('/administration/parcels')
