@@ -9,6 +9,7 @@ import {
     Gauge,
     Loader2,
     MapPin,
+    Percent,
     Plus,
     RefreshCw,
     Route,
@@ -30,6 +31,7 @@ import { DepositHubDialog } from '@/components/parcels/deposit-hub-dialog';
 import { ParcelButton } from '@/components/parcels/parcel-button';
 import { ParcelKpi } from '@/components/parcels/parcel-kpi';
 import { ParcelSupervisionPanel } from '@/components/parcels/parcel-supervision-panel';
+import { ParcelTariffPolicyPanel } from '@/components/parcels/parcel-tariff-policy-panel';
 import { TariffDialog } from '@/components/parcels/tariff-dialog';
 import type {
     CapacityConfigurationResponse,
@@ -55,7 +57,7 @@ import { configuration as configurationRoute } from '@/routes/parcels/data';
 import parcelHubs from '@/routes/parcels/data/hubs';
 import type { BreadcrumbItem } from '@/types';
 
-type TabKey = 'overview' | 'hubs' | 'corridors' | 'capacity';
+type TabKey = 'overview' | 'hubs' | 'corridors' | 'tariff' | 'capacity';
 
 const TABS: Array<{
     key: TabKey;
@@ -80,6 +82,12 @@ const TABS: Array<{
         label: 'Corridors & tarifs',
         description: 'Desserte et grilles',
         icon: Route,
+    },
+    {
+        key: 'tariff',
+        label: 'Tarification',
+        description: 'Règles et arbitrages',
+        icon: Percent,
     },
     {
         key: 'capacity',
@@ -1285,6 +1293,10 @@ export default function AdminParcelsPage() {
 
                         {activeTab === 'overview' ? (
                             <ParcelSupervisionPanel />
+                        ) : activeTab === 'tariff' ? (
+                            <ParcelTariffPolicyPanel
+                                canManage={canPublishTariffs}
+                            />
                         ) : activeTab === 'corridors' ? (
                             <section className="grid gap-5">
                                 <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">

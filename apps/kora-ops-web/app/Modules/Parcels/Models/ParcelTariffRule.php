@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Modules\Parcels\Models;
+
+use App\Modules\Parcels\Data\ParcelTariffRuleKind;
+use App\Modules\Support\Models\KoraModel;
+
+/**
+ * One arbitrated figure of the tariff grid.
+ *
+ * @property ParcelTariffRuleKind $kind
+ *
+ * A row never carries a guessed amount: an unarbitrated decision simply has no
+ * row, which is what the policy reports as pending.
+ */
+class ParcelTariffRule extends KoraModel
+{
+    protected $fillable = [
+        'kind', 'scope', 'from_grams', 'to_grams', 'amount_fcfa',
+        'basis_points', 'multiplier', 'active', 'notes',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'kind' => ParcelTariffRuleKind::class,
+            'from_grams' => 'integer',
+            'to_grams' => 'integer',
+            'amount_fcfa' => 'integer',
+            'basis_points' => 'integer',
+            'multiplier' => 'float',
+            'active' => 'boolean',
+        ];
+    }
+}
