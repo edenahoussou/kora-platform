@@ -9,6 +9,8 @@ Route::controller(ParcelConfigurationController::class)->group(function (): void
     Route::get('configuration', 'index')->middleware('can:parcels.view')->name('configuration');
     Route::get('settings', 'settings')->middleware('can:parcels.network')->name('settings.show');
     Route::put('settings', 'saveSettings')->middleware(['can:parcels.network', 'can:parcels.configure'])->name('settings.update');
+    Route::get('tariff-policy', 'tariffPolicy')->middleware('can:parcels.view')->name('tariff-policy.show');
+    Route::put('tariff-policy', 'saveTariffPolicy')->middleware('can:parcels.configure')->name('tariff-policy.update');
     Route::put('hubs', 'hub')->middleware(['can:parcels.network', 'can:parcels.configure'])->name('hubs.update');
     Route::post('hubs/{hub:uuid}/archive', 'archive')->middleware(['can:parcels.network', 'can:parcels.configure'])->name('hubs.archive');
     Route::get('routing/departures', 'routing')->middleware('can:parcels.view')->name('routing.departures');

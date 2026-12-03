@@ -14,12 +14,16 @@ use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
 use App\Modules\Parcels\Http\Requests\ParcelConfigurationRequest;
 use App\Modules\Parcels\Http\Requests\ParcelSettingsRequest;
+use App\Modules\Parcels\Http\Requests\ParcelTariffPolicyRequest;
 use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
+use App\Modules\Parcels\Models\ParcelTariffRule;
 use App\Modules\Parcels\Services\ParcelAccess;
 use App\Modules\Parcels\Services\ParcelPricing;
 use App\Modules\Parcels\Services\ParcelRouting;
+use App\Modules\Parcels\Services\ParcelTariffPolicy;
 use App\Modules\Parcels\Services\ParcelTransport;
+use App\Modules\Parcels\Settings\ParcelTariffSettings;
 use App\Modules\Settings\Contracts\SettingsCoordinator;
 use App\Modules\Settings\Settings\GeneralSettings;
 use App\Modules\Settings\Settings\IntegrationsSettings;
@@ -192,6 +196,86 @@ class ParcelConfigurationController extends Controller
 
         return response()->json(['data' => [
             'values' => $this->parcelSettingsValues(app(OperationsSettings::class)),
+            'permissions' => ['canManage' => true],
+        ]]);
+    }
+
+    /**
+     * Consulter la politique tarifaire éditable.
+     *
+     * Une décision non arbitrée n'a simplement pas de règle : elle revient dans
+     * `pending`, jamais à zéro.
+     *
+     * @authenticated
+     *
+     * @response 200 {"data":{"values":{},"pending":[]}}
+     * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
+     */
+    public function tariffPolicy(Request $request, ParcelTariffPolicy $policy): JsonResponse
+    {
+        $this->access->require($request->user(), 'parcels.view');
+        $actor = $request->user();
+
+        return response()->json(['data' => [
+            'values' => $policy->describe(),
+            'permissions' => [
+                'canManage' => $actor?->can('parcels.configure') === true && $actor->can('parcels.tariffs') === true,
+            ],
+        ]]);
+    }
+
+    /**
+     * Enregistrer la politique tarifaire.
+     *
+     * Le moteur ne peut pas être activé tant qu'il reste une décision en
+     * attente ; il est alors désactivé et la requête est refusée.
+     *
+     * @authenticated
+     *
+     * @response 200 {"data":{"values":{},"pending":[]}}
+     * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
+     * @response 422 {"message":"La politique tarifaire est incomplète."}
+     */
+    public function saveTariffPolicy(ParcelTariffPolicyRequest $request, ParcelTariffPolicy $policy): JsonResponse
+    {
+        $this->access->require($request->user(), 'parcels.configure');
+
+        DB::transaction(function () use ($request): void {
+            ParcelTariffRule::query()->delete();
+
+            foreach ($request->input('rules', []) as $rule) {
+                ParcelTariffRule::query()->create([
+                    'kind' => $rule['kind'],
+                    'scope' => $rule['scope'] ?? null,
+                    'from_grams' => $rule['from_grams'] ?? null,
+                    'to_grams' => $rule['to_grams'] ?? null,
+                    'amount_fcfa' => $rule['amount_fcfa'] ?? null,
+                    'basis_points' => $rule['basis_points'] ?? null,
+                    'multiplier' => $rule['multiplier'] ?? null,
+                    'active' => true,
+                    'notes' => $rule['notes'] ?? null,
+                ]);
+            }
+
+            $settings = app(ParcelTariffSettings::class);
+            $settings->outOfGaugeMode = (string) $request->input('out_of_gauge_mode');
+            $settings->arbitrationNote = $request->input('arbitration_note');
+            $settings->engineEnabled = $request->boolean('engine_enabled');
+            $settings->save();
+        });
+
+        if ($request->boolean('engine_enabled') && $policy->pending() !== []) {
+            $settings = app(ParcelTariffSettings::class);
+            $settings->engineEnabled = false;
+            $settings->save();
+
+            throw ValidationException::withMessages([
+                'engine_enabled' => __('parcels.tariff_policy_incomplete'),
+            ]);
+        }
+
+        return response()->json(['data' => [
+            'values' => $policy->describe(),
             'permissions' => ['canManage' => true],
         ]]);
     }

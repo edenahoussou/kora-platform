@@ -92,4 +92,19 @@ return [
     'goods_category_staple_food' => 'Denrées de base',
     'goods_category_personal_goods' => 'Effets personnels',
     'goods_category_electronics_valuables' => 'Électronique et objets de valeur',
+
+    'tariff_policy_incomplete' => 'La politique tarifaire n’est pas encore arbitrée : aucun montant ne peut être calculé à partir d’elle.',
+    'tariff_rule_weight_tier' => 'Tranches de poids du tarif national',
+    'tariff_rule_zone_multiplier' => 'Multiplicateurs par bande de distance',
+    'tariff_rule_value_surcharge' => 'Majoration sur valeur déclarée',
+    'tariff_rule_customs_provision' => 'Provision douane par nature de biens',
+    'tariff_rule_out_of_gauge' => 'Colis hors gabarit',
+    'tariff_out_of_gauge_undecided' => 'Non arbitré',
+    'tariff_out_of_gauge_included' => 'Douane incluse dans le forfait',
+    'tariff_out_of_gauge_additional' => 'Douane en sus du transport',
+
+    'tariff_weight_tiers_invalid' => 'Les tranches de poids doivent être ordonnées, sans trou ni chevauchement, et se terminer au poids maximal autorisé.',
+    'tariff_zone_multiplier_invalid' => 'Un multiplicateur de bande doit être supérieur ou égal à 1.',
+    'tariff_basis_points_invalid' => 'Un taux doit être exprimé en points de base, entre 0 et 10 000 (0 à 100 %).',
+    'tariff_out_of_gauge_mode_invalid' => 'Le traitement hors gabarit doit être « inclus », « en sus » ou rester non arbitré.',
 ];
