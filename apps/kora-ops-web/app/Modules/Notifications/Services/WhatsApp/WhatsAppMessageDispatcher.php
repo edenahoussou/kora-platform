@@ -2,6 +2,7 @@
 
 namespace App\Modules\Notifications\Services\WhatsApp;
 
+use App\Modules\Settings\Settings\GeneralSettings;
 use App\Modules\Settings\Settings\IntegrationsSettings;
 use Illuminate\Http\Client\RequestException;
 use Throwable;
@@ -12,6 +13,7 @@ class WhatsAppMessageDispatcher
         private readonly GenukaWhatsAppSender $genuka,
         private readonly WahaWhatsAppSender $waha,
         private readonly IntegrationsSettings $settings,
+        private readonly GeneralSettings $generalSettings,
     ) {}
 
     /**
@@ -20,6 +22,7 @@ class WhatsAppMessageDispatcher
     public function send(string $phone, string $text, ?string $documentData = null, ?string $documentFilename = null): array
     {
         $phone = $this->normalizeRecipient($phone);
+        $text = $this->appendAutomatedFooter($text);
         $fallbackError = null;
 
         if ($this->isGenukaConfigured()) {
@@ -61,6 +64,17 @@ class WhatsAppMessageDispatcher
     private function normalizeRecipient(string $phone): string
     {
         return preg_replace('/^\+?22901(\d{8})$/', '+229$1', trim($phone)) ?? $phone;
+    }
+
+    /** Pied automatique en italique WhatsApp (_…_) ajouté à tout message sortant. */
+    private function appendAutomatedFooter(string $text): string
+    {
+        $supportPhone = trim((string) ($this->generalSettings->supportWhatsappPhone ?? $this->generalSettings->supportCallPhone ?? ''));
+
+        $footer = "Ceci est un message automatique envoyé par l'application KORA. Veuillez ne pas répondre ni appeler ce numéro";
+        $footer .= $supportPhone !== '' ? " ; le service client est joignable au {$supportPhone} par appel ou WhatsApp." : '.';
+
+        return $text."\n_{$footer}_";
     }
 
     private function isGenukaConfigured(): bool
