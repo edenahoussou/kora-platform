@@ -205,6 +205,14 @@ return [
             'tries' => 3,
             'timeout' => 75,
         ],
+        'supervisor-whatsapp' => [
+            'connection' => 'redis',
+            'queue' => ['whatsapp'],
+            'balance' => 'simple',
+            'maxProcesses' => 2,
+            'tries' => 3,
+            'timeout' => 180,
+        ],
         'supervisor-1' => [
             'connection' => 'redis',
             'queue' => ['default'],
@@ -224,6 +232,7 @@ return [
     'environments' => [
         'production' => [
             'supervisor-otp' => [],
+            'supervisor-whatsapp' => [],
             'supervisor-1' => [
                 'maxProcesses' => 5,
                 'balanceMaxShift' => 1,
@@ -233,6 +242,7 @@ return [
 
         'staging' => [
             'supervisor-otp' => [],
+            'supervisor-whatsapp' => [],
             'supervisor-1' => [
                 'maxProcesses' => 3,
             ],
@@ -240,6 +250,7 @@ return [
 
         'local' => [
             'supervisor-otp' => [],
+            'supervisor-whatsapp' => [],
             'supervisor-1' => [
                 'maxProcesses' => 3,
             ],

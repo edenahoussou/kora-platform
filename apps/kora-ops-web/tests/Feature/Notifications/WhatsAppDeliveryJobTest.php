@@ -394,6 +394,16 @@ it('does not re-dispatch recent Skipped deliveries via whatsapp:retry-skipped', 
     Queue::assertNotPushed(SendReservationWhatsAppNotificationJob::class);
 });
 
+it('pushes the ticket WhatsApp job on the dedicated whatsapp queue', function (): void {
+    Queue::fake();
+
+    SendReservationWhatsAppNotificationJob::dispatch(1, 2);
+
+    // The job generates the ticket PDF, throttles new contacts and calls the
+    // WAHA API: it must never share the default queue with lighter jobs.
+    Queue::assertPushedOn('whatsapp', SendReservationWhatsAppNotificationJob::class);
+});
+
 /** @return array<string, mixed> */
 function createWhatsAppScenario(?string $phone, ?string $userPhone = '+22901000000'): array
 {
