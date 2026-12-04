@@ -33,7 +33,11 @@ class SendReservationWhatsAppNotificationJob implements ShouldQueue
         public readonly int $reservationId,
         public readonly int $ticketId,
         public readonly ?string $phoneOverride = null,
-    ) {}
+    ) {
+        // Slow path (PDF generation, new-contact throttle, WAHA HTTP call):
+        // kept off the default queue so it never blocks lighter jobs.
+        $this->onQueue('whatsapp');
+    }
 
     /**
      * Execute the job.
