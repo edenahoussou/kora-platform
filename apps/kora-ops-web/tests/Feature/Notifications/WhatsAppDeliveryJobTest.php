@@ -21,6 +21,7 @@ use App\Modules\Notifications\Services\WhatsApp\WahaWhatsAppSender;
 use App\Modules\Notifications\Services\WhatsApp\WhatsAppMessageDispatcher;
 use App\Modules\Payments\Data\PaymentStatus;
 use App\Modules\Payments\Models\Payment;
+use App\Modules\Settings\Settings\GeneralSettings;
 use App\Modules\Settings\Settings\IntegrationsSettings;
 use App\Modules\Ticketing\Actions\GenerateTicketPdfAction;
 use App\Modules\Ticketing\Models\Ticket;
@@ -237,6 +238,30 @@ it('personalizes the WhatsApp message with the passenger first name', function (
         $text = $body['text'] ?? $body['document']['caption'] ?? '';
 
         return str_contains($text, 'Aïcha');
+    });
+});
+
+it('appends the automated footer with the support phone to the WhatsApp ticket message', function (): void {
+    $general = new GeneralSettings;
+    $general->supportWhatsappPhone = '+22997000000';
+    $this->app->instance(GeneralSettings::class, $general);
+
+    Http::fake([
+        'wa.genuka.com/*' => Http::response(['id' => 'genuka-footer-001'], 200),
+    ]);
+
+    $scenario = createWhatsAppScenario(phone: '+2290197421860');
+    $job = new SendReservationWhatsAppNotificationJob($scenario['reservation']->id, $scenario['ticket']->id);
+    $job->handle(app(WhatsAppMessageDispatcher::class), app(GenerateTicketPdfAction::class));
+
+    Http::assertSent(function (Request $request): bool {
+        if (! str_contains($request->url(), 'wa.genuka.com')) {
+            return false;
+        }
+        $body = json_decode($request->body(), true);
+        $text = $body['text'] ?? $body['document']['caption'] ?? '';
+
+        return str_contains($text, "_Ceci est un message automatique envoyé par l'application KORA. Veuillez ne pas répondre ni appeler ce numéro ; le service client est joignable au +22997000000 par appel ou WhatsApp._");
     });
 });
 
