@@ -76,6 +76,7 @@ function ClockField({
     disabled,
     hint,
     required = false,
+    hideDaySelect = false,
     onChange,
 }: {
     label: string;
@@ -86,6 +87,7 @@ function ClockField({
     disabled?: boolean;
     hint?: string;
     required?: boolean;
+    hideDaySelect?: boolean;
     onChange: (value: number | null) => void;
 }) {
     const validValue = value !== null && !isNaN(value) ? value : null;
@@ -158,24 +160,26 @@ function ClockField({
                     onChange={(e) => change(e.target.value, day)}
                     className="h-10 w-full min-w-0 font-mono text-xs"
                 />
-                <select
-                    aria-label={`${label} — jour de passage`}
-                    disabled={disabled || validValue === null}
-                    value={day}
-                    onChange={(e) => {
-                        const newDay = Number(e.target.value);
+                {!hideDaySelect && (
+                    <select
+                        aria-label={`${label} — jour de passage`}
+                        disabled={disabled || validValue === null}
+                        value={day}
+                        onChange={(e) => {
+                            const newDay = Number(e.target.value);
 
-                        if (local.time) {
-                            change(local.time, newDay);
-                        }
-                    }}
-                    className="h-10 shrink-0 rounded-[10px] border border-border bg-background px-2.5 text-xs font-semibold text-foreground transition-colors outline-none focus:border-gold focus:ring-2 focus:ring-gold/20 disabled:opacity-40"
-                >
-                    <option value={0}>Même jour (J)</option>
-                    <option value={1}>Lendemain (J+1)</option>
-                    <option value={2}>Surlendemain (J+2)</option>
-                    <option value={-1}>Veille (J-1)</option>
-                </select>
+                            if (local.time) {
+                                change(local.time, newDay);
+                            }
+                        }}
+                        className="h-10 shrink-0 rounded-[10px] border border-border bg-background px-2.5 text-xs font-semibold text-foreground transition-colors outline-none focus:border-gold focus:ring-2 focus:ring-gold/20 disabled:opacity-40"
+                    >
+                        <option value={0}>Même jour (J)</option>
+                        <option value={1}>Lendemain (J+1)</option>
+                        <option value={2}>Surlendemain (J+2)</option>
+                        <option value={-1}>Veille (J-1)</option>
+                    </select>
+                )}
             </div>
         </Field>
     );
@@ -360,6 +364,7 @@ export function StopTimetable({
                                             }
                                             disabled={isFirst}
                                             required={isFirst}
+                                            hideDaySelect={isFirst}
                                             hint={
                                                 isFirst
                                                     ? 'Départ initial calé sur l’horaire du modèle.'

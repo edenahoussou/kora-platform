@@ -9,12 +9,13 @@ import {
     Globe2,
     Info,
     Layers,
+    Link2,
     Plus,
     Repeat2,
     Route,
     Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
     ProgrammingButton as Button,
     ProgrammingInput as Input,
@@ -1169,49 +1170,24 @@ export default function TemplateEditor({
                                                                 }
                                                             />
                                                         </Field>
-
-                                                        {slot.direction ===
-                                                            'outbound' &&
-                                                            hasReturn && (
-                                                                <SelectField
-                                                                    label="Rotation : lier avec un retour"
-                                                                    icon={Route}
-                                                                    hint="Associe le même bus pour le trajet retour."
-                                                                    value={
-                                                                        slot.return_key
-                                                                    }
-                                                                    empty="Trajets indépendants"
-                                                                    options={slots
-                                                                        .filter(
-                                                                            (
-                                                                                s,
-                                                                            ) =>
-                                                                                s.direction ===
-                                                                                'return',
-                                                                        )
-                                                                        .map(
-                                                                            (
-                                                                                s,
-                                                                            ) => ({
-                                                                                uuid: s.key,
-                                                                                label: `${s.time} · Retour`,
-                                                                            }),
-                                                                        )}
-                                                                    onChange={(
-                                                                        v,
-                                                                    ) =>
-                                                                        patch(
-                                                                            slot.key,
-                                                                            {
-                                                                                return_key:
-                                                                                    v ||
-                                                                                    null,
-                                                                            },
-                                                                        )
-                                                                    }
-                                                                />
-                                                            )}
                                                     </div>
+
+                                                    {slot.direction ===
+                                                        'outbound' &&
+                                                        hasReturn && (
+                                                            <RotationLink
+                                                                slot={slot}
+                                                                slots={slots}
+                                                                onPatch={(
+                                                                    values,
+                                                                ) =>
+                                                                    patch(
+                                                                        slot.key,
+                                                                        values,
+                                                                    )
+                                                                }
+                                                            />
+                                                        )}
                                                 </div>
                                             </DirectionSection>
                                         );
@@ -1424,5 +1400,195 @@ export default function TemplateEditor({
                 </footer>
             </div>
         </>
+    );
+}
+
+function RotationLink({
+    slot,
+    slots,
+    onPatch,
+}: {
+    slot: Slot;
+    slots: Slot[];
+    onPatch: (values: Partial<Slot>) => void;
+}) {
+    const returns = slots.filter((s) => s.direction === 'return');
+    const linked = slots.find((s) => s.key === slot.return_key);
+    const enabled = slot.return_key !== null;
+
+    const toMinutes = (time: string | null | undefined): number => {
+        const [h, m] = (time ?? '0:00').split(':').map(Number);
+
+        return (isNaN(h) ? 0 : h) * 60 + (isNaN(m) ? 0 : m);
+    };
+    const toHHMM = (minutes: number): string =>
+        `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(Math.floor(minutes) % 60).padStart(2, '0')}`;
+
+    const outboundDuration =
+        slot.stops.at(-1)?.arrival_minutes ?? slot.duration_minutes ?? 0;
+    const arrivalMinutes = toMinutes(slot.time) + outboundDuration;
+    const arrivalDay = Math.floor(arrivalMinutes / 1440);
+    const minOffsetFor = (returnSlot: Slot): number =>
+        Math.max(
+            0,
+            Math.ceil(
+                (arrivalMinutes +
+                    slot.turnaround_minutes -
+                    toMinutes(returnSlot.time)) /
+                    1440,
+            ),
+        );
+    const requiredOffset = linked ? minOffsetFor(linked) : 0;
+    const effectiveOffset = linked
+        ? Math.max(requiredOffset, slot.return_day_offset)
+        : slot.return_day_offset;
+
+    // Le décalage J+N minimal se déduit des horaires ; on ne redescend jamais
+    // sous ce minimum, mais l'opérateur peut laisser le bus plus longtemps.
+    useEffect(() => {
+        if (linked && slot.return_day_offset < requiredOffset) {
+            onPatch({ return_day_offset: requiredOffset });
+        }
+    }, [requiredOffset, linked, onPatch, slot.return_day_offset]);
+
+    const dayLabel = (offset: number) =>
+        offset === 0
+            ? 'le même jour'
+            : offset === 1
+              ? 'le lendemain (J+1)'
+              : `dans ${offset} jours (J+${offset})`;
+
+    return (
+        <div className="rounded-xl border-2 border-dashed border-gold/50 bg-gold/5 p-4 dark:bg-gold/10">
+            <div className="flex items-center gap-2">
+                <Link2 size={14} className="text-kora dark:text-gold" />
+                <h5 className="text-xs font-extrabold text-foreground">
+                    Liaison aller ↔ retour
+                </h5>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+                Le bus de l’aller assure-t-il aussi le trajet retour ?
+            </p>
+
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <button
+                    type="button"
+                    onClick={() => {
+                        const target = linked ?? returns[0];
+
+                        onPatch({
+                            return_key: target?.key ?? null,
+                            return_day_offset: target
+                                ? minOffsetFor(target)
+                                : slot.return_day_offset,
+                        });
+                    }}
+                    className={cn(
+                        'rounded-[10px] border px-3 py-2.5 text-xs font-bold transition-colors',
+                        enabled
+                            ? 'border-kora bg-kora text-white dark:border-gold dark:bg-gold dark:text-kora'
+                            : 'border-border bg-background text-muted-foreground hover:border-gold/50',
+                    )}
+                >
+                    Oui, même bus
+                </button>
+                <button
+                    type="button"
+                    onClick={() => onPatch({ return_key: null })}
+                    className={cn(
+                        'rounded-[10px] border px-3 py-2.5 text-xs font-bold transition-colors',
+                        !enabled
+                            ? 'border-kora bg-kora text-white dark:border-gold dark:bg-gold dark:text-kora'
+                            : 'border-border bg-background text-muted-foreground hover:border-gold/50',
+                    )}
+                >
+                    Non, bus différents
+                </button>
+            </div>
+
+            {enabled && (
+                <div className="mt-4 grid gap-4">
+                    {returns.length > 1 && (
+                        <SelectField
+                            label="Créneau retour lié"
+                            icon={Route}
+                            hint="Choisissez le trajet retour assuré par le même bus."
+                            value={slot.return_key}
+                            options={returns.map((s) => ({
+                                uuid: s.key,
+                                label: `${s.time} · Retour`,
+                            }))}
+                            onChange={(v) => onPatch({ return_key: v || null })}
+                        />
+                    )}
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field
+                            label="Le bus repart dans combien de jours ?"
+                            icon={CalendarClock}
+                            hint={`Plus tôt possible : J+${requiredOffset} (arrivée de l'aller + marge sur place). Augmentez si le bus reste plus longtemps à destination.`}
+                        >
+                            <Input
+                                type="number"
+                                min={requiredOffset}
+                                max={7}
+                                value={effectiveOffset}
+                                onChange={(e) =>
+                                    onPatch({
+                                        return_day_offset: Math.max(
+                                            requiredOffset,
+                                            Math.min(7, Number(e.target.value)),
+                                        ),
+                                    })
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Le bus a besoin de combien de temps sur place ?"
+                            icon={Clock3}
+                            hint="En minutes : déchargement, nettoyage et embarquement entre l’arrivée de l’aller et le départ du retour. Le retour ne peut pas partir avant ce délai."
+                        >
+                            <Input
+                                type="number"
+                                min={0}
+                                max={1440}
+                                value={slot.turnaround_minutes}
+                                onChange={(e) =>
+                                    onPatch({
+                                        turnaround_minutes: Number(
+                                            e.target.value,
+                                        ),
+                                    })
+                                }
+                            />
+                        </Field>
+                    </div>
+
+                    {linked && (
+                        <div className="rounded-lg border border-border bg-card px-3 py-2.5 text-xs">
+                            <span className="font-bold text-foreground">
+                                Le même bus repart {dayLabel(effectiveOffset)} à{' '}
+                                {linked.time}.
+                            </span>
+                            <span className="mt-0.5 block text-muted-foreground">
+                                Arrivée de l’aller estimée à{' '}
+                                {toHHMM(arrivalMinutes)}
+                                {arrivalDay > 0
+                                    ? ` (J+${arrivalDay})`
+                                    : ''} + {slot.turnaround_minutes} min sur
+                                place.
+                            </span>
+                            {requiredOffset > 7 && (
+                                <span className="mt-0.5 block font-semibold text-destructive">
+                                    Le décalage calculé dépasse la limite de 7
+                                    jours ; ajustez les horaires.
+                                </span>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
     );
 }
