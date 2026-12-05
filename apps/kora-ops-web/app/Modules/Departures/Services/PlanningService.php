@@ -189,15 +189,16 @@ class PlanningService
     /**
      * @param  list<array{uuid: string, revision: int}>  $items
      * @param  array<string, mixed>  $changes
+     * @param  array<string, int|string>|null  $publicationScope
      * @return array{processed: int, errors: array<string, string>}
      */
-    public function mutate(array $items, string $operation, array $changes, User $actor, ?CarbonImmutable $from = null, ?CarbonImmutable $until = null): array
+    public function mutate(array $items, string $operation, array $changes, User $actor, ?CarbonImmutable $from = null, ?CarbonImmutable $until = null, ?array $publicationScope = null): array
     {
         $processed = 0;
         $errors = [];
         foreach ($items as $input) {
             try {
-                DB::transaction(function () use ($input, $operation, $changes, $actor, $from, $until, &$processed): void {
+                DB::transaction(function () use ($input, $operation, $changes, $actor, $from, $until, $publicationScope, &$processed): void {
                     if ($operation === 'publish') {
                         $item = PlannedDeparture::query()->where('uuid', $input['uuid'])->firstOrFail();
                         if ($from !== null && $until !== null) {
@@ -207,7 +208,7 @@ class PlanningService
                                 }
                             }
                         }
-                        $processed += count($this->publication->publish($item, $actor, (int) $input['revision']));
+                        $processed += count($this->publication->publish($item, $actor, (int) $input['revision'], $publicationScope));
 
                         return;
                     }

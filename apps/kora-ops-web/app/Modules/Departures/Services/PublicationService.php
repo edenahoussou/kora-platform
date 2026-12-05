@@ -330,10 +330,13 @@ class PublicationService
         return $key !== null ? [$item, $other] : [$other, $item];
     }
 
-    /** @return list<string> */
-    public function publish(PlannedDeparture $item, User $actor, ?int $expectedRevision = null): array
+    /**
+     * @param  array<string, int|string>|null  $scope
+     * @return list<string>
+     */
+    public function publish(PlannedDeparture $item, User $actor, ?int $expectedRevision = null, ?array $scope = null): array
     {
-        return DB::transaction(function () use ($item, $actor, $expectedRevision): array {
+        return DB::transaction(function () use ($item, $actor, $expectedRevision, $scope): array {
             $group = $this->rotation($item);
             $ids = array_map(fn (PlannedDeparture $p): int => $p->id, $group);
             $locked = PlannedDeparture::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
@@ -350,6 +353,12 @@ class PublicationService
             foreach ($group as $entry) {
                 if ($entry->departure_id !== null) {
                     continue;
+                }
+                if ($scope !== null && ! isset($scope[$entry->uuid])) {
+                    throw ValidationException::withMessages(['rotation' => 'Un départ lié est en dehors de la sélection. Affichez les deux trajets de la rotation pour les publier ensemble.']);
+                }
+                if ($scope !== null && $entry->revision !== (int) $scope[$entry->uuid]) {
+                    throw ValidationException::withMessages(['revision' => 'Un départ de la rotation a changé. Vérifiez le planning avant de réessayer.']);
                 }
                 $assessment = $this->assess($entry);
                 if ($assessment['state'] !== 'ready') {

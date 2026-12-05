@@ -42,7 +42,15 @@ class ProcessProgrammingSelection implements ShouldQueue
             }
             $offset = $run->result['offset'] ?? 0;
             $selection = array_values(array_slice($run->result['selection'], $offset, 25));
-            $result = $planning->mutate($selection, $run->operation, $run->result['changes'], $actor);
+            $result = $planning->mutate(
+                $selection,
+                $run->operation,
+                $run->result['changes'],
+                $actor,
+                publicationScope: ($run->result['strict_selection'] ?? false)
+                    ? array_column($run->result['selection'], 'revision', 'uuid')
+                    : null,
+            );
             $offset += count($selection);
             $errors = array_replace($run->result['errors'] ?? [], $result['errors']);
             $finished = $offset >= count($run->result['selection']);

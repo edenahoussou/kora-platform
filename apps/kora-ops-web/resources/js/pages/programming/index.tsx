@@ -14,6 +14,7 @@ import {
     Lock,
     Plus,
     RotateCcw,
+    Send,
     Settings2,
     Sparkles,
 } from 'lucide-react';
@@ -84,6 +85,13 @@ type Props = {
     canCancel: boolean;
     oneOffStops: PhysicalPoint[];
     oneOffDepartures: SavedOneOff[];
+};
+
+type DepartureRevision = Pick<PlanningItem, 'uuid' | 'revision'>;
+type MutationResult = {
+    processed: number;
+    queued?: number;
+    errors: Record<string, string>;
 };
 
 const ONBOARDING_STEPS: OnboardingStep[] = [
@@ -179,6 +187,9 @@ export default function ProgrammingPage({
     const [search, setSearch] = useState('');
     const [archive, setArchive] = useState<Template | null>(null);
     const [cancelPeriodOpen, setCancelPeriodOpen] = useState(false);
+    const [publication, setPublication] = useState<DepartureRevision[] | null>(
+        null,
+    );
     const [cancelPassword, setCancelPassword] = useState('');
     const [result, setResult] = useState('');
     const [loading, setLoading] = useState(false);
@@ -201,6 +212,24 @@ export default function ProgrammingPage({
     }, [onboarding.shouldAutoStart, editor]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const tab = filters.tab ?? 'planning';
+    const visibleReady = items.filter(
+        (item) =>
+            !item.manual &&
+            item.state === 'ready' &&
+            item.date >= from &&
+            item.date <= until,
+    );
+    const visibleRevisions = new Map(
+        visibleReady.map((item) => [item.uuid, item.revision]),
+    );
+    const confirmedItems =
+        publication?.filter(
+            (item) => visibleRevisions.get(item.uuid) === item.revision,
+        ) ?? [];
+    const publicationLabel =
+        confirmedItems.length === 1
+            ? 'Publier 1 départ'
+            : `Publier ${confirmedItems.length} départs`;
 
     function periodDate(direction: number) {
         if (filters.view === 'month') {
@@ -218,6 +247,7 @@ export default function ProgrammingPage({
 
     function navigate(patch: Record<string, string>) {
         setSelected([]);
+        setPublication(null);
         router.get(
             programming.index.url(),
             { ...filters, ...patch },
@@ -250,18 +280,17 @@ export default function ProgrammingPage({
 
     async function act() {
         const selection = items.filter((i) => selected.includes(i.uuid));
-        const response = await api.send<{
-            processed: number;
-            queued?: number;
-            errors: Record<string, string>;
-        }>(programming.actions.url(), {
-            operation: action,
-            items: selection.map((i) => ({
-                uuid: i.uuid,
-                revision: i.revision,
-            })),
-            changes: action === 'assign' ? { bus_uuid: bus || null } : {},
-        });
+        const response = await api.send<MutationResult>(
+            programming.actions.url(),
+            {
+                operation: action,
+                items: selection.map((i) => ({
+                    uuid: i.uuid,
+                    revision: i.revision,
+                })),
+                changes: action === 'assign' ? { bus_uuid: bus || null } : {},
+            },
+        );
 
         if (response) {
             setAction(null);
@@ -274,6 +303,37 @@ export default function ProgrammingPage({
             setSelected([]);
             router.reload();
         }
+    }
+
+    async function publishVisible() {
+        if (!confirmedItems.length || api.busy || loading) {
+            return;
+        }
+
+        const response = await api.send<MutationResult>(
+            programming.actions.url(),
+            {
+                operation: 'publish',
+                items: confirmedItems,
+                strict_selection: true,
+            },
+        );
+
+        if (!response) {
+            return;
+        }
+
+        setPublication(null);
+        setSelected([]);
+        api.setErrors(response.errors);
+        setResult(
+            response.queued
+                ? `Publication lancée pour ${response.queued} départs. Le planning se met à jour automatiquement.`
+                : response.processed === 1
+                  ? '1 départ publié.'
+                  : `${response.processed} départs publiés.`,
+        );
+        router.reload({ only: ['items', 'counts', 'runs'] });
     }
 
     async function cancelPeriod() {
@@ -457,16 +517,49 @@ export default function ProgrammingPage({
                                     : 'Préparer une période'}
                             </Link>
                         </PrimaryButton>
-                        {tab === 'planning' && canCancel && (
-                            <Button
-                                type="button"
-                                variant="destructive"
-                                onClick={() => setCancelPeriodOpen(true)}
-                                className="ml-auto cursor-pointer gap-2"
-                            >
-                                <RotateCcw size={15} />
-                                Annuler la programmation
-                            </Button>
+                        {tab === 'planning' && (
+                            <div className="flex flex-wrap items-center gap-2.5 sm:ml-auto">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={
+                                        loading ||
+                                        api.busy ||
+                                        visibleReady.length === 0
+                                    }
+                                    onClick={() => {
+                                        api.setErrors({});
+                                        setPublication(
+                                            visibleReady.map(
+                                                ({ uuid, revision }) => ({
+                                                    uuid,
+                                                    revision,
+                                                }),
+                                            ),
+                                        );
+                                    }}
+                                    className="cursor-pointer gap-2 border-white/15 bg-kora text-white hover:border-white/25 hover:bg-kora/90 hover:text-white dark:bg-kora dark:hover:bg-kora/80"
+                                >
+                                    <Send size={15} />
+                                    Publier les départs prêts
+                                    <span className="rounded-md bg-white/15 px-1.5 py-0.5 tabular-nums">
+                                        {visibleReady.length}
+                                    </span>
+                                </Button>
+                                {canCancel && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() =>
+                                            setCancelPeriodOpen(true)
+                                        }
+                                        className="cursor-pointer gap-2 border-destructive/35 text-destructive hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10"
+                                    >
+                                        <RotateCcw size={15} />
+                                        Annuler la programmation
+                                    </Button>
+                                )}
+                            </div>
                         )}
                     </div>
                 </header>
@@ -1281,6 +1374,52 @@ export default function ProgrammingPage({
                     onClose={() => setProgramme(null)}
                 />
             )}
+
+            <Confirm
+                open={publication !== null}
+                title="Publier les départs prêts"
+                busy={api.busy}
+                onClose={() => setPublication(null)}
+                action={
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={!confirmedItems.length || api.busy || loading}
+                        onClick={publishVisible}
+                        className="cursor-pointer bg-kora text-white hover:bg-kora/90 hover:text-white dark:bg-kora dark:hover:bg-kora/80"
+                    >
+                        {api.busy ? 'Publication en cours…' : publicationLabel}
+                    </Button>
+                }
+            >
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                    {from === until
+                        ? `Planning du ${dateLabel(from)}.`
+                        : `Planning du ${dateLabel(from)} au ${dateLabel(until)}.`}{' '}
+                    Les départs prêts dans cette vue seront ouverts à la
+                    réservation selon leurs conditions de vente.
+                </p>
+                <p className="text-xs text-muted-foreground">
+                    Pour publier un aller-retour lié, affichez les deux trajets
+                    de la rotation.
+                </p>
+                <div aria-live="polite" className="text-sm">
+                    <p className="font-semibold text-foreground">
+                        {confirmedItems.length}{' '}
+                        {confirmedItems.length === 1
+                            ? 'départ prêt à publier'
+                            : 'départs prêts à publier'}
+                    </p>
+                    {publication &&
+                        confirmedItems.length < publication.length && (
+                            <p className="mt-1 text-muted-foreground">
+                                Le planning a changé. Les départs modifiés ont
+                                été retirés de cette confirmation.
+                            </p>
+                        )}
+                </div>
+                <Errors errors={publication ? api.errors : {}} />
+            </Confirm>
 
             <Confirm
                 open={action !== null}

@@ -121,17 +121,20 @@ class ProgrammingController extends Controller
         abort_unless(in_array($data['operation'], ['assign', 'exclude', 'change', 'publish'], true), 422);
 
         $actor = $this->actor($request->user());
+        $strictSelection = (bool) ($data['strict_selection'] ?? false);
         if (count($data['items']) > 25) {
-            DB::transaction(function () use ($data, $actor): void {
-                $occurrences = PlannedDeparture::query()->whereIn('uuid', array_column($data['items'], 'uuid'))->get()->keyBy('uuid');
+            DB::transaction(function () use ($data, $actor, $strictSelection): void {
                 $groups = [];
-                foreach ($data['items'] as $input) {
-                    $groups[$occurrences[$input['uuid']]->programme_id][] = $input;
+                foreach (array_chunk($data['items'], 500) as $batch) {
+                    $programmes = PlannedDeparture::query()->whereIn('uuid', array_column($batch, 'uuid'))->pluck('programme_id', 'uuid');
+                    foreach ($batch as $input) {
+                        $groups[$programmes[$input['uuid']]][] = $input;
+                    }
                 }
                 foreach ($groups as $programmeId => $selection) {
                     $run = ProgrammingRun::query()->create([
                         'programme_id' => $programmeId, 'operation' => $data['operation'], 'status' => 'queued', 'processed' => 0,
-                        'created_by' => $actor->id, 'result' => ['selection' => $selection, 'changes' => $data['changes'] ?? [], 'offset' => 0, 'total' => count($selection), 'errors' => []],
+                        'created_by' => $actor->id, 'result' => ['selection' => $selection, 'changes' => $data['changes'] ?? [], 'offset' => 0, 'total' => count($selection), 'errors' => [], 'strict_selection' => $strictSelection],
                     ]);
                     ProcessProgrammingSelection::dispatch($run->id)->afterCommit();
                 }
@@ -140,7 +143,13 @@ class ProgrammingController extends Controller
             return response()->json(['processed' => 0, 'queued' => count($data['items']), 'errors' => []], 202);
         }
 
-        return response()->json($this->planning->mutate($data['items'], $data['operation'], $data['changes'] ?? [], $actor));
+        return response()->json($this->planning->mutate(
+            $data['items'],
+            $data['operation'],
+            $data['changes'] ?? [],
+            $actor,
+            publicationScope: $strictSelection ? array_column($data['items'], 'revision', 'uuid') : null,
+        ));
     }
 
     public function programmeAction(PlanningMutationRequest $request, DepartureProgramme $programme): JsonResponse
