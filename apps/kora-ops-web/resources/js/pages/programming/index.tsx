@@ -1,4 +1,4 @@
-import { Head, Link, router, usePoll } from '@inertiajs/react';
+import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
 import {
     BookOpen,
     CalendarClock,
@@ -17,10 +17,18 @@ import {
     Settings2,
     Sparkles,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { OnboardingTour } from '@/components/onboarding/onboarding-tour';
 import type { OnboardingStep } from '@/components/onboarding/onboarding-tour';
 import { ItemPanel } from '@/components/programming/item-panel';
+import {
+    demoExamples,
+    freshDeparture,
+    useDemoDepartures,
+} from '@/components/programming/one-off-demo';
+import type { DemoDeparture } from '@/components/programming/one-off-demo';
+import { OneOffEditor } from '@/components/programming/one-off-editor';
+import { OneOffPlanning } from '@/components/programming/one-off-planning';
 import { PlanningCalendar } from '@/components/programming/planning-calendar';
 import { ProgrammePanel } from '@/components/programming/programme-panel';
 import {
@@ -127,6 +135,22 @@ export default function ProgrammingPage({
     counts,
     canCancel,
 }: Props) {
+    const account = usePage().props.auth.user?.uuid ?? 'demo';
+    const demo = useDemoDepartures(account);
+    const [editor, setEditor] = useState<{
+        entry: DemoDeparture;
+        tariffOnly: boolean;
+    } | null>(null);
+    const [highlighted, setHighlighted] = useState<string | null>(null);
+    const demoButton = useRef<HTMLButtonElement>(null);
+    const demoDate = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: refs.timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
+    const examples = demoExamples(demoDate);
+
     const [selected, setSelected] = useState<string[]>([]);
     const [detail, setDetail] = useState<PlanningItem | null>(null);
     const [programme, setProgramme] = useState<Programme | null>(null);
@@ -149,12 +173,12 @@ export default function ProgrammingPage({
 
     // Auto-start the tour on first visit, then hand control to the user.
     useEffect(() => {
-        if (onboarding.shouldAutoStart) {
+        if (onboarding.shouldAutoStart && !editor) {
             const timer = setTimeout(() => onboarding.start(), 400);
 
             return () => clearTimeout(timer);
         }
-    }, [onboarding.shouldAutoStart]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [onboarding.shouldAutoStart, editor]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const tab = filters.tab ?? 'planning';
 
@@ -302,6 +326,38 @@ export default function ProgrammingPage({
             ].includes(k) && v,
     );
 
+    if (editor) {
+        const line = refs.lines.find(({ uuid }) => uuid === filters.line);
+        const origin = line?.stops[0]?.label;
+        const destination = line?.stops.at(-1)?.label;
+
+        return (
+            <OneOffEditor
+                key={editor.entry.id}
+                initial={editor.entry}
+                prefill={origin && destination ? { origin, destination } : null}
+                entries={[...examples, ...demo.entries]}
+                demoDate={demoDate}
+                timezone={refs.timezone}
+                tariffOnly={editor.tariffOnly}
+                onClose={() => {
+                    setEditor(null);
+                    requestAnimationFrame(() => demoButton.current?.focus());
+                }}
+                onSave={(entry) => {
+                    demo.save(entry);
+                    setEditor(null);
+                    setHighlighted(entry.id);
+                    navigate({
+                        tab: 'planning',
+                        date: entry.date,
+                        view: 'list',
+                    });
+                }}
+            />
+        );
+    }
+
     return (
         <>
             <Head title="Programmation des départs" />
@@ -334,11 +390,22 @@ export default function ProgrammingPage({
                             <HelpCircle className="size-4" strokeWidth={1.8} />
                             Parcours guidé
                         </Button>
-                        <Button variant="outline" asChild className="gap-2">
-                            <Link href={departures.index()}>
-                                <FilePlus2 size={15} />
-                                Départ ponctuel
-                            </Link>
+                        <Button
+                            ref={demoButton}
+                            type="button"
+                            variant="outline"
+                            className="gap-2"
+                            onClick={() =>
+                                setEditor({
+                                    entry: freshDeparture(
+                                        filters.date || demoDate,
+                                    ),
+                                    tariffOnly: false,
+                                })
+                            }
+                        >
+                            <FilePlus2 size={15} />
+                            Départ ponctuel
                         </Button>
                         <PrimaryButton asChild className="gap-2 shadow-sm">
                             <Link
@@ -763,6 +830,23 @@ export default function ProgrammingPage({
                                 );
                             })}
                         </div>
+
+                        {demo.entries.length > 0 && (
+                            <OneOffPlanning
+                                entries={demo.entries}
+                                examples={examples}
+                                date={filters.date || demoDate}
+                                demoDate={demoDate}
+                                highlighted={highlighted}
+                                onOpen={(entry, tariffOnly) =>
+                                    setEditor({ entry, tariffOnly })
+                                }
+                                onReset={() => {
+                                    demo.reset();
+                                    setHighlighted(null);
+                                }}
+                            />
+                        )}
 
                         {/* PLANNING SURFACE */}
                         <Surface>
