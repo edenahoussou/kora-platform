@@ -253,10 +253,12 @@ class OneOffDepartureService
     private function resolveOperatingLine(Collection $points): Line
     {
         $key = hash('sha256', implode(':', $points->pluck('uuid')->all()));
+        $countries = $points->pluck('country')->unique()->values()->all();
         $line = Line::query()->createOrFirst(['one_off_route_key' => $key], [
             'uuid' => (string) Str::uuid(), 'code' => 'DP-'.strtoupper(substr($key, 0, 16)),
             'name' => Str::limit($points->first()->name.' → '.$points->last()->name, 255, ''),
-            'type' => $points->pluck('country')->unique()->count() > 1 ? 'internationale' : 'nationale',
+            'type' => count($countries) > 1 ? 'internationale' : 'nationale',
+            'countries_crossed' => $countries,
             'bidirectional' => false, 'status' => 'active',
         ]);
         if ($line->wasRecentlyCreated) {
