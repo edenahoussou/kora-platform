@@ -1,7 +1,13 @@
 import { FlaskConical, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { arrivalLabel, clockLabel, minutes, saleState } from './one-off-demo';
+import {
+    arrivalLabel,
+    clockLabel,
+    minutes,
+    saleState,
+    scheduledMinute,
+} from './one-off-demo';
 import type { DemoDeparture, StopCatalog } from './one-off-demo';
 import {
     Confirm,
@@ -9,13 +15,14 @@ import {
     Surface,
     dateLabel,
 } from './shared';
+import { formatTimezoneCountry } from './timezone-utils';
 
 export function OneOffPlanning({
     entries,
     examples,
     routes,
     date,
-    demoDate,
+    demoNow,
     highlighted,
     onOpen,
     onReset,
@@ -24,7 +31,7 @@ export function OneOffPlanning({
     examples: DemoDeparture[];
     routes: StopCatalog['routes'];
     date: string;
-    demoDate: string;
+    demoNow: number;
     highlighted: string | null;
     onOpen: (entry: DemoDeparture, tariffOnly: boolean) => void;
     onReset: () => void;
@@ -34,7 +41,7 @@ export function OneOffPlanning({
     const selection = useRef<HTMLLIElement>(null);
     const rows = [...examples, ...entries]
         .filter((entry) => entry.date === date)
-        .sort((a, b) => a.time.localeCompare(b.time));
+        .sort((a, b) => scheduledMinute(a) - scheduledMinute(b));
 
     useEffect(() => {
         if (highlighted && selection.current) {
@@ -72,7 +79,7 @@ export function OneOffPlanning({
             )}
             <ul className="grid gap-2">
                 {rows.map((entry) => {
-                    const state = saleState(entry, demoDate, routes);
+                    const state = saleState(entry, demoNow, routes);
                     const example = examples.includes(entry);
                     const status =
                         entry.state === 'draft'
@@ -106,7 +113,8 @@ export function OneOffPlanning({
                                 <p className="text-xs break-words text-muted-foreground">
                                     {entry.stops.join(' → ') || 'Direct'} ·{' '}
                                     {entry.bus || 'Bus à affecter'} · Arrivée{' '}
-                                    {arrivalLabel(entry)}
+                                    {arrivalLabel(entry)} ·{' '}
+                                    {formatTimezoneCountry(entry.timezone)}
                                 </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2 sm:justify-end">

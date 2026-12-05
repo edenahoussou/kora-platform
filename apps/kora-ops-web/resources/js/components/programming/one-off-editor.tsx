@@ -30,10 +30,12 @@ import {
     normalizedPlace,
     routeFor,
     saleState,
+    scheduledMinute,
 } from './one-off-demo';
 import type { DemoDeparture, StopCatalog } from './one-off-demo';
 import { AssignmentStep, ReviewStep, RouteStep } from './one-off-steps';
 import { OneOffTripPreview } from './one-off-trip-preview';
+import type { Option } from './types';
 
 const steps = [
     {
@@ -58,7 +60,9 @@ export function OneOffEditor({
     prefill,
     entries,
     demoDate,
-    timezone,
+    workspaceTimezone,
+    timezones,
+    demoNow,
     tariffOnly,
     onClose,
     onSave,
@@ -68,7 +72,9 @@ export function OneOffEditor({
     prefill: { origin: string; destination: string } | null;
     entries: DemoDeparture[];
     demoDate: string;
-    timezone: string;
+    workspaceTimezone: string;
+    timezones: Option[];
+    demoNow: number;
     tariffOnly: boolean;
     onClose: () => void;
     onSave: (entry: DemoDeparture) => void;
@@ -81,11 +87,17 @@ export function OneOffEditor({
         ...initial.stops,
         initial.destination,
     ].every((label) => catalogLabels.has(label));
-    const [departure, setDeparture] = useState(initial);
+    const initialTimezoneValid = timezones.some(
+        ({ uuid }) => uuid === initial.timezone,
+    );
+    const [departure, setDeparture] = useState(() => ({
+        ...initial,
+        timezone: initialTimezoneValid || tariffOnly ? initial.timezone : '',
+    }));
     const [step, setStep] = useState(
         tariffOnly
             ? 2
-            : !initialRouteValid || !initial.time
+            : !initialRouteValid || !initial.time || !initialTimezoneValid
               ? 0
               : initial.bus
                 ? 2
@@ -117,7 +129,8 @@ export function OneOffEditor({
         new Set(normalized).size === normalized.length;
     const timed =
         /^\d{4}-\d{2}-\d{2}$/.test(departure.date) &&
-        /^([01]\d|2[0-3]):[0-5]\d$/.test(departure.time);
+        /^([01]\d|2[0-3]):[0-5]\d$/.test(departure.time) &&
+        timezones.some(({ uuid }) => uuid === departure.timezone);
     const invalidStoredStops = points.some(
         (point) => Boolean(point) && !catalogLabels.has(point),
     );
@@ -141,12 +154,12 @@ export function OneOffEditor({
         stops: departure.stops.map((point) => point.trim()).filter(Boolean),
         duration: departure.duration || String(suggestedDuration ?? ''),
     };
+    const departureMinute = scheduledMinute(effective);
     const duplicate = entries.find(
         (entry) =>
             entry.id !== departure.id &&
             entry.state === 'published' &&
-            entry.date === departure.date &&
-            entry.time === departure.time &&
+            scheduledMinute(entry) === departureMinute &&
             normalizedPlace(entry.origin) === normalized[0] &&
             normalizedPlace(entry.destination) === normalized.at(-1),
     );
@@ -159,7 +172,7 @@ export function OneOffEditor({
     const validBuses = hasDuration(effective) && timed;
     const checkSale = saleState(
         { ...effective, heldForFare: false },
-        demoDate,
+        demoNow,
         catalog.routes,
     );
     const segments = fareSegments(effective, catalog.routes);
@@ -435,7 +448,8 @@ export function OneOffEditor({
                                 options={catalog.options}
                                 duplicate={duplicate}
                                 demoDate={demoDate}
-                                timezone={timezone}
+                                workspaceTimezone={workspaceTimezone}
+                                timezones={timezones}
                                 update={update}
                             />
                         )}

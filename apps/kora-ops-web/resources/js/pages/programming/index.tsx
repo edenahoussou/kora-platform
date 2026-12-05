@@ -23,6 +23,8 @@ import type { OnboardingStep } from '@/components/onboarding/onboarding-tour';
 import { ItemPanel } from '@/components/programming/item-panel';
 import {
     demoExamples,
+    demoTime,
+    scheduledMinute,
     freshDeparture,
     stopCatalog,
     useDemoDepartures,
@@ -50,6 +52,7 @@ import {
     today,
     useProgrammingRequest,
 } from '@/components/programming/shared';
+import { uemoaTimezoneOptions } from '@/components/programming/timezone-utils';
 import type {
     PlanningItem,
     Programme,
@@ -137,7 +140,7 @@ export default function ProgrammingPage({
     canCancel,
 }: Props) {
     const account = usePage().props.auth.user?.uuid ?? 'demo';
-    const demo = useDemoDepartures(account);
+    const demo = useDemoDepartures(account, refs.timezone);
     const [editor, setEditor] = useState<{
         entry: DemoDeparture;
         tariffOnly: boolean;
@@ -157,7 +160,16 @@ export default function ProgrammingPage({
     const referenceRoute =
         filteredRoute ??
         catalog.routes.find((route) => route.points.length >= 2);
-    const examples = demoExamples(demoDate, referenceRoute);
+    const examples = demoExamples(demoDate, refs.timezone, referenceRoute);
+    const timezones = uemoaTimezoneOptions(refs.timezones);
+    const defaultTimezone = timezones.some(({ uuid }) => uuid === refs.timezone)
+        ? refs.timezone
+        : '';
+    const demoNow = scheduledMinute({
+        date: demoDate,
+        time: demoTime,
+        timezone: refs.timezone,
+    });
 
     const [selected, setSelected] = useState<string[]>([]);
     const [detail, setDetail] = useState<PlanningItem | null>(null);
@@ -346,7 +358,9 @@ export default function ProgrammingPage({
                 prefill={origin && destination ? { origin, destination } : null}
                 entries={[...examples, ...demo.entries]}
                 demoDate={demoDate}
-                timezone={refs.timezone}
+                workspaceTimezone={refs.timezone}
+                timezones={timezones}
+                demoNow={demoNow}
                 tariffOnly={editor.tariffOnly}
                 onClose={() => {
                     setEditor(null);
@@ -407,6 +421,7 @@ export default function ProgrammingPage({
                                 setEditor({
                                     entry: freshDeparture(
                                         filters.date || demoDate,
+                                        defaultTimezone,
                                     ),
                                     tariffOnly: false,
                                 })
@@ -845,7 +860,7 @@ export default function ProgrammingPage({
                                 examples={examples}
                                 routes={catalog.routes}
                                 date={filters.date || demoDate}
-                                demoDate={demoDate}
+                                demoNow={demoNow}
                                 highlighted={highlighted}
                                 onOpen={(entry, tariffOnly) =>
                                     setEditor({ entry, tariffOnly })

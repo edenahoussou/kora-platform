@@ -7,6 +7,7 @@ import {
     CircleHelp,
     ClipboardCheck,
     Flag,
+    Globe2,
     Info,
     Route,
     Ticket,
@@ -41,6 +42,8 @@ import type {
 } from './one-off-demo';
 
 import { OneOffStopPicker } from './one-off-stop-picker';
+import { formatTimezoneCountry } from './timezone-utils';
+import type { Option } from './types';
 
 type Endpoints = { origin: string; destination: string };
 type Update = (patch: Partial<DemoDeparture>) => void;
@@ -92,7 +95,8 @@ export function RouteStep({
     options,
     duplicate,
     demoDate,
-    timezone,
+    workspaceTimezone,
+    timezones,
     update,
 }: {
     departure: DemoDeparture;
@@ -101,7 +105,8 @@ export function RouteStep({
     options: StopOption[];
     duplicate: DemoDeparture | undefined;
     demoDate: string;
-    timezone: string;
+    workspaceTimezone: string;
+    timezones: Option[];
     update: Update;
 }) {
     function availableStops(excluded: string[]) {
@@ -337,7 +342,7 @@ export function RouteStep({
                     </p>
                 </div>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.45fr)]">
                 <Field label="Date du départ" icon={CalendarDays} required>
                     {(id) => (
                         <Input
@@ -368,10 +373,34 @@ export function RouteStep({
                         />
                     )}
                 </Field>
+                <Field label="Fuseau horaire" icon={Globe2} required>
+                    {(id) => (
+                        <select
+                            id={id}
+                            className={selectClass}
+                            required
+                            value={departure.timezone}
+                            onChange={(event) =>
+                                update({ timezone: event.target.value })
+                            }
+                        >
+                            <option value="" disabled>
+                                Choisir un fuseau de l’UEMOA
+                            </option>
+                            {timezones.map(({ uuid, label }) => (
+                                <option key={uuid} value={uuid}>
+                                    {label}
+                                </option>
+                            ))}
+                        </select>
+                    )}
+                </Field>
             </div>
             <p className="text-xs text-muted-foreground">
-                Fuseau {timezone} · Heure simulée{' '}
-                {clockLabel(minutes(demoTime))} le {dateLabel(demoDate)}
+                Saisissez l’heure locale du point de départ. Horloge de
+                démonstration à {clockLabel(minutes(demoTime))} le{' '}
+                {dateLabel(demoDate)} (
+                {formatTimezoneCountry(workspaceTimezone)}).
             </p>
             {duplicate && (
                 <p role="status" className="rounded-lg bg-gold/10 p-3 text-sm">
@@ -506,7 +535,7 @@ export function AssignmentStep({
                                         <li key={bus.code}>
                                             {bus.code} ·{' '}
                                             {bus.conflict
-                                                ? `Affecté le ${dateLabel(bus.conflict.date)} de ${clockLabel(minutes(bus.conflict.time))} à ${arrivalLabel(bus.conflict)}`
+                                                ? `Affecté le ${dateLabel(bus.conflict.date)} de ${clockLabel(minutes(bus.conflict.time))} à ${arrivalLabel(bus.conflict)} · ${formatTimezoneCountry(bus.conflict.timezone)}`
                                                 : 'Aucune place vendable'}
                                         </li>
                                     ))}
@@ -608,7 +637,8 @@ export function ReviewStep({
                     <p className="text-sm break-words text-muted-foreground">
                         {effective.stops.join(' → ') || 'Direct'} ·{' '}
                         {dateLabel(effective.date)} à{' '}
-                        {clockLabel(minutes(effective.time))}
+                        {clockLabel(minutes(effective.time))} ·{' '}
+                        {formatTimezoneCountry(effective.timezone)}
                     </p>
                     <p className="text-sm text-muted-foreground">
                         Arrivée estimée {arrivalLabel(effective)}

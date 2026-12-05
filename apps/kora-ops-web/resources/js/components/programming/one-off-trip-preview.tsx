@@ -11,6 +11,7 @@ import {
 import { dateLabel } from '@/components/programming/shared';
 import { arrivalLabel, clockLabel, minutes } from './one-off-demo';
 import type { DemoDeparture } from './one-off-demo';
+import { formatTimezoneCountry } from './timezone-utils';
 
 export function OneOffTripPreview({
     departure,
@@ -104,6 +105,11 @@ export function OneOffTripPreview({
                             {departure.time
                                 ? ` · ${clockLabel(minutes(departure.time))}`
                                 : ' · Heure à choisir'}
+                            {departure.timezone && (
+                                <span className="mt-0.5 block font-sans font-medium text-white/75">
+                                    {formatTimezoneCountry(departure.timezone)}
+                                </span>
+                            )}
                         </dd>
                     </div>
                     <div>

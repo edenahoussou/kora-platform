@@ -543,19 +543,47 @@ function countryToFlag(countryCode: string): string {
     );
 }
 
+const UEMOA_COUNTRIES = new Set([
+    'BJ',
+    'BF',
+    'CI',
+    'GW',
+    'ML',
+    'NE',
+    'SN',
+    'TG',
+]);
+const countriesInFrench = new Intl.DisplayNames('fr', { type: 'region' });
+
+export function uemoaTimezoneOptions(timezones: string[]) {
+    return timezones
+        .filter((timezone) => UEMOA_COUNTRIES.has(TIMEZONE_COUNTRY[timezone]))
+        .map((timezone) => ({
+            uuid: timezone,
+            label: formatTimezoneCountry(timezone),
+        }))
+        .sort((first, second) => first.label.localeCompare(second.label, 'fr'));
+}
+
+export function timezoneOffsetMinutes(timezone: string, timestamp: number) {
+    const offset = new Intl.DateTimeFormat('en', {
+        timeZone: timezone,
+        timeZoneName: 'longOffset',
+    })
+        .formatToParts(timestamp)
+        .find((part) => part.type === 'timeZoneName')?.value;
+    const match = offset?.match(/^GMT([+-])([0-9]{2}):([0-9]{2})$/);
+
+    return match
+        ? (Number(match[2]) * 60 + Number(match[3])) *
+              (match[1] === '-' ? -1 : 1)
+        : 0;
+}
+
 /** Calcule l'offset UTC actuel d'un fuseau horaire IANA. */
 export function getUtcOffset(timezone: string): string {
     try {
-        const now = new Date();
-        const utcDate = new Date(
-            now.toLocaleString('en-US', { timeZone: 'UTC' }),
-        );
-        const tzDate = new Date(
-            now.toLocaleString('en-US', { timeZone: timezone }),
-        );
-        const diffMinutes = Math.round(
-            (tzDate.getTime() - utcDate.getTime()) / 60000,
-        );
+        const diffMinutes = timezoneOffsetMinutes(timezone, Date.now());
         const sign = diffMinutes >= 0 ? '+' : '-';
         const absMinutes = Math.abs(diffMinutes);
         const hours = Math.floor(absMinutes / 60);
@@ -569,6 +597,16 @@ export function getUtcOffset(timezone: string): string {
     } catch {
         return '';
     }
+}
+
+export function formatTimezoneCountry(timezone: string) {
+    const countryCode = TIMEZONE_COUNTRY[timezone];
+    const country = countryCode ? countriesInFrench.of(countryCode) : timezone;
+    const offset = getUtcOffset(timezone);
+
+    return offset
+        ? `${country ?? timezone} · ${offset}`
+        : (country ?? timezone);
 }
 
 /** Retourne le drapeau emoji associé à un fuseau horaire IANA. */

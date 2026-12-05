@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { uuid } from '@/lib/utils';
+import { timezoneOffsetMinutes } from './timezone-utils';
 import type { References } from './types';
 
 export type DemoDeparture = {
@@ -9,6 +10,7 @@ export type DemoDeparture = {
     stops: string[];
     date: string;
     time: string;
+    timezone: string;
     duration: string;
     bus: string;
     driver: string;
@@ -95,7 +97,7 @@ export const demoTime = '07:30';
 const cutoffMinutes = 15;
 const storageEvent = 'kora:one-off-demo';
 
-export function freshDeparture(date: string): DemoDeparture {
+export function freshDeparture(date: string, timezone: string): DemoDeparture {
     return {
         id: uuid(),
         origin: '',
@@ -103,6 +105,7 @@ export function freshDeparture(date: string): DemoDeparture {
         stops: [],
         date,
         time: '',
+        timezone,
         duration: '',
         bus: '',
         driver: '',
@@ -115,6 +118,7 @@ export function freshDeparture(date: string): DemoDeparture {
 
 export function demoExamples(
     date: string,
+    timezone: string,
     route: ReferenceRoute | undefined,
 ): DemoDeparture[] {
     if (!route || route.points.length < 2) {
@@ -128,6 +132,7 @@ export function demoExamples(
         stops: route.points.slice(1, -1),
         date,
         time,
+        timezone,
         duration: String(route.duration ?? 360),
         bus,
         driver: 'Chauffeur démo',
@@ -194,9 +199,20 @@ export function minutes(time: string) {
     return hours * 60 + minutes;
 }
 
-function minuteOn(date: string, time: string) {
-    // Compare wall-clock values in the same simulated operating timezone.
-    return Date.parse(date + 'T00:00:00Z') / 60000 + minutes(time);
+export function scheduledMinute({
+    date,
+    time,
+    timezone,
+}: Pick<DemoDeparture, 'date' | 'time' | 'timezone'>) {
+    const local = Date.parse(`${date}T${time}:00Z`);
+
+    if (!timezone || !Number.isFinite(local)) {
+        return Number.NaN;
+    }
+
+    const estimate = local - timezoneOffsetMinutes(timezone, local) * 60000;
+
+    return local / 60000 - timezoneOffsetMinutes(timezone, estimate);
 }
 
 export function clockLabel(total: number) {
@@ -227,17 +243,22 @@ export function busConflict(
     bus: string,
     entries: DemoDeparture[],
 ) {
-    const start = minuteOn(departure.date, departure.time);
+    const start = scheduledMinute(departure);
     const end = start + Number(departure.duration);
 
-    return entries.find(
-        (other) =>
-            other.id !== departure.id &&
-            other.state === 'published' &&
-            other.bus === bus &&
-            minuteOn(other.date, other.time) < end &&
-            minuteOn(other.date, other.time) + Number(other.duration) > start,
-    );
+    return entries.find((other) => {
+        if (
+            other.id === departure.id ||
+            other.state !== 'published' ||
+            other.bus !== bus
+        ) {
+            return false;
+        }
+
+        const otherStart = scheduledMinute(other);
+
+        return otherStart < end && otherStart + Number(other.duration) > start;
+    });
 }
 
 export function fareSegments(
@@ -283,11 +304,10 @@ export function saleClosesLabel(departure: DemoDeparture) {
 
 export function saleState(
     departure: DemoDeparture,
-    demoDate: string,
+    now: number,
     routes: StopCatalog['routes'],
 ) {
-    const now = minuteOn(demoDate, demoTime);
-    const start = minuteOn(departure.date, departure.time);
+    const start = scheduledMinute(departure);
 
     if (start <= now) {
         return 'departed';
@@ -309,7 +329,7 @@ export function saleState(
     return 'open';
 }
 
-export function useDemoDepartures(account: string) {
+export function useDemoDepartures(account: string, timezone: string) {
     const key = `kora:one-off-demo:v1:${account}`;
     function read() {
         try {
@@ -338,7 +358,12 @@ export function useDemoDepartures(account: string) {
         try {
             const data: unknown = raw ? JSON.parse(raw) : [];
 
-            return Array.isArray(data) ? data : [];
+            return Array.isArray(data)
+                ? data.map((entry: DemoDeparture) => ({
+                      ...entry,
+                      timezone: entry.timezone ?? timezone,
+                  }))
+                : [];
         } catch {
             return [];
         }
