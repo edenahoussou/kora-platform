@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import {
     arrivalLabel,
     clockLabel,
+    crewAssignments,
     minutes,
     saleState,
     scheduledMinute,
@@ -16,11 +17,13 @@ import {
     dateLabel,
 } from './shared';
 import { formatTimezoneCountry } from './timezone-utils';
+import type { References } from './types';
 
 export function OneOffPlanning({
     entries,
     examples,
     routes,
+    people,
     date,
     demoNow,
     highlighted,
@@ -30,9 +33,10 @@ export function OneOffPlanning({
     entries: DemoDeparture[];
     examples: DemoDeparture[];
     routes: StopCatalog['routes'];
+    people: References['people'];
     date: string;
     demoNow: number;
-    highlighted: string | null;
+    highlighted: { id: string; revision: number } | null;
     onOpen: (entry: DemoDeparture, tariffOnly: boolean) => void;
     onReset: () => void;
 }) {
@@ -81,6 +85,9 @@ export function OneOffPlanning({
                 {rows.map((entry) => {
                     const state = saleState(entry, demoNow, routes);
                     const example = examples.includes(entry);
+                    const crew = crewAssignments(entry.crew, people);
+                    const assigned = crew.filter(({ person }) => person).length;
+                    const isHighlighted = highlighted?.id === entry.id;
                     const status =
                         entry.state === 'draft'
                             ? 'Brouillon · hors vente'
@@ -92,15 +99,17 @@ export function OneOffPlanning({
 
                     return (
                         <li
-                            key={entry.id}
-                            ref={
-                                highlighted === entry.id ? selection : undefined
+                            key={
+                                isHighlighted
+                                    ? `${entry.id}:${highlighted.revision}`
+                                    : entry.id
                             }
+                            ref={isHighlighted ? selection : undefined}
                             tabIndex={-1}
                             className={cn(
                                 'grid items-center gap-2 rounded-xl border border-border px-3 py-2.5 sm:grid-cols-[5rem_minmax(0,1fr)_auto]',
-                                highlighted === entry.id &&
-                                    'border-gold/60 bg-gold/10',
+                                isHighlighted &&
+                                    'one-off-highlight border-gold/60',
                             )}
                         >
                             <time className="font-mono text-sm font-semibold">
@@ -116,6 +125,17 @@ export function OneOffPlanning({
                                     {arrivalLabel(entry)} ·{' '}
                                     {formatTimezoneCountry(entry.timezone)}
                                 </p>
+                                {!example && assigned > 0 && (
+                                    <p className="mt-1 text-xs break-words text-muted-foreground">
+                                        {crew
+                                            .filter(({ person }) => person)
+                                            .map(
+                                                ({ label, person }) =>
+                                                    `${label} : ${person!.label}`,
+                                            )
+                                            .join(' · ')}
+                                    </p>
+                                )}
                             </div>
                             <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                                 <div>
@@ -124,13 +144,11 @@ export function OneOffPlanning({
                                             ? 'Départ de référence'
                                             : status}
                                     </p>
-                                    {!example &&
-                                        entry.state === 'published' &&
-                                        (!entry.driver || !entry.conductor) && (
-                                            <p className="text-xs text-muted-foreground">
-                                                Équipage à compléter
-                                            </p>
-                                        )}
+                                    {!example && assigned < crew.length && (
+                                        <p className="text-xs text-muted-foreground">
+                                            Équipage à compléter
+                                        </p>
+                                    )}
                                 </div>
                                 {entry.state === 'draft' && (
                                     <Button

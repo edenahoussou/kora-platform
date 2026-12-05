@@ -4,11 +4,10 @@ import {
     Banknote,
     Bus,
     CalendarDays,
-    CircleHelp,
-    ClipboardCheck,
+    Check,
+    ChevronDown,
     Flag,
     Globe2,
-    Info,
     Route,
     Ticket,
     UsersRound,
@@ -17,11 +16,15 @@ import {
     Plus,
     Trash2,
     UserRound,
+    Wrench,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
 import {
     ProgrammingButton as Button,
     ProgrammingInput as Input,
     dateLabel,
+    crewFields,
     Field,
     SelectField,
 } from '@/components/programming/shared';
@@ -31,25 +34,74 @@ import {
     clockLabel,
     demoTime,
     minutes,
-    saleClosesLabel,
+    crewAssignments,
 } from './one-off-demo';
 import type {
     DemoDeparture,
     StopOption,
     routeFor,
     fareSegments,
-    saleState,
 } from './one-off-demo';
 
-import { OneOffStopPicker } from './one-off-stop-picker';
+import { OneOffSearchPicker, OneOffStopPicker } from './one-off-stop-picker';
 import { formatTimezoneCountry } from './timezone-utils';
-import type { Option } from './types';
+import type { Option, References } from './types';
 
 type Endpoints = { origin: string; destination: string };
 type Update = (patch: Partial<DemoDeparture>) => void;
 type BusOption = { code: string; seats: number; conflict?: DemoDeparture };
 
 const money = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+
+function StepSection({
+    title,
+    icon: Icon,
+    description,
+    action,
+    children,
+    order,
+}: {
+    title: string;
+    icon: LucideIcon;
+    description?: string;
+    action?: ReactNode;
+    children: ReactNode;
+    order?: number;
+}) {
+    return (
+        <section
+            className={cn(
+                'grid min-w-0 gap-4 rounded-xl border border-digital/15 bg-digital/5 p-3 sm:p-4 dark:bg-card',
+                order !== undefined && 'one-off-reveal',
+            )}
+            style={
+                order === undefined
+                    ? undefined
+                    : ({
+                          '--one-off-delay': `${45 * order}ms`,
+                      } as CSSProperties)
+            }
+        >
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-gold/15 text-kora dark:text-gold">
+                        <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+                    </span>
+                    <div>
+                        <h3 className="text-sm font-extrabold">{title}</h3>
+                        {description && (
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                {description}
+                            </p>
+                        )}
+                    </div>
+                </div>
+                {action}
+            </div>
+            {children}
+        </section>
+    );
+}
 
 export function RouteStep({
     departure,
@@ -96,21 +148,11 @@ export function RouteStep({
 
     return (
         <>
-            <section className="grid gap-4" aria-label="Points desservis">
-                <div>
-                    <p className="flex items-center gap-2 text-xs font-extrabold">
-                        <Route
-                            size={16}
-                            strokeWidth={1.65}
-                            className="text-kora dark:text-gold"
-                        />{' '}
-                        Points desservis
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                        Recherchez un point du réseau par son nom ou par le code
-                        d’une ligne qui le dessert.
-                    </p>
-                </div>
+            <StepSection
+                title="Desserte"
+                icon={Route}
+                description="Recherchez un point d’arrêt par son nom ou par le code d’une ligne qui le dessert."
+            >
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Point de départ" icon={MapPin} required>
                         {(id) => (
@@ -290,75 +332,70 @@ export function RouteStep({
                         </div>
                     ))}
                 </div>
-            </section>
-            <div className="flex items-start gap-2 border-t border-border pt-4">
-                <CalendarDays
-                    size={17}
-                    className="mt-0.5 shrink-0 text-kora dark:text-gold"
-                    strokeWidth={1.65}
-                />
-                <div>
-                    <p className="text-xs font-extrabold">Créneau du départ</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                        Les disponibilités du bus seront calculées sur ce
-                        créneau.
-                    </p>
+            </StepSection>
+            <StepSection
+                title="Créneau du départ"
+                icon={CalendarDays}
+                description="Les disponibilités du bus seront calculées sur ce créneau."
+            >
+                <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.45fr)]">
+                    <Field label="Date du départ" icon={CalendarDays} required>
+                        {(id) => (
+                            <Input
+                                id={id}
+                                type="date"
+                                required
+                                value={departure.date}
+                                onChange={(e) =>
+                                    update({
+                                        date: e.target.value,
+                                    })
+                                }
+                            />
+                        )}
+                    </Field>
+                    <Field label="Heure de départ" icon={Clock3} required>
+                        {(id) => (
+                            <Input
+                                id={id}
+                                type="time"
+                                required
+                                value={departure.time}
+                                onChange={(e) =>
+                                    update({
+                                        time: e.target.value,
+                                    })
+                                }
+                            />
+                        )}
+                    </Field>
+                    <SelectField
+                        label="Fuseau horaire"
+                        icon={Globe2}
+                        required
+                        empty="Choisir un fuseau du corridor KORA"
+                        value={departure.timezone}
+                        options={timezones}
+                        onChange={(timezone) => update({ timezone })}
+                    />
                 </div>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.45fr)]">
-                <Field label="Date du départ" icon={CalendarDays} required>
-                    {(id) => (
-                        <Input
-                            id={id}
-                            type="date"
-                            required
-                            value={departure.date}
-                            onChange={(e) =>
-                                update({
-                                    date: e.target.value,
-                                })
-                            }
-                        />
-                    )}
-                </Field>
-                <Field label="Heure de départ" icon={Clock3} required>
-                    {(id) => (
-                        <Input
-                            id={id}
-                            type="time"
-                            required
-                            value={departure.time}
-                            onChange={(e) =>
-                                update({
-                                    time: e.target.value,
-                                })
-                            }
-                        />
-                    )}
-                </Field>
-                <SelectField
-                    label="Fuseau horaire"
-                    icon={Globe2}
-                    required
-                    empty="Choisir un fuseau du corridor KORA"
-                    value={departure.timezone}
-                    options={timezones}
-                    onChange={(timezone) => update({ timezone })}
-                />
-            </div>
-            <p className="text-xs text-muted-foreground">
-                Saisissez l’heure locale du point de départ. Horloge de
-                démonstration à {clockLabel(minutes(demoTime))} le{' '}
-                {dateLabel(demoDate)} (
-                {formatTimezoneCountry(workspaceTimezone)}).
-            </p>
-            {duplicate && (
-                <p role="status" className="rounded-lg bg-gold/10 p-3 text-sm">
-                    Un départ est déjà prévu à cette heure avec le bus{' '}
-                    {duplicate.bus}. Vous pouvez ajouter un renfort avec un
-                    autre bus.
+                <p className="text-xs text-muted-foreground">
+                    Saisissez l’heure locale du point de départ. Horloge de
+                    démonstration à {clockLabel(minutes(demoTime))} le{' '}
+                    {dateLabel(demoDate)} (
+                    {formatTimezoneCountry(workspaceTimezone)}).
                 </p>
-            )}
+                {duplicate && (
+                    <p
+                        role="status"
+                        className="rounded-lg bg-gold/10 p-3 text-sm"
+                    >
+                        Un départ est déjà prévu à cette heure avec le bus{' '}
+                        {duplicate.bus}. Vous pouvez ajouter un renfort avec un
+                        autre bus.
+                    </p>
+                )}
+            </StepSection>
         </>
     );
 }
@@ -370,6 +407,7 @@ export function AssignmentStep({
     buses,
     available,
     chosen,
+    people,
     update,
 }: {
     departure: DemoDeparture;
@@ -378,345 +416,399 @@ export function AssignmentStep({
     buses: BusOption[];
     available: BusOption[];
     chosen: BusOption | undefined;
+    people: References['people'];
     update: Update;
 }) {
+    const assignments = crewAssignments(departure.crew, people);
+    const assigned = assignments.filter(({ person }) => person).length;
+    const unavailable = buses.filter((bus) => bus.conflict || !bus.seats);
+
     return (
         <>
-            <div className="flex items-start gap-3 rounded-xl border border-digital/20 bg-digital/6 p-3.5">
-                <Info
-                    size={18}
-                    className="mt-0.5 shrink-0 text-digital dark:text-gold"
-                    strokeWidth={1.65}
-                />
-                <div>
-                    <p className="text-sm font-bold">
-                        Vérifier le créneau du bus
-                    </p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                        La durée permet de détecter les affectations qui se
-                        chevauchent. Ajustez-la selon le trajet prévu.
-                    </p>
-                </div>
-            </div>
-            <Field label="Durée estimée (minutes)" icon={Clock3} required>
-                {(id) => (
-                    <Input
-                        id={id}
+            <StepSection
+                title="Bus et créneau"
+                icon={Bus}
+                description="Ajustez la durée estimée pour vérifier les disponibilités."
+            >
+                <div className="max-w-64">
+                    <Field
+                        label="Durée estimée (minutes)"
+                        icon={Clock3}
                         required
-                        type="number"
-                        min={1}
-                        max={4320}
-                        step={1}
-                        value={departure.duration || suggestedDuration || ''}
-                        onChange={(e) =>
-                            update({
-                                duration: e.target.value,
-                            })
-                        }
-                    />
-                )}
-            </Field>
-            <fieldset className="grid gap-2">
-                <legend className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
-                    <Bus
-                        className="size-4 text-muted-foreground"
-                        strokeWidth={1.5}
-                    />{' '}
-                    Bus disponible{' '}
-                    <span className="text-destructive" aria-hidden="true">
-                        *
-                    </span>
-                </legend>
-                {!validBuses && (
-                    <p className="text-sm text-muted-foreground">
-                        Renseignez la durée pour vérifier le créneau du bus.
-                    </p>
-                )}
-                {validBuses && !available.length && (
-                    <p className="text-sm">
-                        Aucun bus disponible. Modifiez l’horaire ou enregistrez
-                        le brouillon.
-                    </p>
-                )}
-                {validBuses &&
-                    available.map((bus) => (
-                        <label
-                            key={bus.code}
-                            className={cn(
-                                'flex cursor-pointer items-center gap-3 rounded-xl border border-border px-3.5 py-3 text-sm',
-                                bus.code === departure.bus &&
-                                    'border-gold/50 bg-gold/10',
-                            )}
+                    >
+                        <Input
+                            required
+                            type="number"
+                            min={1}
+                            max={4320}
+                            step={1}
+                            value={
+                                departure.duration || suggestedDuration || ''
+                            }
+                            onChange={(e) =>
+                                update({ duration: e.target.value })
+                            }
+                        />
+                    </Field>
+                </div>
+                <fieldset className="grid gap-2.5">
+                    <legend className="mb-2 flex items-center gap-1.5 text-xs font-bold">
+                        Bus disponible{' '}
+                        <span className="text-destructive" aria-hidden="true">
+                            *
+                        </span>
+                    </legend>
+                    {!validBuses && (
+                        <p className="text-xs text-muted-foreground">
+                            Renseignez la durée pour vérifier le créneau du bus.
+                        </p>
+                    )}
+                    {validBuses && !available.length && (
+                        <p
+                            role="status"
+                            className="rounded-lg border border-gold/25 bg-gold/10 p-3 text-sm"
                         >
-                            <input
-                                type="radio"
-                                name="one-off-bus"
-                                required
-                                checked={bus.code === departure.bus}
-                                onChange={() =>
-                                    update({
-                                        bus: bus.code,
-                                    })
-                                }
-                                className="accent-gold"
-                            />
-                            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-digital/10 text-kora dark:text-gold">
-                                <Bus size={18} strokeWidth={1.65} />
-                            </span>
-                            <strong>{bus.code}</strong>
-                            <span className="ml-auto text-right text-xs text-muted-foreground sm:text-sm">
-                                {bus.seats} places vendables
-                            </span>
-                        </label>
-                    ))}
-                {validBuses &&
-                    buses.some((bus) => bus.conflict || !bus.seats) && (
-                        <details
-                            open={chosen ? undefined : true}
-                            className="rounded-xl border border-border p-3 text-sm"
-                        >
-                            <summary className="cursor-pointer font-semibold">
-                                Indisponibles
+                            Aucun bus disponible. Modifiez l’horaire ou
+                            enregistrez le brouillon.
+                        </p>
+                    )}
+                    {validBuses &&
+                        available.map((bus) => {
+                            const selected = departure.bus === bus.code;
+
+                            return (
+                                <label
+                                    key={bus.code}
+                                    className={cn(
+                                        'one-off-bus group flex min-w-0 cursor-pointer flex-wrap items-center gap-2.5 rounded-xl border bg-card px-3 py-2.5 focus-within:ring-2 focus-within:ring-gold',
+                                        selected
+                                            ? 'border-gold bg-gold/12'
+                                            : 'border-border hover:border-gold/60',
+                                    )}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="one-off-bus"
+                                        required
+                                        checked={selected}
+                                        onChange={() =>
+                                            update({ bus: bus.code })
+                                        }
+                                        className="accent-gold"
+                                    />
+                                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-digital/10 text-kora dark:text-gold">
+                                        <Bus
+                                            size={18}
+                                            className="one-off-bus-icon"
+                                            aria-hidden="true"
+                                        />
+                                    </span>
+                                    <span className="grid gap-0.5">
+                                        <strong className="text-sm">
+                                            {bus.code}
+                                        </strong>
+                                        <span className="text-xs text-muted-foreground">
+                                            {bus.seats} places vendables
+                                        </span>
+                                    </span>
+                                    {selected && (
+                                        <span className="one-off-pop ml-auto inline-flex items-center gap-1 text-xs font-semibold text-kora dark:text-gold">
+                                            <Check size={15} /> Sélectionné
+                                        </span>
+                                    )}
+                                </label>
+                            );
+                        })}
+                    {validBuses && unavailable.length > 0 && (
+                        <details className="group rounded-xl border border-border bg-card text-xs">
+                            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3 font-semibold">
+                                Bus indisponibles · {unavailable.length}
+                                <ChevronDown
+                                    size={14}
+                                    className="group-open:rotate-180 motion-safe:transition-transform"
+                                />
                             </summary>
-                            <ul className="mt-2 grid gap-2 text-muted-foreground">
-                                {buses
-                                    .filter((bus) => bus.conflict || !bus.seats)
-                                    .map((bus) => (
-                                        <li key={bus.code}>
-                                            {bus.code} ·{' '}
-                                            {bus.conflict
-                                                ? `Affecté le ${dateLabel(bus.conflict.date)} de ${clockLabel(minutes(bus.conflict.time))} à ${arrivalLabel(bus.conflict)} · ${formatTimezoneCountry(bus.conflict.timezone)}`
-                                                : 'Aucune place vendable'}
-                                        </li>
-                                    ))}
+                            <ul className="one-off-pop grid gap-2 border-t border-border p-3 text-muted-foreground">
+                                {unavailable.map((bus) => (
+                                    <li key={bus.code}>
+                                        <strong className="text-foreground">
+                                            {bus.code}
+                                        </strong>{' '}
+                                        ·{' '}
+                                        {bus.conflict
+                                            ? `Affecté le ${dateLabel(bus.conflict.date)} de ${clockLabel(minutes(bus.conflict.time))} à ${arrivalLabel(bus.conflict)} · ${formatTimezoneCountry(bus.conflict.timezone)}`
+                                            : 'Aucune place vendable'}
+                                    </li>
+                                ))}
                             </ul>
                         </details>
                     )}
-                {validBuses && departure.bus && !chosen && (
-                    <p role="status" className="text-sm text-destructive">
-                        Le bus {departure.bus} sélectionné est indisponible pour
-                        ce créneau. Choisissez un autre bus.
-                    </p>
-                )}
-            </fieldset>
-            <div className="border-t border-border pt-4">
-                <p className="flex items-center gap-2 text-xs font-extrabold">
-                    <UsersRound
-                        size={17}
-                        strokeWidth={1.65}
-                        className="text-kora dark:text-gold"
-                    />{' '}
-                    Équipage
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                    Vous pouvez publier avec un bus et compléter l’équipage
-                    ensuite.
-                </p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-                <SelectField
-                    label="Chauffeur (facultatif)"
-                    icon={UserRound}
-                    empty="À affecter"
-                    value={departure.driver}
-                    options={[
-                        { uuid: 'Chauffeur démo', label: 'Chauffeur démo' },
-                    ]}
-                    onChange={(driver) => update({ driver })}
-                />
-                <SelectField
-                    label="Convoyeur (facultatif)"
-                    icon={UserRound}
-                    empty="À affecter"
-                    value={departure.conductor}
-                    options={[
-                        { uuid: 'Convoyeur démo', label: 'Convoyeur démo' },
-                    ]}
-                    onChange={(conductor) => update({ conductor })}
-                />
-            </div>
-        </>
-    );
-}
-
-export function ReviewStep({
-    effective,
-    chosen,
-    tariffOnly,
-    checkSale,
-    segments,
-    pricedSegments,
-    departure,
-    update,
-    go,
-}: {
-    effective: DemoDeparture;
-    chosen: BusOption | undefined;
-    tariffOnly: boolean;
-    checkSale: ReturnType<typeof saleState>;
-    segments: ReturnType<typeof fareSegments>;
-    pricedSegments: ReturnType<typeof fareSegments>;
-    departure: DemoDeparture;
-    update: Update;
-    go: (step: number) => void;
-}) {
-    return (
-        <>
-            <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-digital/20 bg-digital/6 p-4">
-                    <p className="mb-2 flex items-center gap-2 text-xs font-bold text-muted-foreground">
-                        <Route size={16} strokeWidth={1.65} /> Trajet prévu
-                    </p>
-                    <p className="font-semibold break-words">
-                        {effective.origin} → {effective.destination}
-                    </p>
-                    <p className="text-sm break-words text-muted-foreground">
-                        {effective.stops.join(' → ') || 'Direct'} ·{' '}
-                        {dateLabel(effective.date)} à{' '}
-                        {clockLabel(minutes(effective.time))} ·{' '}
-                        {formatTimezoneCountry(effective.timezone)}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                        Arrivée estimée {arrivalLabel(effective)}
-                    </p>
-                    {!tariffOnly && (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => go(0)}
+                    {validBuses && departure.bus && !chosen && (
+                        <p
+                            role="status"
+                            className="text-xs font-semibold text-destructive"
                         >
-                            Modifier le trajet
-                        </Button>
-                    )}
-                </div>
-                <div className="rounded-xl border border-gold/25 bg-gold/8 p-4">
-                    <p className="mb-2 flex items-center gap-2 text-xs font-bold text-muted-foreground">
-                        <Bus size={16} strokeWidth={1.65} /> Affectations
-                    </p>
-                    <p className="font-semibold">
-                        Bus {effective.bus}
-                        {chosen && ` · ${chosen.seats} places vendables`}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                        {!effective.driver || !effective.conductor
-                            ? 'Équipage à compléter'
-                            : `${effective.driver} · ${effective.conductor}`}
-                    </p>
-                    {!tariffOnly && (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => go(1)}
-                        >
-                            Modifier les affectations
-                        </Button>
-                    )}
-                </div>
-            </div>
-            <div className="grid gap-3">
-                <p className="flex items-center gap-2 text-xs font-extrabold">
-                    <Ticket
-                        size={17}
-                        strokeWidth={1.65}
-                        className="text-kora dark:text-gold"
-                    />{' '}
-                    Vente de billets
-                </p>
-                <div
-                    role="status"
-                    className={cn(
-                        'rounded-xl border p-3.5 text-sm',
-                        checkSale === 'open'
-                            ? 'border-emerald-500/25 bg-emerald-500/8'
-                            : 'border-gold/30 bg-gold/10',
-                    )}
-                >
-                    <p className="mb-1 flex items-center gap-2 font-bold">
-                        {checkSale === 'open' ? (
-                            <ClipboardCheck size={17} strokeWidth={1.65} />
-                        ) : (
-                            <CircleHelp size={17} strokeWidth={1.65} />
-                        )}
-                        {checkSale === 'open'
-                            ? 'Vente disponible à la publication'
-                            : 'Publication hors vente'}
-                    </p>
-                    {checkSale === 'open' &&
-                        (tariffOnly
-                            ? 'L’enregistrement ouvrira la vente pour les trajets tarifés.'
-                            : 'La publication ouvrira la vente pour les trajets tarifés.')}
-                    {checkSale === 'missing' &&
-                        'Tarif à définir. Vous pouvez renseigner un prix ou publier hors vente.'}
-                    {checkSale === 'closed' &&
-                        `La vente est fermée depuis ${saleClosesLabel(effective)}. ${tariffOnly ? 'Le tarif pourra être enregistré.' : 'Vous pouvez publier pour l’exploitation.'}`}
-                    {checkSale === 'departed' &&
-                        'L’heure de départ est passée.'}
-                    {checkSale === 'open' && (
-                        <p className="mt-1 text-muted-foreground">
-                            Fin de vente à {saleClosesLabel(effective)} ·{' '}
-                            {pricedSegments.length} sur {segments.length}{' '}
-                            trajets tarifés
+                            Le bus {departure.bus} est indisponible sur ce
+                            créneau. Sélectionnez un autre bus.
                         </p>
                     )}
-                </div>
-                {segments.filter(
-                    (segment) => segment.price !== null && !segment.entered,
-                ).length > 0 && (
-                    <ul className="grid gap-1 text-sm text-muted-foreground">
-                        {segments
-                            .filter(
-                                (segment) =>
-                                    segment.price !== null && !segment.entered,
-                            )
-                            .map(({ key, origin, destination, price }) => (
-                                <li key={key}>
-                                    {origin} → {destination} ·{' '}
-                                    {money.format(price!)} FCFA
-                                </li>
-                            ))}
-                    </ul>
-                )}
-                {segments.some(
-                    (segment) => segment.price === null || segment.entered,
-                ) && (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        {segments
-                            .filter(
-                                (segment) =>
-                                    segment.price === null || segment.entered,
-                            )
-                            .map(({ key, origin, destination, entered }) => (
-                                <Field
-                                    key={key}
-                                    label={`Prix ${origin} → ${destination} (FCFA)`}
-                                    icon={Banknote}
-                                >
+                </fieldset>
+            </StepSection>
+            <StepSection
+                title="Équipage"
+                icon={UsersRound}
+                description="Recherchez une personne par nom ou prénom. Les quatre postes sont facultatifs."
+                action={
+                    <span className="rounded-md bg-gold/15 px-2 py-1 text-xs font-bold text-kora dark:text-gold">
+                        {assigned} sur {crewFields.length} affectés
+                    </span>
+                }
+            >
+                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                    {crewFields.map(({ key, label, role }, index) => {
+                        const uuid = departure.crew[key] ?? '';
+                        const assignment = assignments[index];
+                        const Icon = role === 'mechanic' ? Wrench : UserRound;
+                        const otherUuids = crewFields
+                            .filter((other) => other.key !== key)
+                            .map((other) => departure.crew[other.key]);
+                        const options = people
+                            .filter((person) => person.roles.includes(role))
+                            .map((person) => ({
+                                value: person.uuid,
+                                label: person.label,
+                                disabled: otherUuids.includes(person.uuid),
+                                detail: otherUuids.includes(person.uuid)
+                                    ? 'Déjà affecté à un autre poste'
+                                    : undefined,
+                            }));
+
+                        return (
+                            <div
+                                key={key}
+                                className={cn(
+                                    'grid min-w-0 gap-2 rounded-xl border bg-card p-3',
+                                    assignment.person
+                                        ? 'border-gold/55'
+                                        : 'border-border',
+                                )}
+                            >
+                                <Field label={label} icon={Icon}>
                                     {(id) => (
-                                        <Input
+                                        <OneOffSearchPicker
                                             id={id}
-                                            type="number"
-                                            min={1}
-                                            max={999999999}
-                                            step={1}
-                                            value={entered ?? ''}
-                                            placeholder="Tarif ponctuel"
-                                            onChange={(e) =>
+                                            value={uuid}
+                                            options={options}
+                                            placeholder="Rechercher une personne"
+                                            listLabel={label}
+                                            icon={Icon}
+                                            onSelect={(value) =>
                                                 update({
-                                                    prices: {
-                                                        ...departure.prices,
-                                                        [key]: e.target.value,
+                                                    crew: {
+                                                        ...departure.crew,
+                                                        [key]: value || null,
                                                     },
                                                 })
                                             }
                                         />
                                     )}
                                 </Field>
-                            ))}
+                                {assignment.person && (
+                                    <span
+                                        key={uuid}
+                                        className="one-off-pop inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400"
+                                    >
+                                        <Check size={14} /> Affecté
+                                    </span>
+                                )}
+                                {assignment.invalid && (
+                                    <p
+                                        role="status"
+                                        className="text-xs text-destructive"
+                                    >
+                                        Cette personne n’est plus admissible.
+                                        Effacez l’affectation ou choisissez une
+                                        autre personne.
+                                    </p>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            </StepSection>
+        </>
+    );
+}
+
+export function ReviewStep({
+    departure,
+    chosen,
+    tariffOnly,
+    segments,
+    people,
+    update,
+    go,
+}: {
+    departure: DemoDeparture;
+    chosen: BusOption | undefined;
+    tariffOnly: boolean;
+    segments: ReturnType<typeof fareSegments>;
+    people: References['people'];
+    update: Update;
+    go: (step: number) => void;
+}) {
+    const crew = crewAssignments(departure.crew, people);
+    const existingPrices = segments.filter(
+        (segment) => segment.price !== null && !segment.entered,
+    );
+    const editablePrices = segments.filter(
+        (segment) => segment.price === null || segment.entered,
+    );
+
+    return (
+        <>
+            <StepSection
+                order={0}
+                title="Trajet et horaire"
+                icon={Route}
+                action={
+                    !tariffOnly && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => go(0)}
+                        >
+                            Modifier le trajet
+                        </Button>
+                    )
+                }
+            >
+                <p className="text-base font-extrabold break-words">
+                    {departure.origin} → {departure.destination}
+                </p>
+                <dl className="grid gap-2 text-xs sm:grid-cols-2">
+                    <div>
+                        <dt className="text-muted-foreground">Desserte</dt>
+                        <dd className="mt-1 font-semibold break-words">
+                            {departure.stops.join(' → ') || 'Direct'}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-muted-foreground">
+                            Départ et arrivée estimée
+                        </dt>
+                        <dd className="mt-1 font-semibold">
+                            {dateLabel(departure.date)} ·{' '}
+                            {clockLabel(minutes(departure.time))} →{' '}
+                            {arrivalLabel(departure)}
+                        </dd>
+                        <dd className="text-muted-foreground">
+                            {formatTimezoneCountry(departure.timezone)}
+                        </dd>
+                    </div>
+                </dl>
+            </StepSection>
+            <StepSection
+                order={1}
+                title="Bus et équipage"
+                icon={Bus}
+                action={
+                    !tariffOnly && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => go(1)}
+                        >
+                            Modifier les affectations
+                        </Button>
+                    )
+                }
+            >
+                <p className="text-sm font-extrabold">
+                    Bus {departure.bus}
+                    {chosen && ` · ${chosen.seats} places vendables`}
+                </p>
+                <dl className="grid gap-2 sm:grid-cols-2">
+                    {crew.map(({ key, label, person, invalid }) => (
+                        <div
+                            key={key}
+                            className="rounded-lg border border-border bg-card p-2.5"
+                        >
+                            <dt className="text-xs text-muted-foreground">
+                                {label}
+                            </dt>
+                            <dd className="mt-0.5 flex items-start gap-1.5 text-xs font-semibold break-words">
+                                {person && (
+                                    <Check
+                                        size={14}
+                                        className="shrink-0 text-emerald-600 dark:text-emerald-400"
+                                        aria-hidden="true"
+                                    />
+                                )}
+                                <span className="min-w-0">
+                                    {person?.label ??
+                                        (invalid
+                                            ? 'Affectation à corriger'
+                                            : 'À affecter')}
+                                </span>
+                            </dd>
+                        </div>
+                    ))}
+                </dl>
+            </StepSection>
+            <StepSection order={2} title="Tarifs par trajet" icon={Ticket}>
+                {existingPrices.length > 0 && (
+                    <ul className="divide-y divide-border rounded-lg border border-border bg-card px-3">
+                        {existingPrices.map(
+                            ({ key, origin, destination, price }) => (
+                                <li
+                                    key={key}
+                                    className="flex items-baseline justify-between gap-3 py-2 text-xs"
+                                >
+                                    <span className="min-w-0 break-words">
+                                        {origin} → {destination}
+                                    </span>
+                                    <strong className="shrink-0 tabular-nums">
+                                        {money.format(price!)} FCFA
+                                    </strong>
+                                </li>
+                            ),
+                        )}
+                    </ul>
+                )}
+                {editablePrices.length > 0 && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        {editablePrices.map(
+                            ({ key, origin, destination, entered }) => (
+                                <Field
+                                    key={key}
+                                    label={`Prix ${origin} → ${destination} (FCFA)`}
+                                    icon={Banknote}
+                                >
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        max={999999999}
+                                        step={1}
+                                        value={entered ?? ''}
+                                        placeholder="Tarif ponctuel"
+                                        onChange={(event) =>
+                                            update({
+                                                prices: {
+                                                    ...departure.prices,
+                                                    [key]: event.target.value,
+                                                },
+                                            })
+                                        }
+                                    />
+                                </Field>
+                            ),
+                        )}
                     </div>
                 )}
-            </div>
+            </StepSection>
         </>
     );
 }

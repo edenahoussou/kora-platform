@@ -38,6 +38,7 @@ export function EditorSteps({
     onStep,
     lastEnabled = steps.length - 1,
     className,
+    animated = false,
 }: {
     steps: string[];
     descriptions: string[];
@@ -45,15 +46,30 @@ export function EditorSteps({
     onStep: (step: number) => void;
     lastEnabled?: number;
     className: string;
+    animated?: boolean;
 }) {
     return (
         <nav
             aria-label="Étapes de création"
             className={cn(
-                'grid grid-cols-1 gap-2 rounded-2xl border border-border bg-card p-2',
+                'relative grid grid-cols-1 gap-2 rounded-2xl border border-border bg-card p-2',
                 className,
             )}
         >
+            {animated && (
+                <div
+                    className="pointer-events-none absolute inset-x-2 bottom-0 hidden h-0.5 sm:block"
+                    aria-hidden="true"
+                >
+                    <div
+                        className="h-full rounded-full bg-gold motion-safe:transition-transform motion-safe:duration-[220ms] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]"
+                        style={{
+                            width: `${100 / steps.length}%`,
+                            transform: `translateX(${step * 100}%)`,
+                        }}
+                    />
+                </div>
+            )}
             {steps.map((label, index) => (
                 <button
                     key={label}
@@ -80,7 +96,11 @@ export function EditorSteps({
                         )}
                     >
                         {step > index ? (
-                            <Check size={14} strokeWidth={3} />
+                            <Check
+                                size={14}
+                                strokeWidth={3}
+                                className={animated ? 'one-off-pop' : undefined}
+                            />
                         ) : (
                             index + 1
                         )}
@@ -150,7 +170,10 @@ export function EditorActions({
     children: ReactNode;
 }) {
     return (
-        <footer className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card/95 p-4 shadow-[0_8px_30px_rgba(0,29,78,0.12)] backdrop-blur">
+        <footer
+            data-editor-actions
+            className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card/95 p-4 shadow-[0_8px_30px_rgba(0,29,78,0.12)] backdrop-blur"
+        >
             <span className="text-xs font-semibold text-muted-foreground">
                 {status}
             </span>

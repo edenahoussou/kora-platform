@@ -30,6 +30,7 @@ import {
     useDemoDepartures,
 } from '@/components/programming/one-off-demo';
 import type { DemoDeparture } from '@/components/programming/one-off-demo';
+import '@/components/programming/one-off-motion.css';
 import { OneOffEditor } from '@/components/programming/one-off-editor';
 import { OneOffPlanning } from '@/components/programming/one-off-planning';
 import { PlanningCalendar } from '@/components/programming/planning-calendar';
@@ -145,7 +146,10 @@ export default function ProgrammingPage({
         entry: DemoDeparture;
         tariffOnly: boolean;
     } | null>(null);
-    const [highlighted, setHighlighted] = useState<string | null>(null);
+    const [highlighted, setHighlighted] = useState<{
+        id: string;
+        revision: number;
+    } | null>(null);
     const demoButton = useRef<HTMLButtonElement>(null);
     const demoDate = new Intl.DateTimeFormat('sv-SE', {
         timeZone: refs.timezone,
@@ -355,6 +359,7 @@ export default function ProgrammingPage({
                 key={editor.entry.id}
                 initial={editor.entry}
                 catalog={catalog}
+                people={refs.people}
                 prefill={origin && destination ? { origin, destination } : null}
                 entries={[...examples, ...demo.entries]}
                 demoDate={demoDate}
@@ -369,7 +374,10 @@ export default function ProgrammingPage({
                 onSave={(entry) => {
                     demo.save(entry);
                     setEditor(null);
-                    setHighlighted(entry.id);
+                    setHighlighted((previous) => ({
+                        id: entry.id,
+                        revision: (previous?.revision ?? 0) + 1,
+                    }));
                     navigate({
                         tab: 'planning',
                         date: entry.date,
@@ -859,6 +867,7 @@ export default function ProgrammingPage({
                                 entries={demo.entries}
                                 examples={examples}
                                 routes={catalog.routes}
+                                people={refs.people}
                                 date={filters.date || demoDate}
                                 demoNow={demoNow}
                                 highlighted={highlighted}

@@ -18,9 +18,9 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
 import {
     busConflict,
+    crewAssignments,
     demoBuses,
     fareSegments,
     hasDuration,
@@ -31,8 +31,8 @@ import {
 } from './one-off-demo';
 import type { DemoDeparture, StopCatalog } from './one-off-demo';
 import { AssignmentStep, ReviewStep, RouteStep } from './one-off-steps';
-import { OneOffTripPreview } from './one-off-trip-preview';
-import type { Option } from './types';
+import { OneOffSalePreview, OneOffTripPreview } from './one-off-trip-preview';
+import type { Option, References } from './types';
 
 const steps = ['Trajet et horaire', 'Bus et équipage', 'Vérification'];
 const stepDescriptions = [
@@ -44,6 +44,7 @@ const stepDescriptions = [
 export function OneOffEditor({
     initial,
     catalog,
+    people,
     prefill,
     entries,
     demoDate,
@@ -56,6 +57,7 @@ export function OneOffEditor({
 }: {
     initial: DemoDeparture;
     catalog: StopCatalog;
+    people: References['people'];
     prefill: { origin: string; destination: string } | null;
     entries: DemoDeparture[];
     demoDate: string;
@@ -90,6 +92,7 @@ export function OneOffEditor({
                 ? 2
                 : 1,
     );
+    const [direction, setDirection] = useState<'forward' | 'back'>('forward');
     const formId = useId();
     const [exit, setExit] = useState(false);
     const [error, setError] = useState('');
@@ -157,6 +160,12 @@ export function OneOffEditor({
     const available = buses.filter((bus) => bus.seats > 0 && !bus.conflict);
     const chosen = available.find((bus) => bus.code === departure.bus);
     const validBuses = hasDuration(effective) && timed;
+    const crew = crewAssignments(effective.crew, people);
+    const assigned = crew.filter(({ person }) => person).length;
+    const crewIds = Object.values(effective.crew).filter(Boolean);
+    const invalidCrew =
+        crew.some(({ invalid }) => invalid) ||
+        new Set(crewIds).size !== crewIds.length;
     const checkSale = saleState(
         { ...effective, heldForFare: false },
         demoNow,
@@ -207,6 +216,7 @@ export function OneOffEditor({
 
     function go(next: number) {
         setError('');
+        setDirection(next < step ? 'back' : 'forward');
         setStep(next);
     }
 
@@ -264,6 +274,14 @@ export function OneOffEditor({
             return;
         }
 
+        if (!tariffOnly && invalidCrew) {
+            setError(
+                'Vérifiez les affectations de l’équipage avant de poursuivre.',
+            );
+
+            return;
+        }
+
         if (step === 1) {
             go(2);
 
@@ -282,7 +300,7 @@ export function OneOffEditor({
     }
 
     return (
-        <div className="grid w-full gap-6 pb-24">
+        <div data-one-off-editor className="grid w-full gap-6 pb-24">
             <Head
                 title={
                     tariffOnly
@@ -336,16 +354,12 @@ export function OneOffEditor({
                     step={step}
                     onStep={go}
                     lastEnabled={step}
+                    animated
                     className="sm:grid-cols-3"
                 />
             )}
-            <div
-                className={cn(
-                    'grid items-start gap-6',
-                    step < 2 && 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]',
-                )}
-            >
-                <Surface className="grid min-w-0 gap-6">
+            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                <Surface className="grid min-w-0 gap-6 border-digital/15 bg-mist">
                     <EditorStepHeading
                         title={tariffOnly ? 'Tarifs du départ' : steps[step]}
                         description={
@@ -371,7 +385,8 @@ export function OneOffEditor({
                         id={formId}
                         onSubmit={advance}
                         key={step}
-                        className="grid gap-6"
+                        data-direction={direction}
+                        className="one-off-step-enter grid gap-4"
                     >
                         {step === 0 && (
                             <RouteStep
@@ -394,18 +409,17 @@ export function OneOffEditor({
                                 buses={buses}
                                 available={available}
                                 chosen={chosen}
+                                people={people}
                                 update={update}
                             />
                         )}
                         {step === 2 && (
                             <ReviewStep
-                                effective={effective}
+                                departure={effective}
                                 chosen={chosen}
                                 tariffOnly={tariffOnly}
-                                checkSale={checkSale}
                                 segments={segments}
-                                pricedSegments={pricedSegments}
-                                departure={departure}
+                                people={people}
                                 update={update}
                                 go={go}
                             />
@@ -420,7 +434,21 @@ export function OneOffEditor({
                         )}
                     </form>
                 </Surface>
-                {step < 2 && <OneOffTripPreview departure={effective} />}
+                {step < 2 ? (
+                    <OneOffTripPreview
+                        departure={effective}
+                        busSeats={step === 1 ? chosen?.seats : undefined}
+                        assigned={step === 1 ? assigned : undefined}
+                    />
+                ) : (
+                    <OneOffSalePreview
+                        departure={effective}
+                        state={checkSale}
+                        pricedCount={pricedSegments.length}
+                        segmentsCount={segments.length}
+                        tariffOnly={tariffOnly}
+                    />
+                )}
             </div>
             <EditorActions
                 status={dirty ? 'Modifications en cours' : 'Mode démonstration'}

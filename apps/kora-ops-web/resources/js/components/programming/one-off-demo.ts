@@ -1,7 +1,33 @@
 import { useSyncExternalStore } from 'react';
+import { crewFields } from '@/components/programming/shared';
 import { uuid } from '@/lib/utils';
 import { timezoneOffsetMinutes } from './timezone-utils';
 import type { References } from './types';
+
+export type DemoCrew = Record<
+    (typeof crewFields)[number]['key'],
+    string | null
+>;
+
+const emptyCrew: DemoCrew = {
+    driver_uuid: null,
+    secondary_driver_uuid: null,
+    conductor_uuid: null,
+    mechanic_uuid: null,
+};
+
+export function crewAssignments(crew: DemoCrew, people: References['people']) {
+    return crewFields.map(({ key, label, role }) => {
+        const uuid = crew[key];
+        const person = uuid
+            ? people.find(
+                  (entry) => entry.uuid === uuid && entry.roles.includes(role),
+              )
+            : undefined;
+
+        return { key, label, person, invalid: Boolean(uuid && !person) };
+    });
+}
 
 export type DemoDeparture = {
     id: string;
@@ -13,8 +39,7 @@ export type DemoDeparture = {
     timezone: string;
     duration: string;
     bus: string;
-    driver: string;
-    conductor: string;
+    crew: DemoCrew;
     prices: Record<string, string>;
     state: 'draft' | 'published';
     heldForFare: boolean;
@@ -108,8 +133,7 @@ export function freshDeparture(date: string, timezone: string): DemoDeparture {
         timezone,
         duration: '',
         bus: '',
-        driver: '',
-        conductor: '',
+        crew: { ...emptyCrew },
         prices: {},
         state: 'draft',
         heldForFare: false,
@@ -135,8 +159,7 @@ export function demoExamples(
         timezone,
         duration: String(route.duration ?? 360),
         bus,
-        driver: 'Chauffeur démo',
-        conductor: 'Convoyeur démo',
+        crew: { ...emptyCrew },
         prices: {},
         state: 'published',
         heldForFare: false,
@@ -362,6 +385,7 @@ export function useDemoDepartures(account: string, timezone: string) {
                 ? data.map((entry: DemoDeparture) => ({
                       ...entry,
                       timezone: entry.timezone ?? timezone,
+                      crew: { ...emptyCrew, ...entry.crew },
                   }))
                 : [];
         } catch {

@@ -1,10 +1,32 @@
-import { CalendarClock, Clock3, Flag, MapPin } from 'lucide-react';
+import {
+    BusFront,
+    CalendarClock,
+    Clock3,
+    Flag,
+    MapPin,
+    Ticket,
+    UsersRound,
+} from 'lucide-react';
 import { Surface, dateLabel } from '@/components/programming/shared';
-import { arrivalLabel, clockLabel, minutes } from './one-off-demo';
-import type { DemoDeparture } from './one-off-demo';
+import { crewFields } from '@/components/programming/shared';
+import {
+    arrivalLabel,
+    clockLabel,
+    minutes,
+    saleClosesLabel,
+} from './one-off-demo';
+import type { DemoDeparture, saleState } from './one-off-demo';
 import { formatTimezoneCountry } from './timezone-utils';
 
-export function OneOffTripPreview({ departure }: { departure: DemoDeparture }) {
+export function OneOffTripPreview({
+    departure,
+    busSeats,
+    assigned,
+}: {
+    departure: DemoDeparture;
+    busSeats?: number;
+    assigned?: number;
+}) {
     const stops = departure.stops.filter(Boolean);
 
     return (
@@ -24,7 +46,10 @@ export function OneOffTripPreview({ departure }: { departure: DemoDeparture }) {
                     </span>
                 </div>
                 <ol className="relative grid gap-3 before:absolute before:inset-y-4 before:left-4 before:w-px before:bg-gold/30">
-                    <li className="relative flex items-center gap-3">
+                    <li
+                        key={`origin:${departure.origin}`}
+                        className="one-off-update relative flex items-center gap-3"
+                    >
                         <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-gold/40 bg-kora text-gold">
                             <MapPin
                                 size={16}
@@ -42,7 +67,7 @@ export function OneOffTripPreview({ departure }: { departure: DemoDeparture }) {
                     {stops.map((stop) => (
                         <li
                             key={stop}
-                            className="relative flex items-center gap-3 leading-snug text-white/85"
+                            className="one-off-update relative flex items-center gap-3 leading-snug text-white/85"
                         >
                             <span className="grid w-8 shrink-0 place-items-center">
                                 <span
@@ -55,7 +80,10 @@ export function OneOffTripPreview({ departure }: { departure: DemoDeparture }) {
                             </span>
                         </li>
                     ))}
-                    <li className="relative flex items-center gap-3">
+                    <li
+                        key={`destination:${departure.destination}`}
+                        className="one-off-update relative flex items-center gap-3"
+                    >
                         <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-gold/40 bg-kora text-gold">
                             <Flag
                                 size={16}
@@ -77,7 +105,10 @@ export function OneOffTripPreview({ departure }: { departure: DemoDeparture }) {
                             <CalendarClock size={12} className="shrink-0" />{' '}
                             Départ
                         </dt>
-                        <dd className="mt-1 font-mono text-sm font-bold tabular-nums">
+                        <dd
+                            key={`${departure.date}:${departure.time}:${departure.timezone}`}
+                            className="one-off-update mt-1 font-mono text-sm font-bold tabular-nums"
+                        >
                             {departure.date && dateLabel(departure.date)}
                             {departure.time
                                 ? ` · ${clockLabel(minutes(departure.time))}`
@@ -102,6 +133,121 @@ export function OneOffTripPreview({ departure }: { departure: DemoDeparture }) {
                         </div>
                     )}
                 </dl>
+                {assigned !== undefined && (
+                    <div className="grid grid-cols-2 gap-3 border-t border-white/20 pt-4">
+                        <div className="rounded-xl bg-white/8 p-3">
+                            <p className="flex items-center gap-1.5 text-xs text-white/75">
+                                <BusFront size={15} className="text-gold" /> Bus
+                                retenu
+                            </p>
+                            <p
+                                key={`${departure.bus}:${busSeats}`}
+                                className="one-off-update mt-1 text-sm font-bold"
+                            >
+                                {busSeats ? departure.bus : 'À sélectionner'}
+                            </p>
+                            {busSeats && (
+                                <p className="text-xs text-white/75">
+                                    {busSeats} places vendables
+                                </p>
+                            )}
+                        </div>
+                        <div className="rounded-xl bg-white/8 p-3">
+                            <p className="flex items-center gap-1.5 text-xs text-white/75">
+                                <UsersRound size={15} className="text-gold" />{' '}
+                                Équipage
+                            </p>
+                            <p
+                                key={assigned}
+                                className="one-off-update mt-1 text-sm font-bold"
+                            >
+                                {assigned} sur {crewFields.length} affectés
+                            </p>
+                            <div
+                                className="mt-2 grid grid-cols-4 gap-1"
+                                aria-hidden="true"
+                            >
+                                {crewFields.map(({ key }, index) => (
+                                    <span
+                                        key={key}
+                                        className={`h-1 rounded-full motion-safe:transition-colors ${index < assigned ? 'bg-gold' : 'bg-white/15'}`}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </Surface>
+        </aside>
+    );
+}
+
+export function OneOffSalePreview({
+    departure,
+    state,
+    pricedCount,
+    segmentsCount,
+    tariffOnly,
+}: {
+    departure: DemoDeparture;
+    state: ReturnType<typeof saleState>;
+    pricedCount: number;
+    segmentsCount: number;
+    tariffOnly: boolean;
+}) {
+    const summary = {
+        open: {
+            title: tariffOnly
+                ? 'Vente ouverte à l’enregistrement'
+                : 'Vente ouverte à la publication',
+            text: `La vente des trajets tarifés est possible jusqu’à ${saleClosesLabel(departure)}.`,
+        },
+        missing: {
+            title: 'Tarif à définir',
+            text: tariffOnly
+                ? 'Renseignez au moins un tarif pour ouvrir la vente.'
+                : 'Renseignez un tarif maintenant ou publiez ce départ hors vente.',
+        },
+        closed: {
+            title: 'Vente fermée',
+            text: `La limite de vente est passée à ${saleClosesLabel(departure)}. ${tariffOnly ? 'Vous pouvez enregistrer le tarif.' : 'Vous pouvez publier ce départ pour l’exploitation.'}`,
+        },
+        departed: {
+            title: 'Heure de départ passée',
+            text: tariffOnly
+                ? 'Vous pouvez enregistrer le tarif.'
+                : 'Modifiez le créneau avant de publier.',
+        },
+    }[state];
+
+    return (
+        <aside
+            aria-label="Effet sur la vente"
+            className="min-w-0 xl:sticky xl:top-6"
+        >
+            <Surface className="grid gap-4 border-white/15 bg-kora p-5 text-white sm:p-6">
+                <p className="flex items-center gap-2 text-xs font-extrabold tracking-wide text-gold uppercase">
+                    <Ticket size={16} /> Vente de billets
+                </p>
+                <div role="status">
+                    <div key={state} className="one-off-update">
+                        <h3 className="text-xl font-extrabold tracking-tight">
+                            {summary.title}
+                        </h3>
+                        <p className="mt-1 text-sm leading-relaxed text-white/80">
+                            {summary.text}
+                        </p>
+                    </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/20 pt-3 text-xs text-white/80">
+                    <span>Trajets tarifés</span>
+                    <strong
+                        key={pricedCount}
+                        className="one-off-update font-mono text-sm text-gold"
+                    >
+                        {pricedCount} / {segmentsCount}
+                    </strong>
+                </div>
             </Surface>
         </aside>
     );
