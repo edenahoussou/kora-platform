@@ -561,7 +561,7 @@ class ItinerarySearchService
             $orderedStops = array_slice($circulationOrder, $originIndex + 1, preserve_keys: true);
 
             $travelDate = CarbonImmutable::parse((string) $departure->departure_date);
-            $fares = $departure->line->getRelation('fares');
+            $fares = $line->one_off_route_key !== null ? $departure->punctualFares : $line->getRelation('fares');
             $occupyingSegments = $this->occupyingSegmentsForDeparture($departure);
 
             foreach ($orderedStops as $stop) {
@@ -754,6 +754,8 @@ class ItinerarySearchService
                 $departure->setRelation('line', $this->linesCache[$departure->line_id] ?? null);
                 $departure->setRelation('bus', $this->busesCache[$departure->bus_id] ?? null);
             }
+            $departures->filter(fn (Departure $departure): bool => $departure->line?->one_off_route_key !== null)
+                ->load('punctualFares.serviceClass');
 
             $this->departuresCache[$cacheKey] = $departures;
         }

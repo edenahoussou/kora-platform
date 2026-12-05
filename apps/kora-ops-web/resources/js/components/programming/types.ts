@@ -30,7 +30,7 @@ export type References = {
         code: string;
         duration: number | null;
         bidirectional: boolean;
-        stops: (Option & { country: string })[];
+        stops: (Option & { country: string; physicalUuid?: string | null })[];
     })[];
     agencies: Option[];
     buses: (Option & { capacity: number; model: string; status: string })[];

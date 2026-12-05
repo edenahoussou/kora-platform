@@ -372,7 +372,7 @@ class DepartureController extends Controller
     /** @return array<int, array{uuid: string, label: string}> */
     private function lineOptions(): array
     {
-        return Line::query()
+        return Line::query()->commercial()
             ->where('status', 'active')
             ->orderBy('code')
             ->get()

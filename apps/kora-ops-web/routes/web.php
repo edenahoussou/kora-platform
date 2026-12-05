@@ -21,6 +21,7 @@ use App\Modules\Departures\Http\Controllers\ManifestController;
 use App\Modules\Departures\Http\Controllers\ManifestPdfController;
 use App\Modules\Departures\Http\Controllers\ManifestPdfPreviewController;
 use App\Modules\Departures\Http\Controllers\ManifestPrintController;
+use App\Modules\Departures\Http\Controllers\OneOffDepartureController;
 use App\Modules\Departures\Http\Controllers\ProgrammingController;
 use App\Modules\DynamicPricing\Http\Controllers\FareController;
 use App\Modules\DynamicPricing\Http\Controllers\PricingRuleController;
@@ -161,6 +162,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // V1 MVP — Départs (CRUD)
     Route::prefix('programming')->name('programming.')->group(function (): void {
         Route::get('/', [ProgrammingController::class, 'index'])->name('index');
+        Route::post('one-off/preview', [OneOffDepartureController::class, 'preview'])->name('one-off.preview');
+        Route::post('one-off', [OneOffDepartureController::class, 'save'])->name('one-off.save');
         Route::get('templates/create', [ProgrammingController::class, 'createTemplate'])->name('templates.create');
         Route::get('templates/{template:uuid}/edit', [ProgrammingController::class, 'editTemplate'])->name('templates.edit');
         Route::post('templates', [ProgrammingController::class, 'saveTemplate'])->name('templates.store');

@@ -7,6 +7,8 @@ use App\Modules\BusNetwork\Data\LineType;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\Fare;
 use App\Modules\Support\Models\KoraModel;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -31,7 +33,15 @@ class Line extends KoraModel
         'distance_km',
         'estimated_duration_minutes',
         'status',
+        'one_off_route_key',
     ];
+
+    /** @param Builder<Line> $query */
+    #[Scope]
+    protected function commercial(Builder $query): void
+    {
+        $query->whereNull('one_off_route_key');
+    }
 
     /**
      * @return HasMany<Stop, $this>

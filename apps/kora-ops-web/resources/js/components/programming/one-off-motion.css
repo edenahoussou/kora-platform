@@ -1,0 +1,72 @@
+@media (prefers-reduced-motion: no-preference) {
+    .one-off-step-enter {
+        animation: one-off-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+        --one-off-x: 8px;
+        --one-off-y: 3px;
+    }
+
+    .one-off-step-enter[data-direction='back'] {
+        --one-off-x: -8px;
+    }
+
+    .one-off-pop,
+    .one-off-reveal,
+    .one-off-update {
+        animation: one-off-enter 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        --one-off-y: 4px;
+    }
+
+    .one-off-reveal {
+        animation-duration: 180ms;
+        animation-delay: var(--one-off-delay, 0ms);
+    }
+
+    .one-off-update {
+        --one-off-y: 2px;
+    }
+
+    .one-off-bus {
+        transition:
+            transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+            border-color 160ms,
+            background-color 160ms;
+    }
+
+    .one-off-bus-icon {
+        transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .one-off-bus:active {
+        transform: scale(0.985);
+    }
+
+    .one-off-bus:hover .one-off-bus-icon,
+    .one-off-bus:focus-within .one-off-bus-icon {
+        transform: translateX(3px);
+    }
+
+    .one-off-highlight {
+        animation: one-off-highlight-fade 600ms cubic-bezier(0.22, 1, 0.36, 1)
+            both;
+    }
+
+    @keyframes one-off-enter {
+        from {
+            opacity: 0;
+            transform: translate(var(--one-off-x, 0), var(--one-off-y, 0));
+        }
+        to {
+            opacity: 1;
+            transform: translate(0, 0);
+        }
+    }
+
+    @keyframes one-off-highlight-fade {
+        from {
+            background-color: color-mix(in srgb, var(--gold) 26%, transparent);
+        }
+        to {
+            background-color: transparent;
+        }
+    }
+}

@@ -269,6 +269,50 @@ it('publishes a linked rotation atomically and validates turnaround time', funct
     expect($result['processed'])->toBe(2)->and(Departure::count())->toBe(2);
 });
 
+it('publishes only the confirmed departures even when a rotation spans job batches', function (string $endDate, int $readyCount): void {
+    Queue::fake();
+    $return = array_replace($this->slot, ['key' => (string) Str::uuid(), 'direction' => 'return', 'time' => '11:00', 'bus_uuid' => $this->bus->uuid]);
+    $outbound = array_replace($this->slot, ['return_key' => $return['key'], 'bus_uuid' => $this->bus->uuid]);
+    $template = app(TemplateService::class)->save(['name' => 'Rotation', 'revision' => 0, 'ready' => true, 'slots' => [$outbound, $return]], $this->actor);
+    $planning = app(PlanningService::class);
+    $programme = $planning->programme(['name' => 'Rotation', 'version_uuid' => $template->versions()->first()->uuid, 'starts_on' => '2026-09-07', 'ends_on' => $endDate, 'horizon_days' => 30, 'exceptions' => []], $this->actor);
+    $planning->generate($programme, $programme->starts_on, $programme->ends_on, $this->actor);
+
+    $items = $programme->occurrences()->orderBy('slot_key')->orderBy('service_date')->get();
+    $firstOutbound = $items->firstWhere('slot_key', $outbound['key']);
+    $firstReturn = $items->firstWhere('slot_key', $return['key']);
+    $selection = $items->where('uuid', '!=', $firstReturn->uuid)->map->only(['uuid', 'revision'])->values()->all();
+    $payload = ['operation' => 'publish', 'strict_selection' => true];
+    $response = $this->actingAs($this->actor)->postJson(route('programming.actions'), $payload + ['items' => $selection]);
+    $outsideSelection = 'Un départ lié est en dehors de la sélection.';
+
+    if ($readyCount > 25) {
+        $response->assertAccepted()->assertJsonPath('queued', $readyCount - 1);
+        $run = $programme->runs()->where('operation', 'publish')->firstOrFail();
+        $job = new ProcessProgrammingSelection($run->id);
+        $job->handle($planning);
+        $job->handle($planning);
+        expect($run->refresh()->status)->toBe('partial')
+            ->and($run->processed)->toBe($readyCount - 2)
+            ->and($run->result['errors'][$firstOutbound->uuid])->toStartWith($outsideSelection);
+    } else {
+        $response->assertSuccessful()->assertJsonPath('processed', 0);
+        expect($response->json('errors.'.$firstOutbound->uuid))->toStartWith($outsideSelection);
+    }
+
+    expect($firstOutbound->refresh()->departure_id)->toBeNull()
+        ->and($firstReturn->refresh()->departure_id)->toBeNull()
+        ->and(Departure::count())->toBe($readyCount - 2);
+
+    $pair = [$firstOutbound->only(['uuid', 'revision']), $firstReturn->only(['uuid', 'revision'])];
+    $this->postJson(route('programming.actions'), $payload + ['items' => $pair])
+        ->assertSuccessful()->assertJsonPath('processed', 2);
+    expect(Departure::count())->toBe($readyCount);
+})->with([
+    'synchronous selection' => ['2026-09-07', 2],
+    'queued selection' => ['2026-09-25', 30],
+]);
+
 it('checks the exact automatic horizon and uses the approving manager', function (): void {
     $programme = programmingProgramme($this);
     $programme->update(['starts_on' => '2026-09-01']);

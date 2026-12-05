@@ -159,7 +159,7 @@ class PublicationService
             'driver_id' => $departure->driver_id, 'secondary_driver_id' => $departure->secondary_driver_id,
             'conductor_id' => $departure->conductor_id, 'mechanic_id' => $departure->mechanic_id,
             'scheduled_at' => $departure->scheduledDepartureAt()->utc(),
-            'arrival_at' => $departure->estimated_arrival_at ?? $departure->scheduledDepartureAt()->addDays(7),
+            'arrival_at' => $this->estimatedArrival($departure) ?? $departure->scheduledDepartureAt()->addDays(7),
             'departure_id' => $departure->exists ? $departure->id : null,
             'timezone' => $departure->departure_timezone ?? config('app.timezone'),
             'snapshot' => ['preparation_minutes' => 0],
@@ -186,17 +186,36 @@ class PublicationService
     /** @return list<string> */
     public function conflicts(PlannedDeparture $item): array
     {
+        return $this->describeConflicts($item, $this->overlaps($item, array_filter([$item->bus_id])));
+    }
+
+    /** @param list<int> $busIds
+     * @return array<int, string>
+     */
+    public function busyBuses(CarbonImmutable $start, CarbonImmutable $end, string $timezone, array $busIds): array
+    {
+        $item = new PlannedDeparture(['scheduled_at' => $start, 'arrival_at' => $end, 'timezone' => $timezone, 'snapshot' => []]);
+        $busy = [];
+        foreach ($this->overlaps($item, $busIds) as $collision) {
+            $busy[(int) $collision['other']->bus_id] = 'Déjà affecté à un départ le '.$collision['when'].'.';
+        }
+
+        return $busy;
+    }
+
+    /** @param array<int, int> $busIds
+     * @return list<array{other: PlannedDeparture|Departure, published: bool, when: string}>
+     */
+    private function overlaps(PlannedDeparture $item, array $busIds): array
+    {
         $from = $item->scheduled_at->subMinutes((int) ($item->snapshot['preparation_minutes'] ?? 0));
         $until = $item->arrival_at;
         $people = array_filter([$item->driver_id, $item->secondary_driver_id, $item->conductor_id, $item->mechanic_id]);
-        if ($item->bus_id === null && $people === []) {
+        if ($busIds === [] && $people === []) {
             return [];
         }
-        $matches = function ($q) use ($item, $people): void {
-            $q->whereRaw('1 = 0');
-            if ($item->bus_id !== null) {
-                $q->orWhere('bus_id', $item->bus_id);
-            }
+        $matches = function ($q) use ($busIds, $people): void {
+            $q->whereIn('bus_id', $busIds);
             foreach (['driver_id', 'secondary_driver_id', 'conductor_id', 'mechanic_id'] as $field) {
                 $q->orWhereIn($field, $people);
             }
@@ -216,13 +235,25 @@ class PublicationService
             ->whereDate('departure_date', '<=', $until->addDay()->toDateString())->where($matches)->get();
         foreach ($departures as $departure) {
             $start = $departure->scheduledDepartureAt()->utc()->addMinutes((int) $departure->delay_minutes);
-            $end = $departure->estimated_arrival_at === null ? $start->addDays(7) : CarbonImmutable::instance($departure->estimated_arrival_at)->utc()->addMinutes((int) $departure->delay_minutes);
+            $end = $this->estimatedArrival($departure)?->addMinutes((int) $departure->delay_minutes) ?? $start->addDays(7);
             if ($start->subMinutes((int) ($departure->plannedOccurrence?->snapshot['preparation_minutes'] ?? 0))->lt($until) && $end->gt($from)) {
                 $collisions[] = ['other' => $departure, 'published' => true, 'when' => $start->setTimezone($item->timezone)->format('d/m H:i')];
             }
         }
 
-        return $this->describeConflicts($item, $collisions);
+        return $collisions;
+    }
+
+    private function estimatedArrival(Departure $departure): ?CarbonImmutable
+    {
+        $stored = $departure->getAttributes()['estimated_arrival_at'] ?? null;
+        if ($stored === null) {
+            return null;
+        }
+
+        return $departure->stop_times !== null
+            ? CarbonImmutable::parse($stored, 'UTC')
+            : CarbonImmutable::instance($departure->estimated_arrival_at)->utc();
     }
 
     /**
@@ -299,10 +330,13 @@ class PublicationService
         return $key !== null ? [$item, $other] : [$other, $item];
     }
 
-    /** @return list<string> */
-    public function publish(PlannedDeparture $item, User $actor, ?int $expectedRevision = null): array
+    /**
+     * @param  array<string, int|string>|null  $scope
+     * @return list<string>
+     */
+    public function publish(PlannedDeparture $item, User $actor, ?int $expectedRevision = null, ?array $scope = null): array
     {
-        return DB::transaction(function () use ($item, $actor, $expectedRevision): array {
+        return DB::transaction(function () use ($item, $actor, $expectedRevision, $scope): array {
             $group = $this->rotation($item);
             $ids = array_map(fn (PlannedDeparture $p): int => $p->id, $group);
             $locked = PlannedDeparture::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
@@ -319,6 +353,12 @@ class PublicationService
             foreach ($group as $entry) {
                 if ($entry->departure_id !== null) {
                     continue;
+                }
+                if ($scope !== null && ! isset($scope[$entry->uuid])) {
+                    throw ValidationException::withMessages(['rotation' => 'Un départ lié est en dehors de la sélection. Affichez les deux trajets de la rotation pour les publier ensemble.']);
+                }
+                if ($scope !== null && $entry->revision !== (int) $scope[$entry->uuid]) {
+                    throw ValidationException::withMessages(['revision' => 'Un départ de la rotation a changé. Vérifiez le planning avant de réessayer.']);
                 }
                 $assessment = $this->assess($entry);
                 if ($assessment['state'] !== 'ready') {

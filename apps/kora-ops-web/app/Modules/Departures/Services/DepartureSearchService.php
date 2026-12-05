@@ -4,7 +4,6 @@ namespace App\Modules\Departures\Services;
 
 use App\Modules\BusNetwork\Actions\ResolveLineSegmentStopsAction;
 use App\Modules\BusNetwork\Data\StopStatus;
-use App\Modules\BusNetwork\Models\Line;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Actions\ResolveDepartureSellabilityAction;
 use App\Modules\Departures\Data\DepartureAvailabilityData;
@@ -17,6 +16,7 @@ use App\Modules\SeatInventory\Data\SeatAvailabilityData;
 use App\Modules\SeatInventory\Data\SeatAvailabilityStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -43,21 +43,9 @@ class DepartureSearchService
     {
         $date = $this->parseDateFilter($filters['date'] ?? null);
         $perPage = $filters['per_page'] ?? 15;
-        $lineIds = $this->resolveCandidateLineIds($filters['line'] ?? null, $filters['from'] ?? null, $filters['to'] ?? null);
-
-        if ($lineIds === []) {
-            return new LengthAwarePaginator(
-                [],
-                0,
-                $perPage,
-                LengthAwarePaginator::resolveCurrentPage(),
-                ['path' => LengthAwarePaginator::resolveCurrentPath(), 'query' => request()->query()],
-            );
-        }
-
         $serviceClass = $this->resolveServiceClass($filters['service_class'] ?? null);
 
-        $items = $this->baseQuery($date, $lineIds)->get()
+        $items = $this->loadCandidates($date, $filters)
             ->map(fn (Departure $departure): ?DepartureAvailabilityData => $this->buildDepartureData(
                 $departure,
                 $filters['from'] ?? null,
@@ -65,7 +53,7 @@ class DepartureSearchService
                 $serviceClass,
             ))
             ->filter()
-            ->when($sellableOnly, fn (Collection $items) => $items->filter(fn (DepartureAvailabilityData $item): bool => $item->sellability->isSellable))
+            ->when($sellableOnly, fn (Collection $items) => $items->filter($this->isSellable(...)))
             ->values();
 
         $page = LengthAwarePaginator::resolveCurrentPage();
@@ -91,15 +79,9 @@ class DepartureSearchService
     public function searchSellable(array $filters, bool $sellableOnly = false): Collection
     {
         $date = $this->parseDateFilter($filters['date'] ?? null);
-        $lineIds = $this->resolveCandidateLineIds($filters['line'] ?? null, $filters['from'] ?? null, $filters['to'] ?? null);
-
-        if ($lineIds === []) {
-            return collect();
-        }
-
         $serviceClass = $this->resolveServiceClass($filters['service_class'] ?? null);
 
-        return $this->baseQuery($date, $lineIds)->get()
+        return $this->loadCandidates($date, $filters)
             ->map(fn (Departure $departure): ?DepartureAvailabilityData => $this->buildDepartureData(
                 $departure,
                 $filters['from'] ?? null,
@@ -107,24 +89,40 @@ class DepartureSearchService
                 $serviceClass,
             ))
             ->filter()
-            ->when($sellableOnly, fn (Collection $items) => $items->filter(fn (DepartureAvailabilityData $item): bool => $item->sellability->isSellable))
+            ->when($sellableOnly, fn (Collection $items) => $items->filter($this->isSellable(...)))
             ->values();
     }
 
-    /**
-     * @param  array<int, int>  $lineIds
-     * @return Builder<Departure>
-     */
-    private function baseQuery(?CarbonImmutable $date, array $lineIds): Builder
+    private function isSellable(DepartureAvailabilityData $item): bool
     {
-        return Departure::query()
+        return $item->sellability->isSellable
+            && ($item->departure->line->one_off_route_key === null || $item->farePreview !== null);
+    }
+
+    /**
+     * @param  array{line?: string|null, from?: string|null, to?: string|null}  $filters
+     * @return EloquentCollection<int, Departure>
+     */
+    private function loadCandidates(?CarbonImmutable $date, array $filters): EloquentCollection
+    {
+        $departures = Departure::query()
             ->when(
                 $date !== null,
-                fn ($query) => $query->whereDate('departure_date', $date),
+                fn ($query) => $query->whereDate('departure_date', $date->toDateString()),
                 fn ($query) => $query->where('departure_date', '>=', CarbonImmutable::now(config('app.timezone'))->toDateString()),
             )
             ->where('status', DepartureStatus::Scheduled->value)
-            ->whereIn('line_id', $lineIds)
+            ->whereHas('line', function (Builder $line) use ($filters): void {
+                $line->where('status', 'active')
+                    ->when($filters['line'] ?? null, fn ($query, string $uuid) => $query->where('uuid', $uuid));
+                foreach (['from', 'to'] as $key) {
+                    $city = $filters[$key] ?? null;
+                    if ($city !== null) {
+                        $line->whereHas('stops', fn (Builder $stops) => $stops->where('status', StopStatus::Active->value)
+                            ->whereRaw('LOWER(stops.city) = ?', [mb_strtolower($city)]));
+                    }
+                }
+            })
             ->with([
                 'line.stops' => fn ($query) => $query->where('status', StopStatus::Active->value)->orderBy('stop_order')->with('physicalStop'),
                 'bus.seats',
@@ -132,47 +130,17 @@ class DepartureSearchService
                 'bus.amenities',
             ])
             ->orderBy('departure_date')
-            ->orderBy('departure_time');
+            ->orderBy('departure_time')
+            ->get();
+        $departures->filter(fn (Departure $departure): bool => $departure->line->one_off_route_key !== null)
+            ->load('punctualFares.serviceClass');
+
+        return $departures;
     }
 
     private function parseDateFilter(?string $date): ?CarbonImmutable
     {
         return filled($date) ? CarbonImmutable::parse($date) : null;
-    }
-
-    /**
-     * Resolves which lines can satisfy the requested segment, without loading
-     * any departure. Lines are a small, cheap dataset compared to departures.
-     *
-     * @return array<int, int>
-     */
-    private function resolveCandidateLineIds(?string $lineUuid, ?string $from, ?string $to): array
-    {
-        return Line::query()
-            ->where('status', 'active')
-            ->when($lineUuid, fn ($query, string $uuid) => $query->where('uuid', $uuid))
-            ->with(['stops' => fn ($query) => $query->where('status', StopStatus::Active->value)->orderBy('stop_order')->with('physicalStop')])
-            ->get()
-            ->filter(function (Line $line) use ($from, $to): bool {
-                if ($from === null && $to === null) {
-                    return true;
-                }
-
-                // Accept the line if both cities exist as stops, regardless of
-                // canonical stop_order. Return departures have reversed
-                // stop_times, so a segment Lomé → Ouidah (stop_order 5 → 2)
-                // is valid on a return departure even though the canonical
-                // order is reversed. The per-departure resolution in
-                // buildDepartureData will filter out departures that cannot
-                // serve the requested segment.
-                $stops = $line->getRelation('stops');
-                $hasOrigin = $from === null || $stops->contains(fn (Stop $stop): bool => strtolower($stop->city) === strtolower($from));
-                $hasDestination = $to === null || $stops->contains(fn (Stop $stop): bool => strtolower($stop->city) === strtolower($to));
-
-                return $hasOrigin && $hasDestination;
-            })
-            ->pluck('id')
-            ->all();
     }
 
     /**

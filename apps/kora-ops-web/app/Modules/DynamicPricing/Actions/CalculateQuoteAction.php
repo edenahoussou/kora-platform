@@ -67,7 +67,10 @@ class CalculateQuoteAction
         // which may be reversed for return trips.
         $direction = $this->resolveDirection($departure, $originStop, $destinationStop);
 
-        $fare = $this->resolveFare($departure, $originStop, $destinationStop, $serviceClass, $direction);
+        $punctual = $departure->line->one_off_route_key !== null;
+        $fare = $punctual
+            ? Fare::punctual($departure, $originStop, $destinationStop, $serviceClass)
+            : $this->resolveFare($departure, $originStop, $destinationStop, $serviceClass, $direction);
 
         if (! $fare) {
             throw ValidationException::withMessages([
@@ -77,7 +80,7 @@ class CalculateQuoteAction
 
         [$fillRate, $hoursBeforeDeparture] = $this->measureConditionInputs($departure, $originStop, $destinationStop);
 
-        $rule = $this->matchPricingRule->handle($departure, $originStop, $destinationStop, $fillRate, $hoursBeforeDeparture);
+        $rule = $punctual ? null : $this->matchPricingRule->handle($departure, $originStop, $destinationStop, $fillRate, $hoursBeforeDeparture);
 
         $coefficient = 1.0;
         if ($rule) {
@@ -89,7 +92,7 @@ class CalculateQuoteAction
             }
         }
 
-        $coefficient = $this->applyFloorAndCeiling($coefficient);
+        $coefficient = $punctual ? 1.0 : $this->applyFloorAndCeiling($coefficient);
 
         $baseAmount = (int) $fare->base_amount;
         $finalAmount = (int) round($baseAmount * $coefficient);

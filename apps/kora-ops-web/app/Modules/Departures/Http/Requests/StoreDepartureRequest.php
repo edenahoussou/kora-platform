@@ -19,7 +19,7 @@ class StoreDepartureRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'line_uuid' => ['required', 'uuid', Rule::exists(Line::class, 'uuid')->whereNull('deleted_at')],
+            'line_uuid' => ['required', 'uuid', Rule::exists(Line::class, 'uuid')->whereNull('deleted_at')->whereNull('one_off_route_key')],
             'bus_uuid' => ['required', 'uuid', Rule::exists(Bus::class, 'uuid')->whereNull('deleted_at')],
             'departure_date' => ['required', 'date', 'after_or_equal:'.today(config('app.timezone'))->toDateString()],
             'departure_time' => ['required', 'date_format:H:i'],

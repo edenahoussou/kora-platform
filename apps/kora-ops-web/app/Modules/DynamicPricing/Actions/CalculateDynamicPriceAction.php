@@ -30,6 +30,15 @@ class CalculateDynamicPriceAction
     ): ?DynamicPriceResult {
         $departure->loadMissing('line');
 
+        if ($departure->line->one_off_route_key !== null) {
+            $fare = Fare::punctual($departure, $originStop, $destinationStop, $serviceClass);
+
+            return $fare === null ? null : new DynamicPriceResult(
+                fare: $fare, rule: null, fillRate: 0.0, hoursBeforeDeparture: 0.0,
+                coefficient: 1.0, baseAmount: (int) $fare->base_amount, finalAmount: (int) $fare->base_amount,
+            );
+        }
+
         $fareQuery = Fare::query()
             ->with('serviceClass')
             ->whereBelongsTo($departure->line)

@@ -3,6 +3,8 @@
 namespace App\Modules\Departures\Models;
 
 use App\Casts\UtcDateTime;
+use App\Modules\BusNetwork\Models\Bus;
+use App\Modules\BusNetwork\Models\Line;
 use App\Modules\Support\Models\KoraModel;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -62,5 +64,17 @@ class PlannedDeparture extends KoraModel
     public function departure(): BelongsTo
     {
         return $this->belongsTo(Departure::class, 'departure_id');
+    }
+
+    /** @return BelongsTo<Line, $this> */
+    public function line(): BelongsTo
+    {
+        return $this->belongsTo(Line::class);
+    }
+
+    /** @return BelongsTo<Bus, $this> */
+    public function bus(): BelongsTo
+    {
+        return $this->belongsTo(Bus::class);
     }
 }

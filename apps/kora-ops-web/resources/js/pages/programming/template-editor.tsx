@@ -3,11 +3,9 @@ import {
     ArrowLeft,
     ArrowRight,
     CalendarClock,
-    Check,
     Clock3,
     Copy,
     Globe2,
-    Info,
     Layers,
     Link2,
     Plus,
@@ -16,6 +14,12 @@ import {
     Trash2,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import {
+    EditorActions,
+    EditorHelp,
+    EditorStepHeading,
+    EditorSteps,
+} from '@/components/programming/editor-sections';
 import {
     ProgrammingButton as Button,
     ProgrammingInput as Input,
@@ -310,76 +314,25 @@ export default function TemplateEditor({
                         </p>
                     </div>
 
-                    <div className="grid gap-3 rounded-2xl border border-border bg-card p-5 sm:grid-cols-[auto_1fr_auto] sm:items-center">
-                        <span className="grid size-11 place-items-center rounded-xl bg-gold/15 text-kora dark:text-gold">
-                            <Info size={20} strokeWidth={2} />
-                        </span>
-                        <div>
-                            <p className="text-sm font-extrabold text-foreground">
-                                Comment fonctionne un modèle de départs ?
-                            </p>
-                            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                                Un modèle regroupe vos liaisons régulières
-                                (ex&nbsp;: Cotonou ↔ Lomé) avec leurs heures
-                                habituelles et arrêts. Vous pourrez ensuite
-                                l'appliquer sur n'importe quel mois ou période
-                                de votre choix dans «&nbsp;Préparer une
-                                période&nbsp;».
-                            </p>
-                        </div>
-                        <span className="hidden rounded-lg bg-muted px-3 py-1.5 text-xs font-bold text-muted-foreground sm:block">
-                            Étape {step + 1} / {steps.length}
-                        </span>
-                    </div>
+                    <EditorHelp
+                        title="Comment fonctionne un modèle de départs ?"
+                        progress={`Étape ${step + 1} / ${steps.length}`}
+                    >
+                        Un modèle regroupe vos liaisons régulières (ex&nbsp;:
+                        Cotonou ↔ Lomé) avec leurs heures habituelles et arrêts.
+                        Vous pourrez ensuite l'appliquer sur n'importe quel mois
+                        ou période de votre choix dans «&nbsp;Préparer une
+                        période&nbsp;».
+                    </EditorHelp>
                 </header>
 
-                <nav
-                    aria-label="Étapes de création"
-                    className="grid grid-cols-1 gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-4"
-                >
-                    {steps.map((label, i) => {
-                        const isActive = step === i;
-                        const isDone = step > i;
-
-                        return (
-                            <button
-                                key={label}
-                                onClick={() => setStep(i)}
-                                aria-current={isActive ? 'step' : undefined}
-                                title={stepDescriptions[i]}
-                                className={`flex items-center gap-3 rounded-xl px-3 py-3 text-left transition-all duration-200 ${
-                                    isActive
-                                        ? 'bg-gold/15 text-foreground ring-1 ring-gold/40'
-                                        : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-                                }`}
-                            >
-                                <span
-                                    className={`grid size-8 shrink-0 place-content-center rounded-full border text-xs font-extrabold transition-colors ${
-                                        isDone
-                                            ? 'border-emerald-500 bg-emerald-500 text-white'
-                                            : isActive
-                                              ? 'border-gold bg-gold text-kora'
-                                              : 'border-border bg-card text-muted-foreground'
-                                    }`}
-                                >
-                                    {isDone ? (
-                                        <Check size={14} strokeWidth={3} />
-                                    ) : (
-                                        i + 1
-                                    )}
-                                </span>
-                                <span className="min-w-0">
-                                    <strong className="block text-xs font-extrabold text-foreground">
-                                        {label}
-                                    </strong>
-                                    <small className="mt-0.5 block truncate text-[0.6875rem] font-medium text-muted-foreground">
-                                        {stepDescriptions[i]}
-                                    </small>
-                                </span>
-                            </button>
-                        );
-                    })}
-                </nav>
+                <EditorSteps
+                    steps={steps}
+                    descriptions={stepDescriptions}
+                    step={step}
+                    onStep={setStep}
+                    className="sm:grid-cols-4"
+                />
 
                 <Errors errors={form.errors} />
 
@@ -394,22 +347,12 @@ export default function TemplateEditor({
                 <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
                     <Surface>
                         <div className="grid gap-6">
-                            <div className="flex items-start justify-between gap-4 border-b border-border pb-5">
-                                <div>
-                                    <span className="text-[0.6875rem] font-extrabold tracking-wider text-gold uppercase">
-                                        Étape {step + 1} sur {steps.length}
-                                    </span>
-                                    <h2 className="mt-1 text-lg font-extrabold tracking-[-0.03em] text-foreground">
-                                        {steps[step]}
-                                    </h2>
-                                    <p className="mt-0.5 text-xs text-muted-foreground">
-                                        {stepDescriptions[step]}
-                                    </p>
-                                </div>
-                                <span className="hidden rounded-full bg-muted px-3 py-1 text-xs font-bold text-muted-foreground sm:block">
-                                    Brouillon conservé
-                                </span>
-                            </div>
+                            <EditorStepHeading
+                                title={steps[step]}
+                                description={stepDescriptions[step]}
+                                progress={`Étape ${step + 1} sur ${steps.length}`}
+                                badge="Brouillon conservé"
+                            />
 
                             {/* ÉTAPE 0 : LIAISON ET SENS */}
                             {step === 0 && (
@@ -1348,56 +1291,53 @@ export default function TemplateEditor({
                     </aside>
                 </div>
 
-                <footer className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card/95 p-4 shadow-[0_8px_30px_rgba(0,29,78,0.12)] backdrop-blur">
-                    <span className="text-xs font-semibold text-muted-foreground">
-                        {form.isDirty
+                <EditorActions
+                    status={
+                        form.isDirty
                             ? 'Modifications en cours'
-                            : 'Toutes les modifications sont prêtes'}
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                        <Button
-                            variant="ghost"
-                            disabled={step === 0 || form.processing}
-                            onClick={() => setStep(step - 1)}
-                            className="gap-1.5"
-                        >
-                            <ArrowLeft size={15} />
-                            Retour
-                        </Button>
-                        <Button
-                            variant="outline"
-                            disabled={
-                                form.processing ||
-                                template?.status === 'archived'
-                            }
-                            onClick={() => save(false)}
-                        >
-                            Enregistrer le brouillon
-                        </Button>
-                        <PrimaryButton
-                            disabled={
-                                form.processing ||
-                                template?.status === 'archived'
-                            }
-                            onClick={() =>
-                                step < 3 ? setStep(step + 1) : save(true)
-                            }
-                            className="gap-1.5"
-                        >
-                            {form.processing ? (
-                                'Enregistrement…'
-                            ) : step < 3 ? (
-                                <>
-                                    Continuer <ArrowRight size={15} />
-                                </>
-                            ) : template ? (
-                                'Enregistrer la version'
-                            ) : (
-                                'Valider et rendre disponible'
-                            )}
-                        </PrimaryButton>
-                    </div>
-                </footer>
+                            : 'Toutes les modifications sont prêtes'
+                    }
+                >
+                    <Button
+                        variant="ghost"
+                        disabled={step === 0 || form.processing}
+                        onClick={() => setStep(step - 1)}
+                        className="gap-1.5"
+                    >
+                        <ArrowLeft size={15} />
+                        Retour
+                    </Button>
+                    <Button
+                        variant="outline"
+                        disabled={
+                            form.processing || template?.status === 'archived'
+                        }
+                        onClick={() => save(false)}
+                    >
+                        Enregistrer le brouillon
+                    </Button>
+                    <PrimaryButton
+                        disabled={
+                            form.processing || template?.status === 'archived'
+                        }
+                        onClick={() =>
+                            step < 3 ? setStep(step + 1) : save(true)
+                        }
+                        className="gap-1.5"
+                    >
+                        {form.processing ? (
+                            'Enregistrement…'
+                        ) : step < 3 ? (
+                            <>
+                                Continuer <ArrowRight size={15} />
+                            </>
+                        ) : template ? (
+                            'Enregistrer la version'
+                        ) : (
+                            'Valider et rendre disponible'
+                        )}
+                    </PrimaryButton>
+                </EditorActions>
             </div>
         </>
     );
