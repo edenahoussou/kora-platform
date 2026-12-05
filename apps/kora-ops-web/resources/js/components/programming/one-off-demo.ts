@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { uuid } from '@/lib/utils';
+import type { References } from './types';
 
 export type DemoDeparture = {
     id: string;
@@ -24,14 +25,72 @@ export const demoBuses = [
     { code: 'K-32', seats: 0 },
 ];
 
-export const demoLine = ['Cotonou', 'Bohicon', 'Dassa-Zoumè', 'Parakou'];
-export const demoPlaces = [
-    ...demoLine,
-    'Savè',
-    'Abomey',
-    'Djougou',
-    'Natitingou',
-];
+export type StopOption = { label: string; country: string; lines: string[] };
+type ReferenceRoute = {
+    uuid: string;
+    code: string;
+    points: string[];
+    duration: number | null;
+    bidirectional: boolean;
+};
+
+export function stopCatalog(lines: References['lines']) {
+    const locations = new Map<string, StopOption>();
+    const countriesByName = new Map<string, Set<string>>();
+
+    for (const line of lines) {
+        for (const stop of line.stops) {
+            const name = normalizedPlace(stop.label);
+            const countries = countriesByName.get(name) ?? new Set<string>();
+            countries.add(stop.country);
+            countriesByName.set(name, countries);
+            const key = JSON.stringify([name, stop.country]);
+            const existing = locations.get(key);
+
+            if (existing) {
+                if (!existing.lines.includes(line.code)) {
+                    existing.lines.push(line.code);
+                }
+            } else {
+                locations.set(key, {
+                    label: stop.label,
+                    country: stop.country,
+                    lines: [line.code],
+                });
+            }
+        }
+    }
+
+    for (const option of locations.values()) {
+        const countries = countriesByName.get(normalizedPlace(option.label));
+
+        if (countries && countries.size > 1) {
+            option.label = `${option.label} (${option.country})`;
+        }
+    }
+
+    const options = [...locations.values()].sort((a, b) =>
+        a.label.localeCompare(b.label, 'fr'),
+    );
+
+    const routes: ReferenceRoute[] = lines.map((line) => ({
+        uuid: line.uuid,
+        code: line.code,
+        duration: line.duration,
+        bidirectional: line.bidirectional,
+        points: line.stops.map(
+            (stop) =>
+                locations.get(
+                    JSON.stringify([normalizedPlace(stop.label), stop.country]),
+                )?.label ?? stop.label,
+        ),
+    }));
+
+    return { options, routes };
+}
+
+export type StopCatalog = ReturnType<typeof stopCatalog>;
+
 export const demoTime = '07:30';
 const cutoffMinutes = 15;
 const storageEvent = 'kora:one-off-demo';
@@ -54,15 +113,22 @@ export function freshDeparture(date: string): DemoDeparture {
     };
 }
 
-export function demoExamples(date: string): DemoDeparture[] {
+export function demoExamples(
+    date: string,
+    route: ReferenceRoute | undefined,
+): DemoDeparture[] {
+    if (!route || route.points.length < 2) {
+        return [];
+    }
+
     const departure = (time: string, bus: string): DemoDeparture => ({
         id: bus,
-        origin: demoLine[0],
-        destination: demoLine[3],
-        stops: demoLine.slice(1, -1),
+        origin: route.points[0],
+        destination: route.points[route.points.length - 1],
+        stops: route.points.slice(1, -1),
         date,
         time,
-        duration: '360',
+        duration: String(route.duration ?? 360),
         bus,
         driver: 'Chauffeur démo',
         conductor: 'Convoyeur démo',
@@ -78,21 +144,48 @@ export function normalizedPlace(name: string) {
     return name.trim().toLocaleLowerCase('fr');
 }
 
-export function routeFor(origin: string, destination: string) {
-    const from = demoLine.findIndex(
-        (name) => normalizedPlace(name) === normalizedPlace(origin),
-    );
-    const to = demoLine.findIndex(
-        (name) => normalizedPlace(name) === normalizedPlace(destination),
-    );
+export function routeFor(
+    origin: string,
+    destination: string,
+    routes: StopCatalog['routes'],
+) {
+    const candidates = routes.flatMap((route) => {
+        const from = route.points.indexOf(origin);
+        const to = route.points.indexOf(destination);
 
-    if (from < 0 || to < 0 || from === to) {
-        return [];
-    }
+        if (
+            from < 0 ||
+            to < 0 ||
+            from === to ||
+            (from > to && !route.bidirectional)
+        ) {
+            return [];
+        }
 
-    const points = demoLine.slice(Math.min(from, to), Math.max(from, to) + 1);
+        const points = route.points.slice(
+            Math.min(from, to),
+            Math.max(from, to) + 1,
+        );
+        const duration = route.duration
+            ? Math.max(
+                  1,
+                  Math.round(
+                      (route.duration * (points.length - 1)) /
+                          (route.points.length - 1),
+                  ),
+              )
+            : null;
 
-    return from < to ? points : points.reverse();
+        return [
+            {
+                code: route.code,
+                points: from < to ? points : points.reverse(),
+                duration,
+            },
+        ];
+    });
+
+    return candidates.sort((a, b) => a.points.length - b.points.length)[0];
 }
 
 export function minutes(time: string) {
@@ -147,7 +240,10 @@ export function busConflict(
     );
 }
 
-export function fareSegments(departure: DemoDeparture) {
+export function fareSegments(
+    departure: DemoDeparture,
+    routes: StopCatalog['routes'],
+) {
     const points = [
         departure.origin,
         ...departure.stops,
@@ -160,7 +256,7 @@ export function fareSegments(departure: DemoDeparture) {
                 normalizedPlace(origin),
                 normalizedPlace(destination),
             ]);
-            const route = routeFor(origin, destination);
+            const route = routeFor(origin, destination, routes);
             const entered = departure.prices[key];
 
             return {
@@ -171,8 +267,8 @@ export function fareSegments(departure: DemoDeparture) {
                 price:
                     entered && /^[1-9][0-9]{0,8}$/.test(entered)
                         ? Number(entered)
-                        : route.length
-                          ? (route.length - 1) * 2000
+                        : route
+                          ? (route.points.length - 1) * 2000
                           : null,
             };
         }),
@@ -185,7 +281,11 @@ export function saleClosesLabel(departure: DemoDeparture) {
     return clockLabel(cutoff) + (cutoff < 0 ? ' (la veille)' : '');
 }
 
-export function saleState(departure: DemoDeparture, demoDate: string) {
+export function saleState(
+    departure: DemoDeparture,
+    demoDate: string,
+    routes: StopCatalog['routes'],
+) {
     const now = minuteOn(demoDate, demoTime);
     const start = minuteOn(departure.date, departure.time);
 
@@ -199,7 +299,9 @@ export function saleState(departure: DemoDeparture, demoDate: string) {
 
     if (
         departure.heldForFare ||
-        !fareSegments(departure).some((segment) => segment.price !== null)
+        !fareSegments(departure, routes).some(
+            (segment) => segment.price !== null,
+        )
     ) {
         return 'missing';
     }

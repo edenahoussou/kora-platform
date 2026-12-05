@@ -4,6 +4,13 @@ import {
     Banknote,
     Bus,
     CalendarDays,
+    CircleHelp,
+    ClipboardCheck,
+    Flag,
+    Info,
+    Route,
+    Ticket,
+    UsersRound,
     Clock3,
     MapPin,
     Plus,
@@ -21,12 +28,19 @@ import { cn } from '@/lib/utils';
 import {
     arrivalLabel,
     clockLabel,
-    demoPlaces,
     demoTime,
     minutes,
     saleClosesLabel,
 } from './one-off-demo';
-import type { DemoDeparture, fareSegments, saleState } from './one-off-demo';
+import type {
+    DemoDeparture,
+    StopOption,
+    routeFor,
+    fareSegments,
+    saleState,
+} from './one-off-demo';
+
+import { OneOffStopPicker } from './one-off-stop-picker';
 
 type Endpoints = { origin: string; destination: string };
 type Update = (patch: Partial<DemoDeparture>) => void;
@@ -75,6 +89,7 @@ export function RouteStep({
     departure,
     prefill,
     route,
+    options,
     duplicate,
     demoDate,
     timezone,
@@ -82,16 +97,20 @@ export function RouteStep({
 }: {
     departure: DemoDeparture;
     prefill: Endpoints | null;
-    route: string[];
+    route: ReturnType<typeof routeFor>;
+    options: StopOption[];
     duplicate: DemoDeparture | undefined;
     demoDate: string;
     timezone: string;
     update: Update;
 }) {
-    const placesId = useId();
+    function availableStops(excluded: string[]) {
+        return options.filter(({ label }) => !excluded.includes(label));
+    }
 
     function changeStop(index: number, stop: string) {
         update({
+            duration: '',
             stops: departure.stops.map((point, i) =>
                 i === index ? stop : point,
             ),
@@ -104,168 +123,219 @@ export function RouteStep({
             stops[index + direction],
             stops[index],
         ];
-        update({ stops });
+        update({ stops, duration: '' });
     }
 
     return (
         <>
-            <datalist id={placesId}>
-                {[
-                    ...new Set([
-                        ...demoPlaces,
-                        ...(prefill
-                            ? [prefill.origin, prefill.destination]
-                            : []),
-                    ]),
-                ].map((point) => (
-                    <option key={point} value={point} />
-                ))}
-            </datalist>
-            <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Point de départ" icon={MapPin} required>
-                    {(id) => (
-                        <Input
-                            id={id}
-                            required
-                            list={placesId}
-                            value={departure.origin}
-                            onChange={(e) =>
-                                update({
-                                    origin: e.target.value,
-                                })
-                            }
-                            placeholder="Ex. Bohicon"
-                            maxLength={100}
-                        />
-                    )}
-                </Field>
-                <Field label="Point d’arrivée" icon={MapPin} required>
-                    {(id) => (
-                        <Input
-                            id={id}
-                            required
-                            list={placesId}
-                            value={departure.destination}
-                            onChange={(e) =>
-                                update({
-                                    destination: e.target.value,
-                                })
-                            }
-                            placeholder="Ex. Parakou"
-                            maxLength={100}
-                        />
-                    )}
-                </Field>
-            </div>
-            {prefill && !departure.origin && !departure.destination && (
-                <Button
-                    type="button"
-                    variant="outline"
-                    className="w-fit text-left whitespace-normal"
-                    onClick={() => update(prefill)}
-                >
-                    <MapPin strokeWidth={1.5} /> Reprendre {prefill.origin} →{' '}
-                    {prefill.destination}
-                </Button>
-            )}
-            <div className="grid gap-3 rounded-xl border border-border p-3 sm:p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-semibold">
-                        {departure.stops.length
-                            ? 'Arrêts intermédiaires'
-                            : 'Trajet direct'}
+            <section className="grid gap-4" aria-label="Points desservis">
+                <div>
+                    <p className="flex items-center gap-2 text-sm font-extrabold">
+                        <Route
+                            size={16}
+                            strokeWidth={1.65}
+                            className="text-kora dark:text-gold"
+                        />{' '}
+                        Points desservis
                     </p>
-                    <div className="flex flex-wrap gap-2">
-                        {route.length > 2 && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() =>
-                                    update({
-                                        stops: route.slice(1, -1),
-                                    })
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        Recherchez un point du réseau par son nom ou par le code
+                        d’une ligne qui le dessert.
+                    </p>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Point de départ" icon={MapPin} required>
+                        {(id) => (
+                            <OneOffStopPicker
+                                id={id}
+                                value={departure.origin}
+                                options={availableStops([
+                                    departure.destination,
+                                    ...departure.stops,
+                                ])}
+                                onSelect={(origin) =>
+                                    update({ origin, duration: '' })
                                 }
-                            >
-                                Reprendre les arrêts de la ligne
-                            </Button>
+                            />
                         )}
+                    </Field>
+                    <Field label="Point d’arrivée" icon={Flag} required>
+                        {(id) => (
+                            <OneOffStopPicker
+                                id={id}
+                                value={departure.destination}
+                                options={availableStops([
+                                    departure.origin,
+                                    ...departure.stops,
+                                ])}
+                                onSelect={(destination) =>
+                                    update({ destination, duration: '' })
+                                }
+                            />
+                        )}
+                    </Field>
+                </div>
+                {!options.length && (
+                    <p
+                        role="status"
+                        className="rounded-xl bg-gold/10 p-3 text-sm"
+                    >
+                        Aucun arrêt actif n’est disponible dans les références
+                        de Programmation.
+                    </p>
+                )}
+                {prefill && !departure.origin && !departure.destination && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className="w-fit text-left whitespace-normal"
+                        onClick={() => update({ ...prefill, duration: '' })}
+                    >
+                        <Route strokeWidth={1.5} /> Reprendre {prefill.origin} →{' '}
+                        {prefill.destination}
+                    </Button>
+                )}
+                <div className="grid gap-3 rounded-xl border border-dashed border-border bg-muted/20 p-3.5 sm:p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-start gap-2.5">
+                            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-digital/10 text-kora dark:text-gold">
+                                <MapPin size={16} strokeWidth={1.65} />
+                            </span>
+                            <div>
+                                <p className="text-sm font-bold">
+                                    {departure.stops.length
+                                        ? 'Arrêts intermédiaires'
+                                        : 'Trajet direct'}
+                                </p>
+                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                    {departure.stops.length
+                                        ? 'Organisez les arrêts dans leur ordre de passage.'
+                                        : 'Ajoutez des arrêts uniquement si le bus doit y prendre ou déposer des voyageurs.'}
+                                </p>
+                            </div>
+                        </div>
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
+                            disabled={
+                                availableStops([
+                                    departure.origin,
+                                    departure.destination,
+                                    ...departure.stops,
+                                ]).length === 0 || departure.stops.includes('')
+                            }
                             onClick={() =>
                                 update({
                                     stops: [...departure.stops, ''],
+                                    duration: '',
                                 })
                             }
                         >
                             <Plus strokeWidth={1.5} /> Ajouter un arrêt
                         </Button>
                     </div>
-                </div>
-                {departure.stops.map((stop, index) => (
-                    <div
-                        key={index}
-                        className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end"
-                    >
-                        <Field
-                            label={`Arrêt ${index + 1}`}
-                            icon={MapPin}
-                            required
+                    {route && route.points.length > 2 && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="w-fit"
+                            onClick={() =>
+                                update({
+                                    stops: route.points.slice(1, -1),
+                                    duration: '',
+                                })
+                            }
                         >
-                            {(id) => (
-                                <Input
-                                    id={id}
-                                    required
-                                    list={placesId}
-                                    maxLength={100}
-                                    value={stop}
-                                    onChange={(e) =>
-                                        changeStop(index, e.target.value)
+                            <Route strokeWidth={1.5} /> Reprendre les arrêts ·{' '}
+                            {route.code}
+                        </Button>
+                    )}
+                    {departure.stops.map((stop, index) => (
+                        <div
+                            key={index}
+                            className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end"
+                        >
+                            <Field
+                                label={`Arrêt ${index + 1}`}
+                                icon={MapPin}
+                                required
+                            >
+                                {(id) => (
+                                    <OneOffStopPicker
+                                        id={id}
+                                        value={stop}
+                                        options={availableStops([
+                                            departure.origin,
+                                            departure.destination,
+                                            ...departure.stops.filter(
+                                                (_, i) => index !== i,
+                                            ),
+                                        ])}
+                                        onSelect={(point) =>
+                                            changeStop(index, point)
+                                        }
+                                    />
+                                )}
+                            </Field>
+                            <div className="flex gap-1.5 sm:pb-1">
+                                <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="outline"
+                                    disabled={index === 0}
+                                    aria-label={`Monter l’arrêt ${index + 1}`}
+                                    onClick={() => moveStop(index, -1)}
+                                >
+                                    <ArrowUp />
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="outline"
+                                    disabled={
+                                        index === departure.stops.length - 1
                                     }
-                                />
-                            )}
-                        </Field>
-                        <div className="flex gap-1.5">
-                            <Button
-                                type="button"
-                                size="icon"
-                                variant="outline"
-                                disabled={index === 0}
-                                aria-label={`Monter l’arrêt ${index + 1}`}
-                                onClick={() => moveStop(index, -1)}
-                            >
-                                <ArrowUp />
-                            </Button>
-                            <Button
-                                type="button"
-                                size="icon"
-                                variant="outline"
-                                disabled={index === departure.stops.length - 1}
-                                aria-label={`Descendre l’arrêt ${index + 1}`}
-                                onClick={() => moveStop(index, 1)}
-                            >
-                                <ArrowDown />
-                            </Button>
-                            <Button
-                                type="button"
-                                size="icon"
-                                variant="outline"
-                                aria-label={`Retirer l’arrêt ${index + 1}`}
-                                onClick={() =>
-                                    update({
-                                        stops: departure.stops.filter(
-                                            (_, i) => i !== index,
-                                        ),
-                                    })
-                                }
-                            >
-                                <Trash2 />
-                            </Button>
+                                    aria-label={`Descendre l’arrêt ${index + 1}`}
+                                    onClick={() => moveStop(index, 1)}
+                                >
+                                    <ArrowDown />
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="outline"
+                                    aria-label={`Retirer l’arrêt ${index + 1}`}
+                                    onClick={() =>
+                                        update({
+                                            stops: departure.stops.filter(
+                                                (_, i) => i !== index,
+                                            ),
+                                            duration: '',
+                                        })
+                                    }
+                                >
+                                    <Trash2 />
+                                </Button>
+                            </div>
                         </div>
-                    </div>
-                ))}
+                    ))}
+                </div>
+            </section>
+            <div className="flex items-start gap-2 border-t border-border pt-4">
+                <CalendarDays
+                    size={17}
+                    className="mt-0.5 shrink-0 text-kora dark:text-gold"
+                    strokeWidth={1.65}
+                />
+                <div>
+                    <p className="text-sm font-extrabold">Créneau du départ</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                        Les disponibilités du bus seront calculées sur ce
+                        créneau.
+                    </p>
+                </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Date du départ" icon={CalendarDays} required>
@@ -333,6 +403,22 @@ export function AssignmentStep({
 }) {
     return (
         <>
+            <div className="flex items-start gap-3 rounded-xl border border-digital/20 bg-digital/6 p-3.5">
+                <Info
+                    size={18}
+                    className="mt-0.5 shrink-0 text-digital dark:text-gold"
+                    strokeWidth={1.65}
+                />
+                <div>
+                    <p className="text-sm font-bold">
+                        Vérifier le créneau du bus
+                    </p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                        La durée permet de détecter les affectations qui se
+                        chevauchent. Ajustez-la selon le trajet prévu.
+                    </p>
+                </div>
+            </div>
             <Field label="Durée estimée (minutes)" icon={Clock3} required>
                 {(id) => (
                     <Input
@@ -395,8 +481,11 @@ export function AssignmentStep({
                                 }
                                 className="accent-gold"
                             />
+                            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-digital/10 text-kora dark:text-gold">
+                                <Bus size={18} strokeWidth={1.65} />
+                            </span>
                             <strong>{bus.code}</strong>
-                            <span className="ml-auto text-muted-foreground">
+                            <span className="ml-auto text-right text-xs text-muted-foreground sm:text-sm">
                                 {bus.seats} places vendables
                             </span>
                         </label>
@@ -431,6 +520,20 @@ export function AssignmentStep({
                     </p>
                 )}
             </fieldset>
+            <div className="border-t border-border pt-4">
+                <p className="flex items-center gap-2 text-sm font-extrabold">
+                    <UsersRound
+                        size={17}
+                        strokeWidth={1.65}
+                        className="text-kora dark:text-gold"
+                    />{' '}
+                    Équipage
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                    Vous pouvez publier avec un bus et compléter l’équipage
+                    ensuite.
+                </p>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Chauffeur (facultatif)" icon={UserRound}>
                     {(id) => (
@@ -494,8 +597,11 @@ export function ReviewStep({
 }) {
     return (
         <>
-            <div className="grid gap-3 rounded-xl border border-border bg-muted/20 p-4 sm:grid-cols-2">
-                <div>
+            <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl border border-digital/20 bg-digital/6 p-4">
+                    <p className="mb-2 flex items-center gap-2 text-xs font-bold text-muted-foreground">
+                        <Route size={16} strokeWidth={1.65} /> Trajet prévu
+                    </p>
                     <p className="font-semibold break-words">
                         {effective.origin} → {effective.destination}
                     </p>
@@ -518,7 +624,10 @@ export function ReviewStep({
                         </Button>
                     )}
                 </div>
-                <div>
+                <div className="rounded-xl border border-gold/25 bg-gold/8 p-4">
+                    <p className="mb-2 flex items-center gap-2 text-xs font-bold text-muted-foreground">
+                        <Bus size={16} strokeWidth={1.65} /> Affectations
+                    </p>
                     <p className="font-semibold">
                         Bus {effective.bus}
                         {chosen && ` · ${chosen.seats} places vendables`}
@@ -541,10 +650,33 @@ export function ReviewStep({
                 </div>
             </div>
             <div className="grid gap-3">
+                <p className="flex items-center gap-2 text-sm font-extrabold">
+                    <Ticket
+                        size={17}
+                        strokeWidth={1.65}
+                        className="text-kora dark:text-gold"
+                    />{' '}
+                    Vente de billets
+                </p>
                 <div
                     role="status"
-                    className="rounded-xl bg-digital/10 p-4 text-sm"
+                    className={cn(
+                        'rounded-xl border p-3.5 text-sm',
+                        checkSale === 'open'
+                            ? 'border-emerald-500/25 bg-emerald-500/8'
+                            : 'border-gold/30 bg-gold/10',
+                    )}
                 >
+                    <p className="mb-1 flex items-center gap-2 font-bold">
+                        {checkSale === 'open' ? (
+                            <ClipboardCheck size={17} strokeWidth={1.65} />
+                        ) : (
+                            <CircleHelp size={17} strokeWidth={1.65} />
+                        )}
+                        {checkSale === 'open'
+                            ? 'Vente disponible à la publication'
+                            : 'Publication hors vente'}
+                    </p>
                     {checkSale === 'open' &&
                         (tariffOnly
                             ? 'L’enregistrement ouvrira la vente pour les trajets tarifés.'

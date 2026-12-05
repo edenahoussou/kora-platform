@@ -2,7 +2,7 @@ import { FlaskConical, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { arrivalLabel, clockLabel, minutes, saleState } from './one-off-demo';
-import type { DemoDeparture } from './one-off-demo';
+import type { DemoDeparture, StopCatalog } from './one-off-demo';
 import {
     Confirm,
     ProgrammingButton as Button,
@@ -13,6 +13,7 @@ import {
 export function OneOffPlanning({
     entries,
     examples,
+    routes,
     date,
     demoDate,
     highlighted,
@@ -21,6 +22,7 @@ export function OneOffPlanning({
 }: {
     entries: DemoDeparture[];
     examples: DemoDeparture[];
+    routes: StopCatalog['routes'];
     date: string;
     demoDate: string;
     highlighted: string | null;
@@ -70,7 +72,7 @@ export function OneOffPlanning({
             )}
             <ul className="grid gap-2">
                 {rows.map((entry) => {
-                    const state = saleState(entry, demoDate);
+                    const state = saleState(entry, demoDate, routes);
                     const example = examples.includes(entry);
                     const status =
                         entry.state === 'draft'

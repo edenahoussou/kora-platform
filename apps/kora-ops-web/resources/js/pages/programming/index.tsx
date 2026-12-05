@@ -24,6 +24,7 @@ import { ItemPanel } from '@/components/programming/item-panel';
 import {
     demoExamples,
     freshDeparture,
+    stopCatalog,
     useDemoDepartures,
 } from '@/components/programming/one-off-demo';
 import type { DemoDeparture } from '@/components/programming/one-off-demo';
@@ -149,7 +150,14 @@ export default function ProgrammingPage({
         month: '2-digit',
         day: '2-digit',
     }).format(new Date());
-    const examples = demoExamples(demoDate);
+    const catalog = stopCatalog(refs.lines);
+    const filteredRoute = catalog.routes.find(
+        (route) => route.uuid === filters.line,
+    );
+    const referenceRoute =
+        filteredRoute ??
+        catalog.routes.find((route) => route.points.length >= 2);
+    const examples = demoExamples(demoDate, referenceRoute);
 
     const [selected, setSelected] = useState<string[]>([]);
     const [detail, setDetail] = useState<PlanningItem | null>(null);
@@ -327,14 +335,14 @@ export default function ProgrammingPage({
     );
 
     if (editor) {
-        const line = refs.lines.find(({ uuid }) => uuid === filters.line);
-        const origin = line?.stops[0]?.label;
-        const destination = line?.stops.at(-1)?.label;
+        const origin = filteredRoute?.points[0];
+        const destination = filteredRoute?.points.at(-1);
 
         return (
             <OneOffEditor
                 key={editor.entry.id}
                 initial={editor.entry}
+                catalog={catalog}
                 prefill={origin && destination ? { origin, destination } : null}
                 entries={[...examples, ...demo.entries]}
                 demoDate={demoDate}
@@ -835,6 +843,7 @@ export default function ProgrammingPage({
                             <OneOffPlanning
                                 entries={demo.entries}
                                 examples={examples}
+                                routes={catalog.routes}
                                 date={filters.date || demoDate}
                                 demoDate={demoDate}
                                 highlighted={highlighted}
