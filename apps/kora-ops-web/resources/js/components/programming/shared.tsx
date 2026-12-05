@@ -347,34 +347,59 @@ export function Field({
     required = false,
 }: {
     label: string;
-    children: ReactNode;
+    children: ReactNode | ((id: string) => ReactNode);
     hint?: string;
     icon?: LucideIcon;
     required?: boolean;
 }) {
-    return (
-        <label className="grid gap-1.5 text-xs font-extrabold text-foreground">
-            <span className="flex items-center gap-1.5 text-foreground">
-                {Icon && (
-                    <Icon
-                        size={14}
-                        strokeWidth={2}
-                        className="text-kora dark:text-gold"
-                    />
-                )}
-                {label}
-                {required && (
-                    <span className="text-destructive" aria-hidden="true">
-                        *
-                    </span>
-                )}
-            </span>
-            {children}
-            {hint && (
-                <span className="text-xs leading-relaxed font-normal text-muted-foreground">
-                    {hint}
+    const id = useId();
+    const className =
+        'grid min-w-0 gap-1.5 text-xs font-extrabold text-foreground';
+    const title = (
+        <>
+            {Icon && (
+                <Icon
+                    size={14}
+                    strokeWidth={2}
+                    className="text-kora dark:text-gold"
+                />
+            )}
+            {label}
+            {required && (
+                <span className="text-destructive" aria-hidden="true">
+                    *
                 </span>
             )}
+        </>
+    );
+    const description = hint && (
+        <span className="text-xs leading-relaxed font-normal text-muted-foreground">
+            {hint}
+        </span>
+    );
+
+    if (typeof children === 'function') {
+        return (
+            <div className={className}>
+                <label
+                    htmlFor={id}
+                    className="flex items-center gap-1.5 text-foreground"
+                >
+                    {title}
+                </label>
+                {children(id)}
+                {description}
+            </div>
+        );
+    }
+
+    return (
+        <label className={className}>
+            <span className="flex items-center gap-1.5 text-foreground">
+                {title}
+            </span>
+            {children}
+            {description}
         </label>
     );
 }
@@ -602,9 +627,10 @@ export function SelectField({
         <Field label={label} icon={Icon} hint={hint} required={required}>
             <select
                 disabled={disabled}
+                required={required}
                 value={value ?? ''}
                 onChange={(e) => onChange(e.target.value)}
-                className="h-10 w-full min-w-0 rounded-[10px] border border-border bg-background px-3 text-xs font-normal text-foreground transition-colors outline-none focus:border-gold focus:ring-2 focus:ring-gold/20 disabled:opacity-50"
+                className="h-10 w-full min-w-0 rounded-[10px] border border-border bg-background px-3 text-xs font-normal text-foreground transition-colors outline-none focus:border-gold focus:ring-2 focus:ring-gold/20 disabled:opacity-50 dark:scheme-dark"
             >
                 <option value="">{empty}</option>
                 {options.map((o) => (

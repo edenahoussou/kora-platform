@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, MapPin, Search, X } from 'lucide-react';
+import { Check, ChevronDown, MapPin, Search, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ProgrammingInput as Input } from '@/components/programming/shared';
 import { cn } from '@/lib/utils';
@@ -115,7 +115,7 @@ export function OneOffStopPicker({
                     aria-activedescendant={
                         open && active >= 0 ? `${listId}-${active}` : undefined
                     }
-                    className="h-12 pr-18 pl-9 text-sm font-semibold md:text-sm"
+                    className="pr-16 pl-9 font-normal"
                     value={open ? query : value}
                     placeholder={value || 'Rechercher un point d’arrêt'}
                     onClick={() => {
@@ -141,7 +141,7 @@ export function OneOffStopPicker({
                                 close();
                                 input.current?.focus();
                             }}
-                            className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
+                            className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-gold/15 hover:text-foreground"
                             aria-label="Effacer le point sélectionné"
                         >
                             <X size={15} />
@@ -164,14 +164,17 @@ export function OneOffStopPicker({
                                 setOpen(true);
                             }
                         }}
-                        className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
+                        className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-gold/15 hover:text-foreground"
                     >
-                        <ChevronsUpDown size={15} />
+                        <ChevronDown
+                            size={14}
+                            className={cn(open && 'rotate-180')}
+                        />
                     </button>
                 </div>
             </div>
             {open && (
-                <div className="absolute inset-x-0 top-full z-20 mt-1.5 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg">
+                <div className="absolute inset-x-0 top-full z-20 mt-1.5 overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-[0_8px_30px_rgba(0,29,78,0.12)]">
                     <div
                         role="listbox"
                         id={listId}
@@ -197,7 +200,7 @@ export function OneOffStopPicker({
                                     <MapPin size={15} strokeWidth={1.65} />
                                 </span>
                                 <span className="min-w-0 flex-1">
-                                    <span className="block text-sm font-semibold break-words">
+                                    <span className="block text-xs font-bold break-words">
                                         {option.label}
                                     </span>
                                     <span className="block truncate text-xs text-muted-foreground">

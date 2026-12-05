@@ -1,18 +1,15 @@
 import { Head, router } from '@inertiajs/react';
+import { ArrowLeft, ArrowRight, Info } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
-    ArrowLeft,
-    ArrowRight,
-    BusFront,
-    Check,
-    ClipboardCheck,
-    FilePlus2,
-    FlaskConical,
-    Info,
-    Route,
-} from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+    EditorActions,
+    EditorHelp,
+    EditorStepHeading,
+    EditorSteps,
+} from '@/components/programming/editor-sections';
 import {
     ProgrammingButton as Button,
+    PrimaryButton,
     Surface,
 } from '@/components/programming/shared';
 import {
@@ -37,23 +34,13 @@ import { AssignmentStep, ReviewStep, RouteStep } from './one-off-steps';
 import { OneOffTripPreview } from './one-off-trip-preview';
 import type { Option } from './types';
 
-const steps = [
-    {
-        title: 'Trajet et horaire',
-        icon: Route,
-        subtitle: 'Points desservis et heure de départ',
-    },
-    {
-        title: 'Bus et équipage',
-        icon: BusFront,
-        subtitle: 'Disponibilités sur le créneau',
-    },
-    {
-        title: 'Vérification',
-        icon: ClipboardCheck,
-        subtitle: 'Récapitulatif et mise en vente',
-    },
+const steps = ['Trajet et horaire', 'Bus et équipage', 'Vérification'];
+const stepDescriptions = [
+    'Sélectionnez les arrêts desservis et renseignez l’heure de départ.',
+    'Affectez un bus disponible et choisissez les membres d’équipage.',
+    'Vérifiez le récapitulatif et l’état de la vente avant de publier.',
 ];
+
 export function OneOffEditor({
     initial,
     catalog,
@@ -103,7 +90,7 @@ export function OneOffEditor({
                 ? 2
                 : 1,
     );
-    const StepIcon = tariffOnly ? ClipboardCheck : steps[step].icon;
+    const formId = useId();
     const [exit, setExit] = useState(false);
     const [error, setError] = useState('');
     const heading = useRef<HTMLHeadingElement>(null);
@@ -295,7 +282,7 @@ export function OneOffEditor({
     }
 
     return (
-        <div className="grid gap-5 pb-12">
+        <div className="grid w-full gap-6 pb-24">
             <Head
                 title={
                     tariffOnly
@@ -304,129 +291,74 @@ export function OneOffEditor({
                 }
             />
             <header className="grid gap-4">
-                <nav
-                    aria-label="Fil d’Ariane"
-                    className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"
-                >
-                    <span className="hidden sm:inline">
-                        KORA OPS / Exploitation /
-                    </span>
-                    <button
-                        type="button"
-                        onClick={() => (dirty ? setExit(true) : onClose())}
-                        className="inline-flex items-center gap-1.5 rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-gold"
-                    >
-                        <ArrowLeft size={14} strokeWidth={1.65} /> Programmation
-                    </button>
-                </nav>
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3.5">
-                        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gold/15 text-kora dark:text-gold">
-                            <FilePlus2 size={23} strokeWidth={1.5} />
-                        </span>
-                        <div>
-                            <h1 className="text-[clamp(1.55rem,3vw,2.35rem)] leading-tight font-extrabold tracking-tight">
-                                {tariffOnly
-                                    ? 'Compléter le tarif'
-                                    : 'Créer un départ ponctuel'}
-                            </h1>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                                {tariffOnly
-                                    ? 'Définissez le prix des trajets encore sans tarif.'
-                                    : 'Ajoutez un voyage unique au planning depuis les points d’arrêt du réseau.'}
-                            </p>
-                        </div>
-                    </div>
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-digital/20 bg-digital/8 px-2.5 py-1.5 text-xs font-semibold text-foreground">
-                        <FlaskConical size={14} strokeWidth={1.5} /> Mode
-                        démonstration
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className="gap-2 px-3.5"
+                        onClick={() => (dirty ? setExit(true) : onClose())}
+                    >
+                        <ArrowLeft size={15} strokeWidth={2} /> Retour à la
+                        programmation
+                    </Button>
+                    <span className="text-xs font-semibold text-muted-foreground">
+                        Exploitation / Programmation / Départ ponctuel
                     </span>
                 </div>
+                <div>
+                    <h1 className="text-[clamp(1.8rem,3vw,2.4rem)] font-extrabold tracking-[-0.04em] text-foreground">
+                        {tariffOnly
+                            ? 'Compléter le tarif'
+                            : 'Créer un départ ponctuel'}
+                    </h1>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        {tariffOnly
+                            ? 'Définissez le prix des trajets encore sans tarif.'
+                            : 'Programmez un départ exceptionnel sur les arrêts du réseau.'}
+                    </p>
+                </div>
+                {!tariffOnly && (
+                    <EditorHelp
+                        title="Comment fonctionne un départ ponctuel ?"
+                        progress={`Étape ${step + 1} / ${steps.length}`}
+                    >
+                        Choisissez une date et des arrêts pour un seul départ.
+                        Enregistrez un brouillon si le bus reste à confirmer, ou
+                        publiez depuis l’étape de vérification. Les affectations
+                        et la publication sont simulées.
+                    </EditorHelp>
+                )}
             </header>
             {!tariffOnly && (
-                <nav
-                    aria-label="Étapes de création"
-                    className="rounded-2xl border border-border bg-card p-2"
-                >
-                    <ol className="grid grid-cols-3 gap-1.5 sm:gap-2">
-                        {steps.map(({ title, subtitle, icon: Icon }, index) => (
-                            <li key={title} className="min-w-0">
-                                <button
-                                    type="button"
-                                    aria-current={
-                                        index === step ? 'step' : undefined
-                                    }
-                                    disabled={index > step}
-                                    onClick={() => go(index)}
-                                    className={cn(
-                                        'flex h-full w-full items-center justify-center gap-2 rounded-xl px-1.5 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-gold sm:justify-start sm:gap-3 sm:px-3',
-                                        index === step
-                                            ? 'bg-gold/12 ring-1 ring-gold/35'
-                                            : 'text-muted-foreground enabled:hover:bg-muted/70',
-                                    )}
-                                >
-                                    <span
-                                        className={cn(
-                                            'grid size-8 shrink-0 place-items-center rounded-lg sm:size-9',
-                                            index === step
-                                                ? 'bg-gold text-kora'
-                                                : index < step
-                                                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
-                                                  : 'bg-muted',
-                                        )}
-                                    >
-                                        {index < step ? (
-                                            <Check size={17} strokeWidth={2} />
-                                        ) : (
-                                            <Icon
-                                                size={17}
-                                                strokeWidth={1.65}
-                                            />
-                                        )}
-                                    </span>
-                                    <span className="min-w-0">
-                                        <span className="block text-[0.7rem] leading-tight font-bold text-foreground sm:text-sm">
-                                            {title}
-                                        </span>
-                                        <span className="mt-0.5 hidden text-xs text-muted-foreground sm:block">
-                                            {subtitle}
-                                        </span>
-                                    </span>
-                                </button>
-                            </li>
-                        ))}
-                    </ol>
-                </nav>
+                <EditorSteps
+                    steps={steps}
+                    descriptions={stepDescriptions}
+                    step={step}
+                    onStep={go}
+                    lastEnabled={step}
+                    className="sm:grid-cols-3"
+                />
             )}
             <div
                 className={cn(
-                    'grid items-start gap-5',
-                    step < 2 &&
-                        'lg:grid-cols-[minmax(0,1fr)_clamp(16rem,29%,22rem)]',
+                    'grid items-start gap-6',
+                    step < 2 && 'xl:grid-cols-[minmax(0,1fr)_340px]',
                 )}
             >
-                <Surface className="min-w-0 p-4 sm:p-6">
-                    <div className="mb-5 flex items-center gap-3 border-b border-border pb-4">
-                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-digital/10 text-kora dark:text-gold">
-                            <StepIcon size={19} strokeWidth={1.65} />
-                        </span>
-                        <div>
-                            {!tariffOnly && (
-                                <p className="text-[0.6875rem] font-bold tracking-wider text-muted-foreground uppercase">
-                                    Étape {step + 1} sur {steps.length}
-                                </p>
-                            )}
-                            <h2
-                                ref={heading}
-                                tabIndex={-1}
-                                className="text-lg font-extrabold tracking-tight outline-none"
-                            >
-                                {tariffOnly
-                                    ? 'Tarifs du départ'
-                                    : steps[step].title}
-                            </h2>
-                        </div>
-                    </div>
+                <Surface className="grid min-w-0 gap-6">
+                    <EditorStepHeading
+                        title={tariffOnly ? 'Tarifs du départ' : steps[step]}
+                        description={
+                            tariffOnly ? undefined : stepDescriptions[step]
+                        }
+                        progress={
+                            tariffOnly
+                                ? undefined
+                                : `Étape ${step + 1} sur ${steps.length}`
+                        }
+                        headingRef={heading}
+                        badge={tariffOnly ? undefined : 'Démonstration'}
+                    />
                     {invalidStoredStops && !tariffOnly && (
                         <p className="mb-4 flex gap-2 rounded-xl bg-gold/10 p-3 text-sm">
                             <Info size={17} className="mt-0.5 shrink-0" />{' '}
@@ -436,9 +368,10 @@ export function OneOffEditor({
                         </p>
                     )}
                     <form
+                        id={formId}
                         onSubmit={advance}
                         key={step}
-                        className="grid gap-5 motion-safe:animate-in motion-safe:duration-200 motion-safe:[animation-timing-function:cubic-bezier(0.22,1,0.36,1)] motion-safe:fade-in motion-safe:slide-in-from-bottom-1"
+                        className="grid gap-6"
                     >
                         {step === 0 && (
                             <RouteStep
@@ -485,59 +418,56 @@ export function OneOffEditor({
                                 {error}
                             </p>
                         )}
-                        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-                            <div className="flex flex-wrap gap-2">
-                                {step > 0 && !tariffOnly && (
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        onClick={() => go(step - 1)}
-                                    >
-                                        Retour
-                                    </Button>
-                                )}
-                                {!tariffOnly && (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        disabled={!canDraft}
-                                        onClick={() => save('draft')}
-                                    >
-                                        Enregistrer le brouillon
-                                    </Button>
-                                )}
-                            </div>
-                            <Button
-                                type="submit"
-                                disabled={
-                                    (step === 1 && (!validBuses || !chosen)) ||
-                                    (step === 2 &&
-                                        !tariffOnly &&
-                                        (!chosen || checkSale === 'departed'))
-                                }
-                            >
-                                {tariffOnly
-                                    ? 'Enregistrer le tarif'
-                                    : step === 0
-                                      ? 'Continuer'
-                                      : step === 1
-                                        ? 'Vérifier le départ'
-                                        : checkSale === 'open'
-                                          ? 'Publier le départ'
-                                          : 'Publier hors vente'}
-                                <ArrowRight strokeWidth={1.5} />
-                            </Button>
-                        </footer>
                     </form>
                 </Surface>
-                {step < 2 && (
-                    <OneOffTripPreview
-                        departure={effective}
-                        step={step}
-                        canDraft={canDraft}
-                    />
-                )}
+                {step < 2 && <OneOffTripPreview departure={effective} />}
             </div>
+            <EditorActions
+                status={dirty ? 'Modifications en cours' : 'Mode démonstration'}
+            >
+                {step > 0 && !tariffOnly && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => go(step - 1)}
+                        className="gap-1.5"
+                    >
+                        <ArrowLeft size={15} /> Retour
+                    </Button>
+                )}
+                {!tariffOnly && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={!canDraft}
+                        onClick={() => save('draft')}
+                    >
+                        Enregistrer le brouillon
+                    </Button>
+                )}
+                <PrimaryButton
+                    type="submit"
+                    form={formId}
+                    className="gap-1.5"
+                    disabled={
+                        (step === 1 && (!validBuses || !chosen)) ||
+                        (step === 2 &&
+                            !tariffOnly &&
+                            (!chosen || checkSale === 'departed'))
+                    }
+                >
+                    {tariffOnly
+                        ? 'Enregistrer le tarif'
+                        : step === 0
+                          ? 'Continuer'
+                          : step === 1
+                            ? 'Vérifier le départ'
+                            : checkSale === 'open'
+                              ? 'Publier le départ'
+                              : 'Publier hors vente'}
+                    {step < 2 && <ArrowRight size={15} />}
+                </PrimaryButton>
+            </EditorActions>
             <Dialog open={exit} onOpenChange={setExit}>
                 <DialogContent showClose={false}>
                     <DialogTitle>Quitter la saisie du départ ?</DialogTitle>

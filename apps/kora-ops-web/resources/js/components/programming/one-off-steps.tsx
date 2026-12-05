@@ -18,12 +18,12 @@ import {
     Trash2,
     UserRound,
 } from 'lucide-react';
-import { useId } from 'react';
-import type { ReactNode } from 'react';
 import {
     ProgrammingButton as Button,
     ProgrammingInput as Input,
     dateLabel,
+    Field,
+    SelectField,
 } from '@/components/programming/shared';
 import { cn } from '@/lib/utils';
 import {
@@ -49,44 +49,7 @@ type Endpoints = { origin: string; destination: string };
 type Update = (patch: Partial<DemoDeparture>) => void;
 type BusOption = { code: string; seats: number; conflict?: DemoDeparture };
 
-const selectClass =
-    'h-10 w-full rounded-[10px] border border-border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-gold/40 dark:scheme-dark';
 const money = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
-
-function Field({
-    label,
-    icon: Icon,
-    required,
-    children,
-}: {
-    label: string;
-    icon: typeof MapPin;
-    required?: boolean;
-    children: (id: string) => ReactNode;
-}) {
-    const id = useId();
-
-    return (
-        <div className="grid min-w-0 gap-1.5">
-            <label
-                htmlFor={id}
-                className="flex items-center gap-1.5 text-sm font-semibold"
-            >
-                <Icon
-                    className="size-4 text-muted-foreground"
-                    strokeWidth={1.5}
-                />
-                {label}
-                {required && (
-                    <span className="text-destructive" aria-hidden="true">
-                        *
-                    </span>
-                )}
-            </label>
-            {children(id)}
-        </div>
-    );
-}
 
 export function RouteStep({
     departure,
@@ -135,7 +98,7 @@ export function RouteStep({
         <>
             <section className="grid gap-4" aria-label="Points desservis">
                 <div>
-                    <p className="flex items-center gap-2 text-sm font-extrabold">
+                    <p className="flex items-center gap-2 text-xs font-extrabold">
                         <Route
                             size={16}
                             strokeWidth={1.65}
@@ -335,7 +298,7 @@ export function RouteStep({
                     strokeWidth={1.65}
                 />
                 <div>
-                    <p className="text-sm font-extrabold">Créneau du départ</p>
+                    <p className="text-xs font-extrabold">Créneau du départ</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                         Les disponibilités du bus seront calculées sur ce
                         créneau.
@@ -373,28 +336,15 @@ export function RouteStep({
                         />
                     )}
                 </Field>
-                <Field label="Fuseau horaire" icon={Globe2} required>
-                    {(id) => (
-                        <select
-                            id={id}
-                            className={selectClass}
-                            required
-                            value={departure.timezone}
-                            onChange={(event) =>
-                                update({ timezone: event.target.value })
-                            }
-                        >
-                            <option value="" disabled>
-                                Choisir un fuseau de l’UEMOA
-                            </option>
-                            {timezones.map(({ uuid, label }) => (
-                                <option key={uuid} value={uuid}>
-                                    {label}
-                                </option>
-                            ))}
-                        </select>
-                    )}
-                </Field>
+                <SelectField
+                    label="Fuseau horaire"
+                    icon={Globe2}
+                    required
+                    empty="Choisir un fuseau de l’UEMOA"
+                    value={departure.timezone}
+                    options={timezones}
+                    onChange={(timezone) => update({ timezone })}
+                />
             </div>
             <p className="text-xs text-muted-foreground">
                 Saisissez l’heure locale du point de départ. Horloge de
@@ -550,7 +500,7 @@ export function AssignmentStep({
                 )}
             </fieldset>
             <div className="border-t border-border pt-4">
-                <p className="flex items-center gap-2 text-sm font-extrabold">
+                <p className="flex items-center gap-2 text-xs font-extrabold">
                     <UsersRound
                         size={17}
                         strokeWidth={1.65}
@@ -564,40 +514,26 @@ export function AssignmentStep({
                 </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Chauffeur (facultatif)" icon={UserRound}>
-                    {(id) => (
-                        <select
-                            className={selectClass}
-                            id={id}
-                            value={departure.driver}
-                            onChange={(e) =>
-                                update({
-                                    driver: e.target.value,
-                                })
-                            }
-                        >
-                            <option value="">À affecter</option>
-                            <option>Chauffeur démo</option>
-                        </select>
-                    )}
-                </Field>
-                <Field label="Convoyeur (facultatif)" icon={UserRound}>
-                    {(id) => (
-                        <select
-                            className={selectClass}
-                            id={id}
-                            value={departure.conductor}
-                            onChange={(e) =>
-                                update({
-                                    conductor: e.target.value,
-                                })
-                            }
-                        >
-                            <option value="">À affecter</option>
-                            <option>Convoyeur démo</option>
-                        </select>
-                    )}
-                </Field>
+                <SelectField
+                    label="Chauffeur (facultatif)"
+                    icon={UserRound}
+                    empty="À affecter"
+                    value={departure.driver}
+                    options={[
+                        { uuid: 'Chauffeur démo', label: 'Chauffeur démo' },
+                    ]}
+                    onChange={(driver) => update({ driver })}
+                />
+                <SelectField
+                    label="Convoyeur (facultatif)"
+                    icon={UserRound}
+                    empty="À affecter"
+                    value={departure.conductor}
+                    options={[
+                        { uuid: 'Convoyeur démo', label: 'Convoyeur démo' },
+                    ]}
+                    onChange={(conductor) => update({ conductor })}
+                />
             </div>
         </>
     );
@@ -680,7 +616,7 @@ export function ReviewStep({
                 </div>
             </div>
             <div className="grid gap-3">
-                <p className="flex items-center gap-2 text-sm font-extrabold">
+                <p className="flex items-center gap-2 text-xs font-extrabold">
                     <Ticket
                         size={17}
                         strokeWidth={1.65}
