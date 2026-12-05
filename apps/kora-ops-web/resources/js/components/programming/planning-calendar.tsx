@@ -9,6 +9,9 @@ import {
     Users,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { scheduledMinute } from './one-off-demo';
+import { OneOffCalendarCard } from './one-off-planning';
+import type { OneOffCalendarProps } from './one-off-planning';
 import {
     ProgrammingButton as Button,
     dateLabel,
@@ -28,6 +31,7 @@ import type { PlanningItem, References, State } from './types';
 
 export function PlanningCalendar({
     items,
+    demo,
     refs,
     from,
     until,
@@ -38,6 +42,7 @@ export function PlanningCalendar({
     onDay,
 }: {
     items: PlanningItem[];
+    demo?: OneOffCalendarProps;
     refs: References;
     from: string;
     until: string;
@@ -47,7 +52,13 @@ export function PlanningCalendar({
     onOpen: (item: PlanningItem) => void;
     onDay: (date: string) => void;
 }) {
-    if (items.length === 0) {
+    const demoItems = (demo?.entries ?? [])
+        .filter(({ date }) => date >= from && date <= until)
+        .sort(
+            (first, second) => scheduledMinute(first) - scheduledMinute(second),
+        );
+
+    if (items.length === 0 && demoItems.length === 0) {
         return (
             <Empty title="Aucun départ sur cette sélection">
                 Préparez une période depuis un modèle ou ajustez les filtres
@@ -71,6 +82,19 @@ export function PlanningCalendar({
     const unassignedCount = items.filter(
         (i) => i.state === 'unassigned',
     ).length;
+
+    const chronological = [
+        ...items.map((item) => ({
+            type: 'planning' as const,
+            item,
+            time: Date.parse(item.scheduledAt),
+        })),
+        ...demoItems.map((item) => ({
+            type: 'demo' as const,
+            item,
+            time: scheduledMinute(item) * 60000,
+        })),
+    ].sort((a, b) => a.time - b.time);
 
     const list = (
         <div className="grid gap-3">
@@ -102,7 +126,20 @@ export function PlanningCalendar({
                 </div>
             )}
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {items.map((item, idx) => {
+                {chronological.map((entry, idx) => {
+                    if (entry.type === 'demo') {
+                        return (
+                            demo && (
+                                <OneOffCalendarCard
+                                    key={`demo:${entry.item.id}`}
+                                    entry={entry.item}
+                                    demo={demo}
+                                />
+                            )
+                        );
+                    }
+
+                    const { item } = entry;
                     const DirectionIcon =
                         item.snapshot.direction === 'outbound'
                             ? ArrowRight
@@ -411,6 +448,46 @@ export function PlanningCalendar({
                                 </div>
                             );
                         })}
+                        {demo && demoItems.length > 0 && (
+                            <div className="contents">
+                                <div className="border-l-2 border-emerald-600/40 bg-card p-4 text-xs font-extrabold">
+                                    Départs ponctuels
+                                    <span className="mt-1 block font-semibold text-muted-foreground">
+                                        Démonstration
+                                    </span>
+                                </div>
+                                {dates.map((date) => {
+                                    const daily = demoItems.filter(
+                                        (entry) => entry.date === date,
+                                    );
+
+                                    return (
+                                        <div
+                                            key={date}
+                                            className="grid min-w-0 content-start gap-2 bg-card p-2"
+                                        >
+                                            {daily.slice(0, 3).map((entry) => (
+                                                <OneOffCalendarCard
+                                                    key={entry.id}
+                                                    entry={entry}
+                                                    demo={demo}
+                                                    compact
+                                                />
+                                            ))}
+                                            {daily.length > 3 && (
+                                                <button
+                                                    type="button"
+                                                    className="cursor-pointer p-1 text-center text-xs font-semibold text-kora hover:underline dark:text-gold"
+                                                    onClick={() => onDay(date)}
+                                                >
+                                                    + {daily.length - 3} en démo
+                                                </button>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
                     </div>
                     <p className="mt-3 text-xs text-muted-foreground">
                         Horaires locaux au départ · Cliquez sur un départ pour
@@ -422,6 +499,9 @@ export function PlanningCalendar({
                 <div className="hidden grid-cols-7 gap-2 md:grid">
                     {dates.map((date) => {
                         const daily = items.filter((i) => i.date === date);
+                        const demos = demoItems.filter(
+                            (entry) => entry.date === date,
+                        ).length;
                         const stateCounts: Partial<Record<State, number>> = {};
 
                         for (const i of daily) {
@@ -464,6 +544,11 @@ export function PlanningCalendar({
                                 >
                                     {daily.length} départ(s)
                                 </span>
+                                {demos > 0 && (
+                                    <span className="w-fit rounded bg-emerald-500/12 px-1.5 py-0.5 text-[0.625rem] font-bold text-emerald-800 dark:text-emerald-300">
+                                        {demos} en démo
+                                    </span>
+                                )}
                                 {statesPresent.length > 0 && (
                                     <div className="mt-2 flex flex-wrap gap-1.5">
                                         {statesPresent.map((s) => (

@@ -32,7 +32,7 @@ import {
 import type { DemoDeparture } from '@/components/programming/one-off-demo';
 import '@/components/programming/one-off-motion.css';
 import { OneOffEditor } from '@/components/programming/one-off-editor';
-import { OneOffPlanning } from '@/components/programming/one-off-planning';
+import { OneOffCalendarLegend } from '@/components/programming/one-off-planning';
 import { PlanningCalendar } from '@/components/programming/planning-calendar';
 import { ProgrammePanel } from '@/components/programming/programme-panel';
 import {
@@ -424,7 +424,7 @@ export default function ProgrammingPage({
                             ref={demoButton}
                             type="button"
                             variant="outline"
-                            className="gap-2"
+                            className="cursor-pointer gap-2 border-transparent bg-emerald-700 text-white hover:border-transparent hover:bg-emerald-800 hover:text-white focus-visible:ring-emerald-500/60 dark:bg-emerald-700 dark:hover:bg-emerald-800"
                             onClick={() =>
                                 setEditor({
                                     entry: freshDeparture(
@@ -863,17 +863,7 @@ export default function ProgrammingPage({
                         </div>
 
                         {demo.entries.length > 0 && (
-                            <OneOffPlanning
-                                entries={demo.entries}
-                                examples={examples}
-                                routes={catalog.routes}
-                                people={refs.people}
-                                date={filters.date || demoDate}
-                                demoNow={demoNow}
-                                highlighted={highlighted}
-                                onOpen={(entry, tariffOnly) =>
-                                    setEditor({ entry, tariffOnly })
-                                }
+                            <OneOffCalendarLegend
                                 onReset={() => {
                                     demo.reset();
                                     setHighlighted(null);
@@ -902,6 +892,15 @@ export default function ProgrammingPage({
                                 )}
                                 <PlanningCalendar
                                     items={items}
+                                    demo={{
+                                        entries: demo.entries,
+                                        routes: catalog.routes,
+                                        people: refs.people,
+                                        demoNow,
+                                        highlighted,
+                                        onOpen: (entry, tariffOnly) =>
+                                            setEditor({ entry, tariffOnly }),
+                                    }}
                                     refs={refs}
                                     from={from}
                                     until={until}
