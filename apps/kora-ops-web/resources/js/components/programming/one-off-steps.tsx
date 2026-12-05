@@ -658,17 +658,80 @@ export function ReviewStep({
     go: (step: number) => void;
 }) {
     const crew = crewAssignments(departure.crew, people);
-    const existingPrices = segments.filter(
-        (segment) => segment.price !== null && !segment.entered,
-    );
-    const editablePrices = segments.filter(
-        (segment) => segment.price === null || segment.entered,
-    );
+    function updatePrice(key: string, value?: string) {
+        const prices = { ...departure.prices };
+
+        if (value === undefined) {
+            delete prices[key];
+        } else {
+            prices[key] = value;
+        }
+
+        update({ prices });
+    }
 
     return (
         <>
             <StepSection
                 order={0}
+                title="Prix de vente"
+                icon={Ticket}
+                description="Saisissez ou modifiez le prix de chaque trajet pour ce départ. Un champ vide laisse le trajet concerné hors vente."
+            >
+                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                    {segments.map(
+                        ({
+                            key,
+                            origin,
+                            destination,
+                            entered,
+                            suggestedPrice,
+                        }) => (
+                            <div
+                                key={key}
+                                className="grid min-w-0 content-start gap-2 rounded-xl border border-border bg-card p-3"
+                            >
+                                <Field
+                                    label={`Prix de vente ${origin} → ${destination} (FCFA)`}
+                                    icon={Banknote}
+                                    hint={
+                                        suggestedPrice === null
+                                            ? undefined
+                                            : `Prix proposé · ${money.format(suggestedPrice)} FCFA`
+                                    }
+                                >
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        max={999999999}
+                                        step={1}
+                                        value={entered ?? suggestedPrice ?? ''}
+                                        placeholder="Saisir un montant"
+                                        onChange={(event) =>
+                                            updatePrice(key, event.target.value)
+                                        }
+                                    />
+                                </Field>
+                                {suggestedPrice !== null &&
+                                    entered !== undefined &&
+                                    entered !== String(suggestedPrice) && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="w-fit"
+                                            onClick={() => updatePrice(key)}
+                                        >
+                                            Rétablir le prix proposé
+                                        </Button>
+                                    )}
+                            </div>
+                        ),
+                    )}
+                </div>
+            </StepSection>
+            <StepSection
+                order={1}
                 title="Trajet et horaire"
                 icon={Route}
                 action={
@@ -710,7 +773,7 @@ export function ReviewStep({
                 </dl>
             </StepSection>
             <StepSection
-                order={1}
+                order={2}
                 title="Bus et équipage"
                 icon={Bus}
                 action={
@@ -757,57 +820,6 @@ export function ReviewStep({
                         </div>
                     ))}
                 </dl>
-            </StepSection>
-            <StepSection order={2} title="Tarifs par trajet" icon={Ticket}>
-                {existingPrices.length > 0 && (
-                    <ul className="divide-y divide-border rounded-lg border border-border bg-card px-3">
-                        {existingPrices.map(
-                            ({ key, origin, destination, price }) => (
-                                <li
-                                    key={key}
-                                    className="flex items-baseline justify-between gap-3 py-2 text-xs"
-                                >
-                                    <span className="min-w-0 break-words">
-                                        {origin} → {destination}
-                                    </span>
-                                    <strong className="shrink-0 tabular-nums">
-                                        {money.format(price!)} FCFA
-                                    </strong>
-                                </li>
-                            ),
-                        )}
-                    </ul>
-                )}
-                {editablePrices.length > 0 && (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        {editablePrices.map(
-                            ({ key, origin, destination, entered }) => (
-                                <Field
-                                    key={key}
-                                    label={`Prix ${origin} → ${destination} (FCFA)`}
-                                    icon={Banknote}
-                                >
-                                    <Input
-                                        type="number"
-                                        min={1}
-                                        max={999999999}
-                                        step={1}
-                                        value={entered ?? ''}
-                                        placeholder="Tarif ponctuel"
-                                        onChange={(event) =>
-                                            update({
-                                                prices: {
-                                                    ...departure.prices,
-                                                    [key]: event.target.value,
-                                                },
-                                            })
-                                        }
-                                    />
-                                </Field>
-                            ),
-                        )}
-                    </div>
-                )}
             </StepSection>
         </>
     );

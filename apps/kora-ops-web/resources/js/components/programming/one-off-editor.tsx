@@ -234,7 +234,7 @@ export function OneOffEditor({
                     state === 'published' && pricedSegments.length === 0,
                 prices: Object.fromEntries(
                     segments
-                        .filter(({ entered }) => entered)
+                        .filter(({ entered }) => entered !== undefined)
                         .map(({ key, entered }) => [key, entered]),
                 ),
             });

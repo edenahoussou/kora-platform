@@ -302,17 +302,21 @@ export function fareSegments(
             ]);
             const route = routeFor(origin, destination, routes);
             const entered = departure.prices[key];
+            const suggestedPrice = route
+                ? (route.points.length - 1) * 2000
+                : null;
 
             return {
                 key,
                 origin,
                 destination,
                 entered,
+                suggestedPrice,
                 price:
-                    entered && /^[1-9][0-9]{0,8}$/.test(entered)
-                        ? Number(entered)
-                        : route
-                          ? (route.points.length - 1) * 2000
+                    entered === undefined
+                        ? suggestedPrice
+                        : /^[1-9][0-9]{0,8}$/.test(entered)
+                          ? Number(entered)
                           : null,
             };
         }),
