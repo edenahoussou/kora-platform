@@ -293,6 +293,40 @@ it('refuses to silently attach a map point to a nearby physical stop with anothe
         ->and(PhysicalStop::query()->count())->toBe(1);
 });
 
+it('rejects an inline physical stop duplicating a name already used in the same city', function (): void {
+    makePhysicalStop([
+        'name' => 'Arrêt Allada',
+        'city' => 'Allada',
+        'latitude' => 6.6656,
+        'longitude' => 2.1505,
+    ]);
+
+    $this->actingAs(networkManager())->post(route('network.store'), [
+        'code' => 'L16',
+        'name' => 'Ligne doublon nom',
+        'type' => 'nationale',
+        'status' => 'draft',
+        'stops' => [[
+            'name' => 'Arrêt Allada',
+            'city' => 'Allada',
+            'country' => 'BJ',
+            'stop_order' => 1,
+            'latitude' => 6.72,
+            'longitude' => 2.21,
+            'physical_stop' => [
+                'name' => 'arret allada',
+                'city' => 'Allada',
+                'country' => 'BJ',
+                'latitude' => 6.72,
+                'longitude' => 2.21,
+            ],
+        ]],
+    ])->assertSessionHasErrors('stops.0.name');
+
+    expect(Line::query()->where('code', 'L16')->exists())->toBeFalse()
+        ->and(PhysicalStop::query()->count())->toBe(1);
+});
+
 it('propagates a physical stop rename to every line stop', function (): void {
     $physical = makePhysicalStop(['name' => 'Gare Jonquet']);
     $stopA = makeStop(makeLine(), $physical, 1);
