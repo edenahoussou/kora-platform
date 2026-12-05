@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ProgrammingInput as Input } from '@/components/programming/shared';
 import { cn } from '@/lib/utils';
-import type { StopOption } from './one-off-demo';
+import type { StopOption } from './one-off';
 
 type SearchOption = {
     value: string;
@@ -39,7 +39,7 @@ export function OneOffStopPicker({
             options={options.map((option) => ({
                 value: option.label,
                 label: option.label,
-                detail: [option.country, ...option.lines]
+                detail: [option.city, option.country, ...option.lines]
                     .filter(Boolean)
                     .join(' · '),
             }))}

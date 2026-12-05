@@ -72,7 +72,7 @@ class FareController extends Controller
             }
         }
 
-        $lines = Line::query()->with('stops')->orderBy('code')->get();
+        $lines = Line::query()->commercial()->with('stops')->orderBy('code')->get();
         $scopedLines = $lines->filter(fn (Line $line): bool => $lineUuid === '' || $line->uuid === $lineUuid);
         $scopedLines->load('fares.serviceClass');
 
@@ -143,7 +143,7 @@ class FareController extends Controller
             'fare' => $this->serializeFareDetail($fare),
             'versions' => $versions,
             'timeline' => $this->buildTimeline($fare),
-            'lines' => Line::query()->orderBy('code')->get()->map(fn (Line $line): array => [
+            'lines' => Line::query()->commercial()->orderBy('code')->get()->map(fn (Line $line): array => [
                 'uuid' => $line->uuid,
                 'code' => $line->code,
                 'name' => $line->name,

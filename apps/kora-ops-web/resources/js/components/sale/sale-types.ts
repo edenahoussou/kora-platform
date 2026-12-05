@@ -166,6 +166,7 @@ export type SaleSellabilityReason =
     | 'before_cutoff'
     | 'within_grace'
     | 'past_cutoff'
+    | 'missing_fare'
     | 'boarding'
     | 'departed'
     | 'arrived'

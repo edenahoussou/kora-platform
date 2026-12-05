@@ -68,7 +68,7 @@ class PriceQuote extends KoraModel
      */
     public function fare(): BelongsTo
     {
-        return $this->belongsTo(Fare::class);
+        return $this->belongsTo(Fare::class)->withoutGlobalScope('commercial');
     }
 
     /**

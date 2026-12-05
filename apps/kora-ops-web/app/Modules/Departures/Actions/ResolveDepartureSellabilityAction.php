@@ -26,6 +26,10 @@ class ResolveDepartureSellabilityAction
         $sellableStatuses = $this->sellableStatuses();
         $statusIsSellable = in_array($status->value, $sellableStatuses, true);
         $beforeSaleClose = $now->lessThan($saleClosesAt);
+        $hasFare = ! $statusIsSellable || ! $beforeSaleClose || $departure->line?->one_off_route_key === null
+            || ($departure->relationLoaded('punctualFares')
+                ? $departure->punctualFares->isNotEmpty()
+                : ($departure->punctual_fares_exists ?? $departure->punctualFares()->exists()));
         $isWithinGrace = $delayMinutes > 0
             && $now->greaterThanOrEqualTo($scheduledDepartureAt->subMinutes($effectiveCutoffMinutes));
 
@@ -35,12 +39,12 @@ class ResolveDepartureSellabilityAction
             DepartureStatus::Cancelled => SellabilityReason::Cancelled,
             DepartureStatus::Boarding => SellabilityReason::Boarding,
             DepartureStatus::Scheduled => $beforeSaleClose
-                ? ($isWithinGrace ? SellabilityReason::WithinGrace : SellabilityReason::BeforeCutoff)
+                ? (! $hasFare ? SellabilityReason::MissingFare : ($isWithinGrace ? SellabilityReason::WithinGrace : SellabilityReason::BeforeCutoff))
                 : SellabilityReason::PastCutoff,
         };
 
         return new DepartureSellabilityData(
-            isSellable: $statusIsSellable && $beforeSaleClose,
+            isSellable: $statusIsSellable && $beforeSaleClose && $hasFare,
             reason: $reason,
             saleClosesAt: $saleClosesAt,
             scheduledDepartureAt: $scheduledDepartureAt,

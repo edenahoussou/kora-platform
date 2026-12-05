@@ -1,49 +1,59 @@
-import { FlaskConical, RotateCcw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Link } from '@inertiajs/react';
+import { CalendarPlus } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
+import departures from '@/routes/departures';
 import {
     arrivalLabel,
+    busLabel,
     clockLabel,
     crewAssignments,
     minutes,
     saleState,
-} from './one-off-demo';
-import type { DemoDeparture, StopCatalog } from './one-off-demo';
-import { Confirm, ProgrammingButton as Button, dateLabel } from './shared';
+} from './one-off';
+import type { OneOffDeparture } from './one-off';
+import { ProgrammingButton as Button, dateLabel } from './shared';
 import { formatTimezoneCountry } from './timezone-utils';
 import type { References } from './types';
 
 export type OneOffCalendarProps = {
-    entries: DemoDeparture[];
-    routes: StopCatalog['routes'];
+    entries: OneOffDeparture[];
     people: References['people'];
-    demoNow: number;
+    buses: References['buses'];
+    now: number;
     highlighted: { id: string; revision: number } | null;
-    onOpen: (entry: DemoDeparture, tariffOnly: boolean) => void;
+    onOpen: (entry: OneOffDeparture, tariffOnly: boolean) => void;
 };
 
 export function OneOffCalendarCard({
     entry,
-    demo,
+    oneOff,
     compact = false,
 }: {
-    entry: DemoDeparture;
-    demo: OneOffCalendarProps;
+    entry: OneOffDeparture;
+    oneOff: OneOffCalendarProps;
     compact?: boolean;
 }) {
     const selection = useRef<HTMLElement>(null);
     const revision =
-        demo.highlighted?.id === entry.id ? demo.highlighted.revision : null;
-    const state = saleState(entry, demo.demoNow, demo.routes);
-    const crew = compact ? [] : crewAssignments(entry.crew, demo.people);
-    const status =
-        entry.state === 'draft'
-            ? 'Brouillon · hors vente'
-            : state === 'open'
-              ? 'Publié · vente ouverte'
-              : entry.heldForFare
-                ? 'Publié · tarif à définir'
-                : 'Publié · vente fermée';
+        oneOff.highlighted?.id === entry.id
+            ? oneOff.highlighted.revision
+            : null;
+    const state = saleState(entry, oneOff.now, 0);
+    const crew = compact ? [] : crewAssignments(entry.crew, oneOff.people);
+    const missingFare = Object.keys(entry.prices).length === 0;
+    const stopCount = entry.stops.length + 2;
+    const incompleteFares =
+        Object.keys(entry.prices).length < (stopCount * (stopCount - 1)) / 2;
+    const status = entry.cancelled
+        ? 'Annulé'
+        : entry.state === 'draft'
+          ? 'Brouillon · hors vente'
+          : state === 'open'
+            ? 'Publié · vente ouverte'
+            : state === 'missing' && missingFare
+              ? 'Publié · tarif à définir'
+              : 'Publié · vente fermée';
 
     useEffect(() => {
         if (
@@ -66,7 +76,7 @@ export function OneOffCalendarCard({
                 compact ? 'gap-1.5 p-2' : 'gap-2.5 p-3.5',
                 revision !== null && 'one-off-highlight border-gold/60',
             )}
-            data-demo-departure={entry.id}
+            data-one-off-departure={entry.id}
         >
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <time
@@ -78,7 +88,7 @@ export function OneOffCalendarCard({
                     {clockLabel(minutes(entry.time))}
                 </time>
                 <span className="inline-flex items-center gap-1 rounded bg-emerald-500/12 px-1.5 py-0.5 text-[0.625rem] font-bold text-emerald-800 dark:text-emerald-300">
-                    <FlaskConical size={11} aria-hidden="true" /> Démo
+                    <CalendarPlus size={11} aria-hidden="true" /> Ponctuel
                 </span>
                 {!compact && (
                     <span className="ml-auto text-xs text-muted-foreground">
@@ -96,8 +106,8 @@ export function OneOffCalendarCard({
                 <>
                     <p className="text-xs break-words text-muted-foreground">
                         {entry.stops.join(' → ') || 'Direct'} ·{' '}
-                        {entry.bus || 'Bus à affecter'} · Arrivée{' '}
-                        {arrivalLabel(entry)} ·{' '}
+                        {busLabel(entry.bus, oneOff.buses) || 'Bus à affecter'}{' '}
+                        · Arrivée {arrivalLabel(entry)} ·{' '}
                         {formatTimezoneCountry(entry.timezone)}
                     </p>
                     {crew.some(({ person }) => person) && (
@@ -118,7 +128,10 @@ export function OneOffCalendarCard({
                     )}
                 </>
             )}
-            {(entry.state === 'draft' || entry.heldForFare) && (
+            {(entry.state === 'draft' ||
+                (entry.operationalStatus === 'scheduled' &&
+                    state !== 'departed' &&
+                    incompleteFares)) && (
                 <Button
                     type="button"
                     variant="outline"
@@ -128,7 +141,7 @@ export function OneOffCalendarCard({
                         compact && 'h-auto min-h-7 px-1.5 py-1 text-[0.625rem]',
                     )}
                     onClick={() =>
-                        demo.onOpen(entry, entry.state === 'published')
+                        oneOff.onOpen(entry, entry.state === 'published')
                     }
                 >
                     {entry.state === 'draft'
@@ -136,66 +149,18 @@ export function OneOffCalendarCard({
                         : 'Compléter le tarif'}
                 </Button>
             )}
-        </article>
-    );
-}
-
-export function OneOffCalendarLegend({ onReset }: { onReset: () => void }) {
-    const [confirmReset, setConfirmReset] = useState(false);
-    const [resetError, setResetError] = useState(false);
-
-    return (
-        <>
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
-                <p className="flex items-center gap-1.5">
-                    <FlaskConical size={14} aria-hidden="true" /> Les départs
-                    Démo sont enregistrés dans ce navigateur et affichés en plus
-                    du planning filtré.
-                </p>
+            {!compact && entry.departureUuid && (
                 <Button
-                    type="button"
                     size="sm"
                     variant="ghost"
-                    className="cursor-pointer"
-                    onClick={() => setConfirmReset(true)}
+                    asChild
+                    className="w-fit px-0"
                 >
-                    <RotateCcw strokeWidth={1.5} /> Réinitialiser la démo
+                    <Link href={departures.show(entry.departureUuid)}>
+                        Voir le départ
+                    </Link>
                 </Button>
-            </div>
-            <Confirm
-                open={confirmReset}
-                title="Réinitialiser la démonstration ?"
-                onClose={() => {
-                    setConfirmReset(false);
-                    setResetError(false);
-                }}
-                action={
-                    <Button
-                        type="button"
-                        variant="destructive"
-                        onClick={() => {
-                            try {
-                                onReset();
-                                setConfirmReset(false);
-                            } catch {
-                                setResetError(true);
-                            }
-                        }}
-                    >
-                        Réinitialiser
-                    </Button>
-                }
-            >
-                <p className="text-sm">
-                    Les brouillons et les départs de démonstration enregistrés
-                    dans ce navigateur seront supprimés.
-                </p>
-                {resetError && (
-                    <p role="alert" className="text-sm text-destructive">
-                        Le navigateur n’a pas pu réinitialiser la démonstration.
-                    </p>
-                )}
-            </Confirm>
-        </>
+            )}
+        </article>
     );
 }

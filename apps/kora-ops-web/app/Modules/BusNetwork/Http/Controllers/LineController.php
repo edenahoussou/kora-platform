@@ -32,7 +32,7 @@ class LineController extends Controller
     {
         Gate::authorize('viewAny', Line::class);
 
-        $query = Line::query()
+        $query = Line::query()->commercial()
             ->withCount(['stops as stops_count' => fn ($q) => $q])
             ->withCount(['stops as active_stops_count' => fn ($q) => $q->where('status', 'active')])
             ->withCount(['departures as departures_count' => fn ($q) => $q])

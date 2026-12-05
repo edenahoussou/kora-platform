@@ -17,7 +17,7 @@ class FindLinesForSegmentAction
      */
     public function handle(?string $from, ?string $to): Collection
     {
-        $lines = Line::query()
+        $lines = Line::query()->commercial()
             ->where('status', LineStatus::Active->value)
             ->with(['stops' => fn ($query) => $query
                 ->where('status', StopStatus::Active->value)

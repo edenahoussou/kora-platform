@@ -7,7 +7,6 @@ use App\Modules\BusNetwork\Models\Bus;
 use App\Modules\BusNetwork\Models\Line;
 use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
-use App\Modules\Departures\Models\PlannedDeparture;
 use App\Modules\Departures\Services\PublicationService;
 use App\Modules\DynamicPricing\Models\PriceQuote;
 use Carbon\CarbonImmutable;
@@ -57,7 +56,7 @@ class UpdateDepartureAction
                 throw ValidationException::withMessages(['departure' => 'Ce départ est protégé par une réservation ou son état opérationnel.']);
             }
 
-            if (PlannedDeparture::query()->where('departure_id', $departure->id)->exists()) {
+            if ($departure->plannedOccurrence()->exists() || $departure->oneOff()->exists()) {
                 throw ValidationException::withMessages(['departure' => 'Modifiez ce départ depuis Programmation pour conserver sa provenance.']);
             }
 
@@ -65,7 +64,7 @@ class UpdateDepartureAction
 
             $lineId = $departure->line_id;
             if (isset($attributes['line_uuid'])) {
-                $lineId = Line::query()->where('uuid', $attributes['line_uuid'])->firstOrFail(['id'])->id;
+                $lineId = Line::query()->commercial()->where('uuid', $attributes['line_uuid'])->firstOrFail(['id'])->id;
             }
             $line = Line::query()->findOrFail($lineId);
 

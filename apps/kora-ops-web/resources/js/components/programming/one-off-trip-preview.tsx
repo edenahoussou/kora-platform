@@ -13,22 +13,19 @@ import {
     crewFields,
     dateLabel,
 } from '@/components/programming/shared';
-import {
-    arrivalLabel,
-    clockLabel,
-    minutes,
-    saleClosesLabel,
-} from './one-off-demo';
-import type { DemoDeparture, saleState } from './one-off-demo';
+import { arrivalLabel, clockLabel, minutes, saleClosesLabel } from './one-off';
+import type { OneOffDeparture, saleState } from './one-off';
 import { formatTimezoneCountry } from './timezone-utils';
 
 export function OneOffTripPreview({
     departure,
+    busName,
     busSeats,
     assigned,
     sale,
 }: {
-    departure: DemoDeparture;
+    departure: OneOffDeparture;
+    busName?: string;
     busSeats?: number;
     assigned?: number;
     sale?: ReactNode;
@@ -150,7 +147,7 @@ export function OneOffTripPreview({
                                 key={`${departure.bus}:${busSeats}`}
                                 className="one-off-update mt-1 text-sm font-bold"
                             >
-                                {busSeats ? departure.bus : 'À sélectionner'}
+                                {busName || 'À sélectionner'}
                             </p>
                             {busSeats && (
                                 <p className="text-xs text-white/75">
@@ -195,19 +192,21 @@ export function OneOffSaleSummary({
     pricedCount,
     segmentsCount,
     tariffOnly,
+    cutoffMinutes,
 }: {
-    departure: DemoDeparture;
+    departure: OneOffDeparture;
     state: ReturnType<typeof saleState>;
     pricedCount: number;
     segmentsCount: number;
     tariffOnly: boolean;
+    cutoffMinutes: number;
 }) {
     const summary = {
         open: {
             title: tariffOnly
                 ? 'Vente ouverte à l’enregistrement'
                 : 'Vente ouverte à la publication',
-            text: `La vente des trajets tarifés est possible jusqu’à ${saleClosesLabel(departure)}.`,
+            text: `La vente des trajets tarifés est possible jusqu’à ${saleClosesLabel(departure, cutoffMinutes)}.`,
         },
         missing: {
             title: 'Tarif à définir',
@@ -217,7 +216,7 @@ export function OneOffSaleSummary({
         },
         closed: {
             title: 'Vente fermée',
-            text: `La limite de vente est passée à ${saleClosesLabel(departure)}. ${tariffOnly ? 'Vous pouvez enregistrer le tarif.' : 'Vous pouvez publier ce départ pour l’exploitation.'}`,
+            text: `La limite de vente est passée à ${saleClosesLabel(departure, cutoffMinutes)}. ${tariffOnly ? 'Vous pouvez enregistrer le tarif.' : 'Vous pouvez publier ce départ pour l’exploitation.'}`,
         },
         departed: {
             title: 'Heure de départ passée',

@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
+import { Head, Link, router, usePoll } from '@inertiajs/react';
 import {
     BookOpen,
     CalendarClock,
@@ -22,17 +22,18 @@ import { OnboardingTour } from '@/components/onboarding/onboarding-tour';
 import type { OnboardingStep } from '@/components/onboarding/onboarding-tour';
 import { ItemPanel } from '@/components/programming/item-panel';
 import {
-    demoExamples,
-    demoTime,
-    scheduledMinute,
     freshDeparture,
+    fromSaved,
     stopCatalog,
-    useDemoDepartures,
-} from '@/components/programming/one-off-demo';
-import type { DemoDeparture } from '@/components/programming/one-off-demo';
+    useCurrentMinute,
+} from '@/components/programming/one-off';
+import type {
+    OneOffDeparture,
+    PhysicalPoint,
+    SavedOneOff,
+} from '@/components/programming/one-off';
 import '@/components/programming/one-off-motion.css';
 import { OneOffEditor } from '@/components/programming/one-off-editor';
-import { OneOffCalendarLegend } from '@/components/programming/one-off-planning';
 import { PlanningCalendar } from '@/components/programming/planning-calendar';
 import { ProgrammePanel } from '@/components/programming/programme-panel';
 import {
@@ -81,6 +82,8 @@ type Props = {
     filters: Record<string, string>;
     counts: Record<string, number>;
     canCancel: boolean;
+    oneOffStops: PhysicalPoint[];
+    oneOffDepartures: SavedOneOff[];
 };
 
 const ONBOARDING_STEPS: OnboardingStep[] = [
@@ -139,42 +142,33 @@ export default function ProgrammingPage({
     filters,
     counts,
     canCancel,
+    oneOffStops,
+    oneOffDepartures,
 }: Props) {
-    const account = usePage().props.auth.user?.uuid ?? 'demo';
-    const demo = useDemoDepartures(account, refs.timezone);
     const [editor, setEditor] = useState<{
-        entry: DemoDeparture;
+        entry: OneOffDeparture;
         tariffOnly: boolean;
     } | null>(null);
     const [highlighted, setHighlighted] = useState<{
         id: string;
         revision: number;
     } | null>(null);
-    const demoButton = useRef<HTMLButtonElement>(null);
-    const demoDate = new Intl.DateTimeFormat('sv-SE', {
+    const oneOffButton = useRef<HTMLButtonElement>(null);
+    const workspaceDate = new Intl.DateTimeFormat('sv-SE', {
         timeZone: refs.timezone,
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',
     }).format(new Date());
-    const catalog = stopCatalog(refs.lines);
+    const now = useCurrentMinute();
+    const catalog = stopCatalog(refs.lines, oneOffStops);
     const filteredRoute = catalog.routes.find(
         (route) => route.uuid === filters.line,
     );
-    const referenceRoute =
-        filteredRoute ??
-        catalog.routes.find((route) => route.points.length >= 2);
-    const examples = demoExamples(demoDate, refs.timezone, referenceRoute);
     const timezones = corridorTimezoneOptions(refs.timezones);
     const defaultTimezone = timezones.some(({ uuid }) => uuid === refs.timezone)
         ? refs.timezone
         : '';
-    const demoNow = scheduledMinute({
-        date: demoDate,
-        time: demoTime,
-        timezone: refs.timezone,
-    });
-
     const [selected, setSelected] = useState<string[]>([]);
     const [detail, setDetail] = useState<PlanningItem | null>(null);
     const [programme, setProgramme] = useState<Programme | null>(null);
@@ -192,7 +186,9 @@ export default function ProgrammingPage({
         templates.length === 0 && programmes.length === 0,
     );
     const api = useProgrammingRequest();
-    usePoll(15000, { only: ['runs', 'programmes', 'items', 'counts'] });
+    usePoll(15000, {
+        only: ['runs', 'programmes', 'items', 'counts', 'oneOffDepartures'],
+    });
     const onboarding = useOnboarding('programming');
 
     // Auto-start the tour on first visit, then hand control to the user.
@@ -361,18 +357,13 @@ export default function ProgrammingPage({
                 catalog={catalog}
                 people={refs.people}
                 prefill={origin && destination ? { origin, destination } : null}
-                entries={[...examples, ...demo.entries]}
-                demoDate={demoDate}
-                workspaceTimezone={refs.timezone}
                 timezones={timezones}
-                demoNow={demoNow}
                 tariffOnly={editor.tariffOnly}
                 onClose={() => {
                     setEditor(null);
-                    requestAnimationFrame(() => demoButton.current?.focus());
+                    requestAnimationFrame(() => oneOffButton.current?.focus());
                 }}
                 onSave={(entry) => {
-                    demo.save(entry);
                     setEditor(null);
                     setHighlighted((previous) => ({
                         id: entry.id,
@@ -382,6 +373,20 @@ export default function ProgrammingPage({
                         tab: 'planning',
                         date: entry.date,
                         view: 'list',
+                        ...(filters.line && { line: '' }),
+                        ...(filters.programme && { programme: '' }),
+                        ...(filters.bus &&
+                            filters.bus !== entry.bus_uuid && { bus: '' }),
+                        ...(filters.person &&
+                            !Object.values(entry.crew).includes(
+                                filters.person,
+                            ) && { person: '' }),
+                        ...(filters.direction === 'return' && {
+                            direction: '',
+                        }),
+                        ...(filters.exceptions === '1' && { exceptions: '0' }),
+                        ...(filters.state &&
+                            filters.state !== entry.state && { state: '' }),
                     });
                 }}
             />
@@ -421,14 +426,14 @@ export default function ProgrammingPage({
                             Parcours guidé
                         </Button>
                         <Button
-                            ref={demoButton}
+                            ref={oneOffButton}
                             type="button"
                             variant="outline"
                             className="cursor-pointer gap-2 border-transparent bg-emerald-700 text-white hover:border-transparent hover:bg-emerald-800 hover:text-white focus-visible:ring-emerald-500/60 dark:bg-emerald-700 dark:hover:bg-emerald-800"
                             onClick={() =>
                                 setEditor({
                                     entry: freshDeparture(
-                                        filters.date || demoDate,
+                                        filters.date || workspaceDate,
                                         defaultTimezone,
                                     ),
                                     tariffOnly: false,
@@ -862,15 +867,6 @@ export default function ProgrammingPage({
                             })}
                         </div>
 
-                        {demo.entries.length > 0 && (
-                            <OneOffCalendarLegend
-                                onReset={() => {
-                                    demo.reset();
-                                    setHighlighted(null);
-                                }}
-                            />
-                        )}
-
                         {/* PLANNING SURFACE */}
                         <Surface>
                             <div
@@ -892,11 +888,13 @@ export default function ProgrammingPage({
                                 )}
                                 <PlanningCalendar
                                     items={items}
-                                    demo={{
-                                        entries: demo.entries,
-                                        routes: catalog.routes,
+                                    oneOff={{
+                                        entries: oneOffDepartures.map((entry) =>
+                                            fromSaved(entry, catalog),
+                                        ),
                                         people: refs.people,
-                                        demoNow,
+                                        buses: refs.buses,
+                                        now,
                                         highlighted,
                                         onOpen: (entry, tariffOnly) =>
                                             setEditor({ entry, tariffOnly }),

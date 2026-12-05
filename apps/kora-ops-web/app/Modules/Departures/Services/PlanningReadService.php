@@ -25,9 +25,9 @@ class PlanningReadService
     public function references(): array
     {
         return [
-            'lines' => Line::query()->with('stops')->where('status', 'active')->orderBy('name')->get()->map(fn (Line $line): array => [
+            'lines' => Line::query()->commercial()->with('stops.physicalStop:id,uuid')->where('status', 'active')->orderBy('name')->get()->map(fn (Line $line): array => [
                 'uuid' => $line->uuid, 'label' => $line->name, 'code' => $line->code, 'duration' => $line->estimated_duration_minutes, 'bidirectional' => (bool) $line->bidirectional,
-                'stops' => $line->stops->filter(fn (Stop $stop): bool => $stop->getRawOriginal('status') === 'active')->map(fn (Stop $stop): array => ['uuid' => $stop->uuid, 'label' => $stop->name, 'country' => $stop->country])->values()->all(),
+                'stops' => $line->stops->filter(fn (Stop $stop): bool => $stop->getRawOriginal('status') === 'active')->map(fn (Stop $stop): array => ['uuid' => $stop->uuid, 'physicalUuid' => $stop->physicalStop?->uuid, 'label' => $stop->name, 'country' => $stop->country])->values()->all(),
             ])->all(),
             'buses' => Bus::query()->orderBy('registration_number')->get()->map(fn (Bus $bus): array => ['uuid' => $bus->uuid, 'label' => $bus->registration_number, 'capacity' => $bus->seat_count, 'model' => $bus->model, 'status' => $bus->getRawOriginal('status')])->all(),
             'people' => User::query()->where('status', 'active')->whereHas('roles', fn ($q) => $q->whereIn('name', ['bus_driver', 'conductor', 'mechanic']))->with('roles')->orderBy('name')->get()->map(fn (User $user): array => ['uuid' => $user->uuid, 'label' => $user->name, 'roles' => $user->roles->pluck('name')->all()])->all(),
@@ -350,6 +350,7 @@ class PlanningReadService
         $items = $occurrences->map(fn (PlannedDeparture $item, int $index): array => $this->item($item, false, $assessments[$index], $occupancies[$index], $protections[$index]));
         if (empty($filters['programme'])) {
             $manualDepartures = Departure::query()->with(['line.stops', 'bus', 'driver', 'conductor', 'secondaryDriver', 'mechanic'])
+                ->whereDoesntHave('oneOff')
                 ->whereNotIn('id', PlannedDeparture::query()->whereNotNull('departure_id')->select('departure_id'))
                 ->whereDate('departure_date', '>=', $from->subDay()->toDateString())->whereDate('departure_date', '<=', $until->addDay()->toDateString())->get();
             $manualOccupancies = $this->batchDepartureOccupancy($manualDepartures);
@@ -382,7 +383,6 @@ class PlanningReadService
             'templates' => $templates->map(fn (DepartureTemplate $template): array => $this->template($template))->all(),
             'programmes' => $programmes->map(fn (DepartureProgramme $programme): array => $this->programme($programme))->all(),
             'runs' => $runs->map(fn (ProgrammingRun $run): array => $this->run($run))->all(),
-            'references' => $this->references(),
         ];
     }
 }

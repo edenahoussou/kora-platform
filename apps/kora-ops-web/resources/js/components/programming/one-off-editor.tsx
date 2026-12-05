@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, http, router } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, Info } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
@@ -11,6 +11,8 @@ import {
     ProgrammingButton as Button,
     PrimaryButton,
     Surface,
+    Errors,
+    useProgrammingRequest,
 } from '@/components/programming/shared';
 import {
     Dialog,
@@ -19,17 +21,25 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import {
-    busConflict,
+    preview as previewOneOff,
+    save as saveOneOff,
+} from '@/routes/programming/one-off';
+import {
     crewAssignments,
-    demoBuses,
     fareSegments,
     hasDuration,
     normalizedPlace,
     routeFor,
     saleState,
-    scheduledMinute,
-} from './one-off-demo';
-import type { DemoDeparture, StopCatalog } from './one-off-demo';
+    tripInput,
+    useCurrentMinute,
+} from './one-off';
+import type {
+    OneOffDeparture,
+    OneOffPreview,
+    SavedOneOff,
+    StopCatalog,
+} from './one-off';
 import { AssignmentStep, ReviewStep, RouteStep } from './one-off-steps';
 import { OneOffSaleSummary, OneOffTripPreview } from './one-off-trip-preview';
 import type { Option, References } from './types';
@@ -46,27 +56,19 @@ export function OneOffEditor({
     catalog,
     people,
     prefill,
-    entries,
-    demoDate,
-    workspaceTimezone,
     timezones,
-    demoNow,
     tariffOnly,
     onClose,
     onSave,
 }: {
-    initial: DemoDeparture;
+    initial: OneOffDeparture;
     catalog: StopCatalog;
     people: References['people'];
     prefill: { origin: string; destination: string } | null;
-    entries: DemoDeparture[];
-    demoDate: string;
-    workspaceTimezone: string;
     timezones: Option[];
-    demoNow: number;
     tariffOnly: boolean;
     onClose: () => void;
-    onSave: (entry: DemoDeparture) => void;
+    onSave: (entry: SavedOneOff) => void;
 }) {
     const catalogLabels = new Set(
         catalog.options.map((option) => option.label),
@@ -144,38 +146,78 @@ export function OneOffEditor({
         stops: departure.stops.map((point) => point.trim()).filter(Boolean),
         duration: departure.duration || String(suggestedDuration ?? ''),
     };
-    const departureMinute = scheduledMinute(effective);
-    const duplicate = entries.find(
-        (entry) =>
-            entry.id !== departure.id &&
-            entry.state === 'published' &&
-            scheduledMinute(entry) === departureMinute &&
-            normalizedPlace(entry.origin) === normalized[0] &&
-            normalizedPlace(entry.destination) === normalized.at(-1),
-    );
-    const buses = demoBuses.map((bus) => ({
-        ...bus,
-        conflict: busConflict(effective, bus.code, entries),
-    }));
+    const api = useProgrammingRequest();
+    const previewKey = canDraft
+        ? JSON.stringify({ ...tripInput(effective, catalog), id: effective.id })
+        : '';
+    const [checked, setChecked] = useState<{
+        key: string;
+        data: OneOffPreview | null;
+    } | null>(null);
+    const preview = checked?.key === previewKey ? checked.data : null;
+    const previewFailed = checked?.key === previewKey && checked.data === null;
+    const buses = preview?.buses ?? [];
     const available = buses.filter((bus) => bus.seats > 0 && !bus.conflict);
-    const chosen = available.find((bus) => bus.code === departure.bus);
-    const validBuses = hasDuration(effective) && timed;
+    const chosen = available.find((bus) => bus.uuid === departure.bus);
+    const selectedBus = buses.find((bus) => bus.uuid === departure.bus);
+    const validBuses = hasDuration(effective) && timed && preview !== null;
+    const cutoff = preview?.cutoffMinutes ?? 0;
     const crew = crewAssignments(effective.crew, people);
     const assigned = crew.filter(({ person }) => person).length;
     const crewIds = Object.values(effective.crew).filter(Boolean);
     const invalidCrew =
         crew.some(({ invalid }) => invalid) ||
         new Set(crewIds).size !== crewIds.length;
-    const checkSale = saleState(
-        { ...effective, heldForFare: false },
-        demoNow,
-        catalog.routes,
+    const segments = fareSegments(
+        effective,
+        catalog,
+        tariffOnly ? {} : preview?.suggestions,
     );
-    const segments = fareSegments(effective, catalog.routes);
     const pricedSegments = segments.filter((segment) => segment.price !== null);
     const validPrices = segments.every(
         ({ entered }) => !entered || /^[1-9][0-9]{0,8}$/.test(entered),
     );
+    const now = useCurrentMinute();
+    const checkSale = saleState(effective, now, cutoff, pricedSegments.length);
+    const [previewRetry, setPreviewRetry] = useState(0);
+
+    useEffect(() => {
+        if (!previewKey) {
+            return;
+        }
+
+        const request = new AbortController();
+        const timer = window.setTimeout(async () => {
+            try {
+                const response = await http.getClient().request({
+                    url: previewOneOff.url(),
+                    method: 'post',
+                    data: JSON.parse(previewKey),
+                    signal: request.signal,
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+
+                if (!request.signal.aborted) {
+                    setChecked({
+                        key: previewKey,
+                        data: JSON.parse(response.data) as OneOffPreview,
+                    });
+                }
+            } catch {
+                if (!request.signal.aborted) {
+                    setChecked({ key: previewKey, data: null });
+                }
+            }
+        }, 250);
+
+        return () => {
+            window.clearTimeout(timer);
+            request.abort();
+        };
+    }, [previewKey, previewRetry]);
 
     useEffect(() => {
         heading.current?.focus({ preventScroll: true });
@@ -209,7 +251,7 @@ export function OneOffEditor({
         };
     }, [dirty]);
 
-    function update(patch: Partial<DemoDeparture>) {
+    function update(patch: Partial<OneOffDeparture>) {
         setDeparture((entry) => ({ ...entry, ...patch }));
         setError('');
     }
@@ -220,29 +262,46 @@ export function OneOffEditor({
         setStep(next);
     }
 
-    function save(state: DemoDeparture['state']) {
+    async function save(state: OneOffDeparture['state']) {
         if (bypass.current) {
             return;
         }
 
-        try {
-            bypass.current = true;
-            onSave({
-                ...effective,
-                state,
-                heldForFare:
-                    state === 'published' && pricedSegments.length === 0,
-                prices: Object.fromEntries(
-                    segments
-                        .filter(({ entered }) => entered !== undefined)
-                        .map(({ key, entered }) => [key, entered]),
-                ),
-            });
-        } catch {
+        if (!validPrices) {
+            setExit(false);
+            setError('Corrigez les prix saisis avant d’enregistrer le départ.');
+
+            return;
+        }
+
+        bypass.current = true;
+        const prices = segments.flatMap(
+            ({ originId, destinationId, price, entered }) =>
+                (state === 'draft' ? entered !== undefined : price !== null)
+                    ? [
+                          {
+                              origin: originId,
+                              destination: destinationId,
+                              amount: price,
+                          },
+                      ]
+                    : [],
+        );
+        const saved = await api.send<SavedOneOff>(saveOneOff.url(), {
+            ...tripInput(effective, catalog),
+            id: effective.id,
+            revision: effective.revision,
+            state,
+            prices,
+            crew: effective.crew,
+            bus_uuid: effective.bus || null,
+        });
+
+        if (saved) {
+            onSave(saved);
+        } else {
             bypass.current = false;
-            setError(
-                'Le navigateur ne permet pas d’enregistrer la démonstration. Votre saisie est toujours affichée.',
-            );
+            setExit(false);
         }
     }
 
@@ -342,8 +401,7 @@ export function OneOffEditor({
                     >
                         Choisissez une date et des arrêts pour un seul départ.
                         Enregistrez un brouillon si le bus reste à confirmer, ou
-                        publiez depuis l’étape de vérification. Les affectations
-                        et la publication sont simulées.
+                        publiez depuis l’étape de vérification.
                     </EditorHelp>
                 )}
             </header>
@@ -371,7 +429,6 @@ export function OneOffEditor({
                                 : `Étape ${step + 1} sur ${steps.length}`
                         }
                         headingRef={heading}
-                        badge={tariffOnly ? undefined : 'Démonstration'}
                     />
                     {invalidStoredStops && !tariffOnly && (
                         <p className="mb-4 flex gap-2 rounded-xl bg-gold/10 p-3 text-sm">
@@ -394,9 +451,7 @@ export function OneOffEditor({
                                 prefill={prefill}
                                 route={route}
                                 options={catalog.options}
-                                duplicate={duplicate}
-                                demoDate={demoDate}
-                                workspaceTimezone={workspaceTimezone}
+                                duplicateBus={preview?.duplicateBus ?? null}
                                 timezones={timezones}
                                 update={update}
                             />
@@ -406,6 +461,9 @@ export function OneOffEditor({
                                 departure={departure}
                                 suggestedDuration={suggestedDuration}
                                 validBuses={validBuses}
+                                checking={Boolean(
+                                    previewKey && !preview && !previewFailed,
+                                )}
                                 buses={buses}
                                 available={available}
                                 chosen={chosen}
@@ -416,13 +474,35 @@ export function OneOffEditor({
                         {step === 2 && (
                             <ReviewStep
                                 departure={effective}
-                                chosen={chosen}
+                                chosen={tariffOnly ? selectedBus : chosen}
                                 tariffOnly={tariffOnly}
+                                lockedPrices={tariffOnly ? initial.prices : {}}
                                 segments={segments}
                                 people={people}
                                 update={update}
                                 go={go}
                             />
+                        )}
+                        <Errors errors={api.errors} />
+                        {previewFailed && !tariffOnly && (
+                            <p
+                                role="alert"
+                                className="text-sm text-destructive"
+                            >
+                                Les disponibilités n’ont pas pu être vérifiées.{' '}
+                                <button
+                                    type="button"
+                                    className="font-semibold underline"
+                                    onClick={() => {
+                                        setChecked(null);
+                                        setPreviewRetry(
+                                            (attempt) => attempt + 1,
+                                        );
+                                    }}
+                                >
+                                    Réessayer
+                                </button>
+                            </p>
                         )}
                         {error && (
                             <p
@@ -436,7 +516,8 @@ export function OneOffEditor({
                 </Surface>
                 <OneOffTripPreview
                     departure={effective}
-                    busSeats={chosen?.seats}
+                    busName={selectedBus?.code}
+                    busSeats={selectedBus?.seats}
                     assigned={
                         step >= 1 || assigned > 0 || departure.bus
                             ? assigned
@@ -447,6 +528,7 @@ export function OneOffEditor({
                             <OneOffSaleSummary
                                 departure={effective}
                                 state={checkSale}
+                                cutoffMinutes={cutoff}
                                 pricedCount={pricedSegments.length}
                                 segmentsCount={segments.length}
                                 tariffOnly={tariffOnly}
@@ -456,7 +538,13 @@ export function OneOffEditor({
                 />
             </div>
             <EditorActions
-                status={dirty ? 'Modifications en cours' : 'Mode démonstration'}
+                status={
+                    api.busy
+                        ? 'Enregistrement en cours…'
+                        : dirty
+                          ? 'Modifications en cours'
+                          : 'Départ ponctuel'
+                }
             >
                 {step > 0 && !tariffOnly && (
                     <Button
@@ -472,7 +560,7 @@ export function OneOffEditor({
                     <Button
                         type="button"
                         variant="outline"
-                        disabled={!canDraft}
+                        disabled={!canDraft || api.busy}
                         onClick={() => save('draft')}
                     >
                         Enregistrer le brouillon
@@ -483,6 +571,7 @@ export function OneOffEditor({
                     form={formId}
                     className="gap-1.5"
                     disabled={
+                        api.busy ||
                         (step === 1 && (!validBuses || !chosen)) ||
                         (step === 2 &&
                             !tariffOnly &&

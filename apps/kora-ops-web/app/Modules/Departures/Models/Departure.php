@@ -9,6 +9,7 @@ use App\Modules\BusNetwork\Models\Bus;
 use App\Modules\BusNetwork\Models\Line;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Data\DepartureStatus;
+use App\Modules\DynamicPricing\Models\Fare;
 use App\Modules\FleetLite\Models\Incident;
 use App\Modules\Notifications\Observers\DepartureOpsNotificationObserver;
 use App\Modules\Parcels\Observers\ParcelDepartureObserver;
@@ -135,6 +136,18 @@ class Departure extends KoraModel
     public function plannedOccurrence(): HasOne
     {
         return $this->hasOne(PlannedDeparture::class, 'departure_id');
+    }
+
+    /** @return HasOne<OneOffDeparture, $this> */
+    public function oneOff(): HasOne
+    {
+        return $this->hasOne(OneOffDeparture::class);
+    }
+
+    /** @return HasMany<Fare, $this> */
+    public function punctualFares(): HasMany
+    {
+        return $this->hasMany(Fare::class)->withoutGlobalScope('commercial')->where('status', 'active');
     }
 
     /** @return HasMany<Incident, $this> */

@@ -23,33 +23,25 @@ import type { CSSProperties, ReactNode } from 'react';
 import {
     ProgrammingButton as Button,
     ProgrammingInput as Input,
-    dateLabel,
     crewFields,
     Field,
     SelectField,
 } from '@/components/programming/shared';
 import { cn } from '@/lib/utils';
-import {
-    arrivalLabel,
-    clockLabel,
-    demoTime,
-    minutes,
-    crewAssignments,
-} from './one-off-demo';
+import { crewAssignments } from './one-off';
 import type {
-    DemoDeparture,
+    OneOffDeparture,
+    BusOption,
     StopOption,
     routeFor,
     fareSegments,
-} from './one-off-demo';
+} from './one-off';
 
 import { OneOffSearchPicker, OneOffStopPicker } from './one-off-stop-picker';
-import { formatTimezoneCountry } from './timezone-utils';
 import type { Option, References } from './types';
 
 type Endpoints = { origin: string; destination: string };
-type Update = (patch: Partial<DemoDeparture>) => void;
-type BusOption = { code: string; seats: number; conflict?: DemoDeparture };
+type Update = (patch: Partial<OneOffDeparture>) => void;
 
 const money = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 
@@ -108,19 +100,15 @@ export function RouteStep({
     prefill,
     route,
     options,
-    duplicate,
-    demoDate,
-    workspaceTimezone,
+    duplicateBus,
     timezones,
     update,
 }: {
-    departure: DemoDeparture;
+    departure: OneOffDeparture;
     prefill: Endpoints | null;
     route: ReturnType<typeof routeFor>;
     options: StopOption[];
-    duplicate: DemoDeparture | undefined;
-    demoDate: string;
-    workspaceTimezone: string;
+    duplicateBus: string | null;
     timezones: Option[];
     update: Update;
 }) {
@@ -380,18 +368,15 @@ export function RouteStep({
                     />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                    Saisissez l’heure locale du point de départ. Horloge de
-                    démonstration à {clockLabel(minutes(demoTime))} le{' '}
-                    {dateLabel(demoDate)} (
-                    {formatTimezoneCountry(workspaceTimezone)}).
+                    Saisissez l’heure locale du point de départ.
                 </p>
-                {duplicate && (
+                {duplicateBus && (
                     <p
                         role="status"
                         className="rounded-lg bg-gold/10 p-3 text-sm"
                     >
                         Un départ est déjà prévu à cette heure avec le bus{' '}
-                        {duplicate.bus}. Vous pouvez ajouter un renfort avec un
+                        {duplicateBus}. Vous pouvez ajouter un renfort avec un
                         autre bus.
                     </p>
                 )}
@@ -404,15 +389,17 @@ export function AssignmentStep({
     departure,
     suggestedDuration,
     validBuses,
+    checking,
     buses,
     available,
     chosen,
     people,
     update,
 }: {
-    departure: DemoDeparture;
+    departure: OneOffDeparture;
     suggestedDuration: number | null;
     validBuses: boolean;
+    checking: boolean;
     buses: BusOption[];
     available: BusOption[];
     chosen: BusOption | undefined;
@@ -428,7 +415,11 @@ export function AssignmentStep({
             <StepSection
                 title="Bus et créneau"
                 icon={Bus}
-                description="La durée estimée détermine les bus disponibles."
+                description={
+                    departure.stops.length
+                        ? 'La durée estimée détermine les bus disponibles et les heures de passage aux arrêts.'
+                        : 'La durée estimée détermine les bus disponibles.'
+                }
                 action={
                     <div className="w-full sm:w-40">
                         <Field label="Durée (minutes)" icon={Clock3} required>
@@ -451,6 +442,11 @@ export function AssignmentStep({
                     </div>
                 }
             >
+                {checking && (
+                    <p role="status" className="text-xs text-muted-foreground">
+                        Vérification des disponibilités…
+                    </p>
+                )}
                 <fieldset className="grid min-w-0 gap-2.5">
                     <legend className="mb-2 text-xs font-bold">
                         Bus disponible{' '}
@@ -492,11 +488,11 @@ export function AssignmentStep({
                                 >
                                     {available.map((bus) => {
                                         const selected =
-                                            departure.bus === bus.code;
+                                            departure.bus === bus.uuid;
 
                                         return (
                                             <label
-                                                key={bus.code}
+                                                key={bus.uuid}
                                                 className={cn(
                                                     'one-off-bus flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border bg-card p-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold',
                                                     selected
@@ -511,7 +507,7 @@ export function AssignmentStep({
                                                     checked={selected}
                                                     onChange={() =>
                                                         update({
-                                                            bus: bus.code,
+                                                            bus: bus.uuid,
                                                         })
                                                     }
                                                     className="sr-only"
@@ -571,7 +567,7 @@ export function AssignmentStep({
                                     <ul className="grid gap-2 border-t border-border p-3 text-muted-foreground">
                                         {unavailable.map((bus) => (
                                             <li
-                                                key={bus.code}
+                                                key={bus.uuid}
                                                 className="grid gap-0.5"
                                             >
                                                 <strong className="text-foreground">
@@ -579,7 +575,7 @@ export function AssignmentStep({
                                                 </strong>
                                                 <span>
                                                     {bus.conflict
-                                                        ? `Affecté le ${dateLabel(bus.conflict.date)} de ${clockLabel(minutes(bus.conflict.time))} à ${arrivalLabel(bus.conflict)} · ${formatTimezoneCountry(bus.conflict.timezone)}`
+                                                        ? bus.conflict
                                                         : 'Aucune place vendable'}
                                                 </span>
                                             </li>
@@ -594,8 +590,8 @@ export function AssignmentStep({
                             role="status"
                             className="text-xs font-semibold text-destructive"
                         >
-                            Le bus {departure.bus} est indisponible sur ce
-                            créneau. Sélectionnez un autre bus.
+                            Le bus sélectionné est indisponible sur ce créneau.
+                            Sélectionnez un autre bus.
                         </p>
                     )}
                 </fieldset>
@@ -690,14 +686,16 @@ export function ReviewStep({
     departure,
     chosen,
     tariffOnly,
+    lockedPrices,
     segments,
     people,
     update,
     go,
 }: {
-    departure: DemoDeparture;
+    departure: OneOffDeparture;
     chosen: BusOption | undefined;
     tariffOnly: boolean;
+    lockedPrices: Record<string, string>;
     segments: ReturnType<typeof fareSegments>;
     people: References['people'];
     update: Update;
@@ -781,6 +779,9 @@ export function ReviewStep({
                                         min={1}
                                         max={999999999}
                                         step={1}
+                                        readOnly={
+                                            lockedPrices[key] !== undefined
+                                        }
                                         value={entered ?? suggestedPrice ?? ''}
                                         placeholder="Saisir un montant"
                                         className="text-right font-mono font-bold tabular-nums"
@@ -812,7 +813,7 @@ export function ReviewStep({
                 }
             >
                 <p className="text-sm font-extrabold">
-                    Bus {departure.bus}
+                    Bus {chosen?.code ?? 'affecté'}
                     {chosen && ` · ${chosen.seats} places vendables`}
                 </p>
                 <dl className="divide-y divide-border rounded-xl border border-border bg-card px-3.5">

@@ -4,8 +4,10 @@ namespace App\Modules\DynamicPricing\Models;
 
 use App\Modules\BusNetwork\Models\Line;
 use App\Modules\BusNetwork\Models\Stop;
+use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Data\FareStatus;
 use App\Modules\Support\Models\KoraModel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
@@ -22,6 +24,7 @@ class Fare extends KoraModel
     protected $fillable = [
         'uuid',
         'line_id',
+        'departure_id',
         'service_class_id',
         'origin_stop_id',
         'destination_stop_id',
@@ -33,6 +36,24 @@ class Fare extends KoraModel
         'status',
         'created_by',
     ];
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('commercial', fn (Builder $query) => $query->whereNull('fares.departure_id'));
+    }
+
+    public static function punctual(Departure $departure, Stop $origin, Stop $destination, ?ServiceClass $serviceClass): ?self
+    {
+        if ($departure->relationLoaded('punctualFares')) {
+            return $departure->punctualFares->first(fn (Fare $fare): bool => $fare->origin_stop_id === $origin->id && $fare->destination_stop_id === $destination->id
+                && ($serviceClass === null || $fare->service_class_id === $serviceClass->id));
+        }
+
+        return $departure->punctualFares()->with('serviceClass')
+            ->where('origin_stop_id', $origin->id)->where('destination_stop_id', $destination->id)
+            ->when($serviceClass, fn (Builder $query) => $query->where('service_class_id', $serviceClass->id))
+            ->first();
+    }
 
     /**
      * @return BelongsTo<Line, $this>

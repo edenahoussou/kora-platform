@@ -27,16 +27,16 @@ class LinePolicy
 
     public function update(User $user, Line $line): bool
     {
-        return $this->allows($user, 'network.update');
+        return $line->one_off_route_key === null && $this->allows($user, 'network.update');
     }
 
     public function deactivate(User $user, Line $line): bool
     {
-        return $this->allows($user, 'network.deactivate');
+        return $line->one_off_route_key === null && $this->allows($user, 'network.deactivate');
     }
 
     public function delete(User $user, Line $line): bool
     {
-        return $this->allows($user, 'network.deactivate');
+        return $line->one_off_route_key === null && $this->allows($user, 'network.deactivate');
     }
 }

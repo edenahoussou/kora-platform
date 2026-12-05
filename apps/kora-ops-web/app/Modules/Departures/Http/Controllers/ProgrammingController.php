@@ -16,6 +16,7 @@ use App\Modules\Departures\Models\DepartureTemplate;
 use App\Modules\Departures\Models\DepartureTemplateVersion;
 use App\Modules\Departures\Models\PlannedDeparture;
 use App\Modules\Departures\Models\ProgrammingRun;
+use App\Modules\Departures\Services\OneOffDepartureService;
 use App\Modules\Departures\Services\PlanningReadService;
 use App\Modules\Departures\Services\PlanningService;
 use App\Modules\Departures\Services\TemplateService;
@@ -30,9 +31,16 @@ class ProgrammingController extends Controller
 {
     public function __construct(private PlanningReadService $read, private PlanningService $planning, private TemplateService $templates) {}
 
-    public function index(PlanningQueryRequest $request): Response
+    public function index(PlanningQueryRequest $request, OneOffDepartureService $oneOff): Response
     {
-        return Inertia::render('programming/index', $this->read->workspace($request->validated()) + ['canCancel' => $request->user()->can('departures.cancel')]);
+        $workspace = $this->read->workspace($request->validated());
+
+        return Inertia::render('programming/index', $workspace + [
+            'canCancel' => $request->user()->can('departures.cancel'),
+            'references' => fn (): array => $this->read->references(),
+            'oneOffStops' => fn (): array => $oneOff->stops(),
+            'oneOffDepartures' => fn (): array => $oneOff->calendar($workspace['from'], $workspace['until'], $workspace['filters']),
+        ]);
     }
 
     public function createTemplate(PlanningQueryRequest $request): Response
@@ -43,6 +51,7 @@ class ProgrammingController extends Controller
             $initial = ['name' => $source->name.' — copie', 'slots' => $source->draft['slots'] ?? $source->versions->sortByDesc('number')->first()->slots ?? []];
         } elseif ($request->filled('departure')) {
             $departure = Departure::query()->where('uuid', $request->input('departure'))->firstOrFail();
+            abort_if($departure->line->one_off_route_key !== null, 422, 'Ce départ ponctuel ne peut pas servir de modèle de programmation.');
             $initial = ['name' => $departure->line->name.' — semaine type', 'slots' => [$this->read->departureSlot($departure)]];
         }
 
