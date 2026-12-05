@@ -428,31 +428,31 @@ export function AssignmentStep({
             <StepSection
                 title="Bus et créneau"
                 icon={Bus}
-                description="Ajustez la durée estimée pour vérifier les disponibilités."
+                description="La durée estimée détermine les bus disponibles."
+                action={
+                    <div className="w-full sm:w-40">
+                        <Field label="Durée (minutes)" icon={Clock3} required>
+                            <Input
+                                required
+                                type="number"
+                                min={1}
+                                max={4320}
+                                step={1}
+                                value={
+                                    departure.duration ||
+                                    suggestedDuration ||
+                                    ''
+                                }
+                                onChange={(event) =>
+                                    update({ duration: event.target.value })
+                                }
+                            />
+                        </Field>
+                    </div>
+                }
             >
-                <div className="max-w-64">
-                    <Field
-                        label="Durée estimée (minutes)"
-                        icon={Clock3}
-                        required
-                    >
-                        <Input
-                            required
-                            type="number"
-                            min={1}
-                            max={4320}
-                            step={1}
-                            value={
-                                departure.duration || suggestedDuration || ''
-                            }
-                            onChange={(e) =>
-                                update({ duration: e.target.value })
-                            }
-                        />
-                    </Field>
-                </div>
-                <fieldset className="grid gap-2.5">
-                    <legend className="mb-2 flex items-center gap-1.5 text-xs font-bold">
+                <fieldset className="grid min-w-0 gap-2.5">
+                    <legend className="mb-2 text-xs font-bold">
                         Bus disponible{' '}
                         <span className="text-destructive" aria-hidden="true">
                             *
@@ -463,7 +463,7 @@ export function AssignmentStep({
                             Renseignez la durée pour vérifier le créneau du bus.
                         </p>
                     )}
-                    {validBuses && !available.length && (
+                    {validBuses && available.length === 0 && (
                         <p
                             role="status"
                             className="rounded-lg border border-gold/25 bg-gold/10 p-3 text-sm"
@@ -472,76 +472,122 @@ export function AssignmentStep({
                             enregistrez le brouillon.
                         </p>
                     )}
-                    {validBuses &&
-                        available.map((bus) => {
-                            const selected = departure.bus === bus.code;
-
-                            return (
-                                <label
-                                    key={bus.code}
+                    {validBuses && (
+                        <div
+                            className={cn(
+                                'grid min-w-0 items-start gap-3',
+                                available.length > 0 &&
+                                    unavailable.length > 0 &&
+                                    'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]',
+                            )}
+                        >
+                            {available.length > 0 && (
+                                <div
                                     className={cn(
-                                        'one-off-bus group flex min-w-0 cursor-pointer flex-wrap items-center gap-2.5 rounded-xl border bg-card px-3 py-2.5 focus-within:ring-2 focus-within:ring-gold',
-                                        selected
-                                            ? 'border-gold bg-gold/12'
-                                            : 'border-border hover:border-gold/60',
+                                        'grid min-w-0 gap-2',
+                                        unavailable.length === 0 &&
+                                            available.length > 1 &&
+                                            'sm:grid-cols-2',
                                     )}
                                 >
-                                    <input
-                                        type="radio"
-                                        name="one-off-bus"
-                                        required
-                                        checked={selected}
-                                        onChange={() =>
-                                            update({ bus: bus.code })
-                                        }
-                                        className="accent-gold"
-                                    />
-                                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-digital/10 text-kora dark:text-gold">
-                                        <Bus
-                                            size={18}
-                                            className="one-off-bus-icon"
+                                    {available.map((bus) => {
+                                        const selected =
+                                            departure.bus === bus.code;
+
+                                        return (
+                                            <label
+                                                key={bus.code}
+                                                className={cn(
+                                                    'one-off-bus flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border bg-card p-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold',
+                                                    selected
+                                                        ? 'border-gold/70 bg-gold/10'
+                                                        : 'border-border hover:border-gold/60',
+                                                )}
+                                            >
+                                                <input
+                                                    type="radio"
+                                                    name="one-off-bus"
+                                                    required
+                                                    checked={selected}
+                                                    onChange={() =>
+                                                        update({
+                                                            bus: bus.code,
+                                                        })
+                                                    }
+                                                    className="sr-only"
+                                                />
+                                                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-digital/10 text-kora dark:text-gold">
+                                                    <Bus
+                                                        size={18}
+                                                        className="one-off-bus-icon"
+                                                        aria-hidden="true"
+                                                    />
+                                                </span>
+                                                <span className="min-w-0 flex-1">
+                                                    <strong className="block text-sm">
+                                                        {bus.code}
+                                                    </strong>
+                                                    <span className="block text-xs text-muted-foreground">
+                                                        {bus.seats} places
+                                                        vendables
+                                                    </span>
+                                                </span>
+                                                <span
+                                                    className={cn(
+                                                        'grid size-5 shrink-0 place-items-center rounded-full border',
+                                                        selected
+                                                            ? 'one-off-pop border-gold bg-gold text-kora'
+                                                            : 'border-border',
+                                                    )}
+                                                    aria-hidden="true"
+                                                >
+                                                    {selected && (
+                                                        <Check
+                                                            size={13}
+                                                            strokeWidth={2.5}
+                                                        />
+                                                    )}
+                                                </span>
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                            {unavailable.length > 0 && (
+                                <details className="group min-w-0 rounded-xl border border-border bg-card text-xs">
+                                    <summary className="flex cursor-pointer list-none items-center gap-2.5 p-3 font-semibold">
+                                        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted tabular-nums">
+                                            {unavailable.length}
+                                        </span>
+                                        <span className="flex-1">
+                                            Bus indisponibles
+                                        </span>
+                                        <ChevronDown
+                                            size={14}
+                                            className="shrink-0 group-open:rotate-180 motion-safe:transition-transform"
                                             aria-hidden="true"
                                         />
-                                    </span>
-                                    <span className="grid gap-0.5">
-                                        <strong className="text-sm">
-                                            {bus.code}
-                                        </strong>
-                                        <span className="text-xs text-muted-foreground">
-                                            {bus.seats} places vendables
-                                        </span>
-                                    </span>
-                                    {selected && (
-                                        <span className="one-off-pop ml-auto inline-flex items-center gap-1 text-xs font-semibold text-kora dark:text-gold">
-                                            <Check size={15} /> Sélectionné
-                                        </span>
-                                    )}
-                                </label>
-                            );
-                        })}
-                    {validBuses && unavailable.length > 0 && (
-                        <details className="group rounded-xl border border-border bg-card text-xs">
-                            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3 font-semibold">
-                                Bus indisponibles · {unavailable.length}
-                                <ChevronDown
-                                    size={14}
-                                    className="group-open:rotate-180 motion-safe:transition-transform"
-                                />
-                            </summary>
-                            <ul className="one-off-pop grid gap-2 border-t border-border p-3 text-muted-foreground">
-                                {unavailable.map((bus) => (
-                                    <li key={bus.code}>
-                                        <strong className="text-foreground">
-                                            {bus.code}
-                                        </strong>{' '}
-                                        ·{' '}
-                                        {bus.conflict
-                                            ? `Affecté le ${dateLabel(bus.conflict.date)} de ${clockLabel(minutes(bus.conflict.time))} à ${arrivalLabel(bus.conflict)} · ${formatTimezoneCountry(bus.conflict.timezone)}`
-                                            : 'Aucune place vendable'}
-                                    </li>
-                                ))}
-                            </ul>
-                        </details>
+                                    </summary>
+                                    <ul className="grid gap-2 border-t border-border p-3 text-muted-foreground">
+                                        {unavailable.map((bus) => (
+                                            <li
+                                                key={bus.code}
+                                                className="grid gap-0.5"
+                                            >
+                                                <strong className="text-foreground">
+                                                    {bus.code}
+                                                </strong>
+                                                <span>
+                                                    {bus.conflict
+                                                        ? `Affecté le ${dateLabel(bus.conflict.date)} de ${clockLabel(minutes(bus.conflict.time))} à ${arrivalLabel(bus.conflict)} · ${formatTimezoneCountry(bus.conflict.timezone)}`
+                                                        : 'Aucune place vendable'}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </details>
+                            )}
+                        </div>
                     )}
                     {validBuses && departure.bus && !chosen && (
                         <p
@@ -676,64 +722,7 @@ export function ReviewStep({
                 order={0}
                 title="Prix de vente"
                 icon={Ticket}
-                description="Saisissez ou modifiez le prix de chaque trajet pour ce départ. Un champ vide laisse le trajet concerné hors vente."
-            >
-                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-                    {segments.map(
-                        ({
-                            key,
-                            origin,
-                            destination,
-                            entered,
-                            suggestedPrice,
-                        }) => (
-                            <div
-                                key={key}
-                                className="grid min-w-0 content-start gap-2 rounded-xl border border-border bg-card p-3"
-                            >
-                                <Field
-                                    label={`Prix de vente ${origin} → ${destination} (FCFA)`}
-                                    icon={Banknote}
-                                    hint={
-                                        suggestedPrice === null
-                                            ? undefined
-                                            : `Prix proposé · ${money.format(suggestedPrice)} FCFA`
-                                    }
-                                >
-                                    <Input
-                                        type="number"
-                                        min={1}
-                                        max={999999999}
-                                        step={1}
-                                        value={entered ?? suggestedPrice ?? ''}
-                                        placeholder="Saisir un montant"
-                                        onChange={(event) =>
-                                            updatePrice(key, event.target.value)
-                                        }
-                                    />
-                                </Field>
-                                {suggestedPrice !== null &&
-                                    entered !== undefined &&
-                                    entered !== String(suggestedPrice) && (
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="sm"
-                                            className="w-fit"
-                                            onClick={() => updatePrice(key)}
-                                        >
-                                            Rétablir le prix proposé
-                                        </Button>
-                                    )}
-                            </div>
-                        ),
-                    )}
-                </div>
-            </StepSection>
-            <StepSection
-                order={1}
-                title="Trajet et horaire"
-                icon={Route}
+                description="Un prix vide laisse le trajet concerné hors vente."
                 action={
                     !tariffOnly && (
                         <Button
@@ -747,33 +736,66 @@ export function ReviewStep({
                     )
                 }
             >
-                <p className="text-base font-extrabold break-words">
-                    {departure.origin} → {departure.destination}
-                </p>
-                <dl className="grid gap-2 text-xs sm:grid-cols-2">
-                    <div>
-                        <dt className="text-muted-foreground">Desserte</dt>
-                        <dd className="mt-1 font-semibold break-words">
-                            {departure.stops.join(' → ') || 'Direct'}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt className="text-muted-foreground">
-                            Départ et arrivée estimée
-                        </dt>
-                        <dd className="mt-1 font-semibold">
-                            {dateLabel(departure.date)} ·{' '}
-                            {clockLabel(minutes(departure.time))} →{' '}
-                            {arrivalLabel(departure)}
-                        </dd>
-                        <dd className="text-muted-foreground">
-                            {formatTimezoneCountry(departure.timezone)}
-                        </dd>
-                    </div>
-                </dl>
+                <div className="divide-y divide-border rounded-xl border border-border bg-card">
+                    {segments.map(
+                        ({
+                            key,
+                            origin,
+                            destination,
+                            entered,
+                            suggestedPrice,
+                        }) => (
+                            <div
+                                key={key}
+                                className="grid min-w-0 items-center gap-3 p-3.5 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,11rem)]"
+                            >
+                                <div className="grid min-w-0 gap-1">
+                                    <p className="text-sm font-bold break-words">
+                                        {origin} → {destination}
+                                    </p>
+                                    {suggestedPrice !== null && (
+                                        <p className="text-xs text-muted-foreground">
+                                            Prix proposé ·{' '}
+                                            {money.format(suggestedPrice)} FCFA
+                                        </p>
+                                    )}
+                                    {suggestedPrice !== null &&
+                                        entered !== undefined &&
+                                        entered !== String(suggestedPrice) && (
+                                            <button
+                                                type="button"
+                                                className="w-fit cursor-pointer text-left text-xs font-bold text-digital underline-offset-4 hover:underline"
+                                                onClick={() => updatePrice(key)}
+                                            >
+                                                Rétablir le prix proposé
+                                            </button>
+                                        )}
+                                </div>
+                                <Field
+                                    label="Prix du billet (FCFA)"
+                                    icon={Banknote}
+                                >
+                                    <Input
+                                        aria-label={`Prix de vente ${origin} → ${destination} (FCFA)`}
+                                        type="number"
+                                        min={1}
+                                        max={999999999}
+                                        step={1}
+                                        value={entered ?? suggestedPrice ?? ''}
+                                        placeholder="Saisir un montant"
+                                        className="text-right font-mono font-bold tabular-nums"
+                                        onChange={(event) =>
+                                            updatePrice(key, event.target.value)
+                                        }
+                                    />
+                                </Field>
+                            </div>
+                        ),
+                    )}
+                </div>
             </StepSection>
             <StepSection
-                order={2}
+                order={1}
                 title="Bus et équipage"
                 icon={Bus}
                 action={
@@ -793,16 +815,14 @@ export function ReviewStep({
                     Bus {departure.bus}
                     {chosen && ` · ${chosen.seats} places vendables`}
                 </p>
-                <dl className="grid gap-2 sm:grid-cols-2">
+                <dl className="divide-y divide-border rounded-xl border border-border bg-card px-3.5">
                     {crew.map(({ key, label, person, invalid }) => (
                         <div
                             key={key}
-                            className="rounded-lg border border-border bg-card p-2.5"
+                            className="grid min-w-0 gap-1 py-2.5 text-xs sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-baseline"
                         >
-                            <dt className="text-xs text-muted-foreground">
-                                {label}
-                            </dt>
-                            <dd className="mt-0.5 flex items-start gap-1.5 text-xs font-semibold break-words">
+                            <dt className="text-muted-foreground">{label}</dt>
+                            <dd className="flex min-w-0 items-start gap-1.5 font-semibold break-words">
                                 {person && (
                                     <Check
                                         size={14}

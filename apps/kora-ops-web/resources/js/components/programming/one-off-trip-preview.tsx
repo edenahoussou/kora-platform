@@ -7,8 +7,12 @@ import {
     Ticket,
     UsersRound,
 } from 'lucide-react';
-import { Surface, dateLabel } from '@/components/programming/shared';
-import { crewFields } from '@/components/programming/shared';
+import type { ReactNode } from 'react';
+import {
+    Surface,
+    crewFields,
+    dateLabel,
+} from '@/components/programming/shared';
 import {
     arrivalLabel,
     clockLabel,
@@ -22,19 +26,21 @@ export function OneOffTripPreview({
     departure,
     busSeats,
     assigned,
+    sale,
 }: {
     departure: DemoDeparture;
     busSeats?: number;
     assigned?: number;
+    sale?: ReactNode;
 }) {
     const stops = departure.stops.filter(Boolean);
 
     return (
         <aside
             aria-label="Aperçu du départ"
-            className="min-w-0 xl:sticky xl:top-6"
+            className="min-w-0 self-start xl:sticky xl:top-24"
         >
-            <Surface className="grid gap-5 border-white/15 bg-kora p-5 text-white sm:p-6">
+            <Surface className="grid gap-5 border-white/15 bg-kora p-5 text-white sm:p-6 dark:border-digital/50 dark:bg-[color-mix(in_srgb,var(--kora)_54%,var(--digital))]">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <h3 className="text-base font-extrabold">
                         Aperçu du départ
@@ -50,7 +56,7 @@ export function OneOffTripPreview({
                         key={`origin:${departure.origin}`}
                         className="one-off-update relative flex items-center gap-3"
                     >
-                        <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-gold/40 bg-kora text-gold">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-gold/40 bg-kora text-gold dark:bg-[#284e84]">
                             <MapPin
                                 size={16}
                                 strokeWidth={1.8}
@@ -84,7 +90,7 @@ export function OneOffTripPreview({
                         key={`destination:${departure.destination}`}
                         className="one-off-update relative flex items-center gap-3"
                     >
-                        <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-gold/40 bg-kora text-gold">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-gold/40 bg-kora text-gold dark:bg-[#284e84]">
                             <Flag
                                 size={16}
                                 strokeWidth={1.8}
@@ -135,7 +141,7 @@ export function OneOffTripPreview({
                 </dl>
                 {assigned !== undefined && (
                     <div className="grid grid-cols-2 gap-3 border-t border-white/20 pt-4">
-                        <div className="rounded-xl bg-white/8 p-3">
+                        <div className="rounded-xl bg-white/10 p-3">
                             <p className="flex items-center gap-1.5 text-xs text-white/75">
                                 <BusFront size={15} className="text-gold" /> Bus
                                 retenu
@@ -152,7 +158,7 @@ export function OneOffTripPreview({
                                 </p>
                             )}
                         </div>
-                        <div className="rounded-xl bg-white/8 p-3">
+                        <div className="rounded-xl bg-white/10 p-3">
                             <p className="flex items-center gap-1.5 text-xs text-white/75">
                                 <UsersRound size={15} className="text-gold" />{' '}
                                 Équipage
@@ -177,12 +183,13 @@ export function OneOffTripPreview({
                         </div>
                     </div>
                 )}
+                {sale}
             </Surface>
         </aside>
     );
 }
 
-export function OneOffSalePreview({
+export function OneOffSaleSummary({
     departure,
     state,
     pricedCount,
@@ -221,34 +228,34 @@ export function OneOffSalePreview({
     }[state];
 
     return (
-        <aside
+        <section
             aria-label="Effet sur la vente"
-            className="min-w-0 xl:sticky xl:top-6"
+            className="one-off-reveal grid gap-3 rounded-xl border border-white/15 bg-white/10 p-4"
         >
-            <Surface className="grid gap-4 border-white/15 bg-kora p-5 text-white sm:p-6">
-                <p className="flex items-center gap-2 text-xs font-extrabold tracking-wide text-gold uppercase">
-                    <Ticket size={16} /> Vente de billets
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <p className="flex items-center gap-2 text-xs font-extrabold text-gold">
+                    <Ticket size={16} aria-hidden="true" /> Vente de billets
                 </p>
-                <div role="status">
-                    <div key={state} className="one-off-update">
-                        <h3 className="text-xl font-extrabold tracking-tight">
-                            {summary.title}
-                        </h3>
-                        <p className="mt-1 text-sm leading-relaxed text-white/80">
-                            {summary.text}
-                        </p>
-                    </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/20 pt-3 text-xs text-white/80">
-                    <span>Trajets tarifés</span>
+                <p className="flex items-center gap-1.5 text-xs text-white/80">
                     <strong
                         key={pricedCount}
-                        className="one-off-update font-mono text-sm text-gold"
+                        className="one-off-update font-mono text-gold"
                     >
-                        {pricedCount} / {segmentsCount}
-                    </strong>
+                        {pricedCount}/{segmentsCount}
+                    </strong>{' '}
+                    trajets tarifés
+                </p>
+            </div>
+            <div role="status">
+                <div key={state} className="one-off-update">
+                    <h4 className="text-base font-extrabold">
+                        {summary.title}
+                    </h4>
+                    <p className="mt-1 text-xs leading-relaxed text-white/85">
+                        {summary.text}
+                    </p>
                 </div>
-            </Surface>
-        </aside>
+            </div>
+        </section>
     );
 }

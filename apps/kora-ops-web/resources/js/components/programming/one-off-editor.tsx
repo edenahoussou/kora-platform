@@ -31,7 +31,7 @@ import {
 } from './one-off-demo';
 import type { DemoDeparture, StopCatalog } from './one-off-demo';
 import { AssignmentStep, ReviewStep, RouteStep } from './one-off-steps';
-import { OneOffSalePreview, OneOffTripPreview } from './one-off-trip-preview';
+import { OneOffSaleSummary, OneOffTripPreview } from './one-off-trip-preview';
 import type { Option, References } from './types';
 
 const steps = ['Trajet et horaire', 'Bus et équipage', 'Vérification'];
@@ -434,21 +434,26 @@ export function OneOffEditor({
                         )}
                     </form>
                 </Surface>
-                {step < 2 ? (
-                    <OneOffTripPreview
-                        departure={effective}
-                        busSeats={step === 1 ? chosen?.seats : undefined}
-                        assigned={step === 1 ? assigned : undefined}
-                    />
-                ) : (
-                    <OneOffSalePreview
-                        departure={effective}
-                        state={checkSale}
-                        pricedCount={pricedSegments.length}
-                        segmentsCount={segments.length}
-                        tariffOnly={tariffOnly}
-                    />
-                )}
+                <OneOffTripPreview
+                    departure={effective}
+                    busSeats={chosen?.seats}
+                    assigned={
+                        step >= 1 || assigned > 0 || departure.bus
+                            ? assigned
+                            : undefined
+                    }
+                    sale={
+                        step === 2 ? (
+                            <OneOffSaleSummary
+                                departure={effective}
+                                state={checkSale}
+                                pricedCount={pricedSegments.length}
+                                segmentsCount={segments.length}
+                                tariffOnly={tariffOnly}
+                            />
+                        ) : undefined
+                    }
+                />
             </div>
             <EditorActions
                 status={dirty ? 'Modifications en cours' : 'Mode démonstration'}
