@@ -12,52 +12,72 @@ export function OneOffTripPreview({ departure }: { departure: DemoDeparture }) {
             aria-label="Aperçu du départ"
             className="min-w-0 xl:sticky xl:top-6"
         >
-            <Surface className="grid gap-3 border-white/15 bg-kora p-4 text-white">
+            <Surface className="grid gap-5 border-white/15 bg-kora p-5 text-white sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <h3 className="text-xs font-extrabold">Aperçu du départ</h3>
-                    <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[0.625rem] font-bold text-white">
+                    <h3 className="text-base font-extrabold">
+                        Aperçu du départ
+                    </h3>
+                    <span className="rounded-md border border-gold/30 bg-gold/12 px-2 py-1 text-xs font-bold text-gold">
                         {stops.length === 0
                             ? 'Direct'
                             : `${stops.length} arrêt${stops.length > 1 ? 's' : ''}`}
                     </span>
                 </div>
-                <ol className="grid gap-1.5 text-xs">
-                    <li className="flex items-start gap-2 font-bold break-words">
-                        <MapPin
-                            size={14}
-                            strokeWidth={2}
-                            className="mt-0.5 shrink-0 text-gold"
-                        />
-                        <span className="min-w-0">
-                            {departure.origin || 'Point de départ'}
+                <ol className="relative grid gap-3 before:absolute before:inset-y-4 before:left-4 before:w-px before:bg-gold/30">
+                    <li className="relative flex items-center gap-3">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-gold/40 bg-kora text-gold">
+                            <MapPin
+                                size={16}
+                                strokeWidth={1.8}
+                                aria-hidden="true"
+                            />
                         </span>
+                        <div className="min-w-0">
+                            <p className="text-xs text-white/75">Départ</p>
+                            <p className="text-sm font-bold break-words">
+                                {departure.origin || 'Point de départ'}
+                            </p>
+                        </div>
                     </li>
                     {stops.map((stop) => (
                         <li
                             key={stop}
-                            className="ml-1.5 border-l border-white/25 pl-3 leading-snug break-words text-white/80"
+                            className="relative flex items-center gap-3 leading-snug text-white/85"
                         >
-                            {stop}
+                            <span className="grid w-8 shrink-0 place-items-center">
+                                <span
+                                    className="size-2 rounded-full bg-gold"
+                                    aria-hidden="true"
+                                />
+                            </span>
+                            <span className="min-w-0 text-xs font-semibold break-words">
+                                {stop}
+                            </span>
                         </li>
                     ))}
-                    <li className="flex items-start gap-2 font-bold break-words">
-                        <Flag
-                            size={14}
-                            strokeWidth={2}
-                            className="mt-0.5 shrink-0 text-gold"
-                        />
-                        <span className="min-w-0">
-                            {departure.destination || 'Point d’arrivée'}
+                    <li className="relative flex items-center gap-3">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-gold/40 bg-kora text-gold">
+                            <Flag
+                                size={16}
+                                strokeWidth={1.8}
+                                aria-hidden="true"
+                            />
                         </span>
+                        <div className="min-w-0">
+                            <p className="text-xs text-white/75">Arrivée</p>
+                            <p className="text-sm font-bold break-words">
+                                {departure.destination || 'Point d’arrivée'}
+                            </p>
+                        </div>
                     </li>
                 </ol>
-                <dl className="grid grid-cols-2 gap-2 border-t border-white/20 pt-2.5 text-[0.6875rem]">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-white/20 pt-4 text-xs">
                     <div className="min-w-0">
                         <dt className="flex items-center gap-1 text-white/75">
                             <CalendarClock size={12} className="shrink-0" />{' '}
                             Départ
                         </dt>
-                        <dd className="mt-0.5 font-bold tabular-nums">
+                        <dd className="mt-1 font-mono text-sm font-bold tabular-nums">
                             {departure.date && dateLabel(departure.date)}
                             {departure.time
                                 ? ` · ${clockLabel(minutes(departure.time))}`
@@ -69,7 +89,7 @@ export function OneOffTripPreview({ departure }: { departure: DemoDeparture }) {
                             <Clock3 size={12} className="shrink-0" /> Arrivée
                             estimée
                         </dt>
-                        <dd className="mt-0.5 font-bold tabular-nums">
+                        <dd className="mt-1 font-mono text-sm font-bold tabular-nums">
                             {arrivalLabel(departure)}
                         </dd>
                     </div>

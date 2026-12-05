@@ -342,7 +342,7 @@ export function OneOffEditor({
             <div
                 className={cn(
                     'grid items-start gap-6',
-                    step < 2 && 'xl:grid-cols-[minmax(0,1fr)_16rem]',
+                    step < 2 && 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]',
                 )}
             >
                 <Surface className="grid min-w-0 gap-6">

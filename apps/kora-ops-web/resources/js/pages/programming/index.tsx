@@ -52,7 +52,7 @@ import {
     today,
     useProgrammingRequest,
 } from '@/components/programming/shared';
-import { uemoaTimezoneOptions } from '@/components/programming/timezone-utils';
+import { corridorTimezoneOptions } from '@/components/programming/timezone-utils';
 import type {
     PlanningItem,
     Programme,
@@ -161,7 +161,7 @@ export default function ProgrammingPage({
         filteredRoute ??
         catalog.routes.find((route) => route.points.length >= 2);
     const examples = demoExamples(demoDate, refs.timezone, referenceRoute);
-    const timezones = uemoaTimezoneOptions(refs.timezones);
+    const timezones = corridorTimezoneOptions(refs.timezones);
     const defaultTimezone = timezones.some(({ uuid }) => uuid === refs.timezone)
         ? refs.timezone
         : '';

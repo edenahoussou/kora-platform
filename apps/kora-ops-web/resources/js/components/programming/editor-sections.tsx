@@ -24,7 +24,7 @@ export function EditorHelp({
                     {children}
                 </p>
             </div>
-            <span className="hidden rounded-lg bg-muted px-3 py-1.5 text-xs font-bold text-muted-foreground sm:block">
+            <span className="hidden rounded-lg bg-gold px-3 py-1.5 text-xs font-extrabold text-kora sm:block">
                 {progress}
             </span>
         </div>
@@ -63,7 +63,7 @@ export function EditorSteps({
                     aria-current={step === index ? 'step' : undefined}
                     title={descriptions[index]}
                     className={cn(
-                        'flex items-center gap-3 rounded-xl px-3 py-3 text-left transition-all duration-200',
+                        'flex items-center gap-3 rounded-xl px-3 py-3 text-left transition-all duration-200 enabled:cursor-pointer disabled:cursor-not-allowed',
                         step === index
                             ? 'bg-gold/15 text-foreground ring-1 ring-gold/40'
                             : 'text-muted-foreground enabled:hover:bg-muted/60 enabled:hover:text-foreground',

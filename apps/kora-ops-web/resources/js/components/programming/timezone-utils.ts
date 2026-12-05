@@ -543,26 +543,19 @@ function countryToFlag(countryCode: string): string {
     );
 }
 
-const UEMOA_COUNTRIES = new Set([
-    'BJ',
-    'BF',
-    'CI',
-    'GW',
-    'ML',
-    'NE',
-    'SN',
-    'TG',
-]);
+const KORA_CORRIDOR_COUNTRIES = ['BJ', 'TG', 'GH', 'CI'];
 const countriesInFrench = new Intl.DisplayNames('fr', { type: 'region' });
 
-export function uemoaTimezoneOptions(timezones: string[]) {
-    return timezones
-        .filter((timezone) => UEMOA_COUNTRIES.has(TIMEZONE_COUNTRY[timezone]))
-        .map((timezone) => ({
-            uuid: timezone,
-            label: formatTimezoneCountry(timezone),
-        }))
-        .sort((first, second) => first.label.localeCompare(second.label, 'fr'));
+export function corridorTimezoneOptions(timezones: string[]) {
+    return KORA_CORRIDOR_COUNTRIES.flatMap((country) => {
+        const timezone = timezones.find(
+            (zone) => TIMEZONE_COUNTRY[zone] === country,
+        );
+
+        return timezone
+            ? [{ uuid: timezone, label: formatTimezoneCountry(timezone) }]
+            : [];
+    });
 }
 
 export function timezoneOffsetMinutes(timezone: string, timestamp: number) {

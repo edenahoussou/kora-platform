@@ -340,7 +340,7 @@ export function RouteStep({
                     label="Fuseau horaire"
                     icon={Globe2}
                     required
-                    empty="Choisir un fuseau de l’UEMOA"
+                    empty="Choisir un fuseau du corridor KORA"
                     value={departure.timezone}
                     options={timezones}
                     onChange={(timezone) => update({ timezone })}
