@@ -6,6 +6,7 @@ export type PhysicalStopRecord = {
     country: string;
     latitude: number | null;
     longitude: number | null;
+    lines: string[];
 };
 
 export type LineStopRecord = {

@@ -28,6 +28,18 @@ class FindOrCreatePhysicalStopAction
             ]);
         }
 
+        $duplicate = self::findDuplicateByName(
+            $attributes['name'],
+            $attributes['city'],
+            $attributes['country'],
+        );
+
+        if ($duplicate !== null) {
+            throw ValidationException::withMessages([
+                $errorKey => "Une gare « {$duplicate->name} » existe déjà à {$duplicate->city}. Sélectionnez-la dans la liste des gares existantes au lieu d'en créer une nouvelle.",
+            ]);
+        }
+
         return PhysicalStop::query()->create([
             'uuid' => Str::uuid()->toString(),
             'code' => $this->generateCode(),

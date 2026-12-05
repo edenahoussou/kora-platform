@@ -113,6 +113,35 @@ type Props = {
 const DEFAULT_CENTER: [number, number] = [7.5, 2.2];
 const DEFAULT_ZOOM = 7;
 
+const normalizeCityKey = (value: string): string =>
+    value
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+
+const findCityAlternatives = (
+    stations: PhysicalStopRecord[],
+    city: string,
+): PhysicalStopRecord[] => {
+    const key = normalizeCityKey(city);
+
+    if (key.length === 0 || key === 'localite') {
+        return [];
+    }
+
+    return stations.filter((station) => normalizeCityKey(station.city) === key);
+};
+
+type PendingNewStop = {
+    name: string;
+    city: string;
+    country: string;
+    latitude: number;
+    longitude: number;
+    alternatives: PhysicalStopRecord[];
+};
+
 export function LineCreatorStudio({
     open,
     onClose,
@@ -164,6 +193,11 @@ export function LineCreatorStudio({
     const [placeResults, setPlaceResults] = useState<PlaceResult[]>([]);
     const [isSearching, setIsSearching] = useState(false);
     const [isPlacesLoading, setIsPlacesLoading] = useState(false);
+
+    // Lieu mis en attente quand sa ville possède déjà des gares du réseau
+    const [pendingNewStop, setPendingNewStop] = useState<PendingNewStop | null>(
+        null,
+    );
 
     // Arrêt sélectionné / en surbrillance
     const [selectedStopUuid, setSelectedStopUuid] = useState<string | null>(
@@ -330,10 +364,15 @@ export function LineCreatorStudio({
     }, [stopsSignature, activeDirection]);
 
     const addStopRef = useRef(addStop);
+    const physicalStopsRef = useRef(physicalStops);
 
     useEffect(() => {
         addStopRef.current = addStop;
     }, [addStop]);
+
+    useEffect(() => {
+        physicalStopsRef.current = physicalStops;
+    }, [physicalStops]);
 
     // Initialisation de la carte Leaflet
     useEffect(() => {
@@ -358,6 +397,24 @@ export function LineCreatorStudio({
             const lng = Math.round(e.latlng.lng * 1000000) / 1000000;
 
             const geo = await reverseGeocode(lat, lng);
+
+            const alternatives = findCityAlternatives(
+                physicalStopsRef.current,
+                geo.city,
+            );
+
+            if (alternatives.length > 0) {
+                setPendingNewStop({
+                    name: geo.label,
+                    city: geo.city,
+                    country: geo.country,
+                    latitude: lat,
+                    longitude: lng,
+                    alternatives,
+                });
+
+                return;
+            }
 
             addStopRef.current({
                 name: geo.label,
@@ -640,6 +697,27 @@ export function LineCreatorStudio({
 
     // Ajouter un lieu trouvé sur la carte (géocodage OSM) — physical stop résolu côté backend
     const handleAddMapPlace = (place: PlaceResult) => {
+        const alternatives = findCityAlternatives(physicalStops, place.city);
+
+        if (alternatives.length > 0) {
+            setPendingNewStop({
+                name: place.label,
+                city: place.city,
+                country: place.country,
+                latitude: place.latitude,
+                longitude: place.longitude,
+                alternatives,
+            });
+            clearSearchState();
+            mapInstanceRef.current?.flyTo(
+                [place.latitude, place.longitude],
+                14,
+                { duration: 0.9 },
+            );
+
+            return;
+        }
+
         addStop({
             name: place.label,
             city: place.city,
@@ -1189,6 +1267,18 @@ export function LineCreatorStudio({
                                                                             station.code
                                                                         }
                                                                     </span>
+                                                                    {station
+                                                                        .lines
+                                                                        .length >
+                                                                        0 && (
+                                                                        <span className="ml-1.5 rounded bg-gold px-1 py-0.5 text-[0.5625rem] font-bold text-[var(--kora)]">
+                                                                            utilisée
+                                                                            par{' '}
+                                                                            {station.lines.join(
+                                                                                ', ',
+                                                                            )}
+                                                                        </span>
+                                                                    )}
                                                                 </div>
                                                             </div>
                                                             <span className="rounded bg-muted px-1.5 py-0.5 text-[0.625rem] font-bold text-muted-foreground">
@@ -1253,6 +1343,66 @@ export function LineCreatorStudio({
                                     </div>
                                 )}
                         </div>
+
+                        {/* Confirmation quand la ville du lieu possède déjà des gares du réseau */}
+                        {pendingNewStop && (
+                            <div className="rounded-xl border-2 border-dashed border-gold/60 bg-gold/5 p-3.5">
+                                <p className="text-xs font-bold text-foreground">
+                                    Une gare existe déjà à {pendingNewStop.city}
+                                </p>
+                                <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
+                                    Pour que les correspondances fonctionnent,
+                                    réutilisez la gare existante au lieu de
+                                    créer « {pendingNewStop.name} ».
+                                </p>
+                                <div className="mt-2.5 flex flex-wrap gap-2">
+                                    {pendingNewStop.alternatives
+                                        .slice(0, 3)
+                                        .map((station) => (
+                                            <button
+                                                key={station.uuid}
+                                                type="button"
+                                                onClick={() => {
+                                                    handleAddPhysicalStop(
+                                                        station,
+                                                    );
+                                                    setPendingNewStop(null);
+                                                }}
+                                                className="rounded-lg bg-gold px-3 py-1.5 text-[0.6875rem] font-bold text-[var(--kora)] transition-opacity hover:opacity-90"
+                                            >
+                                                Utiliser « {station.name} »
+                                                {station.lines.length > 0 &&
+                                                    ` (${station.lines.join(', ')})`}
+                                            </button>
+                                        ))}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            addStop({
+                                                name: pendingNewStop.name,
+                                                city: pendingNewStop.city,
+                                                country: pendingNewStop.country,
+                                                latitude:
+                                                    pendingNewStop.latitude,
+                                                longitude:
+                                                    pendingNewStop.longitude,
+                                            });
+                                            setPendingNewStop(null);
+                                        }}
+                                        className="rounded-lg border border-border px-3 py-1.5 text-[0.6875rem] font-semibold text-foreground transition-colors hover:bg-muted"
+                                    >
+                                        Créer quand même
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPendingNewStop(null)}
+                                        className="rounded-lg px-3 py-1.5 text-[0.6875rem] font-semibold text-muted-foreground transition-colors hover:bg-muted"
+                                    >
+                                        Annuler
+                                    </button>
+                                </div>
+                            </div>
+                        )}
 
                         {/* 4. Timeline ordonnée des arrêts */}
                         <div className="space-y-2.5">

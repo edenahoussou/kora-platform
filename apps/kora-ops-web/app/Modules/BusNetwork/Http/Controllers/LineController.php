@@ -158,6 +158,7 @@ class LineController extends Controller
         return PhysicalStop::query()
             ->where('status', 'active')
             ->whereHas('stops')
+            ->with('stops.line')
             ->orderBy('city')
             ->orderBy('name')
             ->get()
@@ -169,6 +170,13 @@ class LineController extends Controller
                 'country' => $stop->country,
                 'latitude' => $stop->latitude !== null ? (float) $stop->latitude : null,
                 'longitude' => $stop->longitude !== null ? (float) $stop->longitude : null,
+                'lines' => $stop->stops
+                    ->map(fn (Stop $s) => $s->line)
+                    ->filter(fn (?Line $line): bool => $line !== null && (string) $line->getRawOriginal('status') === 'active')
+                    ->map(fn (Line $line): string => (string) $line->code)
+                    ->unique()
+                    ->values()
+                    ->all(),
             ])
             ->values()
             ->all();

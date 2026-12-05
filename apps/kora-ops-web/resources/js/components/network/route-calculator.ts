@@ -192,12 +192,19 @@ export async function reverseGeocode(
         if (res.ok) {
             const data = await res.json();
             const addr = data.address || {};
+            const parts = String(data.display_name || '')
+                .split(',')
+                .map((p: string) => p.trim())
+                .filter(Boolean);
             const city =
                 addr.city ||
                 addr.town ||
                 addr.village ||
                 addr.municipality ||
                 addr.suburb ||
+                addr.county ||
+                addr.state_district ||
+                parts[parts.length - 3] ||
                 'Localité';
             const countryCode = (addr.country_code || 'bj').toUpperCase();
             const name = data.name || addr.road || `Arrêt ${city}`;
@@ -271,7 +278,9 @@ export async function searchPlaces(query: string): Promise<PlaceResult[]> {
                         addr.town ||
                         addr.village ||
                         addr.municipality ||
+                        addr.suburb ||
                         addr.county ||
+                        addr.state_district ||
                         parts[1] ||
                         'Localité',
                     country: (addr.country_code || '').toUpperCase() || 'BJ',
