@@ -30,6 +30,14 @@ final class OperationsSettings extends Settings
 
     public int $maxDepartureDelayMinutes = 720;
 
+    /**
+     * Avance maximale tolérée avant `scheduled_at` pour déclarer un départ
+     * « parti » sans confirmation explicite de l'opérateur. Au-delà, la
+     * transition est refusée tant que `early_departure_confirmed` n'est pas
+     * envoyé (incident POR-ABJ du 05/12/2026 : départ déclaré 1 h 33 en avance).
+     */
+    public int $earlyDepartureMaxMinutes = 30;
+
     public int $connectionMarginMinutes = 45;
 
     public int $roundTripMarginMinutes = 0;

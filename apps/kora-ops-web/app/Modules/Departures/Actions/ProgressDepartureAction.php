@@ -23,8 +23,13 @@ class ProgressDepartureAction
 {
     public function __construct(private ChangeDepartureStatusAction $changeStatus) {}
 
-    public function execute(User $actor, Departure $departure, DepartureStatus $target, ?CarbonInterface $occurredAt = null): Departure
-    {
+    public function execute(
+        User $actor,
+        Departure $departure,
+        DepartureStatus $target,
+        ?CarbonInterface $occurredAt = null,
+        bool $earlyDepartureConfirmed = false,
+    ): Departure {
         $column = match ($target) {
             DepartureStatus::Boarding => 'boarding_started_at',
             DepartureStatus::Departed => 'departed_at',
@@ -32,7 +37,7 @@ class ProgressDepartureAction
             default => null,
         };
 
-        return DB::transaction(function () use ($actor, $departure, $target, $occurredAt, $column): Departure {
+        return DB::transaction(function () use ($actor, $departure, $target, $occurredAt, $column, $earlyDepartureConfirmed): Departure {
             $locked = Departure::query()->whereKey($departure->getKey())->lockForUpdate()->firstOrFail();
             $current = DepartureStatus::from((string) $locked->getRawOriginal('status'));
 
@@ -44,7 +49,12 @@ class ProgressDepartureAction
                 throw DepartureProgressException::invalidTransition($current, $target);
             }
 
-            $updated = $this->changeStatus->execute($locked, $target, [$column => $occurredAt ?? now()]);
+            $updated = $this->changeStatus->execute(
+                $locked,
+                $target,
+                [$column => $occurredAt ?? now()],
+                $earlyDepartureConfirmed,
+            );
 
             activity('departures')
                 ->performedOn($updated)

@@ -18,6 +18,7 @@ export type OperationsSettingsValues = {
     paymentTimeoutMinutes: number;
     staleDepartureHours: number;
     maxDepartureDelayMinutes: number;
+    earlyDepartureMaxMinutes: number;
     connectionMarginMinutes: number;
     roundTripMarginMinutes: number;
     maxLegs: number;

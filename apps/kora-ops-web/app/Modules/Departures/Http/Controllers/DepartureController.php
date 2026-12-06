@@ -24,6 +24,7 @@ use App\Modules\Departures\Actions\CreateDepartureAction;
 use App\Modules\Departures\Actions\RecordDepartureDelayAction;
 use App\Modules\Departures\Actions\UpdateDepartureAction;
 use App\Modules\Departures\Data\DepartureStatus;
+use App\Modules\Departures\Exceptions\EarlyDepartureConfirmationRequired;
 use App\Modules\Departures\Http\Requests\AssignDepartureCrewRequest;
 use App\Modules\Departures\Http\Requests\ChangeDepartureStatusRequest;
 use App\Modules\Departures\Http\Requests\CloseDepartureNoShowsRequest;
@@ -157,7 +158,20 @@ class DepartureController extends Controller
 
     public function changeStatus(ChangeDepartureStatusRequest $request, Departure $departure, ChangeDepartureStatusAction $changeStatus): RedirectResponse
     {
-        $changeStatus->execute($departure, $request->status());
+        try {
+            $changeStatus->execute(
+                $departure,
+                $request->status(),
+                earlyDepartureConfirmed: $request->earlyDepartureConfirmed(),
+            );
+        } catch (EarlyDepartureConfirmationRequired $exception) {
+            // Refus sans effet de bord : l'écran affiche l'écart mesuré et
+            // renvoie la requête avec la confirmation explicite.
+            Inertia::flash('toast', ['type' => 'error', 'message' => $exception->getMessage()]);
+
+            return back();
+        }
+
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Statut du départ mis à jour.')]);
 
         return back();

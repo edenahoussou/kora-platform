@@ -44,6 +44,7 @@ class OpsDepartureProgressController extends Controller
      *
      * @bodyParam status string required boarding, departed ou arrived. Example: departed
      * @bodyParam occurred_at string Heure locale du terminal (ISO 8601). Example: 2026-09-22T08:07:00Z
+     * @bodyParam early_departure_confirmed boolean Confirmation explicite après l'alerte « départ en avance ». Example: true
      *
      * @response 200 scenario="Statut mis à jour" {
      *   "data": { "uuid": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e", "status": "departed", "boarding_started_at": "2026-09-22T07:40:00.000Z", "departed_at": "2026-09-22T08:07:00.000Z", "arrived_at": null, "delay_minutes": 0, "delay_reason": null, "delay_recorded_at": null }
@@ -54,12 +55,21 @@ class OpsDepartureProgressController extends Controller
      * @response 422 scenario="Transition impossible" {
      *   "error": { "code": "invalid_transition", "message": "Transition impossible : Programmé → En route." }
      * }
+     * @response 422 scenario="Départ déclaré trop en avance" {
+     *   "error": { "code": "early_departure_requires_confirmation", "message": "Départ prévu à 14:00, il est 12:27 : 93 minutes d'avance, au-delà du seuil de 30 minutes. Confirmez explicitement le départ en avance.", "scheduled_at": "2026-12-05T14:00:00.000Z", "attempted_at": "2026-12-05T12:27:00.000Z", "minutes_early": 93, "threshold_minutes": 30 }
+     * }
      */
     public function updateStatus(ProgressDepartureRequest $request, Departure $departure, ProgressDepartureAction $progress): JsonResponse
     {
         $user = $this->crewMember($request, $departure);
 
-        $updated = $progress->execute($user, $departure, $request->target(), $request->occurredAt());
+        $updated = $progress->execute(
+            $user,
+            $departure,
+            $request->target(),
+            $request->occurredAt(),
+            $request->earlyDepartureConfirmed(),
+        );
 
         return response()->json(['data' => $this->payload($updated)]);
     }

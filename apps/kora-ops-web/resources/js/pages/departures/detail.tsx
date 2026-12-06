@@ -78,6 +78,7 @@ type DepartureDetail = {
     seats: SeatItem[];
     departureDate: string | null;
     departureTime: string | null;
+    scheduledAt: string;
     delayMinutes: number;
     delayReason: string | null;
     delayRecordedAt: string | null;
@@ -152,6 +153,7 @@ type PageProps = {
     timeline: TimelineEvent[];
     crewOptions: CrewOptions;
     routeDrifted: boolean;
+    earlyDepartureMaxMinutes: number;
     permissions: {
         canUpdate: boolean;
         canCancel: boolean;
@@ -259,6 +261,7 @@ export default function DepartureDetailPage({
     timeline,
     crewOptions,
     routeDrifted,
+    earlyDepartureMaxMinutes,
     permissions,
 }: PageProps) {
     // Statut, chronologie et passagers suivent les changements faits
@@ -269,6 +272,11 @@ export default function DepartureDetailPage({
 
     const [tab, setTab] = useState<Tab>('exploitation');
     const [confirmStatus, setConfirmStatus] = useState<string | null>(null);
+    // Écart (minutes) d'un « parti » déclaré avant l'heure programmée,
+    // au-delà du seuil : ouvre l'alerte qui exige une confirmation explicite.
+    const [earlyDepartureGap, setEarlyDepartureGap] = useState<number | null>(
+        null,
+    );
     const [noShowRow, setNoShowRow] = useState<PassengerRow | null>(null);
     const [earlyExitRow, setEarlyExitRow] = useState<PassengerRow | null>(null);
     const [reverseRow, setReverseRow] = useState<PassengerRow | null>(null);
@@ -285,16 +293,43 @@ export default function DepartureDetailPage({
         !departure.mechanicName && 'mécanicien',
     ].filter(Boolean) as string[];
 
-    const changeStatus = (status: string) => {
+    // Avance, en minutes, entre maintenant et l'horaire programmé (0 si à
+    // l'heure ou en retard). Calculé au clic, jamais figé au chargement.
+    const minutesAheadOfSchedule = (): number => {
+        const scheduledAt = new Date(departure.scheduledAt).getTime();
+        const gap = scheduledAt - Date.now();
+
+        return gap > 0 ? Math.floor(gap / 60000) : 0;
+    };
+
+    // « Enregistrer le départ effectif » passe par une alerte distincte quand
+    // le départ est nettement en avance : un appui erroné basculait le départ
+    // en route, clôturait les embarquements et poussait « le bus est parti ».
+    const requestDeparture = () => {
+        const gap = minutesAheadOfSchedule();
+
+        if (gap > earlyDepartureMaxMinutes) {
+            setEarlyDepartureGap(gap);
+
+            return;
+        }
+
+        setConfirmStatus('departed');
+    };
+
+    const changeStatus = (status: string, earlyDepartureConfirmed = false) => {
         setProcessing(true);
         router.patch(
             departures.status.url({ departure: departure.uuid }),
-            { status },
+            earlyDepartureConfirmed
+                ? { status, early_departure_confirmed: true }
+                : { status },
             {
                 preserveScroll: true,
                 onFinish: () => {
                     setProcessing(false);
                     setConfirmStatus(null);
+                    setEarlyDepartureGap(null);
                 },
             },
         );
@@ -477,7 +512,7 @@ export default function DepartureDetailPage({
                 {departure.status === 'boarding' && permissions.canUpdate && (
                     <button
                         type="button"
-                        onClick={() => setConfirmStatus('departed')}
+                        onClick={() => requestDeparture()}
                         className="btn btn-success"
                     >
                         <BusFront className="size-4" />
@@ -1621,6 +1656,18 @@ export default function DepartureDetailPage({
             />
 
             <ConfirmDialog
+                open={earlyDepartureGap !== null}
+                title="Départ nettement en avance"
+                message={`Le départ ${departure.lineCode} est prévu à ${formatTime(departure.scheduledAt)}, il est ${formatTime(new Date().toISOString())} : ${earlyDepartureGap ?? 0} minutes d'avance, au-delà du seuil de ${earlyDepartureMaxMinutes} minutes. Confirmer met le départ en route, clôt les embarquements et prévient l'équipage.`}
+                warning={`Vérifie qu'il ne s'agit pas d'un appui erroné. Une fois en route, seul un retour manuel en base peut corriger le départ.`}
+                confirmLabel="Confirmer le départ en avance"
+                danger
+                processing={processing}
+                onConfirm={() => changeStatus('departed', true)}
+                onClose={() => setEarlyDepartureGap(null)}
+            />
+
+            <ConfirmDialog
                 open={noShowRow !== null}
                 title="Signaler un no-show ?"
                 message={
@@ -1741,6 +1788,7 @@ function ConfirmDialog({
     open,
     title,
     message,
+    warning,
     confirmLabel,
     danger = false,
     processing,
@@ -1750,6 +1798,7 @@ function ConfirmDialog({
     open: boolean;
     title: string;
     message: string;
+    warning?: string;
     confirmLabel: string;
     danger?: boolean;
     processing: boolean;
@@ -1777,6 +1826,12 @@ function ConfirmDialog({
                     <div>
                         <h3 id="departure-confirm-title">{title}</h3>
                         <p>{message}</p>
+                        {warning && (
+                            <p className="mt-3 flex items-start gap-2 rounded-[0.6rem] border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+                                <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                                <span>{warning}</span>
+                            </p>
+                        )}
                     </div>
                     <button
                         type="button"

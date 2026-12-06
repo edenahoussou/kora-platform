@@ -35,6 +35,7 @@ return [
     'paymentTimeoutMinutes' => 'Expiration d’un paiement',
     'staleDepartureHours' => 'Seuil des départs périmés',
     'maxDepartureDelayMinutes' => 'Retard maximal autorisé',
+    'earlyDepartureMaxMinutes' => 'Avance tolérée au départ effectif',
     'connectionMarginMinutes' => 'Marge correspondance',
     'roundTripMarginMinutes' => 'Marge aller-retour',
     'maxLegs' => 'Nombre maximum de tronçons',

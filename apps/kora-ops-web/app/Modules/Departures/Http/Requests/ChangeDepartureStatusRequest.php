@@ -25,11 +25,19 @@ class ChangeDepartureStatusRequest extends FormRequest
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {
-        return ['status' => ['required', Rule::enum(DepartureStatus::class)]];
+        return [
+            'status' => ['required', Rule::enum(DepartureStatus::class)],
+            'early_departure_confirmed' => ['sometimes', 'boolean'],
+        ];
     }
 
     public function status(): DepartureStatus
     {
         return DepartureStatus::from($this->string('status')->trim()->value());
+    }
+
+    public function earlyDepartureConfirmed(): bool
+    {
+        return $this->boolean('early_departure_confirmed');
     }
 }

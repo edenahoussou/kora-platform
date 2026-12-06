@@ -11,6 +11,7 @@ use App\Modules\Booking\Models\ReservationSegment;
 use App\Modules\Booking\Services\DepartureStopTimeResolver;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\Parcels\Services\ParcelRevenue;
+use App\Modules\Settings\Settings\OperationsSettings;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -68,6 +69,10 @@ class DepartureDetailService
             'timeline' => $this->buildTimeline($departure),
             'crewOptions' => $this->crewOptions(),
             'routeDrifted' => $this->routeDrifted($departure),
+            // Seuil d'avance toléré avant de demander une confirmation
+            // explicite pour déclarer le départ effectif (même paramètre que
+            // le garde serveur : l'écran et l'API ne peuvent pas diverger).
+            'earlyDepartureMaxMinutes' => app(OperationsSettings::class)->earlyDepartureMaxMinutes,
             'permissions' => [
                 'canUpdate' => Gate::allows('update', $departure),
                 'canCancel' => Gate::allows('delete', $departure),
@@ -168,6 +173,10 @@ class DepartureDetailService
             'seats' => $seats,
             'departureDate' => $departure->departure_date?->format('Y-m-d'),
             'departureTime' => substr((string) $departure->departure_time, 0, 5),
+            // Instant absolu de l'horaire programmé : l'écran compare des
+            // instants, jamais des heures locales, pour rester juste quel que
+            // soit le fuseau du poste qui consulte.
+            'scheduledAt' => $departure->scheduledDepartureAt()->toISOString(),
             'delayMinutes' => (int) $departure->delay_minutes,
             'delayReason' => $departure->delay_reason,
             'delayRecordedAt' => $departure->delay_recorded_at?->toIso8601String(),
