@@ -28,6 +28,8 @@ it('publishes a complete and non-leaking OpenAPI contract for every parcel clien
         '/api/v1/parcels/{parcel_uuid}/share',
         '/api/v1/parcels/{parcel_uuid}/incidents',
         '/api/v1/parcels/{parcel_uuid}/documents',
+        '/api/v1/parcels/{parcel_uuid}/receipt.pdf',
+        '/api/v1/parcels/{parcel_uuid}/label.pdf',
         '/api/v1/parcels/{parcel_uuid}/payment-methods',
         '/api/v1/parcels/{parcel_uuid}/payments',
         '/api/v1/parcels/{parcel_uuid}/payments/{uuid}',
@@ -95,6 +97,15 @@ it('publishes a complete and non-leaking OpenAPI contract for every parcel clien
             $code = (int) $status;
             $media = $response['content']['application/json'] ?? null;
 
+            // Les deux endpoints PDF servent un flux binaire : la 200 est décrite
+            // en application/pdf, sans exemple JSON.
+            $pdf = $response['content']['application/pdf'] ?? null;
+            if (in_array($code, [200, 201], true) && $media === null && is_array($pdf)) {
+                expect($pdf['schema'] ?? [])->not->toBe([]);
+
+                continue;
+            }
+
             if (in_array($code, [200, 201], true)) {
                 expect($media)->not->toBeNull()
                     ->and($media['schema'] ?? [])->not->toBe([])
@@ -116,13 +127,18 @@ it('publishes a complete and non-leaking OpenAPI contract for every parcel clien
                     continue;
                 }
                 $error = parcelOpenApiExample($media);
-                expect($error)->toBeArray()->toHaveKey('message')
-                    ->and($error['message'])->not->toBe('');
+                expect($error)->toBeArray();
+                // Les PDF Colis documentent un refus métier typé : error.code + error.message.
+                $message = $error['message'] ?? $error['error']['message'] ?? null;
+                expect($message)->not->toBeNull()->not->toBe('');
+                if ($code === 422 && str_ends_with($pathItem, '.pdf')) {
+                    expect($error['error']['code'] ?? null)->toBeString()->not->toBe('');
+                }
                 if ($code === 401) {
-                    expect($error['message'])->toBe('Unauthenticated.');
+                    expect($message)->toBe('Unauthenticated.');
                 }
                 if ($code === 403) {
-                    expect($error['message'])->toBe('This action is unauthorized.');
+                    expect($message)->toBe('This action is unauthorized.');
                 }
             }
         }

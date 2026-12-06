@@ -1,0 +1,86 @@
+---
+title: Télécharger le reçu PDF
+description: "GET /api/v1/parcels/{uuid}/receipt.pdf renvoie le reçu du colis en PDF, réservé à l’expéditeur."
+api: GET /api/v1/parcels/{parcel_uuid}/receipt.pdf
+---
+
+Flux binaire `application/pdf` du reçu, sur le même modèle que le PDF de billet. Le reçu certifié porte le code MECeF et son QR ; le reçu provisoire l’indique explicitement. Réservé à l’expéditeur propriétaire, comme `documents?kind=receipt`.
+
+## Paramètres
+
+<ParamField path="parcel_uuid" type="UUID" required>
+  UUID public du colis.
+</ParamField>
+
+## Requête
+
+<RequestExample>
+
+```bash cURL
+curl -X GET 'https://staging.koraexpress.app/api/v1/parcels/00000000-0000-4000-8000-000000000010/receipt.pdf' \
+  -H 'Authorization: Bearer $KORA_TOKEN' \
+  -o recu-KC-20260101-00003.pdf
+```
+
+```dart Dart
+final response = await dio.get<List<int>>(
+  '/api/v1/parcels/$uuid/receipt.pdf',
+  options: Options(
+    responseType: ResponseType.bytes,
+    headers: {'Authorization': 'Bearer $token'},
+  ),
+);
+final bytes = response.data!;
+if (String.fromCharCodes(bytes.take(5)) != '%PDF-') {
+  throw const FormatException('Réponse inattendue : ce n’est pas un PDF.');
+}
+```
+
+</RequestExample>
+
+## Réponse
+
+<ResponseExample>
+
+```http 200
+HTTP/1.1 200 OK
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="recu-KC-20260101-00003.pdf"
+Content-Length: 48213
+Cache-Control: private, no-store
+X-Content-Type-Options: nosniff
+```
+
+```json 422
+{
+  "error": {
+    "code": "parcel_receipt_unavailable",
+    "message": "Le reçu de ce colis n’est pas disponible : il n’a pas été réglé ou n’a pas de référence."
+  }
+}
+```
+
+</ResponseExample>
+
+## Règles
+
+- Le reçu est disponible quand le colis a une référence et une charge aller réglée, non remplacée.
+- Reçu certifié : code MECeF et QR. Reçu provisoire : la mention « non certifié fiscalement » figure sur le document.
+- `Content-Disposition` porte `filename="recu-<reference>.pdf"` : conservez ce nom, il sert de preuve en cas de litige.
+- `422 parcel_receipt_unavailable` est un refus métier, distinct d’une panne de génération (`500 parcel_receipt_generation_failed`) et d’une erreur réseau.
+- Aucun PDF n’est recomposé côté application : seul ce flux fait foi.
+
+## Codes de réponse
+
+| Code | Corps / message |
+|---|---|
+| `200` | Flux `application/pdf`. |
+| `401` | `{"message":"Unauthenticated."}` |
+| `403` | `{"message":"Le reçu n’est disponible que pour l’expéditeur du colis."}` |
+| `404` | `{"message":"Ressource introuvable."}` |
+| `422` | `{"error":{"code":"parcel_receipt_unavailable","message":"Le reçu de ce colis n’est pas disponible : il n’a pas été réglé ou n’a pas de référence."}}` |
+| `500` | `{"error":{"code":"parcel_receipt_generation_failed","message":"Le reçu n’a pas pu être généré."}}` |
+
+## Sécurité
+
+`Authorization: Bearer <token Sanctum>` requis. Seul l’expéditeur propriétaire télécharge le reçu ; un destinataire vérifié reçoit `403`, un tiers `404`. Le document contient les noms des parties, jamais les téléphones complets ni le code de retrait.

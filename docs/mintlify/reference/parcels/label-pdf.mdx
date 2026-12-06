@@ -1,0 +1,82 @@
+---
+title: Télécharger le bordereau PDF
+description: "GET /api/v1/parcels/{uuid}/label.pdf renvoie le bordereau d’envoi A4 en PDF, réservé à l’expéditeur."
+api: GET /api/v1/parcels/{parcel_uuid}/label.pdf
+---
+
+Même mise en page que l’impression au guichet (A4 paysage, deux volets), servie en flux binaire à l’expéditeur. Utile quand le déposant n’a pas pu imprimer son bordereau au comptoir.
+
+## Paramètres
+
+<ParamField path="parcel_uuid" type="UUID" required>
+  UUID public du colis.
+</ParamField>
+
+## Requête
+
+<RequestExample>
+
+```bash cURL
+curl -X GET 'https://staging.koraexpress.app/api/v1/parcels/00000000-0000-4000-8000-000000000010/label.pdf' \
+  -H 'Authorization: Bearer $KORA_TOKEN' \
+  -o bordereau-KC-20260101-00003.pdf
+```
+
+```dart Dart
+final response = await dio.get<List<int>>(
+  '/api/v1/parcels/$uuid/label.pdf',
+  options: Options(
+    responseType: ResponseType.bytes,
+    headers: {'Authorization': 'Bearer $token'},
+  ),
+);
+final bytes = response.data!;
+```
+
+</RequestExample>
+
+## Réponse
+
+<ResponseExample>
+
+```http 200
+HTTP/1.1 200 OK
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="bordereau-KC-20260101-00003.pdf"
+Content-Length: 61240
+Cache-Control: private, no-store
+X-Content-Type-Options: nosniff
+```
+
+```json 422
+{
+  "error": {
+    "code": "parcel_label_unavailable",
+    "message": "Le bordereau de ce colis n’est pas disponible dans son état actuel."
+  }
+}
+```
+
+</ResponseExample>
+
+## Règles
+
+- Le bordereau est disponible dès qu’un statut imprimable est atteint (pesé, enregistré, prêt, affecté, chargé, en transit, arrivé, disponible) et qu’une référence existe.
+- Avant pesée ou après un statut non imprimable (refusé, annulé, retiré), la réponse est `422 parcel_label_unavailable`.
+- Le PDF reprend exactement la vue du bordereau d’envoi : QR de suivi, référence, trajet, poids, mentions légales.
+- Un échec Chromium donne `500 parcel_label_generation_failed`, jamais un PDF tronqué.
+
+## Codes de réponse
+
+| Code | Corps / message |
+|---|---|
+| `200` | Flux `application/pdf`. |
+| `401` | `{"message":"Unauthenticated."}` |
+| `403` | `{"message":"Le bordereau n’est disponible que pour l’expéditeur du colis."}` |
+| `404` | `{"message":"Ressource introuvable."}` |
+| `422` | `{"error":{"code":"parcel_label_unavailable","message":"Le bordereau de ce colis n’est pas disponible dans son état actuel."}}` |
+| `500` | `{"error":{"code":"parcel_label_generation_failed","message":"Le bordereau n’a pas pu être généré."}}` |
+
+## Sécurité
+
+`Authorization: Bearer <token Sanctum>` requis. Seul l’expéditeur propriétaire télécharge le bordereau ; un destinataire vérifié reçoit `403`, un tiers `404`.

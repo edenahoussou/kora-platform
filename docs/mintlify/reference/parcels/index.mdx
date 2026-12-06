@@ -4,7 +4,7 @@ description: "GET /api/v1/parcels retourne une liste paginée de 25 colis où le
 api: GET /api/v1/parcels
 ---
 
-Liste paginée de 25 colis. Les données du destinataire ne sont visibles qu’après un OTP consommé sur le téléphone courant. La réponse ne contient pas `timeline` : elle est chargée uniquement lorsque la relation `events` est demandée sur le détail.
+Liste paginée de 25 colis. Les données du destinataire ne sont visibles qu’après un OTP consommé sur le téléphone courant. Chaque colis porte `direction` (`outgoing` si vous êtes l’expéditeur, `incoming` si vous y accédez comme destinataire vérifié) : c’est ce champ qui sépare « Mes envois » de « Mes réceptions », jamais le nom. La liste reste légère : `timeline` y est toujours vide, les jalons sont servis par le détail.
 
 ## Requête
 
@@ -38,6 +38,7 @@ final parcels = response.data['data'] as List;
       "tracking_url": "https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20260101-00003",
       "qr_payload": "https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20260101-00003",
       "status": "registered",
+      "direction": "outgoing",
       "origin": "Cotonou",
       "destination": "Porto-Novo",
       "sender_name": "Expéditeur Exemple",
@@ -162,7 +163,8 @@ final parcels = response.data['data'] as List;
 
 - Pagination fixe à 25 éléments ; `meta.total` donne le nombre de colis accessibles.
 - Un colis où le titulaire n’est ni expéditeur ni destinataire vérifié n’apparaît pas.
-- `timeline` n’est pas incluse dans la liste ; utilisez `GET /parcels/{uuid}` ou le suivi public.
+- `direction` est calculé par le serveur : `outgoing` pour l’expéditeur, `incoming` pour le destinataire vérifié. Aucun autre cas n’est accessible.
+- `timeline` est toujours présente et vide dans la liste ; les jalons complets viennent de `GET /parcels/{uuid}`.
 - Aucun code de retrait, hash, secret ou identifiant numérique interne n’est exposé.
 
 ## Codes de réponse

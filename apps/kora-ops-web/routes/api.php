@@ -65,6 +65,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::delete('{parcel:uuid}/share', 'revokeShare')->name('share.revoke');
             Route::post('{parcel:uuid}/incidents', 'incident')->middleware('throttle:5,1')->name('incidents.store');
             Route::get('{parcel:uuid}/documents', 'documents')->name('documents');
+            Route::get('{parcel:uuid}/receipt.pdf', 'receiptPdf')->middleware('throttle:20,1')->name('receipt-pdf');
+            Route::get('{parcel:uuid}/label.pdf', 'labelPdf')->middleware('throttle:20,1')->name('label-pdf');
             Route::get('{parcel:uuid}/payment-methods', 'methods')->name('payment-methods');
             Route::post('{parcel:uuid}/payments', 'pay')->middleware('throttle:10,1')->name('payments.store');
             Route::get('{parcel:uuid}/payments/{payment:uuid}', 'payment')->name('payments.show');

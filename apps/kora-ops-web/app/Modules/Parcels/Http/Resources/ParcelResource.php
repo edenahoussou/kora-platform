@@ -3,9 +3,11 @@
 namespace App\Modules\Parcels\Http\Resources;
 
 use App\Models\User;
+use App\Modules\Parcels\Data\ParcelEventKind;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelEvent;
 use App\Modules\Parcels\Models\ParcelHub;
+use App\Modules\Parcels\Services\ParcelAccess;
 use App\Modules\Parcels\Services\ParcelLabelDocument;
 use App\Modules\Settings\Settings\GeneralSettings;
 use App\Modules\Settings\Settings\OperationsSettings;
@@ -55,6 +57,13 @@ class ParcelResource extends JsonResource
             $parcel->inspected_at !== null => 'accepted',
             default => 'pending_inspection',
         };
+        $events = $parcel->relationLoaded('events')
+            ? $parcel->events->sortBy('observed_at')->values()
+            : collect();
+        $timelineEvents = $events
+            ->filter(fn (ParcelEvent $event): bool => ParcelEventKind::isPublic($event->kind))
+            ->values();
+        $lastSeenEvent = $events->filter(fn (ParcelEvent $event): bool => $event->hub?->stop?->city !== null)->last();
 
         return [
             'uuid' => $parcel->uuid,
@@ -62,6 +71,7 @@ class ParcelResource extends JsonResource
             'tracking_url' => $trackingUrl,
             'qr_payload' => $trackingUrl,
             'status' => $parcel->status,
+            'direction' => $this->direction($parcel, $user),
             'origin' => $parcel->corridor?->originHub?->stop?->city,
             'destination' => $parcel->corridor?->destinationHub?->stop?->city,
             'sender_name' => $parcel->sender_name,
@@ -164,6 +174,8 @@ class ParcelResource extends JsonResource
             'expires_at' => $parcel->expires_at->toIso8601String(),
             'updated_at' => $parcel->updated_at?->toIso8601String(),
             'departure_uuid' => $departure?->uuid,
+            'line_name' => $departure?->line?->name,
+            'last_seen_city' => $lastSeenEvent?->hub?->stop?->city,
             'eta' => $assignment?->unloaded_at?->toIso8601String()
                 ?? $departure?->estimated_arrival_at?->copy()->addMinutes($departure->delay_minutes)->toIso8601String(),
             'tracking_updated_at' => $departure?->latestTrackingSession?->last_position_at?->toIso8601String(),
@@ -182,15 +194,59 @@ class ParcelResource extends JsonResource
                 'step_grams' => $charge->tariff?->step_grams,
                 'maximum_grams' => $charge->tariff?->maximum_grams,
             ],
-            'timeline' => $this->whenLoaded('events', fn () => $parcel->events->map(fn (ParcelEvent $event): array => [
-                'kind' => $event->kind, 'observed_at' => $event->observed_at->toIso8601String(),
-            ])),
+            'timeline' => $parcel->relationLoaded('events')
+                ? $timelineEvents->map(fn (ParcelEvent $event): array => [
+                    'kind' => $event->kind,
+                    'observed_at' => $event->observed_at->toIso8601String(),
+                    'city' => $event->hub?->stop?->city,
+                ])->all()
+                : [],
         ];
+    }
+
+    /**
+     * Sens du colis pour le compte courant, calculé côté serveur.
+     *
+     * `outgoing` si le compte est l’expéditeur, `incoming` s’il accède comme
+     * destinataire vérifié (même règle que ParcelAccess::customer()). Null hors
+     * contexte client : un agent OPS n’est ni l’un ni l’autre, et deviner le sens
+     * à partir du nom serait faux sur les homonymes.
+     */
+    private function direction(Parcel $parcel, ?User $user): ?string
+    {
+        if ($user === null) {
+            return null;
+        }
+
+        if ($parcel->sender_user_id === $user->id) {
+            return 'outgoing';
+        }
+
+        $recipientHash = (string) $parcel->recipient_phone_hash;
+
+        if ($recipientHash !== ''
+            && $user->phone !== null
+            && hash_equals($recipientHash, ParcelAccess::phoneHash($user->phone))) {
+            return 'incoming';
+        }
+
+        return null;
+    }
+
+    /**
+     * Relations du détail : la timeline est chargée uniquement là où elle est
+     * attendue. La liste reste légère, sans eager-load des jalons.
+     *
+     * @return list<string>
+     */
+    public static function detailRelations(): array
+    {
+        return [...self::relations(), 'events.hub.stop'];
     }
 
     /** @return list<string> */
     public static function relations(): array
     {
-        return ['corridor.originHub.stop', 'corridor.destinationHub.stop', 'custodyHub.stop', 'depositHub.stop', 'depositHub.koraPoint', 'corridor.destinationHub.koraPoint', 'inspectionHub.stop', 'sellingAgency', 'charges.tariff', 'assignments.departure.latestTrackingSession', 'incidents', 'latestCustodyEvent.actor', 'latestCustodyEvent.hub.stop'];
+        return ['corridor.originHub.stop', 'corridor.destinationHub.stop', 'custodyHub.stop', 'depositHub.stop', 'depositHub.koraPoint', 'corridor.destinationHub.koraPoint', 'inspectionHub.stop', 'sellingAgency', 'charges.tariff', 'assignments.departure.line', 'assignments.departure.latestTrackingSession', 'incidents', 'latestCustodyEvent.actor', 'latestCustodyEvent.hub.stop'];
     }
 }

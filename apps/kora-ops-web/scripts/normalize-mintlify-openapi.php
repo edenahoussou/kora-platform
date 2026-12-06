@@ -46,24 +46,13 @@ $openApi = preg_replace(
 // Bare `...` scalars are quoted to keep the output identical across YAML emitters.
 $openApi = preg_replace('/^(\s+\S+: )\.\.\.$/m', "$1'...'", $openApi);
 
-$pdfPath = '/api/v1/tickets/{ticket_uuid}/pdf';
-$pdfPathPattern = sprintf(
-    '/(  [\'\"]?%s[\'\"]?:\n.*?)(?=\n  [\'\"]?\/api\/v1\/|\z)/s',
-    preg_quote($pdfPath, '/'),
-);
-$normalizedOpenApi = preg_replace_callback(
-    $pdfPathPattern,
-    static fn (array $matches): string => str_replace(
-        'application/octet-stream:',
-        'application/pdf:',
-        $matches[1],
-    ),
-    $openApi,
-    1,
-);
+// Scribe rend `<<binary>>` en `application/octet-stream`. Tous les flux binaires
+// du produit sont des PDF (billet, reçu Colis, bordereau) : on rétablit le type MIME.
+$binaryPattern = '/^(\s+application\/)octet-stream(:\n\s+schema:\n\s+type: string\n\s+format: binary)$/m';
+$normalizedOpenApi = preg_replace($binaryPattern, '$1pdf$2', $openApi);
 
 if ($normalizedOpenApi === null || $normalizedOpenApi === $openApi) {
-    fwrite(STDERR, "Unable to normalize the ticket PDF response in the OpenAPI specification.\n");
+    fwrite(STDERR, "Unable to normalize the binary PDF responses in the OpenAPI specification.\n");
     exit(1);
 }
 

@@ -1,18 +1,8 @@
 <?php
 
 use App\Models\User;
-use App\Modules\BusNetwork\Models\Bus;
-use App\Modules\Cash\Models\CashLedger;
-use App\Modules\Cash\Models\CashSession;
-use App\Modules\Departures\Data\DepartureStatus;
-use App\Modules\Departures\Models\Departure;
-use App\Modules\DynamicPricing\Models\TaxRule;
-use App\Modules\IdentityAccess\Data\OtpPurpose;
-use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
-use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelIncident;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Facades\Queue;
@@ -23,88 +13,6 @@ beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
     Queue::fake([FiscalizeParcelInvoiceJob::class]);
 });
-
-/** @return array<string, mixed> */
-function apiParcelScenario(): array
-{
-    [$line, $originStop, $destinationStop] = lineWithStops();
-    $originAgency = Agency::factory()->create(['country' => 'BJ']);
-    $destinationAgency = Agency::factory()->create(['country' => 'BJ']);
-    $origin = ParcelHub::query()->create(['agency_id' => $originAgency->id, 'stop_id' => $originStop->id, 'enabled' => true]);
-    $destination = ParcelHub::query()->create(['agency_id' => $destinationAgency->id, 'stop_id' => $destinationStop->id, 'enabled' => true]);
-    $corridor = ParcelCorridor::query()->create(['origin_hub_id' => $origin->id, 'destination_hub_id' => $destination->id, 'enabled' => true]);
-    $ops = User::factory()->create()->assignRole('operations_director');
-    $agent = User::factory()->create(['agency_id' => $originAgency->id])->assignRole('agency_agent');
-    $sender = User::factory()->create(['phone' => '+2290191000000'])->assignRole('passenger');
-    $corridor->tariffs()->create(['base_amount' => 1500, 'return_amount' => 600, 'created_by' => $ops->id]);
-    TaxRule::query()->create([
-        'service_type' => 'parcel', 'scope' => 'BJ', 'tax_code' => 'COLIS-BJ', 'tax_rate' => 18,
-        'starts_on' => now()->subDay()->toDateString(), 'status' => 'active',
-    ]);
-    $departure = Departure::query()->create([
-        'line_id' => $line->id,
-        'bus_id' => Bus::query()->create(['registration_number' => 'API-'.Str::random(8), 'brand' => 'KORA', 'model' => 'Coach', 'seat_count' => 50, 'status' => 'active'])->id,
-        'conductor_id' => $ops->id,
-        'departure_date' => now()->toDateString(),
-        'departure_time' => '12:00',
-        'status' => DepartureStatus::Boarding,
-    ]);
-    Departure::query()->create([
-        'line_id' => $line->id,
-        'bus_id' => Bus::query()->create(['registration_number' => 'INTAKE-'.Str::random(8), 'brand' => 'KORA', 'model' => 'Coach', 'seat_count' => 50, 'status' => 'active'])->id,
-        'conductor_id' => $ops->id,
-        'departure_date' => now()->addDay()->toDateString(),
-        'departure_time' => '08:00',
-        'status' => DepartureStatus::Scheduled,
-        'stop_times' => [['stop_uuid' => $originStop->uuid], ['stop_uuid' => $destinationStop->uuid]],
-    ]);
-    $session = CashSession::factory()->create(['agent_id' => $agent->id, 'agency_id' => $originAgency->id]);
-    $ledger = CashLedger::factory()->create(['cash_session_id' => $session->id]);
-
-    return compact('corridor', 'agent', 'sender', 'ops', 'departure', 'ledger', 'originStop', 'destinationStop');
-}
-
-/** @return array<string, mixed> */
-function apiParcelPayload(ParcelCorridor $corridor, array $overrides = []): array
-{
-    return $overrides + [
-        'corridor_uuid' => $corridor->uuid,
-        'idempotency_key' => (string) Str::uuid(),
-        'sender_name' => 'Expéditeur privé',
-        'sender_phone' => '+2290191000000',
-        'recipient_name' => 'Destinataire privé',
-        'recipient_phone' => '+2290191000001',
-        'contents' => 'Livres',
-        'weight_grams' => 5000,
-    ];
-}
-
-function apiCreatePaidParcel($test, ParcelCorridor $corridor, User $agent, User $sender, array $overrides = []): Parcel
-{
-    Sanctum::actingAs($sender);
-    $uuid = $test->postJson('/api/v1/parcels', apiParcelPayload($corridor, $overrides))
-        ->assertCreated()->json('data.uuid');
-    $test->actingAs($agent, 'web')->postJson('/parcels/data/'.$uuid.'/inspect', [
-        'weight_grams' => 5000, 'category' => 'allowed',
-    ])->assertOk();
-    $test->postJson('/parcels/data/'.$uuid.'/pay', [
-        'method' => 'cash',
-        'amount' => 1500,
-        'cash_received_amount' => 1500,
-        'idempotency_key' => (string) Str::uuid(),
-    ])->assertSuccessful();
-
-    return Parcel::query()->where('uuid', $uuid)->firstOrFail();
-}
-
-function apiVerifiedRecipient(string $phone): User
-{
-    $recipient = User::factory()->create(['phone' => $phone])->assignRole('passenger');
-    $challenge = pendingOtpChallenge($phone, OtpPurpose::LoginNewDevice, '123456', user: $recipient);
-    $challenge->update(['verified_at' => now(), 'consumed_at' => now()]);
-
-    return $recipient;
-}
 
 it('exposes only the public tracking contract and keeps PII out of reference and shared links', function (): void {
     extract(apiParcelScenario());

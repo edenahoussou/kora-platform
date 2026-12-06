@@ -1,0 +1,236 @@
+<?php
+
+use App\Models\User;
+use App\Modules\Parcels\Actions\GenerateParcelLabelPdfAction;
+use App\Modules\Parcels\Actions\GenerateParcelReceiptPdfAction;
+use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
+use App\Modules\Parcels\Models\ParcelAssignment;
+use App\Modules\Parcels\Models\ParcelEvent;
+use App\Modules\Parcels\Services\ParcelReceipts;
+use Database\Seeders\KoraBusRolePermissionSeeder;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
+
+beforeEach(function (): void {
+    $this->seed(KoraBusRolePermissionSeeder::class);
+    Queue::fake([FiscalizeParcelInvoiceJob::class]);
+});
+
+/**
+ * Contrat passager de /api/v1/parcels : jalons, sens d’envoi, suivi minimal et
+ * téléchargement des PDF. Le scénario Colis vient de tests/Support/ParcelApiHelpers.php.
+ */
+it('requires authentication to download the parcel receipt', function (): void {
+    $this->getJson('/api/v1/parcels/'.Str::uuid().'/receipt.pdf')->assertUnauthorized();
+});
+
+it('shows the intake timeline before the parcel has any public tracking call', function (): void {
+    extract(apiParcelScenario());
+    Sanctum::actingAs($sender);
+    $uuid = $this->postJson('/api/v1/parcels', apiParcelPayload($corridor))->assertCreated()->json('data.uuid');
+
+    $payload = $this->getJson('/api/v1/parcels/'.$uuid)->assertOk()->json('data');
+
+    expect($payload['timeline'])->not->toBeEmpty()
+        ->and($payload['timeline'][0])->toMatchArray(['kind' => 'preregistered', 'city' => 'Cotonou'])
+        ->and($payload['timeline'][0])->toHaveKeys(['kind', 'observed_at', 'city'])
+        ->and($payload['last_seen_city'])->toBe('Cotonou')
+        ->and($payload['direction'])->toBe('outgoing');
+});
+
+it('orders the timeline and keeps internal events out of it', function (): void {
+    extract(apiParcelScenario());
+    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+
+    ParcelEvent::query()->create([
+        'parcel_id' => $parcel->id,
+        'hub_id' => $corridor->destinationHub->id,
+        'kind' => 'arrived',
+        'channel' => 'ops',
+        'observed_at' => now()->addMinute(),
+    ]);
+    ParcelEvent::query()->create([
+        'parcel_id' => $parcel->id,
+        'kind' => 'print_requested',
+        'channel' => 'ops',
+        'observed_at' => now(),
+    ]);
+
+    Sanctum::actingAs($sender);
+    $payload = $this->getJson('/api/v1/parcels/'.$parcel->uuid)->assertOk()->json('data');
+    $kinds = array_column($payload['timeline'], 'kind');
+    $observedAt = array_map(fn (array $step): int => strtotime((string) $step['observed_at']), $payload['timeline']);
+
+    expect($kinds)->not->toContain('print_requested')
+        ->and($kinds)->toContain('registered')
+        ->and(end($kinds))->toBe('arrived')
+        ->and(end($payload['timeline'])['city'])->toBe('Parakou')
+        ->and($payload['last_seen_city'])->toBe('Parakou')
+        ->and($observedAt)->toBe(collect($observedAt)->sort()->values()->all());
+});
+
+it('keeps the parcel list free of eager-loaded timeline', function (): void {
+    extract(apiParcelScenario());
+    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+
+    Sanctum::actingAs($sender);
+    $data = $this->getJson('/api/v1/parcels')->assertOk()->json('data');
+
+    expect($data)->toHaveCount(1)
+        ->and($data[0]['uuid'])->toBe($parcel->uuid)
+        ->and($data[0])->toHaveKey('timeline')
+        ->and($data[0]['timeline'])->toBe([])
+        ->and($data[0]['last_seen_city'])->toBeNull()
+        ->and($data[0]['direction'])->toBe('outgoing');
+});
+
+it('derives the direction from server-side access rules', function (): void {
+    extract(apiParcelScenario());
+    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+
+    Sanctum::actingAs($sender);
+    $asSender = $this->getJson('/api/v1/parcels/'.$parcel->uuid)->assertOk()->json('data.direction');
+
+    $recipient = apiVerifiedRecipient('+2290191000001');
+    Sanctum::actingAs($recipient);
+    $asRecipient = $this->getJson('/api/v1/parcels/'.$parcel->uuid)->assertOk()->json('data.direction');
+    $listAsRecipient = $this->getJson('/api/v1/parcels')->assertOk()->json('data.0.direction');
+
+    expect($asSender)->toBe('outgoing')
+        ->and($asRecipient)->toBe('incoming')
+        ->and($listAsRecipient)->toBe('incoming');
+});
+
+it('exposes the minimal live tracking fields without operations data', function (): void {
+    extract(apiParcelScenario());
+    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    ParcelAssignment::query()->create([
+        'parcel_id' => $parcel->id,
+        'departure_id' => $departure->id,
+        'bus_id' => $departure->bus_id,
+        'return_leg' => false,
+        'loaded_at' => now()->subHour(),
+    ]);
+    ParcelEvent::query()->create([
+        'parcel_id' => $parcel->id,
+        'hub_id' => $corridor->destinationHub->id,
+        'kind' => 'arrived',
+        'channel' => 'ops',
+        'observed_at' => now()->addMinute(),
+    ]);
+
+    Sanctum::actingAs($sender);
+    $payload = $this->getJson('/api/v1/parcels/'.$parcel->uuid)->assertOk()->json('data');
+
+    expect($payload['line_name'])->toBe($departure->line->name)
+        ->and($payload['last_seen_city'])->toBe('Parakou')
+        ->and($payload['departure_uuid'])->toBe($departure->uuid)
+        ->and($payload)->toHaveKey('tracking_updated_at')
+        ->and($payload)->toHaveKey('eta')
+        ->and($payload)->not->toHaveKey('registration_number')
+        ->and($payload)->not->toHaveKey('seal_number')
+        ->and($payload)->not->toHaveKey('latitude')
+        ->and($payload)->not->toHaveKey('longitude');
+
+    expect(json_encode($payload, JSON_THROW_ON_ERROR))
+        ->not->toContain($departure->bus->registration_number);
+});
+
+it('returns the generated receipt PDF with mobile download headers', function (): void {
+    extract(apiParcelScenario());
+    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $content = '%PDF-1.4 KORA receipt';
+
+    $this->mock(GenerateParcelReceiptPdfAction::class)
+        ->shouldReceive('render')
+        ->once()
+        ->withArgs(fn (array $payload, string $reference): bool => $reference === $parcel->reference
+            && isset($payload['receipt_status'], $payload['charge'], $payload['fiscal']))
+        ->andReturn([
+            'content' => $content,
+            'filename' => 'recu-'.$parcel->reference.'.pdf',
+        ]);
+
+    Sanctum::actingAs($sender);
+    $url = route('api.v1.parcels.receipt-pdf', ['parcel' => $parcel->uuid]);
+    $response = $this->get($url);
+
+    $response->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Content-Disposition', 'attachment; filename="recu-'.$parcel->reference.'.pdf"')
+        ->assertHeader('Content-Length', (string) strlen($content))
+        ->assertHeader('Cache-Control', 'no-store, private')
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+    expect($response->getContent())->toBe($content)
+        ->and($url)->toContain($parcel->uuid)
+        ->not->toContain('/'.$parcel->getKey().'/');
+});
+
+it('answers 422 when the receipt is not available yet', function (): void {
+    extract(apiParcelScenario());
+    Sanctum::actingAs($sender);
+    $uuid = $this->postJson('/api/v1/parcels', apiParcelPayload($corridor))->assertCreated()->json('data.uuid');
+
+    $this->mock(GenerateParcelReceiptPdfAction::class)->shouldReceive('render')->never();
+
+    $this->getJson('/api/v1/parcels/'.$uuid.'/receipt.pdf')
+        ->assertUnprocessable()
+        ->assertJsonPath('error.code', 'parcel_receipt_unavailable')
+        ->assertJsonPath('error.message', 'Le reçu de ce colis n’est pas disponible : il n’a pas été réglé ou n’a pas de référence.');
+});
+
+it('forbids the receipt to a verified recipient', function (): void {
+    extract(apiParcelScenario());
+    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $recipient = apiVerifiedRecipient('+2290191000001');
+
+    $this->mock(GenerateParcelReceiptPdfAction::class)->shouldReceive('render')->never();
+
+    Sanctum::actingAs($recipient);
+    $this->getJson('/api/v1/parcels/'.$parcel->uuid.'/receipt.pdf')
+        ->assertForbidden()
+        ->assertJsonPath('message', 'Le reçu n’est disponible que pour l’expéditeur du colis.');
+});
+
+it('returns not found for a parcel outside the caller perimeter', function (): void {
+    extract(apiParcelScenario());
+    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $stranger = User::factory()->create()->assignRole('passenger');
+
+    $this->mock(GenerateParcelReceiptPdfAction::class)->shouldReceive('render')->never();
+
+    Sanctum::actingAs($stranger);
+    $this->getJson('/api/v1/parcels/'.$parcel->uuid.'/receipt.pdf')->assertNotFound();
+});
+
+it('returns the label PDF to the sender only', function (): void {
+    extract(apiParcelScenario());
+    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+
+    $this->mock(GenerateParcelLabelPdfAction::class)
+        ->shouldReceive('render')
+        ->once()
+        ->andReturn(['content' => '%PDF-1.4 KORA label', 'filename' => 'bordereau-'.$parcel->reference.'.pdf']);
+
+    Sanctum::actingAs($sender);
+    $this->get(route('api.v1.parcels.label-pdf', ['parcel' => $parcel->uuid]))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+
+    $recipient = apiVerifiedRecipient('+2290191000001');
+    Sanctum::actingAs($recipient);
+    $this->getJson(route('api.v1.parcels.label-pdf', ['parcel' => $parcel->uuid]))
+        ->assertForbidden();
+});
+
+it('builds the receipt payload from the same service as the counter', function (): void {
+    extract(apiParcelScenario());
+    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+
+    $payload = app(ParcelReceipts::class)->build($parcel, 'receipt');
+
+    expect($payload)->toHaveKeys(['receipt_status', 'receipt_label', 'reference', 'charge', 'fiscal'])
+        ->and($payload['receipt_status'])->toBeIn(['certified', 'provisional']);
+});

@@ -42,6 +42,7 @@ final parcel = response.data['data'];
   "tracking_url": "https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20260101-00003",
   "qr_payload": "https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20260101-00003",
   "status": "registered",
+  "direction": "outgoing",
   "origin": "Cotonou",
   "destination": "Porto-Novo",
   "sender_name": "Expéditeur Exemple",
@@ -103,6 +104,8 @@ final parcel = response.data['data'];
   "expires_at": "2026-11-24T19:20:19+00:00",
   "updated_at": "2026-11-22T19:20:19+00:00",
   "departure_uuid": null,
+  "line_name": null,
+  "last_seen_city": "Cotonou",
   "eta": null,
   "tracking_updated_at": null,
   "incident_open": false,
@@ -119,7 +122,19 @@ final parcel = response.data['data'];
     "step_amount": 0,
     "step_grams": 1000,
     "maximum_grams": 30000
-  }
+  },
+  "timeline": [
+    {
+      "kind": "preregistered",
+      "observed_at": "2026-11-22T19:20:19+00:00",
+      "city": "Cotonou"
+    },
+    {
+      "kind": "registered",
+      "observed_at": "2026-11-22T19:21:10+00:00",
+      "city": "Cotonou"
+    }
+  ]
 }
 ```
 
@@ -127,7 +142,9 @@ final parcel = response.data['data'];
 
 ## Règles
 
-- `timeline` n’est présent que si la relation `events` est chargée ; les réponses client show/list ne la chargent pas par défaut.
+- `timeline` est toujours un tableau : les jalons publics du colis, triés par `observed_at`, avec `kind`, `observed_at` et `city`. Il est vide dans la liste et renseigné sur le détail.
+- `direction` vaut `outgoing` si le compte est l’expéditeur, `incoming` s’il accède comme destinataire vérifié (hash du téléphone). La valeur est calculée côté serveur : ne la déduisez jamais du nom.
+- `line_name` et `last_seen_city` alimentent le suivi : libellé de la ligne du départ affecté et dernière ville observée. `null` tant que la donnée n’existe pas ; aucun numéro de car, scellé ou position GPS brute n’est exposé.
 - Les flags `can_*` indiquent les actions autorisées à l’instant du appel ; ils ne remplacent pas le contrôle serveur.
 - `quote` reflète le dernier devis pesé ; il peut être `null` avant pesée.
 - `inspection` expose uniquement l’état, la catégorie, le motif de refus et le hub, jamais l’agent OPS.
