@@ -6,32 +6,92 @@
 
 import 'dart:async';
 
+import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:kora_app_passenger/core/di/injector.dart';
+import 'package:kora_app_passenger/core/error/failures.dart';
 import 'package:kora_app_passenger/core/l10n/app_localization.dart';
 import 'package:kora_app_passenger/core/router/app_router.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_parcel.dart';
+import 'package:kora_app_passenger/features/colis/domain/repositories/colis_repository.dart';
+import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_document_cubit.dart';
 import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_draft_cubit.dart';
+import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_parcel_cubit.dart';
+import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_payment_cubit.dart';
+import 'package:kora_app_passenger/features/colis/presentation/bloc/colis_tracking_cubit.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_checkout_args.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_gateway_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_momo_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_payment_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_pending_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_receipt_page.dart';
+import 'package:kora_app_passenger/features/payment/domain/entities/payment_catalog.dart';
 
 /// Le dossier tel que le serveur le rendrait au pré-enregistrement :
 /// un identifiant, un état, et toujours pas de référence.
 const _filed = ColisParcel(
   uuid: '00000000-0000-4000-8000-000000000001',
-  status: 'registered',
+  status: 'preregistered',
   weightGrams: 3000,
   declaredGrams: 3000,
   inspectionState: 'pending_inspection',
 );
+
+/// Le catalogue tel que le serveur le publie pour cet envoi : deux
+/// encaisseurs Mobile Money, ceux-là mêmes qui encaissent un billet.
+const _catalog = PaymentCatalog(
+  country: 'BJ',
+  currency: 'XOF',
+  methods: [
+    PaymentMethod(
+      code: 'mobile_money',
+      label: 'Mobile Money',
+      enabled: true,
+      providers: [
+        // `interaction` décide de l'écran suivant : FedaPay pousse la
+        // demande sur le téléphone et réclame donc l'opérateur et le
+        // numéro d'avance, KKiaPay encaisse dans sa propre feuille et
+        // ne demande rien.
+        PaymentProvider(
+          code: 'fedapay',
+          label: 'FedaPay',
+          enabled: true,
+          networks: ['mtn_momo', 'moov_flooz'],
+          interaction: 'push',
+        ),
+        PaymentProvider(
+          code: 'kkiapay',
+          label: 'KKiaPay',
+          enabled: true,
+          interaction: 'sdk_widget',
+        ),
+      ],
+    ),
+  ],
+);
+
+/// Le dépôt Colis, réduit à ce que le règlement lui demande.
+class _ColisPayments implements ColisRepository {
+  const _ColisPayments();
+
+  @override
+  Future<Either<Failure, PaymentCatalog>> paymentMethods(String parcelUuid) =>
+      Future.value(const Right(_catalog));
+
+  /// Les autres appels ne sont pas joués ici : le reste du parcours a
+  /// ses propres tests, et une valeur plausible masquerait un appel
+  /// qu'on n'attendait pas.
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      Future<Either<Failure, Never>>.value(
+        const Left(ServerFailure('appel inattendu')),
+      );
+}
 
 void main() {
   late ColisDraftCubit draft;
@@ -49,9 +109,25 @@ void main() {
       // Le montant se fige à la pesée : sans elle, l'écran encaisserait
       // une déclaration.
       ..confirmWeight(3.4);
+
+    const repository = _ColisPayments();
+    getIt
+      ..registerFactory<ColisPaymentCubit>(() => ColisPaymentCubit(repository))
+      ..registerFactory<ColisParcelCubit>(() => ColisParcelCubit(repository))
+      ..registerFactory<ColisDocumentCubit>(
+        () => ColisDocumentCubit(repository),
+      )
+      // Le reçu tient son suivi prêt : « Suivre l'acheminement » va
+      // chercher le vrai, au lieu d'ouvrir la simulation.
+      ..registerFactory<ColisTrackingCubit>(
+        () => ColisTrackingCubit(repository),
+      );
   });
 
-  tearDown(() => draft.close());
+  tearDown(() async {
+    await draft.close();
+    await getIt.reset();
+  });
 
   Widget wrap(Widget child) =>
       BlocProvider<ColisDraftCubit>.value(value: draft, child: child);
@@ -129,20 +205,30 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   }
 
-  /// Le bouton de règlement, quel que soit l'écran qui le porte.
-  Finder payCta() => find.widgetWithText(KoraButton, 'Payer 800 FCFA');
+  /// Le montant dû, séparateur de milliers insécable compris.
+  ///
+  /// Il vaut le total entier : le solde KORA n'est plus déduit tant
+  /// que le vrai compte n'est pas lu, et une part portée au Wallet
+  /// était jusqu'ici un chiffre inventé.
+  const due = '1 800 FCFA';
 
-  /// Le bouton qui emmène vers l'écran de l'encaisseur coché.
-  Finder continueCta() =>
-      find.widgetWithText(KoraButton, 'Continuer vers le paiement (800 FCFA)');
+  /// Le bouton de règlement, quel que soit l'écran qui le porte.
+  ///
+  /// Il porte le montant groupé comme le reste de l'app : « Payer
+  /// 1 800 FCFA », et non « Payer 1800 FCFA ».
+  Finder payCta() => find.widgetWithText(KoraButton, 'Payer $due');
+
+  /// Ouvrir l'écran d'un encaisseur.
+  ///
+  /// La carte y mène directement, comme sur « Comment souhaitez-vous
+  /// payer ? » du parcours billet : le choix ne se coche plus, et le
+  /// bouton de confirmation qui suivait faisait doublon avec la carte
+  /// qu'on venait de toucher.
 
   /// Choisir un encaisseur : la maquette fait cocher, puis confirmer —
   /// l'appui sur la carte ne quitte plus l'écran à lui seul.
   Future<void> choose(WidgetTester tester, String gateway) async {
     await tester.tap(find.text(gateway));
-    await tester.pumpAndSettle();
-
-    await tester.tap(continueCta());
     await tester.pumpAndSettle();
   }
 
@@ -159,10 +245,9 @@ void main() {
     // règlement se fait en Mobile Money.
     expect(find.text('Carte bancaire'), findsNothing);
 
-    // Rien ne s'encaisse sur cet écran : son bouton emmène vers celui
-    // de l'encaisseur coché, et c'est là que « Payer » apparaît.
+    // Rien ne s'encaisse sur cet écran : la carte emmène vers celui de
+    // l'encaisseur, et c'est là que « Payer » apparaît.
     expect(payCta(), findsNothing);
-    expect(continueCta(), findsOneWidget);
   });
 
   testWidgets('FedaPay réclame l’opérateur et le numéro', (tester) async {

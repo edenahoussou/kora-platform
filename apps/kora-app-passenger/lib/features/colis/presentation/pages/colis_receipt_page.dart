@@ -1,15 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/di/injector.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../data/datasources/colis_network_mock.dart';
+import '../../domain/entities/colis_document.dart';
+import '../bloc/colis_document_cubit.dart';
 import '../bloc/colis_draft_cubit.dart';
+import '../bloc/colis_tracking_cubit.dart';
+import '../widgets/colis_document_sheet.dart';
 import '../widgets/colis_surface.dart';
+import 'colis_tracking_page.dart';
 
 /// Écran 09 — « Paiement confirmé ».
 ///
@@ -19,6 +27,99 @@ import '../widgets/colis_surface.dart';
 /// règlement qui la crée. Tout le ticket tient dans cette séquence.
 class ColisReceiptPage extends StatelessWidget {
   const ColisReceiptPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => MultiBlocProvider(
+    providers: [
+      BlocProvider(create: (_) => getIt<ColisDocumentCubit>()),
+      BlocProvider(create: (_) => getIt<ColisTrackingCubit>()),
+    ],
+    child: const _ReceiptBody(),
+  );
+}
+
+/// Le reçu, lu du serveur quand il existe.
+///
+/// `GET parcels/{uuid}/documents` rend le reçu que le serveur a composé :
+/// la référence, le hors-taxe, la TVA, le total et le statut fiscal.
+/// L'app ne recompose rien — un reçu reconstitué localement ne vaudrait
+/// rien devant un litige, et divergerait le jour où la TVA change.
+class _ReceiptBody extends StatefulWidget {
+  const _ReceiptBody();
+
+  @override
+  State<_ReceiptBody> createState() => _ReceiptBodyState();
+}
+
+class _ReceiptBodyState extends State<_ReceiptBody> {
+  @override
+  void initState() {
+    super.initState();
+    final parcelUuid = context.read<ColisDraftCubit>().state.parcelUuid;
+    if (parcelUuid != null) {
+      unawaited(context.read<ColisDocumentCubit>().load(parcelUuid));
+    }
+  }
+
+  /// Ouvre le suivi du colis qu'on vient de payer.
+  ///
+  /// Il poussait la seule référence, et l'écran de suivi retombait
+  /// alors sur son jeu de démonstration : après un paiement réel, le
+  /// voyageur voyait l'acheminement d'un colis qui n'est pas le sien.
+  /// On va chercher le vrai suivi, et on ne l'ouvre que s'il répond.
+  Future<void> _follow(String reference) async {
+    final found = await context.read<ColisTrackingCubit>().load(reference);
+
+    if (!mounted) return;
+
+    if (found == null) {
+      KoraToaster.show(context, context.l10n.colisTrackingUnknown);
+
+      return;
+    }
+
+    unawaited(
+      context.push(
+        AppRouter.colisTrackingPath,
+        // Le colis vient d'être payé par ce compte : son UUID suit, et
+        // l'écran de suivi peut rendre l'étiquette et le reçu.
+        extra: ColisTrackingArgs(
+          tracking: found,
+          parcelUuid: context.read<ColisDraftCubit>().state.parcelUuid,
+        ),
+      ),
+    );
+  }
+
+  /// Ouvre le reçu et l'étiquette rendus par le serveur.
+  ///
+  /// Le bouton ne faisait qu'afficher son propre libellé. Il va
+  /// maintenant chercher le document : montants, statut fiscal, code
+  /// de certification quand elle a eu lieu, et le QR de l'étiquette,
+  /// qui porte l'URL de suivi public.
+  Future<void> _openDocuments() async {
+    final parcelUuid = context.read<ColisDraftCubit>().state.parcelUuid;
+    if (parcelUuid == null) return;
+
+    final documents = context.read<ColisDocumentCubit>();
+    final label = await documents.load(
+      parcelUuid,
+      kind: ColisDocumentCubit.label,
+    );
+
+    if (!mounted) return;
+
+    if (label == null) {
+      KoraToaster.show(
+        context,
+        documents.state.message ?? context.l10n.colisDocumentFailed,
+      );
+
+      return;
+    }
+
+    await ColisDocumentSheet.open(context, label);
+  }
 
   Future<void> _copy(BuildContext context, String reference) async {
     final confirmation = context.l10n.parcelsReferenceCopied;
@@ -30,10 +131,13 @@ class ColisReceiptPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final koraColors = context.koraColors;
+    final document = context.watch<ColisDocumentCubit>().state.document;
+    final tracking = context.watch<ColisTrackingCubit>().state;
 
     return BlocBuilder<ColisDraftCubit, ColisDraft>(
       builder: (context, draft) {
-        final reference = draft.reference ?? '';
+        // La référence du serveur fait foi dès qu'il en rend une.
+        final reference = document?.reference ?? draft.reference ?? '';
 
         return Scaffold(
           body: SafeArea(
@@ -92,7 +196,13 @@ class ColisReceiptPage extends StatelessWidget {
                   const SizedBox(height: AppSpacing.sm),
                   // La preuve de paiement, opposable : montant, moyen,
                   // horodatage, identifiant.
-                  if (draft.settlement case final settlement?) ...[
+                  //
+                  // Le serveur l'emporte quand il a rendu le reçu : le
+                  // détail hors-taxe et TVA est celui de la facture.
+                  if (document case final receipt?) ...[
+                    _ServerReceipt(document: receipt),
+                    const SizedBox(height: AppSpacing.sm),
+                  ] else if (draft.settlement case final settlement?) ...[
                     _Settlement(settlement: settlement),
                     const SizedBox(height: AppSpacing.sm),
                   ],
@@ -108,21 +218,27 @@ class ColisReceiptPage extends StatelessWidget {
                     label: l10n.colisTrackCta,
                     icon: Icons.near_me_outlined,
                     iconPosition: KoraButtonIconPosition.edges,
-                    onPressed: () => context.push(
-                      AppRouter.colisTrackingPath,
-                      extra: reference,
-                    ),
+                    onPressed: reference.isEmpty || tracking.isLoading
+                        ? null
+                        : () => unawaited(_follow(reference)),
                   ),
                   const SizedBox(height: 10),
-                  // Le reçu se télécharge sur fond blanc, pas sur le
-                  // marine plein : deux pavés de même poids se
-                  // disputaient l'attention, alors que la maquette n'en
-                  // met qu'un en avant.
+                  // Le reçu s'ouvre sur fond blanc, pas sur le marine
+                  // plein : deux pavés de même poids se disputaient
+                  // l'attention, alors que la maquette n'en met qu'un
+                  // en avant.
+                  //
+                  // « Voir » et non « Télécharger » : l'API client ne
+                  // rend aucun PDF de colis (MEZ-192 le demande). Le
+                  // bouton affiche le reçu du serveur — montants,
+                  // statut fiscal, code de certification, QR — et
+                  // laisse copier la référence. Promettre un fichier
+                  // qui n'arrive pas vaut moins que tenir ce qu'on
+                  // annonce.
                   ColisFlatAction(
-                    label: l10n.colisReceiptDownload,
+                    label: l10n.colisReceiptView,
                     icon: Icons.qr_code_2_rounded,
-                    onTap: () =>
-                        KoraToaster.show(context, l10n.colisReceiptDownload),
+                    onTap: () => unawaited(_openDocuments()),
                   ),
                   const SizedBox(height: 10),
                   Center(
@@ -572,6 +688,88 @@ class _RailStop extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Le reçu tel que le serveur l'a composé.
+///
+/// Les montants, la référence et le statut fiscal viennent de
+/// `GET parcels/{uuid}/documents`. Un reçu provisoire le dit en toutes
+/// lettres : la facture n'est certifiée qu'une fois passée par la
+/// MECeF, et laisser croire le contraire tromperait sur sa valeur.
+class _ServerReceipt extends StatelessWidget {
+  const _ServerReceipt({required this.document});
+
+  final ColisDocument document;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final koraColors = context.koraColors;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: koraColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        boxShadow: kColisCardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.colisSettlementTitle,
+                  style: TextStyle(
+                    color: context.koraTitleColor,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              KoraTag(
+                label: document.isCertified
+                    ? l10n.colisReceiptCertified
+                    : l10n.colisReceiptProvisional,
+                variant: document.isCertified
+                    ? KoraTagVariant.success
+                    : KoraTagVariant.outline,
+              ),
+            ],
+          ),
+          const SizedBox(height: 11),
+          if (document.total case final total?) ...[
+            _SettlementRow(
+              label: l10n.colisAmountPaid,
+              value: l10n.colisAmount(total),
+              strong: true,
+            ),
+            const SizedBox(height: 9),
+          ],
+          if (document.net case final net?) ...[
+            _SettlementRow(
+              label: l10n.colisQuoteNet,
+              value: l10n.colisAmount(net),
+            ),
+            const SizedBox(height: 9),
+          ],
+          if (document.tax case final tax?) ...[
+            _SettlementRow(
+              label: l10n.colisQuoteTax,
+              value: l10n.colisAmount(tax),
+            ),
+            const SizedBox(height: 9),
+          ],
+          _SettlementRow(
+            label: l10n.colisReferenceLabel,
+            value: document.reference,
+          ),
+        ],
+      ),
     );
   }
 }

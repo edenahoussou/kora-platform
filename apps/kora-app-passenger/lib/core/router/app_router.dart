@@ -978,17 +978,26 @@ class AppRouter {
             ),
             GoRoute(
               path: colisTrackingPath,
-              // Deux entrées pour le même écran : une référence quand
-              // l'accueil ouvre une carte de démonstration, un suivi
-              // serveur quand la recherche a vraiment abouti.
-              builder: (context, state) => ColisTrackingPage(
-                reference: state.extra is String
-                    ? state.extra! as String
-                    : null,
-                tracking: state.extra is ColisTracking
-                    ? state.extra! as ColisTracking
-                    : null,
-              ),
+              // Trois entrées pour le même écran, et elles n'ouvrent pas
+              // les mêmes droits : une référence seule quand le suivi
+              // rapide a abouti, un suivi déjà lu, ou les arguments
+              // complets quand le colis appartient au compte — l'UUID
+              // qu'ils portent est ce qui autorise étiquette, reçu et
+              // lien révocable.
+              builder: (context, state) => switch (state.extra) {
+                final ColisTrackingArgs args => ColisTrackingPage(
+                  reference: args.reference,
+                  tracking: args.tracking,
+                  parcelUuid: args.parcelUuid,
+                ),
+                final ColisTracking tracking => ColisTrackingPage(
+                  tracking: tracking,
+                ),
+                final String reference => ColisTrackingPage(
+                  reference: reference,
+                ),
+                _ => const ColisTrackingPage(),
+              },
             ),
             GoRoute(
               path: colisPickupPath,

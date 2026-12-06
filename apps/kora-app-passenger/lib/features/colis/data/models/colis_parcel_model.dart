@@ -34,6 +34,10 @@ class ColisParcelModel {
         _json['inspection_state'],
         'pending_inspection',
       ),
+      origin: ApiJson.stringOrNull(_json['origin']),
+      destination: ApiJson.stringOrNull(_json['destination']),
+      senderName: ApiJson.stringOrNull(_json['sender_name']),
+      recipientName: ApiJson.stringOrNull(_json['recipient_name']),
       quote: ColisQuoteModel(ApiJson.map(_json['quote'])).toEntity(),
       expiresAt: DateTime.tryParse(ApiJson.string(_json['expires_at'])),
     );

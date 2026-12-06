@@ -82,7 +82,9 @@ class ColisDraft extends Equatable {
     this.settledQuote,
     this.corridorUuid,
     this.idempotencyKey,
+    this.paymentKey,
     this.parcelUuid,
+    this.paymentUuid,
     this.reference,
     this.editing = false,
     this.certified = false,
@@ -156,11 +158,18 @@ class ColisDraft extends Equatable {
   /// d'être.
   final String? idempotencyKey;
 
+  /// La clé du règlement, distincte de celle du dépôt : les deux
+  /// appels se rejouent séparément.
+  final String? paymentKey;
+
   /// L'identifiant du dossier, dès que le serveur l'a créé.
   ///
   /// À ne pas confondre avec [reference] : le colis existe côté serveur
   /// bien avant d'avoir une référence, qui elle naît au paiement.
   final String? parcelUuid;
+
+  /// Le paiement ouvert chez le prestataire, le temps de le suivre.
+  final String? paymentUuid;
 
   /// `KC-AAAAMMJJ-NNNNN`, émise au paiement et pas avant.
   final String? reference;
@@ -284,7 +293,9 @@ class ColisDraft extends Equatable {
     ColisQuote? settledQuote,
     String? corridorUuid,
     String? idempotencyKey,
+    String? paymentKey,
     String? parcelUuid,
+    String? paymentUuid,
     String? reference,
     bool? editing,
     bool? certified,
@@ -309,7 +320,9 @@ class ColisDraft extends Equatable {
       settledQuote: settledQuote ?? this.settledQuote,
       corridorUuid: corridorUuid ?? this.corridorUuid,
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+      paymentKey: paymentKey ?? this.paymentKey,
       parcelUuid: parcelUuid ?? this.parcelUuid,
+      paymentUuid: paymentUuid ?? this.paymentUuid,
       reference: reference ?? this.reference,
       editing: editing ?? this.editing,
       certified: certified ?? this.certified,
@@ -337,7 +350,9 @@ class ColisDraft extends Equatable {
     settledQuote,
     corridorUuid,
     idempotencyKey,
+    paymentKey,
     parcelUuid,
+    paymentUuid,
     reference,
     editing,
     certified,
@@ -457,6 +472,26 @@ class ColisDraftCubit extends Cubit<ColisDraft> {
 
     return key;
   }
+
+  /// La clé d'idempotence **du règlement**, distincte de celle du
+  /// dépôt.
+  ///
+  /// Les deux appels sont rejouables séparément : réessayer un paiement
+  /// ne doit pas rouvrir le dossier, et rejouer le dépôt ne doit pas
+  /// relancer un encaissement. Une seule clé pour les deux les aurait
+  /// liés.
+  String rememberPaymentKey() {
+    final existing = state.paymentKey;
+    if (existing != null) return existing;
+
+    final key = idempotencyKey();
+    emit(state.copyWith(paymentKey: key));
+
+    return key;
+  }
+
+  /// Retient le paiement ouvert, pour pouvoir le relire ensuite.
+  void rememberPayment(String uuid) => emit(state.copyWith(paymentUuid: uuid));
 
   /// Le guichet a pesé : le prix cesse d'être indicatif.
   void confirmWeight(double certifiedKg) => emit(

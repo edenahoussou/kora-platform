@@ -160,6 +160,14 @@ class _ColisNetwork implements ColisRepository {
       throw UnimplementedError();
 
   @override
+  Future<Either<Failure, String>> share(String parcelUuid) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Either<Failure, void>> revokeShare(String parcelUuid) =>
+      throw UnimplementedError();
+
+  @override
   Future<Either<Failure, List<ColisCorridor>>> corridors() async => Right([
     for (final pair in _kServedPairs)
       ColisCorridor(

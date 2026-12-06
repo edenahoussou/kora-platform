@@ -59,6 +59,7 @@ import '../../features/colis/presentation/bloc/colis_incident_cubit.dart';
 import '../../features/colis/presentation/bloc/colis_parcel_cubit.dart';
 import '../../features/colis/presentation/bloc/colis_payment_cubit.dart';
 import '../../features/colis/presentation/bloc/colis_preregistration_cubit.dart';
+import '../../features/colis/presentation/bloc/colis_share_cubit.dart';
 import '../../features/colis/presentation/bloc/colis_shipments_cubit.dart';
 import '../../features/colis/presentation/bloc/colis_tracking_cubit.dart';
 import '../../features/home/presentation/bloc/home_bloc.dart';
@@ -452,6 +453,9 @@ void _registerBookingFeature() {
   );
   getIt.registerFactory<ColisDocumentCubit>(
     () => ColisDocumentCubit(getIt<ColisRepository>()),
+  );
+  getIt.registerFactory<ColisShareCubit>(
+    () => ColisShareCubit(getIt<ColisRepository>()),
   );
   getIt.registerFactory<ColisIncidentCubit>(
     () => ColisIncidentCubit(getIt<ColisRepository>()),

@@ -21,12 +21,23 @@ import 'colis_surface.dart';
 /// pose : où en est le colis, quand arrive-t-il, jusqu'à quand peut-on
 /// le retirer.
 class ColisServerTracking extends StatelessWidget {
-  const ColisServerTracking({required this.tracking, this.readAt, super.key});
+  const ColisServerTracking({
+    required this.tracking,
+    this.readAt,
+    this.footer,
+    super.key,
+  });
 
   final ColisTracking tracking;
 
   /// Quand la réponse a été lue, pour dater l'affichage.
   final DateTime? readAt;
+
+  /// Ce que l'écran appelant ajoute sous les jalons — les gestes
+  /// réservés au titulaire, par exemple. Posé **dans** la liste et non
+  /// dessous : sous une liste défilante, un bloc d'actions resterait
+  /// inaccessible sur un petit écran.
+  final Widget? footer;
 
   Future<void> _copy(BuildContext context) async {
     final confirmation = context.l10n.parcelsReferenceCopied;
@@ -40,6 +51,9 @@ class ColisServerTracking extends StatelessWidget {
     final locale = Localizations.localeOf(context).toString();
 
     return ListView(
+      // Un suivi court tient dans l'écran : sans ces physiques, le
+      // geste de rafraîchissement de l'écran appelant ne partirait pas.
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: AppSpacing.lg),
       children: [
         _Header(
@@ -60,6 +74,7 @@ class ColisServerTracking extends StatelessWidget {
         _Facts(tracking: tracking, locale: locale),
         const SizedBox(height: AppSpacing.sm),
         _Timeline(tracking: tracking, locale: locale),
+        ?footer,
       ],
     );
   }

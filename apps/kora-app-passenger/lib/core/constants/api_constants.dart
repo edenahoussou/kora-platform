@@ -126,6 +126,14 @@ class ApiConstants {
   /// pré-enregistré, avant inspection et paiement.
   static String parcelCancel(String uuid) => '$_v1/parcels/$uuid/cancel';
 
+  /// `POST parcels/{uuid}/share` : émet un lien de suivi révocable.
+  ///
+  /// Le serveur tire un jeton de 48 caractères et n'en garde que le
+  /// hachage : le lien se partage sans exposer le dossier, et chaque
+  /// émission invalide le précédent. `DELETE` sur la même route le
+  /// révoque sur-le-champ.
+  static String parcelShare(String uuid) => '$_v1/parcels/$uuid/share';
+
   // --- Authentification (documentée) ---
 
   /// Demande d'un code à 6 chiffres. Corps : `email` + `purpose`.

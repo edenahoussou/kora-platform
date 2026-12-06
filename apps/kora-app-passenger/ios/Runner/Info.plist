@@ -81,6 +81,10 @@
 	     l'avertissement ITMS-90683 à chaque envoi. -->
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>KORA utilise votre position pour suivre votre bus et vous montrer les points KORA les plus proches.</string>
+	<!-- Scan du QR d'une étiquette Colis (mobile_scanner) : iOS ferme la
+	     caméra sans ce texte, et l'App Store refuse le build. -->
+	<key>NSCameraUsageDescription</key>
+	<string>KORA utilise l’appareil photo pour scanner le QR de l’étiquette d’un colis et ouvrir son suivi.</string>
 	<!-- Push FCM : réveille l'app pour les messages reçus en arrière-plan
 	     (voir lib/core/push/push_background.dart). L'autorisation APNs,
 	     elle, vient de `aps-environment` dans Runner.entitlements. -->

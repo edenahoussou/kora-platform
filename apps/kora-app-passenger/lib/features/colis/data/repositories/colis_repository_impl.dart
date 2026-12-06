@@ -128,4 +128,12 @@ class ColisRepositoryImpl with ApiFailureMapper implements ColisRepository {
   @override
   Future<Either<Failure, ColisParcel>> cancel(String parcelUuid) =>
       attempt(() => _remote.cancel(parcelUuid));
+
+  @override
+  Future<Either<Failure, String>> share(String parcelUuid) =>
+      attempt(() => _remote.share(parcelUuid));
+
+  @override
+  Future<Either<Failure, void>> revokeShare(String parcelUuid) =>
+      attempt(() => _remote.revokeShare(parcelUuid));
 }

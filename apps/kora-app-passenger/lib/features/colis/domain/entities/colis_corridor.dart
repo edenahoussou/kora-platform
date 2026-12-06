@@ -2,15 +2,22 @@ import 'package:equatable/equatable.dart';
 
 /// Couche DOMAIN : un hub, tel que l'API Colis le nomme dans un corridor.
 ///
-/// Trois champs, et pas un de plus : c'est tout ce que
-/// `GET parcels/corridors` publie. L'adresse, le guichet, le téléphone et
-/// les heures d'ouverture que montrent les maquettes n'ont **aucune
-/// source serveur** aujourd'hui — voir [ColisCorridor].
+/// Le contrat porte désormais de quoi se rendre au comptoir : son
+/// libellé, son adresse, son téléphone et ses horaires. Tous sont
+/// **facultatifs** — l'exploitation les saisit hub par hub, et un hub
+/// mal renseigné en rend simplement moins. Les écrans n'affichent donc
+/// que ce qui arrive : une adresse inventée enverrait quelqu'un devant
+/// une porte fermée.
 class ColisHubRef extends Equatable {
   const ColisHubRef({
     required this.uuid,
     required this.city,
     required this.name,
+    this.counterLabel,
+    this.address,
+    this.phone,
+    this.hoursWeekday,
+    this.hoursWeekend,
   });
 
   final String uuid;
@@ -18,15 +25,38 @@ class ColisHubRef extends Equatable {
   /// La ville desservie : c'est elle que le voyageur cherche d'abord.
   final String city;
 
-  /// Le nom du hub dans cette ville. Une ville en porte parfois deux, et
-  /// c'est ce nom qui les distingue au moment de choisir.
+  /// Le nom affiché du hub : le libellé de comptoir quand il existe,
+  /// sinon le nom de l'arrêt. C'est le serveur qui arbitre, et c'est ce
+  /// nom qui distingue deux hubs d'une même ville.
   final String name;
+
+  /// Le libellé de comptoir brut, quand l'exploitation l'a saisi.
+  final String? counterLabel;
+
+  /// L'adresse où l'on se rend, telle qu'on la dirait à un taxi.
+  final String? address;
+
+  /// La ligne directe du guichet, pour appeler avant de se déplacer.
+  final String? phone;
+
+  /// Les heures d'ouverture, en semaine et le week-end.
+  final String? hoursWeekday;
+  final String? hoursWeekend;
 
   /// « Cotonou · Gare de Dantokpa », comme l'écrivent les maquettes.
   String get label => name.isEmpty || name == city ? city : '$city · $name';
 
   @override
-  List<Object?> get props => [uuid, city, name];
+  List<Object?> get props => [
+    uuid,
+    city,
+    name,
+    counterLabel,
+    address,
+    phone,
+    hoursWeekday,
+    hoursWeekend,
+  ];
 }
 
 /// Couche DOMAIN : une liaison ouverte entre deux hubs.

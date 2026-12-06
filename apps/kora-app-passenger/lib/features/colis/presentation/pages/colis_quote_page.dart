@@ -8,7 +8,6 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../../../core/widgets/brand_mini.dart';
 import '../../../../core/widgets/screen_header.dart';
-import '../../../payment/presentation/widgets/operator_badge.dart';
 import '../../data/datasources/colis_network_mock.dart';
 import '../bloc/colis_draft_cubit.dart';
 import '../widgets/colis_banner.dart';
@@ -120,11 +119,10 @@ class _ColisQuotePageState extends State<ColisQuotePage> {
                           title: l10n.colisReferenceOnPaymentTitle,
                           message: l10n.colisReferenceOnPaymentText,
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                        // Par quoi on pourra payer : la question se
-                        // pose avant d'appuyer, pas après.
-                        const _AcceptedMethods(),
-                        const SizedBox(height: AppSpacing.sm),
+                        // Les moyens de paiement ne s'annoncent plus
+                        // ici : l'écran suivant les liste, et ceux du
+                        // serveur, pas une vignette décorative.
+                        //
                         // Le pied défile avec le contenu : épinglé en
                         // bas, il recouvrait la fin de la liste.
                         const SizedBox(height: AppSpacing.md),
@@ -141,18 +139,10 @@ class _ColisQuotePageState extends State<ColisQuotePage> {
                               context.push(AppRouter.colisPaymentPath),
                         ),
                         const SizedBox(height: 10),
-                        // L'assistance du guichet où le colis est
-                        // déposé : un bouton, parce qu'on l'appelle,
-                        // on ne se contente pas de la lire. Sur fond
-                        // blanc — le doré ne se donne qu'une fois.
-                        if (origin case final hub?) ...[
-                          ColisFlatAction(
-                            label: l10n.colisCounterSupport(hub.counter),
-                            icon: Icons.support_agent_rounded,
-                            onTap: () => KoraToaster.show(context, hub.phone),
-                          ),
-                          const SizedBox(height: 10),
-                        ],
+                        // L'assistance ne se redit pas ici : le bouton
+                        // flottant la porte sur tout le parcours, et
+                        // deux entrées pour le même secours encombrent
+                        // le bas de l'écran.
                         Text(
                           l10n.colisQuoteHint,
                           textAlign: TextAlign.center,
@@ -703,112 +693,5 @@ class _AxisPoint extends StatelessWidget {
         ),
       ],
     );
-  }
-}
-
-/// Les moyens de règlement acceptés au guichet comme dans l'app.
-class _AcceptedMethods extends StatelessWidget {
-  const _AcceptedMethods();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final koraColors = context.koraColors;
-
-    // Deux moyens, et non trois : la carte bancaire ne se propose plus
-    // pour une expédition, et l'annoncer ici ferait attendre au guichet
-    // un règlement que l'app ne sait pas prendre.
-    // Quatre pavés : le solde KORA, les deux passerelles qui
-    // encaissent, et le réseau Mobile Money le plus demandé sur le
-    // corridor. Les deux premiers portent leur logo — c'est à lui qu'on
-    // les reconnaît au guichet comme dans l'app.
-    final methods = <_Method>[
-      _Method(
-        label: l10n.colisMethodWallet,
-        icon: Icons.account_balance_wallet_outlined,
-      ),
-      for (final gateway in kColisGateways)
-        _Method(label: gateway.name, logo: gateway.logo),
-      _Method(label: l10n.colisMethodMtnMomo, network: 'mtn_momo'),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          l10n.colisAcceptedMethods.toUpperCase(),
-          style: AppTextStyles.eyebrow(koraColors.textMuted),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            for (final (index, method) in methods.indexed) ...[
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 10,
-                  ),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: koraColors.surface,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    boxShadow: kColisCardShadow,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(height: 22, child: method.mark(context)),
-                      const SizedBox(height: 6),
-                      Text(
-                        method.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: context.koraTitleColor,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (index != methods.length - 1) const SizedBox(width: 6),
-            ],
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// Un moyen de règlement annoncé : son logo, son réseau ou son
-/// pictogramme, et son nom.
-class _Method {
-  const _Method({required this.label, this.icon, this.logo, this.network});
-
-  final String label;
-
-  /// Le pictogramme, quand le moyen n'a pas de marque — le solde KORA.
-  final IconData? icon;
-
-  /// Le logo de la passerelle, tel que le catalogue le porte.
-  final String? logo;
-
-  /// Le réseau Mobile Money, dont la vignette vit avec les opérateurs.
-  final String? network;
-
-  Widget mark(BuildContext context) {
-    if (network case final network?) {
-      return OperatorBadge(network: network, size: 22);
-    }
-    if (logo case final logo?) {
-      return Image.asset(logo, fit: BoxFit.contain);
-    }
-
-    return Icon(icon, size: 20, color: context.koraTitleColor);
   }
 }

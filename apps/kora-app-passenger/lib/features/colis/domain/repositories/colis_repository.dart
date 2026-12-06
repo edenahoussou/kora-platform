@@ -88,4 +88,10 @@ abstract class ColisRepository {
 
   /// Abandonne un envoi encore pré-enregistré.
   Future<Either<Failure, ColisParcel>> cancel(String parcelUuid);
+
+  /// Émet un lien de suivi révocable, et rend son adresse complète.
+  Future<Either<Failure, String>> share(String parcelUuid);
+
+  /// Coupe le lien de suivi partagé.
+  Future<Either<Failure, void>> revokeShare(String parcelUuid);
 }

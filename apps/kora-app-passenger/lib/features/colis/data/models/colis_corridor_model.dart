@@ -6,14 +6,20 @@ import '../../domain/entities/colis_corridor.dart';
 /// ```json
 /// {
 ///   "uuid": "…",
-///   "origin":      { "uuid": "…", "city": "Cotonou", "name": "Gare de Dantokpa" },
-///   "destination": { "uuid": "…", "city": "Parakou", "name": "Gare routière" }
+///   "origin": {
+///     "uuid": "…", "city": "Cotonou", "name": "Guichet Dantokpa",
+///     "counter_label": "Guichet Dantokpa",
+///     "address": "Rue 12.045, Dantokpa",
+///     "phone": "+229 97 00 00 01",
+///     "hours": { "weekday": "08h00 – 19h00", "weekend": "09h00 – 14h00" }
+///   },
+///   "destination": { … }
 /// }
 /// ```
 ///
-/// Le serveur construit cette réponse à la main dans son contrôleur, sans
-/// ressource dédiée : les trois clés ci-dessus sont donc tout ce qui
-/// existe, et il n'y a rien d'autre à espérer y lire.
+/// Tout ce qui suit `name` est **facultatif** : le serveur le rend nul
+/// tant que l'exploitation n'a pas renseigné le hub, et retombe sur les
+/// coordonnées du point partenaire quand il y en a un.
 class ColisCorridorModel {
   const ColisCorridorModel(this._json);
 
@@ -41,12 +47,19 @@ class ColisCorridorModel {
     final city = ApiJson.string(json['city']);
     if (uuid.isEmpty || city.isEmpty) return null;
 
+    final hours = ApiJson.map(json['hours']);
+
     return ColisHubRef(
       uuid: uuid,
       city: city,
       // Le nom peut manquer sur un hub mal renseigné : la ville suffit
       // alors à le désigner, plutôt que d'afficher « Cotonou · ».
       name: ApiJson.string(json['name']),
+      counterLabel: ApiJson.stringOrNull(json['counter_label']),
+      address: ApiJson.stringOrNull(json['address']),
+      phone: ApiJson.stringOrNull(json['phone']),
+      hoursWeekday: ApiJson.stringOrNull(hours['weekday']),
+      hoursWeekend: ApiJson.stringOrNull(hours['weekend']),
     );
   }
 }

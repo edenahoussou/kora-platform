@@ -116,14 +116,22 @@ class _ColisRoutePageState extends State<ColisRoutePage> {
   /// `GET parcels/corridors` ne publie que l'identifiant, la ville et
   /// le nom. L'écran tait donc ces lignes plutôt que d'inventer une
   /// adresse — c'est un manque de contrat, signalé au back.
+  /// Le hub du serveur, rangé dans la forme que les écrans attendent.
+  ///
+  /// Les champs facultatifs du contrat deviennent des chaînes vides
+  /// plutôt que des valeurs de remplacement : c'est ce vide qui fait
+  /// disparaître l'adresse, le téléphone ou les horaires de l'écran,
+  /// au lieu d'en inventer. Le quartier n'a toujours pas de source.
   static ColisHub _hubOf(ColisHubRef ref) => ColisHub(
     id: ref.uuid,
     city: ref.city,
     name: ref.name.isEmpty ? ref.city : ref.name,
-    counter: '',
+    counter: ref.counterLabel ?? '',
     zone: '',
-    address: '',
-    phone: '',
+    address: ref.address ?? '',
+    phone: ref.phone ?? '',
+    weekdayHours: ref.hoursWeekday ?? '',
+    weekendHours: ref.hoursWeekend ?? '',
   );
 
   void _choose(ColisHub hub, {required bool origin}) {

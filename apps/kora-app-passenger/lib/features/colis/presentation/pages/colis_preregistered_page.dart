@@ -87,16 +87,62 @@ String _counterOf(ColisHub? hub) {
   return hub.counter.isEmpty ? hub.label : hub.counter;
 }
 
-class _PreregisteredBody extends StatelessWidget {
+class _PreregisteredBody extends StatefulWidget {
   const _PreregisteredBody();
+
+  @override
+  State<_PreregisteredBody> createState() => _PreregisteredBodyState();
+}
+
+class _PreregisteredBodyState extends State<_PreregisteredBody> {
+  /// À quelle cadence on redemande si le guichet est passé.
+  ///
+  /// Le dépôt physique prend le temps qu'il prend : inutile de harceler
+  /// le serveur, mais le voyageur ne doit pas non plus avoir à sortir
+  /// et revenir pour voir son devis s'ouvrir.
+  static const Duration _pollEvery = Duration(seconds: 15);
+
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final parcelUuid = context.read<ColisDraftCubit>().state.parcelUuid;
+    if (parcelUuid == null) return;
+
+    // Une première lecture tout de suite : l'écran se rouvre souvent
+    // après coup, le colis pouvant déjà être pesé.
+    unawaited(context.read<ColisParcelCubit>().load(parcelUuid));
+    _poll = Timer.periodic(
+      _pollEvery,
+      (_) => unawaited(context.read<ColisParcelCubit>().load(parcelUuid)),
+    );
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final koraColors = context.koraColors;
-    final loading = context.select<ColisParcelCubit, bool>(
-      (cubit) => cubit.state.isLoading,
+    final parcels = context.watch<ColisParcelCubit>().state;
+    final loading = parcels.isLoading;
+
+    // Le devis ne s'ouvre qu'une fois le colis pesé. Le bouton restait
+    // actif en permanence et renvoyait un message d'attente : un pavé
+    // doré qui refuse d'avancer se touche plusieurs fois avant qu'on
+    // comprenne que ce n'est pas lui le problème.
+    //
+    // Sans dossier serveur, le parcours tourne sur les simulations et
+    // garde son comportement d'avant.
+    final hasParcel = context.select<ColisDraftCubit, bool>(
+      (cubit) => cubit.state.parcelUuid != null,
     );
+    final canOpenQuote = !hasParcel || parcels.isWeighed;
 
     return BlocBuilder<ColisDraftCubit, ColisDraft>(
       builder: (context, draft) {
@@ -166,44 +212,22 @@ class _PreregisteredBody extends StatelessWidget {
                           iconPosition: KoraButtonIconPosition.edges,
                           // Le guichet pèse, puis le devis s'ouvre — à
                           // la condition que le serveur le confirme.
-                          onPressed: loading
+                          onPressed: loading || !canOpenQuote
                               ? null
                               : () => unawaited(
                                   ColisPreregisteredPage._openQuote(context),
                                 ),
                         ),
                         const SizedBox(height: 10),
-                        // Comment s'y rendre : la maquette en fait le
-                        // second bouton de l'écran, parce que c'est le
-                        // geste qui suit vraiment un pré-enregistrement.
+                        // Repartir vers ses envois : c'est le geste qui
+                        // suit vraiment un dépôt, le temps que le
+                        // guichet pèse. Les instructions du hub sont
+                        // déjà sur la carte du comptoir, juste
+                        // au-dessus.
                         ColisFlatAction(
-                          label: l10n.colisCounterDirections,
-                          icon: Icons.navigation_outlined,
-                          onTap: () => KoraToaster.show(
-                            context,
-                            l10n.colisCounterDirections,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Center(
-                          child: InkWell(
-                            onTap: () => context.go('/colis'),
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 9,
-                              ),
-                              child: Text(
-                                l10n.colisBackToParcels,
-                                style: TextStyle(
-                                  color: koraColors.textMuted,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
+                          label: l10n.colisBackToParcels,
+                          icon: Icons.inventory_2_outlined,
+                          onTap: () => context.go('/colis'),
                         ),
                       ],
                     ),
@@ -855,11 +879,16 @@ class _CounterCard extends StatelessWidget {
               style: AppTextStyles.caption(koraColors.textMuted),
             ),
           ],
-          const SizedBox(height: 6),
-          Text(
-            l10n.colisCounterHours(hub.weekdayHours),
-            style: AppTextStyles.caption(koraColors.textMuted),
-          ),
+          // Les horaires non plus ne s'inventent pas : annoncer une
+          // ouverture que personne n'a saisie enverrait quelqu'un
+          // devant un guichet fermé.
+          if (hub.weekdayHours.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              l10n.colisCounterHours(hub.weekdayHours),
+              style: AppTextStyles.caption(koraColors.textMuted),
+            ),
+          ],
           const SizedBox(height: 12),
           // Deux tuiles grises, comme la maquette : appeler et écrire
           // sont deux manières de joindre le même comptoir, pas deux

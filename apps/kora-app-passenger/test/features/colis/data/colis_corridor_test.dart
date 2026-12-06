@@ -249,4 +249,74 @@ void main() {
       expect(result.fold((_) => null, (corridors) => corridors.length), 2);
     });
   });
+
+  group('coordonnées du comptoir', () {
+    test('lit le libellé, l’adresse, le téléphone et les horaires', () async {
+      stub(const {
+        'data': [
+          {
+            'uuid': 'corridor-1',
+            'origin': {
+              'uuid': 'hub-dantokpa',
+              'city': 'Cotonou',
+              'name': 'Guichet Dantokpa',
+              'counter_label': 'Guichet Dantokpa',
+              'address': 'Rue 12.045, Dantokpa',
+              'phone': '+229 97 00 00 01',
+              'hours': {'weekday': '08h00 – 19h00', 'weekend': '09h00 – 14h00'},
+            },
+            'destination': {
+              'uuid': 'hub-parakou',
+              'city': 'Parakou',
+              'name': 'Gare centrale',
+            },
+          },
+        ],
+      });
+
+      final origin = (await remote.corridors()).single.origin;
+
+      expect(origin.counterLabel, 'Guichet Dantokpa');
+      expect(origin.address, 'Rue 12.045, Dantokpa');
+      expect(origin.phone, '+229 97 00 00 01');
+      expect(origin.hoursWeekday, '08h00 – 19h00');
+      expect(origin.hoursWeekend, '09h00 – 14h00');
+    });
+
+    test('un hub non renseigné ne rend aucune coordonnée', () async {
+      // Tous ces champs sont facultatifs : le serveur les rend nuls
+      // tant que l'exploitation n'a pas saisi le hub. L'écran doit
+      // alors masquer ses blocs, pas afficher du vide.
+      stub(const {
+        'data': [
+          {
+            'uuid': 'corridor-1',
+            'origin': {
+              'uuid': 'hub-a',
+              'city': 'Cotonou',
+              'name': 'Cotonou',
+              'counter_label': null,
+              'address': null,
+              'phone': null,
+              'hours': {'weekday': null, 'weekend': null},
+            },
+            'destination': {
+              'uuid': 'hub-b',
+              'city': 'Parakou',
+              'name': 'Parakou',
+            },
+          },
+        ],
+      });
+
+      final origin = (await remote.corridors()).single.origin;
+
+      expect(origin.counterLabel, isNull);
+      expect(origin.address, isNull);
+      expect(origin.phone, isNull);
+      expect(origin.hoursWeekday, isNull);
+      // Le libellé retombe sur la seule ville quand le nom la répète.
+      expect(origin.label, 'Cotonou');
+    });
+  });
 }

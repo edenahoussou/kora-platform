@@ -15,6 +15,10 @@ class ColisParcel extends Equatable {
     required this.weightGrams,
     required this.declaredGrams,
     required this.inspectionState,
+    this.origin,
+    this.destination,
+    this.senderName,
+    this.recipientName,
     this.reference,
     this.trackingUrl,
     this.quote,
@@ -40,6 +44,20 @@ class ColisParcel extends Equatable {
 
   /// `pending_inspection`, `accepted` ou `refused`.
   final String inspectionState;
+
+  /// Les villes du corridor, telles que le serveur les nomme.
+  final String? origin;
+  final String? destination;
+
+  /// Qui envoie et qui retire.
+  ///
+  /// Le contrat ne dit **pas** lequel des deux est le titulaire du
+  /// compte : `GET parcels` rend aussi bien les envois que les colis
+  /// qu'on attend, sans les distinguer. Comparer le nom de
+  /// l'expéditeur à celui du compte est le seul moyen dont l'app
+  /// dispose aujourd'hui, et c'est un pis-aller.
+  final String? senderName;
+  final String? recipientName;
 
   /// Le montant dû, dès que le serveur l'a arrêté.
   final ColisQuote? quote;
@@ -84,6 +102,10 @@ class ColisParcel extends Equatable {
     weightGrams,
     declaredGrams,
     inspectionState,
+    origin,
+    destination,
+    senderName,
+    recipientName,
     quote,
     expiresAt,
   ];

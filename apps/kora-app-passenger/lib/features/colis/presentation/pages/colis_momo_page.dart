@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/di/injector.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/widgets/screen_header.dart';
@@ -13,7 +17,8 @@ import '../../../payment/presentation/widgets/labelled_field.dart';
 import '../../../payment/presentation/widgets/operator_tile.dart';
 import '../../../payment/presentation/widgets/payment_amount_card.dart';
 import '../../data/datasources/colis_network_mock.dart';
-import '../widgets/colis_surface.dart';
+import '../bloc/colis_draft_cubit.dart';
+import '../bloc/colis_payment_cubit.dart';
 import 'colis_checkout_args.dart';
 import 'colis_missing_checkout.dart';
 
@@ -28,17 +33,29 @@ import 'colis_missing_checkout.dart';
 /// **Aucun débit réel n'est déclenché** : aucun endpoint `parcel`
 /// n'existe, et le ticket l'interdit. Ce que cet écran simule, c'est le
 /// geste, pas la transaction.
-class ColisMomoPage extends StatefulWidget {
+class ColisMomoPage extends StatelessWidget {
   const ColisMomoPage({super.key, this.args});
 
   /// `null` si l'écran est ouvert sans données (lien profond).
   final ColisCheckoutArgs? args;
 
   @override
-  State<ColisMomoPage> createState() => _ColisMomoPageState();
+  Widget build(BuildContext context) => BlocProvider(
+    create: (_) => getIt<ColisPaymentCubit>(),
+    child: _MomoBody(args: args),
+  );
 }
 
-class _ColisMomoPageState extends State<ColisMomoPage> {
+class _MomoBody extends StatefulWidget {
+  const _MomoBody({this.args});
+
+  final ColisCheckoutArgs? args;
+
+  @override
+  State<_MomoBody> createState() => _ColisMomoPageState();
+}
+
+class _ColisMomoPageState extends State<_MomoBody> {
   final _phone = TextEditingController();
 
   String? _network;
@@ -48,6 +65,57 @@ class _ColisMomoPageState extends State<ColisMomoPage> {
   void dispose() {
     _phone.dispose();
     super.dispose();
+  }
+
+  /// Lance le règlement, et n'avance que si le serveur l'a accepté.
+  ///
+  /// C'est le premier appel du parcours qui engage de l'argent. Le
+  /// montant est celui que le serveur a arrêté sur la pesée — l'app le
+  /// renvoie, elle ne le recompose pas — et la clé d'idempotence du
+  /// brouillon fait qu'un double appui ne peut pas ouvrir deux
+  /// encaissements.
+  Future<void> _pay(ColisCheckoutArgs args) async {
+    final drafts = context.read<ColisDraftCubit>();
+    final parcelUuid = drafts.state.parcelUuid;
+    final network = _network;
+    if (parcelUuid == null || network == null) return;
+
+    final phone = '${_country.code} ${_phone.text.trim()}';
+    final attempt = await context.read<ColisPaymentCubit>().pay(
+      parcelUuid: parcelUuid,
+      method: 'mobile_money',
+      amount: args.due,
+      idempotencyKey: drafts.rememberPaymentKey(),
+      provider: args.gatewayId,
+      network: network,
+      payerPhone: phone,
+      walletAmount: args.walletApplied == 0 ? null : args.walletApplied,
+    );
+
+    if (!mounted) return;
+
+    if (attempt == null) {
+      KoraToaster.show(
+        context,
+        context.read<ColisPaymentCubit>().state.message ??
+            context.l10n.colisPaymentFailed,
+      );
+
+      return;
+    }
+
+    drafts.rememberPayment(attempt.id);
+    unawaited(
+      context.push(
+        AppRouter.colisPendingPath,
+        extra: args.withPayer(
+          network: network,
+          payerLabel: mobileMoneyLabel(network),
+          payerPhone: phone,
+          startedAt: DateTime.now(),
+        ),
+      ),
+    );
   }
 
   /// Le numéro tient quand il a le compte de chiffres du pays composé.
@@ -62,6 +130,7 @@ class _ColisMomoPageState extends State<ColisMomoPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final args = widget.args;
+    final sending = context.watch<ColisPaymentCubit>().state.isBusy;
 
     if (args == null) return const ColisMissingCheckout();
 
@@ -168,11 +237,9 @@ class _ColisMomoPageState extends State<ColisMomoPage> {
                       variant: KoraAlertVariant.info,
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    ColisNote(
-                      icon: Icons.lock_outline_rounded,
-                      title: l10n.colisPaymentMockTitle,
-                      message: l10n.colisPaymentMockText,
-                    ),
+                    // La mention « démonstration » a disparu : la
+                    // demande part vraiment chez l'encaisseur, et
+                    // promettre le contraire serait faux.
                     // Le bouton d'assistance flotte au-dessus de cette
                     // liste : sans cet espace, il couvrirait le dernier
                     // élément une fois la liste arrivée en bout.
@@ -188,17 +255,8 @@ class _ColisMomoPageState extends State<ColisMomoPage> {
                   iconPosition: KoraButtonIconPosition.edges,
                   // Inerte tant que la saisie ne tient pas : un bouton
                   // qui refuse après coup fait recommencer pour rien.
-                  onPressed: _canPay
-                      ? () => context.push(
-                          AppRouter.colisPendingPath,
-                          extra: args.withPayer(
-                            network: _network,
-                            payerLabel: mobileMoneyLabel(_network!),
-                            payerPhone:
-                                '${_country.code} ${_phone.text.trim()}',
-                            startedAt: DateTime.now(),
-                          ),
-                        )
+                  onPressed: _canPay && !sending
+                      ? () => unawaited(_pay(args))
                       : null,
                 ),
               ),

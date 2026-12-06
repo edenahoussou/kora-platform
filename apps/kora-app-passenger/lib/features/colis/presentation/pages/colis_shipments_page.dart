@@ -1,14 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/di/injector.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
-import '../../data/datasources/colis_tracking_mock.dart';
-import '../widgets/colis_status_chip.dart';
+import '../../../auth/presentation/bloc/auth_bloc.dart';
+import '../../domain/entities/colis_parcel.dart';
+import '../bloc/colis_shipments_cubit.dart';
+import '../bloc/colis_tracking_cubit.dart';
+import '../widgets/colis_shipment_card.dart';
 import '../widgets/colis_surface.dart';
+import 'colis_scan_page.dart';
+import 'colis_tracking_page.dart';
 
 /// Ce que la liste montre : ce qui roule, ce qui est clos, ce qui attend
 /// encore d'être déposé.
@@ -25,14 +33,27 @@ enum _Shelf { active, history, drafts }
 /// ce qu'on attend) et l'**état** (en cours, historique, brouillons). On
 /// ne retire pas ce qu'on envoie, et on ne suit pas ce qu'on n'a pas
 /// déposé.
-class ColisShipmentsPage extends StatefulWidget {
+class ColisShipmentsPage extends StatelessWidget {
   const ColisShipmentsPage({super.key});
 
   @override
-  State<ColisShipmentsPage> createState() => _ColisShipmentsPageState();
+  Widget build(BuildContext context) => MultiBlocProvider(
+    providers: [
+      BlocProvider(create: (_) => getIt<ColisShipmentsCubit>()..load()),
+      BlocProvider(create: (_) => getIt<ColisTrackingCubit>()),
+    ],
+    child: const _ShipmentsBody(),
+  );
 }
 
-class _ColisShipmentsPageState extends State<ColisShipmentsPage> {
+class _ShipmentsBody extends StatefulWidget {
+  const _ShipmentsBody();
+
+  @override
+  State<_ShipmentsBody> createState() => _ColisShipmentsPageState();
+}
+
+class _ColisShipmentsPageState extends State<_ShipmentsBody> {
   final _search = TextEditingController();
 
   var _outgoing = true;
@@ -44,27 +65,88 @@ class _ColisShipmentsPageState extends State<ColisShipmentsPage> {
     super.dispose();
   }
 
-  /// La recherche porte sur la référence et sur les deux villes : c'est
-  /// par l'une des trois qu'on se souvient d'un envoi.
-  bool _matches(ColisTrackedParcel parcel) {
+  /// Le colis part-il du titulaire, ou l'attend-il ?
+  ///
+  /// **Le contrat ne le dit pas.** `GET parcels` rend aussi bien les
+  /// envois que les colis qu'on attend, sans champ pour les
+  /// distinguer. On compare donc le nom de l'expéditeur à celui du
+  /// compte : c'est un pis-aller, qui se trompera sur deux homonymes,
+  /// et il faut que le serveur publie ce sens.
+  bool _isOutgoing(ColisParcel parcel) {
+    final account = context
+        .read<AuthBloc>()
+        .state
+        .session
+        ?.user
+        .name
+        .trim()
+        .toLowerCase();
+    final sender = parcel.senderName?.trim().toLowerCase();
+
+    return account == null || sender == null || sender == account;
+  }
+
+  /// Un colis est clos une fois remis, retourné ou abandonné : il
+  /// quitte « en cours » pour l'historique, où l'on ne cherche plus
+  /// qu'un reçu.
+  static const _closed = {'withdrawn', 'returned', 'cancelled', 'refused'};
+
+  _Shelf _shelfOf(ColisParcel parcel) {
+    if (parcel.isPreregistered) return _Shelf.drafts;
+    if (_closed.contains(parcel.status)) return _Shelf.history;
+
+    return _Shelf.active;
+  }
+
+  /// Ouvre le suivi, quand le colis en a un.
+  Future<void> _follow(ColisParcel parcel) async {
+    final reference = parcel.reference;
+
+    if (reference == null) {
+      KoraToaster.show(context, context.l10n.colisNoReferenceYet);
+
+      return;
+    }
+
+    final found = await context.read<ColisTrackingCubit>().load(reference);
+
+    if (!mounted) return;
+
+    if (found == null) {
+      KoraToaster.show(context, context.l10n.colisTrackingUnknown);
+
+      return;
+    }
+
+    unawaited(
+      context.push(
+        AppRouter.colisTrackingPath,
+        // L'UUID accompagne le suivi : c'est lui qui donne accès à
+        // l'étiquette, au reçu et au lien révocable de ce colis.
+        extra: ColisTrackingArgs(tracking: found, parcelUuid: parcel.uuid),
+      ),
+    );
+  }
+
+  /// La recherche porte sur la référence, les deux villes et le
+  /// destinataire : c'est par l'un des quatre qu'on se souvient d'un
+  /// envoi.
+  bool _matches(ColisParcel parcel) {
     final query = _search.text.trim().toLowerCase();
     if (query.isEmpty) return true;
 
-    return parcel.reference.toLowerCase().contains(query) ||
-        parcel.originCity.toLowerCase().contains(query) ||
-        parcel.destinationCity.toLowerCase().contains(query) ||
-        parcel.recipientName.toLowerCase().contains(query);
+    return [
+      ?parcel.reference,
+      ?parcel.origin,
+      ?parcel.destination,
+      ?parcel.recipientName,
+    ].any((field) => field.toLowerCase().contains(query));
   }
 
-  /// Un colis est clos une fois remis : il quitte « en cours » pour
-  /// l'historique, où l'on ne cherche plus qu'un reçu.
-  bool _isClosed(ColisTrackedParcel parcel) =>
-      parcel.status == ColisTrackingStatus.collected;
-
-  List<ColisTrackedParcel> get _visible => [
-    for (final parcel in kColisTrackedParcels)
-      if (parcel.outgoing == _outgoing &&
-          _isClosed(parcel) == (_shelf == _Shelf.history) &&
+  List<ColisParcel> _visible(List<ColisParcel> parcels) => [
+    for (final parcel in parcels)
+      if (_isOutgoing(parcel) == _outgoing &&
+          _shelfOf(parcel) == _shelf &&
           _matches(parcel))
         parcel,
   ];
@@ -85,15 +167,12 @@ class _ColisShipmentsPageState extends State<ColisShipmentsPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final shipments = context.watch<ColisShipmentsCubit>().state;
+    final all = shipments.parcels;
 
-    final incoming = kColisTrackedParcels
-        .where((parcel) => !parcel.outgoing)
-        .length;
-    final outgoing = kColisTrackedParcels.length - incoming;
-    final parcels = _visible;
-    final drafts = _shelf == _Shelf.drafts
-        ? kColisDraftParcels
-        : const <ColisDraftParcel>[];
+    final outgoing = all.where(_isOutgoing).length;
+    final incoming = all.length - outgoing;
+    final parcels = _visible(all);
 
     return Scaffold(
       body: SafeArea(
@@ -185,7 +264,7 @@ class _ColisShipmentsPageState extends State<ColisShipmentsPage> {
                     for (final shelf in _Shelf.values) ...[
                       _ShelfChip(
                         label: _shelfLabel(l10n, shelf),
-                        count: _shelfCount(shelf),
+                        count: _shelfCount(all, shelf),
                         icon: shelf == _Shelf.drafts
                             ? Icons.edit_note_rounded
                             : null,
@@ -199,29 +278,26 @@ class _ColisShipmentsPageState extends State<ColisShipmentsPage> {
               ),
               const SizedBox(height: AppSpacing.md),
               Expanded(
-                child: parcels.isEmpty && drafts.isEmpty
+                child: parcels.isEmpty
                     ? _EmptyShelf(
                         onCreate: () => context.push(AppRouter.colisRoutePath),
                         onTrack: _trackExternal,
                       )
-                    : ListView(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-                        children: [
-                          for (final draft in drafts) ...[
-                            _DraftTile(draft: draft),
-                            const SizedBox(height: 8),
-                          ],
-                          for (final parcel in parcels) ...[
-                            _ParcelTile(
-                              parcel: parcel,
-                              onTap: () => context.push(
-                                AppRouter.colisTrackingPath,
-                                extra: parcel.reference,
+                    : RefreshIndicator(
+                        // Un colis change d'état au guichet, pas dans
+                        // l'app : le geste de tirer pour relire est
+                        // celui qu'on fait en attendant.
+                        onRefresh: context.read<ColisShipmentsCubit>().load,
+                        child: ListView(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                          children: [
+                            for (final parcel in parcels)
+                              ColisShipmentCard(
+                                parcel: parcel,
+                                onDetails: () => unawaited(_follow(parcel)),
                               ),
-                            ),
-                            const SizedBox(height: 8),
                           ],
-                        ],
+                        ),
                       ),
               ),
             ],
@@ -237,17 +313,12 @@ class _ColisShipmentsPageState extends State<ColisShipmentsPage> {
     _Shelf.drafts => l10n.colisTabDrafts,
   };
 
-  int _shelfCount(_Shelf shelf) => switch (shelf) {
-    _Shelf.drafts => kColisDraftParcels.length,
-    _Shelf.history =>
-      kColisTrackedParcels
-          .where((parcel) => parcel.outgoing == _outgoing && _isClosed(parcel))
-          .length,
-    _Shelf.active =>
-      kColisTrackedParcels
-          .where((parcel) => parcel.outgoing == _outgoing && !_isClosed(parcel))
-          .length,
-  };
+  int _shelfCount(List<ColisParcel> parcels, _Shelf shelf) => parcels
+      .where(
+        (parcel) =>
+            _isOutgoing(parcel) == _outgoing && _shelfOf(parcel) == shelf,
+      )
+      .length;
 }
 
 /// Un en-tête sobre : un retour, un surtitre et un titre, sans la marque.
@@ -462,569 +533,6 @@ class _ShelfChip extends StatelessWidget {
 ///
 /// La maquette construit cette carte en quatre bandes : l'état et la
 /// référence, le trajet en trois colonnes, l'avancement dans un encart
-/// gris, puis le destinataire. Le geste se prend en bas à droite, sur
-/// un bouton nommé — toute la carte cliquable ne disait pas où l'on
-/// allait.
-class _ParcelTile extends StatelessWidget {
-  const _ParcelTile({required this.parcel, required this.onTap});
-
-  final ColisTrackedParcel parcel;
-  final VoidCallback onTap;
-
-  Future<void> _copyReference(BuildContext context) async {
-    final confirmation = context.l10n.parcelsReferenceCopied;
-    await Clipboard.setData(ClipboardData(text: parcel.reference));
-    if (context.mounted) KoraToaster.show(context, confirmation);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final koraColors = context.koraColors;
-    final collected = parcel.status == ColisTrackingStatus.collected;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: koraColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        boxShadow: kColisCardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              if (collected)
-                KoraTag(
-                  label: l10n.colisDelivered,
-                  variant: KoraTagVariant.success,
-                )
-              else
-                ColisStatusChip(status: parcel.status),
-              const Spacer(),
-              // La référence et sa copie font un seul bouton : on ne lit
-              // ce numéro que pour le redonner ailleurs.
-              InkWell(
-                onTap: () => _copyReference(context),
-                borderRadius: BorderRadius.circular(AppRadius.base),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 3,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        parcel.reference,
-                        style: TextStyle(
-                          color: koraColors.textMuted,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Icon(
-                        Icons.content_copy_rounded,
-                        size: 14,
-                        color: koraColors.textMuted,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _RouteStrip(parcel: parcel, collected: collected),
-          const SizedBox(height: 12),
-          if (collected)
-            // Un colis remis n'a plus d'avancement : il ne reste que la
-            // date du retrait, et le reçu qu'on garde.
-            Container(
-              padding: const EdgeInsets.only(top: 11),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: koraColors.line)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.event_available_rounded,
-                    size: 16,
-                    color: AppColors.success,
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      l10n.colisCollectedOn(parcel.collectedOn ?? ''),
-                      style: AppTextStyles.caption(koraColors.textMuted),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => KoraToaster.show(context, l10n.colisReceipt),
-                    borderRadius: BorderRadius.circular(AppRadius.base),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 2,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            l10n.colisReceipt,
-                            style: TextStyle(
-                              color: context.koraTitleColor,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          Icon(
-                            Icons.download_rounded,
-                            size: 15,
-                            color: context.koraTitleColor,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else ...[
-            _ProgressStrip(parcel: parcel),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                // Les initiales sur fond doré clair : c'est au
-                // destinataire qu'on pense en cherchant un envoi.
-                Container(
-                  width: 32,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.gold.withValues(alpha: 0.3),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    _initials(parcel.recipientName),
-                    style: TextStyle(
-                      color: context.koraTitleColor,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        parcel.recipientName,
-                        style: TextStyle(
-                          color: context.koraTitleColor,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        l10n.colisPickupCodeSent,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.caption(koraColors.textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-                // Le cadenas dit que le code ne passe pas par ici.
-                Icon(
-                  Icons.lock_person_outlined,
-                  size: 18,
-                  color: koraColors.textMuted,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            // Le geste, à droite et sur fond gris : la maquette ne lui
-            // donne pas la pleine largeur, elle la réserve au doré.
-            Align(
-              alignment: Alignment.centerRight,
-              child: Material(
-                color: koraColors.background,
-                borderRadius: BorderRadius.circular(AppRadius.base),
-                child: InkWell(
-                  onTap: onTap,
-                  borderRadius: BorderRadius.circular(AppRadius.base),
-                  child: Container(
-                    height: 40,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    alignment: Alignment.center,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          l10n.colisDetailsLive,
-                          style: TextStyle(
-                            color: context.koraTitleColor,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 17,
-                          color: context.koraTitleColor,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// « Amina BIO » → « AB ». Deux lettres suffisent à distinguer les
-  /// destinataires d'une liste courte.
-  static String _initials(String name) {
-    final words = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty)
-        .toList();
-    if (words.isEmpty) return '?';
-    if (words.length == 1) return words.first.characters.first.toUpperCase();
-    return (words.first.characters.first + words[1].characters.first)
-        .toUpperCase();
-  }
-}
-
-/// Le trajet en trois colonnes : la ville de départ, le convoi, la ville
-/// d'arrivée.
-///
-/// Sur une seule ligne, les deux villes se perdaient dans le nom des
-/// gares. La maquette les met aux deux bords, en gros, et pose le convoi
-/// au milieu du filet qui les relie.
-class _RouteStrip extends StatelessWidget {
-  const _RouteStrip({required this.parcel, required this.collected});
-
-  final ColisTrackedParcel parcel;
-  final bool collected;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final koraColors = context.koraColors;
-    final tint = collected ? AppColors.success : AppColors.digital;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: _RouteEnd(
-            city: parcel.originCity,
-            hub: parcel.originHub,
-            alignEnd: false,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: 24,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(height: 2, color: koraColors.line),
-                      Container(
-                        width: 24,
-                        height: 24,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: tint.withValues(alpha: 0.16),
-                        ),
-                        child: Icon(
-                          collected
-                              ? Icons.done_all_rounded
-                              : Icons.directions_bus_rounded,
-                          size: 14,
-                          color: tint,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  l10n.colisLineTag(parcel.line),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: collected ? koraColors.textMuted : tint,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: _RouteEnd(
-            city: parcel.destinationCity,
-            hub: parcel.destinationHub,
-            alignEnd: true,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Un bout du trajet : la ville, puis sa gare.
-class _RouteEnd extends StatelessWidget {
-  const _RouteEnd({
-    required this.city,
-    required this.hub,
-    required this.alignEnd,
-  });
-
-  final String city;
-  final String hub;
-  final bool alignEnd;
-
-  @override
-  Widget build(BuildContext context) {
-    final koraColors = context.koraColors;
-    final align = alignEnd ? TextAlign.end : TextAlign.start;
-
-    return Column(
-      crossAxisAlignment: alignEnd
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          city,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: align,
-          style: TextStyle(
-            color: context.koraTitleColor,
-            fontSize: 17,
-            height: 1.15,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          hub,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: align,
-          style: AppTextStyles.caption(koraColors.textMuted),
-        ),
-      ],
-    );
-  }
-}
-
-/// Un pré-enregistrement en attente de dépôt.
-///
-/// Il n'a pas de référence officielle, et c'est tout le propos : le
-/// guichet le retrouve par son numéro de brouillon sans refaire la
-/// saisie.
-class _DraftTile extends StatelessWidget {
-  const _DraftTile({required this.draft});
-
-  final ColisDraftParcel draft;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final koraColors = context.koraColors;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: koraColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        boxShadow: kColisCardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.pending_actions_rounded,
-                size: 17,
-                color: koraColors.textMuted,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l10n.colisDraftPending,
-                  style: TextStyle(
-                    color: context.koraTitleColor,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              Text(
-                l10n.colisDraftNumber(draft.draftNumber),
-                style: AppTextStyles.caption(koraColors.textMuted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            '${draft.originCity} (${draft.originHub})'
-            '  →  '
-            '${draft.destinationCity} (${draft.destinationHub})',
-            style: TextStyle(
-              color: context.koraTitleColor,
-              fontSize: 13,
-              height: 1.25,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Le devis et son explication dans un encart ambré : c'est
-          // ce qui attend au guichet, pas une mention de bas de carte.
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.gold.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  Icons.info_outline_rounded,
-                  size: 17,
-                  color: AppColors.gold,
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        l10n.colisIndicativeQuote(
-                          l10n.colisAmount(draft.indicativeFee),
-                        ),
-                        style: TextStyle(
-                          color: context.koraTitleColor,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        l10n.colisDraftHint,
-                        style: AppTextStyles.caption(koraColors.textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              // Annuler se dit en rouge et sans pavé : c'est une sortie,
-              // pas l'action attendue de la carte. Un bouton rouge plein
-              // de même taille que le marine en faisait un choix entre
-              // deux gestes équivalents.
-              InkWell(
-                onTap: () => KoraToaster.show(context, l10n.colisDraftCancel),
-                borderRadius: BorderRadius.circular(AppRadius.base),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 9,
-                  ),
-                  child: Text(
-                    l10n.colisDraftCancel,
-                    style: const TextStyle(
-                      color: AppColors.danger,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-              const Spacer(),
-              // Le geste attendu : marine plein, et le QR en doré —
-              // c'est lui qu'on présente au guichet.
-              Material(
-                color: AppColors.kora,
-                borderRadius: BorderRadius.circular(AppRadius.base),
-                child: InkWell(
-                  onTap: () => KoraToaster.show(context, l10n.colisDraftFinish),
-                  borderRadius: BorderRadius.circular(AppRadius.base),
-                  child: Container(
-                    height: 44,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    alignment: Alignment.center,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.qr_code_2_rounded,
-                          size: 18,
-                          color: AppColors.gold,
-                        ),
-                        const SizedBox(width: 7),
-                        Text(
-                          l10n.colisDraftFinish,
-                          style: const TextStyle(
-                            color: AppColors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// L'onglet vide : ce qu'il n'y a pas, et les deux gestes qui y
-/// remédient.
-///
-/// Une liste vide sans explication ressemble à une panne. Celle-ci dit
-/// pourquoi elle est vide et ce qu'on peut faire à la place.
 class _EmptyShelf extends StatelessWidget {
   const _EmptyShelf({required this.onCreate, required this.onTrack});
 
@@ -1176,6 +684,22 @@ class _TrackExternalSheetState extends State<_TrackExternalSheet> {
     super.dispose();
   }
 
+  /// Scanne l'étiquette, et pose la référence lue dans le champ.
+  ///
+  /// Elle n'ouvre pas le suivi d'elle-même : la feuille garde son
+  /// bouton, et le voyageur voit ce qui a été lu avant de valider. Une
+  /// étiquette froissée mal décodée mènerait sinon au colis d'un autre
+  /// sans qu'on puisse s'en apercevoir.
+  Future<void> _scan() async {
+    final reference = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const ColisScanPage()),
+    );
+
+    if (!mounted || reference == null) return;
+
+    setState(() => _reference.text = reference);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -1228,6 +752,16 @@ class _TrackExternalSheetState extends State<_TrackExternalSheet> {
             prefixIcon: Icons.search_rounded,
             onChanged: (_) => setState(() {}),
           ),
+          const SizedBox(height: AppSpacing.sm),
+          // Le QR plutôt que la dictée : une référence a treize
+          // caractères et deux tirets, et c'est au guichet, debout, que
+          // l'on doit la relire.
+          KoraButton(
+            label: l10n.colisScanTitle,
+            icon: Icons.qr_code_scanner_rounded,
+            variant: KoraButtonVariant.secondary,
+            onPressed: () => unawaited(_scan()),
+          ),
           const SizedBox(height: AppSpacing.md),
           KoraButton(
             label: l10n.colisSearchStatus,
@@ -1254,115 +788,3 @@ class _TrackExternalSheetState extends State<_TrackExternalSheet> {
 ///
 /// Déposé, en route, prêt au retrait : ce sont les trois moments où le
 /// voyageur a quelque chose à faire, ou à ne pas faire. Les cinq jalons
-/// du détail sont trop fins pour une liste.
-class _ProgressStrip extends StatelessWidget {
-  const _ProgressStrip({required this.parcel});
-
-  final ColisTrackedParcel parcel;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final koraColors = context.koraColors;
-
-    // Les trois états tiennent dans les cinq jalons : le dépôt est le
-    // premier, le retrait possible le quatrième.
-    final dropped = parcel.step >= 1;
-    final rolling = parcel.step >= 2;
-    final ready = parcel.step >= 4;
-
-    final steps = <(String, bool, bool)>[
-      (l10n.parcelsStepDropped, dropped, !rolling),
-      (l10n.colisMilestoneTransit, rolling, rolling && !ready),
-      (l10n.colisStatusReady, ready, ready),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(
-        color: koraColors.background,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              for (final step in steps) ...[
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(
-                        step.$2
-                            ? (step.$3
-                                  ? Icons.radio_button_checked
-                                  : Icons.check_circle_rounded)
-                            : Icons.radio_button_unchecked,
-                        size: 14,
-                        color: step.$3
-                            ? AppColors.digital
-                            : step.$2
-                            ? AppColors.success
-                            : koraColors.textMuted,
-                      ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          step.$1,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: step.$3
-                                ? AppColors.digital
-                                : koraColors.textMuted,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            child: LinearProgressIndicator(
-              value: parcel.step / parcel.totalSteps,
-              minHeight: 6,
-              backgroundColor: koraColors.line,
-              valueColor: const AlwaysStoppedAnimation(AppColors.digital),
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Les deux bouts de l'attente, sous la barre : à quelle heure
-          // le colis est parti, à quelle heure il arrive. Hors de
-          // l'encart, ils flottaient sans se rattacher à rien.
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l10n.colisDroppedAt(parcel.droppedAtTime),
-                  style: AppTextStyles.caption(koraColors.textMuted),
-                ),
-              ),
-              Text(
-                parcel.status == ColisTrackingStatus.readyForPickup
-                    ? l10n.colisReadySince(parcel.etaTime)
-                    : l10n.colisEtaShort(parcel.etaTime),
-                style: TextStyle(
-                  color: context.koraTitleColor,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}

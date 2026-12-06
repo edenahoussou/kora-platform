@@ -62,15 +62,23 @@ class OperatorBadge extends StatelessWidget {
         : first.substring(0, 2).toUpperCase();
   }
 
+  /// Les marques dont l'image porte déjà son fond.
+  static const _ownsBackground = {'mtn_momo', 'moov_flooz', 'celtiis_cash'};
+
   @override
   Widget build(BuildContext context) {
     final koraColors = context.koraColors;
 
     final logo = logoFor(network);
 
-    // Le logo MoMo apporte son propre fond, imposé par l'avenant : il
-    // remplit la vignette, sans blanc ni liseré autour.
-    if (logo == 'mtn_momo') {
+    // Les logos des trois opérateurs apportent leur propre fond : ils
+    // remplissent la vignette, sans blanc ni liseré autour.
+    //
+    // C'est l'avenant de co-marquage MTN qui l'a imposé le premier, et
+    // il n'y avait pas de raison de traiter Moov et Celtiis autrement :
+    // encadrer deux marques sur trois faisait trois vignettes qui ne se
+    // ressemblaient pas.
+    if (_ownsBackground.contains(logo)) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(AppRadius.sm),
         child: Image.asset(

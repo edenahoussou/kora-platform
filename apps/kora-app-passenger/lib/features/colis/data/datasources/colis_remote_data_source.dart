@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/env/app_env.dart';
 import '../../../../core/network/api_json.dart';
 import '../../../payment/data/models/payment_attempt_model.dart';
 import '../../../payment/data/models/payment_catalog_model.dart';
@@ -75,6 +76,10 @@ abstract class ColisRemoteDataSource {
   });
 
   Future<ColisParcel> cancel(String parcelUuid);
+
+  Future<String> share(String parcelUuid);
+
+  Future<void> revokeShare(String parcelUuid);
 }
 
 class ColisRemoteDataSourceImpl implements ColisRemoteDataSource {
@@ -374,4 +379,30 @@ class ColisRemoteDataSourceImpl implements ColisRemoteDataSource {
 
     return parcel;
   }
+
+  /// `POST parcels/{uuid}/share` : un lien de suivi révocable.
+  ///
+  /// Le serveur rend un chemin relatif ; on le rattache au domaine
+  /// pour en faire un lien qu'on peut coller dans un message. Chaque
+  /// appel invalide le lien précédent — c'est voulu : un lien qui
+  /// traîne se révoque en en émettant un autre.
+  @override
+  Future<String> share(String parcelUuid) async {
+    final response = await _dio.post<dynamic>(
+      ApiConstants.parcelShare(parcelUuid),
+    );
+
+    final path = ApiJson.string(
+      ApiJson.map(ApiJson.map(response.data)['data'])['path'],
+    );
+
+    if (path.isEmpty) throw const FormatException('partage sans lien');
+
+    return '${AppEnv.current.apiBaseUrl}$path';
+  }
+
+  /// `DELETE parcels/{uuid}/share` : coupe le lien sur-le-champ.
+  @override
+  Future<void> revokeShare(String parcelUuid) =>
+      _dio.delete<dynamic>(ApiConstants.parcelShare(parcelUuid));
 }

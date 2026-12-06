@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
@@ -13,19 +12,22 @@ import '../../../../core/utils/title_color.dart';
 import '../../../../core/widgets/brand_mini.dart';
 import '../../../../core/widgets/screen_header.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
-import '../../data/datasources/colis_mock_data.dart';
+import '../../domain/entities/colis_parcel.dart';
 import '../bloc/colis_draft_cubit.dart';
+import '../bloc/colis_shipments_cubit.dart';
 import '../bloc/colis_tracking_cubit.dart';
+import '../widgets/colis_shipment_card.dart';
 import '../widgets/colis_surface.dart';
+import 'colis_scan_page.dart';
+import 'colis_tracking_page.dart';
 
 /// Écran 01 de la maquette KORA Colis — l'accueil de l'onglet : suivre un
 /// envoi par sa référence, en ouvrir un nouveau, et voir où en sont ceux
 /// qui roulent.
 ///
-/// Les données sont figées dans [kMockColisShipments] : le socle serveur
-/// existe (ADR 0028) mais l'OpenAPI mobile ne publie encore aucun endpoint
-/// `parcel`. L'écran se branchera sur une vraie source sans changer de
-/// forme, comme l'a fait le parcours Bus.
+/// Les envois affichés viennent de `GET parcels` : ce sont ceux du
+/// titulaire, et eux seuls. L'écran lisait jusqu'ici trois colis de
+/// démonstration, les mêmes pour tout le monde.
 class ColisPage extends StatefulWidget {
   const ColisPage({super.key});
 
@@ -44,20 +46,75 @@ class _ColisPageState extends State<ColisPage> {
   /// qui échouait alors au lieu de libérer.
   late final ColisTrackingCubit _tracking;
 
+  /// Les envois du titulaire. Relus à chaque ouverture de l'onglet :
+  /// un colis change d'état au guichet, pas dans l'app.
+  late final ColisShipmentsCubit _shipments;
+
   @override
   void initState() {
     super.initState();
     _tracking = getIt<ColisTrackingCubit>();
+    _shipments = getIt<ColisShipmentsCubit>()..load();
   }
 
   @override
   void dispose() {
     _reference.dispose();
     unawaited(_tracking.close());
+    unawaited(_shipments.close());
     super.dispose();
   }
 
-  void _soon() => KoraToaster.show(context, context.l10n.parcelsSoon);
+  /// Ouvre le suivi d'un envoi de la liste.
+  ///
+  /// Sans référence officielle il n'y a rien à suivre : le colis
+  /// attend encore le guichet, et le suivi public ne le connaît pas.
+  Future<void> _follow(ColisParcel parcel) async {
+    final reference = parcel.reference;
+
+    if (reference == null) {
+      KoraToaster.show(context, context.l10n.colisNoReferenceYet);
+
+      return;
+    }
+
+    final found = await _tracking.load(reference);
+
+    if (!mounted) return;
+
+    if (found == null) {
+      KoraToaster.show(context, context.l10n.colisTrackingUnknown);
+
+      return;
+    }
+
+    unawaited(
+      context.push(
+        AppRouter.colisTrackingPath,
+        // Le colis est au titulaire : son UUID ouvre l'étiquette, le
+        // reçu et le lien de suivi révocable.
+        extra: ColisTrackingArgs(tracking: found, parcelUuid: parcel.uuid),
+      ),
+    );
+  }
+
+  /// Scanne l'étiquette d'un colis, puis ouvre son suivi.
+  ///
+  /// Le bouton n'affichait qu'un « bientôt disponible ». Le QR de
+  /// l'étiquette porte l'URL de suivi public : on en extrait la
+  /// référence, on la pose dans le champ — pour qu'elle reste visible
+  /// et corrigeable — et on suit le même chemin que la saisie à la
+  /// main, route publique comprise.
+  Future<void> _scan() async {
+    final reference = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const ColisScanPage()),
+    );
+
+    if (!mounted || reference == null) return;
+
+    _reference.text = reference;
+    await _track();
+  }
 
   /// Ouvre un envoi, le déposant pris sur **le compte connecté**.
   ///
@@ -115,9 +172,23 @@ class _ColisPageState extends State<ColisPage> {
     await context.push(AppRouter.colisTrackingPath, extra: found);
   }
 
+  /// Le cubit des envois appartient à cet état, pas au contexte : il est
+  /// pris au conteneur dans `initState`, parce que l'accueil vit dans la
+  /// coquille à onglets, hors de tout fournisseur Colis.
+  ///
+  /// Il faut donc le **republier** au-dessus du corps avant de le lire :
+  /// sans ce relais, `context.watch` ne trouvait aucun fournisseur et
+  /// l'onglet Colis tombait à l'ouverture.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      BlocProvider<ColisShipmentsCubit>.value(
+        value: _shipments,
+        child: Builder(builder: _body),
+      );
+
+  Widget _body(BuildContext context) {
     final l10n = context.l10n;
+    final shipments = context.watch<ColisShipmentsCubit>().state;
 
     return Scaffold(
       body: SafeArea(
@@ -155,7 +226,7 @@ class _ColisPageState extends State<ColisPage> {
                         padding: const EdgeInsets.symmetric(horizontal: 11),
                         child: _SearchBox(
                           controller: _reference,
-                          onScan: _soon,
+                          onScan: () => unawaited(_scan()),
                           onTrack: _track,
                         ),
                       ),
@@ -164,18 +235,31 @@ class _ColisPageState extends State<ColisPage> {
                     _CreateCta(onTap: _startShipment),
                     const SizedBox(height: 18),
                     _ActiveHead(
-                      count: kMockColisShipments.length,
+                      count: shipments.open.length,
                       onSeeAll: () =>
                           context.push(AppRouter.colisShipmentsPath),
                     ),
                     const SizedBox(height: 9),
-                    for (final shipment in kMockColisShipments)
-                      _ShipmentCard(
-                        shipment: shipment,
-                        onDetails: () => context.push(
-                          AppRouter.colisTrackingPath,
-                          extra: shipment.reference,
-                        ),
+                    // Les envois du titulaire, lus du serveur. La liste
+                    // affichait trois colis de démonstration, les mêmes
+                    // pour tout le monde.
+                    for (final parcel in shipments.open)
+                      ColisShipmentCard(
+                        parcel: parcel,
+                        onDetails: () => unawaited(_follow(parcel)),
+                      ),
+                    if (shipments.isEmpty)
+                      ColisNote(
+                        icon: Icons.inventory_2_outlined,
+                        title: l10n.colisNoShipmentTitle,
+                        message: l10n.colisNoShipmentText,
+                      ),
+                    if (shipments.hasFailed)
+                      ColisNote(
+                        icon: Icons.cloud_off_outlined,
+                        title: l10n.colisShipmentsFailedTitle,
+                        message:
+                            shipments.message ?? l10n.colisShipmentsFailedText,
                       ),
                     // Ce qui vaut pour tous les envois, et qu'on ne lit
                     // nulle part ailleurs : où l'on dépose, où l'on
@@ -613,374 +697,3 @@ class _ActiveHead extends StatelessWidget {
 }
 
 /// Un envoi en cours : son état, son trajet, et où il en est.
-///
-/// Les trois étapes ne sont pas décoratives — elles portent la promesse
-/// du module : le voyageur sait, sans appeler personne, que son colis est
-/// parti et quand il sera retirable.
-class _ShipmentCard extends StatelessWidget {
-  const _ShipmentCard({required this.shipment, required this.onDetails});
-
-  final ColisShipment shipment;
-  final VoidCallback onDetails;
-
-  Future<void> _copyReference(BuildContext context) async {
-    final confirmation = context.l10n.parcelsReferenceCopied;
-    await Clipboard.setData(ClipboardData(text: shipment.reference));
-    if (context.mounted) KoraToaster.show(context, confirmation);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final koraColors = context.koraColors;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: koraColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        boxShadow: kColisCardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              const _StatusChip(),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  shipment.reference,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: TextStyle(
-                    color: koraColors.textMuted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    // Une référence se relit caractère par caractère quand
-                    // on la dicte au guichet.
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              // Dictée au téléphone, elle se trompe d'un chiffre ; copiée,
-              // elle part juste.
-              InkWell(
-                onTap: () => _copyReference(context),
-                borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: Icon(
-                    Icons.copy_rounded,
-                    size: 14,
-                    color: koraColors.textMuted,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: koraColors.background,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(
-                  Icons.inventory_2_outlined,
-                  size: 16,
-                  color: context.koraTitleColor,
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '${shipment.originCity} (${shipment.originHub})'
-                      '  →  '
-                      '${shipment.destinationCity} '
-                      '(${shipment.destinationHub})',
-                      style: TextStyle(
-                        color: context.koraTitleColor,
-                        fontSize: 13,
-                        height: 1.25,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      l10n.parcelsLine(shipment.line),
-                      style: AppTextStyles.caption(koraColors.textMuted),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _Timeline(shipment: shipment),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _InfoTile(
-                  label: l10n.parcelsLastUpdate,
-                  value: l10n.parcelsLastUpdateValue(shipment.lastUpdateTime),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _InfoTile(
-                  label: l10n.parcelsEta,
-                  value: l10n.parcelsEtaValue(shipment.etaTime),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          // Le code de retrait est le seul secret du parcours : il ne
-          // passe pas par l'app, et qui envoie doit le savoir avant de
-          // chercher où le lire.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.sms_outlined, size: 14, color: koraColors.textMuted),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  l10n.parcelsWithdrawalNote,
-                  style: AppTextStyles.caption(koraColors.textMuted),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          KoraButton(
-            label: l10n.parcelsDetailsCta,
-            variant: KoraButtonVariant.secondary,
-            icon: Icons.arrow_forward_rounded,
-            iconPosition: KoraButtonIconPosition.edges,
-            onPressed: onDetails,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// La pastille d'état, verte tant que le colis avance.
-class _StatusChip extends StatelessWidget {
-  const _StatusChip();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: AppColors.success.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppColors.success,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            context.l10n.parcelsStatusTransit.toUpperCase(),
-            style: AppTextStyles.eyebrow(AppColors.success),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Les trois étapes de l'acheminement : dépôt, route, hub d'arrivée.
-class _Timeline extends StatelessWidget {
-  const _Timeline({required this.shipment});
-
-  final ColisShipment shipment;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final koraColors = context.koraColors;
-
-    final labels = [
-      l10n.parcelsStepDropped,
-      l10n.parcelsStepTransit,
-      l10n.parcelsStepHub(shipment.steps.last.hubCity ?? ''),
-    ];
-    final captions = [
-      shipment.steps[0].time,
-      l10n.parcelsStepDeparted(shipment.steps[1].time),
-      l10n.parcelsStepPlanned(shipment.steps[2].time),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // Les pastilles et leurs liaisons, sur une seule ligne : les
-        // libellés dessous suivent la même répartition.
-        SizedBox(
-          height: 18,
-          child: Row(
-            children: [
-              for (final (index, step) in shipment.steps.indexed) ...[
-                if (index > 0)
-                  Expanded(
-                    child: Container(
-                      height: 2,
-                      color: step.state == ColisStepState.planned
-                          ? koraColors.line
-                          : AppColors.kora,
-                    ),
-                  ),
-                _StepDot(state: step.state),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final (index, step) in shipment.steps.indexed)
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: index == 0
-                      ? CrossAxisAlignment.start
-                      : (index == shipment.steps.length - 1
-                            ? CrossAxisAlignment.end
-                            : CrossAxisAlignment.center),
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      labels[index],
-                      style: TextStyle(
-                        color: step.state == ColisStepState.current
-                            ? AppColors.gold
-                            : (step.state == ColisStepState.planned
-                                  ? koraColors.textMuted
-                                  : context.koraTitleColor),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      captions[index],
-                      style: AppTextStyles.caption(koraColors.textMuted),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// La pastille d'une étape : pleine et cochée derrière, dorée au présent,
-/// creuse devant.
-class _StepDot extends StatelessWidget {
-  const _StepDot({required this.state});
-
-  final ColisStepState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final koraColors = context.koraColors;
-
-    return switch (state) {
-      ColisStepState.done => Container(
-        width: 18,
-        height: 18,
-        alignment: Alignment.center,
-        decoration: const BoxDecoration(
-          shape: BoxShape.circle,
-          color: AppColors.kora,
-        ),
-        child: const Icon(Icons.check_rounded, size: 11, color: Colors.white),
-      ),
-      ColisStepState.current => Container(
-        width: 18,
-        height: 18,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: AppColors.gold,
-          border: Border.all(
-            color: AppColors.gold.withValues(alpha: 0.28),
-            width: 3,
-          ),
-        ),
-      ),
-      ColisStepState.planned => Container(
-        width: 18,
-        height: 18,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: koraColors.surface,
-          border: Border.all(color: koraColors.line, width: 2),
-        ),
-      ),
-    };
-  }
-}
-
-/// Une tuile d'information sous la frise : un intitulé, une valeur.
-class _InfoTile extends StatelessWidget {
-  const _InfoTile({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final koraColors = context.koraColors;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: BoxDecoration(
-        color: koraColors.background,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label, style: AppTextStyles.caption(koraColors.textMuted)),
-          const SizedBox(height: 3),
-          Text(
-            value,
-            style: TextStyle(
-              color: context.koraTitleColor,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

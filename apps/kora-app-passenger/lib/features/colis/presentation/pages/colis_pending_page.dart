@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/di/injector.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../data/datasources/colis_network_mock.dart';
 import '../bloc/colis_draft_cubit.dart';
+import '../bloc/colis_parcel_cubit.dart';
+import '../bloc/colis_payment_cubit.dart';
 import '../widgets/colis_surface.dart';
 import 'colis_checkout_args.dart';
 import 'colis_missing_checkout.dart';
@@ -34,10 +39,138 @@ class ColisPendingPage extends StatelessWidget {
   final ColisCheckoutArgs? args;
 
   @override
+  Widget build(BuildContext context) => MultiBlocProvider(
+    providers: [
+      BlocProvider(create: (_) => getIt<ColisPaymentCubit>()),
+      BlocProvider(create: (_) => getIt<ColisParcelCubit>()),
+    ],
+    child: _PendingBody(args: args),
+  );
+}
+
+class _PendingBody extends StatefulWidget {
+  const _PendingBody({this.args});
+
+  final ColisCheckoutArgs? args;
+
+  @override
+  State<_PendingBody> createState() => _PendingBodyState();
+}
+
+class _PendingBodyState extends State<_PendingBody> {
+  /// Cadence de relecture. Le serveur dit à quelle fréquence son
+  /// prestataire tolère d'être interrogé ; à défaut, dix secondes,
+  /// comme pour un billet.
+  static const Duration _pollEvery = Duration(seconds: 10);
+
+  /// Au bout de quoi l'attente cesse d'être normale et les secours
+  /// apparaissent — relancer la vérification, renvoyer le push,
+  /// changer de moyen.
+  static const Duration _patience = Duration(seconds: 75);
+
+  Timer? _poll;
+  Timer? _lateness;
+
+  /// L'attente dure plus que de raison.
+  var _isLate = false;
+
+  /// Une relecture est déjà en vol : on n'en empile pas une seconde.
+  var _reading = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final draft = context.read<ColisDraftCubit>().state;
+    if (draft.paymentUuid == null) return;
+
+    // La relecture est automatique, comme pour un billet : le voyageur
+    // n'a pas à demander où en est son paiement. Le bouton de
+    // vérification ne sert que si l'attente s'éternise.
+    _poll = Timer.periodic(_pollEvery, (_) => unawaited(_refresh()));
+    _lateness = Timer(_patience, () {
+      if (mounted) setState(() => _isLate = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _lateness?.cancel();
+    super.dispose();
+  }
+
+  /// Relit l'état connu du paiement, sans déranger le prestataire.
+  Future<void> _refresh() async {
+    if (_reading) return;
+    _reading = true;
+
+    final draft = context.read<ColisDraftCubit>().state;
+    final parcelUuid = draft.parcelUuid;
+    final paymentUuid = draft.paymentUuid;
+    if (parcelUuid == null || paymentUuid == null) return;
+
+    final payments = context.read<ColisPaymentCubit>();
+    await payments.refresh(parcelUuid: parcelUuid, paymentUuid: paymentUuid);
+    _reading = false;
+
+    if (!mounted || !payments.state.isConfirmed) return;
+
+    await _openReceipt(parcelUuid);
+  }
+
+  /// Demande au serveur d'interroger le prestataire **maintenant**.
+  ///
+  /// C'est le geste explicite du voyageur, « j'ai payé » : le serveur
+  /// va chercher l'issue chez l'encaisseur et conclut lui-même. L'app
+  /// ne décide jamais qu'un paiement est passé — elle lit.
+  Future<void> _verify() async {
+    final draft = context.read<ColisDraftCubit>().state;
+    final parcelUuid = draft.parcelUuid;
+    final paymentUuid = draft.paymentUuid;
+    if (parcelUuid == null || paymentUuid == null) return;
+
+    final payments = context.read<ColisPaymentCubit>();
+    await payments.verify(parcelUuid: parcelUuid, paymentUuid: paymentUuid);
+
+    if (!mounted) return;
+
+    if (!payments.state.isConfirmed) {
+      KoraToaster.show(
+        context,
+        payments.state.message ?? context.l10n.colisPendingText,
+      );
+
+      return;
+    }
+
+    await _openReceipt(parcelUuid);
+  }
+
+  /// Le serveur a conclu : la référence officielle vient de lui, relue
+  /// sur le colis. L'app n'en invente aucune.
+  Future<void> _openReceipt(String parcelUuid) async {
+    _poll?.cancel();
+
+    final drafts = context.read<ColisDraftCubit>();
+    final parcel = await context.read<ColisParcelCubit>().load(parcelUuid);
+
+    if (!mounted) return;
+
+    if (parcel?.reference case final reference?) {
+      drafts.settle(reference);
+    }
+
+    // `pushReplacement` : le reçu ne doit pas ramener à une attente
+    // déjà close.
+    context.pushReplacement(AppRouter.colisReceiptPath);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final koraColors = context.koraColors;
-    final args = this.args;
+    final args = widget.args;
 
     if (args == null) return const ColisMissingCheckout();
 
@@ -78,57 +211,61 @@ class ColisPendingPage extends StatelessWidget {
                   message: l10n.colisNoDoublePayText,
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                ColisNote(
-                  icon: Icons.science_outlined,
-                  title: l10n.colisPaymentMockTitle,
-                  message: l10n.colisPaymentMockText,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                // Le levier de démonstration, et non l'action de
-                // l'écran : il ne figure pas sur la maquette, et le
-                // doré est réservé à la relecture du statut. Sa place
-                // est sous la note qui dit que rien n'est encaissé.
-                KoraButton(
-                  label: l10n.colisPendingSimulate,
-                  variant: KoraButtonVariant.secondary,
-                  icon: Icons.check_rounded,
-                  iconPosition: KoraButtonIconPosition.edges,
-                  onPressed: () {
-                    // La référence officielle naît ici, et nulle part
-                    // ailleurs.
-                    final now = DateTime.now();
-                    context.read<ColisDraftCubit>().settle(
-                      colisNewReference(now),
-                      // Ce que le reçu devra redire des mois plus
-                      // tard : la somme encaissée, par quoi, quand, et
-                      // sous quel identifiant.
-                      settlement: ColisSettlement(
-                        amount: draft.total,
-                        method: payer,
-                        transactionId: colisNewTransactionId(
-                          args.startedAt ?? now,
+                // Le levier de démonstration ne subsiste que pour un
+                // parcours sans dossier serveur. Dès qu'un paiement
+                // réel est ouvert, c'est le serveur qui conclut, et
+                // simuler une confirmation annoncerait une référence
+                // que personne n'a émise.
+                if (draft.paymentUuid == null) ...[
+                  KoraButton(
+                    label: l10n.colisPendingSimulate,
+                    variant: KoraButtonVariant.secondary,
+                    icon: Icons.check_rounded,
+                    iconPosition: KoraButtonIconPosition.edges,
+                    onPressed: () {
+                      final now = DateTime.now();
+                      context.read<ColisDraftCubit>().settle(
+                        colisNewReference(now),
+                        // Ce que le reçu devra redire des mois plus
+                        // tard : la somme encaissée, par quoi, quand,
+                        // et sous quel identifiant.
+                        settlement: ColisSettlement(
+                          amount: draft.total,
+                          method: payer,
+                          transactionId: colisNewTransactionId(
+                            args.startedAt ?? now,
+                          ),
+                          settledAt: now,
                         ),
-                        settledAt: now,
-                      ),
-                    );
-                    // `pushReplacement` : le reçu ne doit pas ramener à
-                    // une attente déjà close.
-                    context.pushReplacement(AppRouter.colisReceiptPath);
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                // Relire le statut sans rien conclure : c'est le geste
-                // qu'on fait quand l'attente dure, et il vaut mieux
-                // qu'il existe qu'un second paiement. La maquette lui
-                // donne le doré — c'est la seule action attendue ici.
-                KoraButton(
-                  label: l10n.colisCheckStatus,
-                  icon: Icons.refresh_rounded,
-                  iconPosition: KoraButtonIconPosition.edges,
-                  onPressed: () =>
-                      KoraToaster.show(context, l10n.colisPendingText),
-                ),
-                const SizedBox(height: 10),
+                      );
+                      // `pushReplacement` : le reçu ne doit pas ramener
+                      // à une attente déjà close.
+                      context.pushReplacement(AppRouter.colisReceiptPath);
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                // L'écran relit le paiement tout seul : le voyageur
+                // n'a pas à demander où il en est, et le reçu s'ouvre
+                // dès que le serveur conclut.
+                //
+                // Le bouton n'apparaît donc que si l'attente
+                // s'éternise. Il demande alors au serveur d'interroger
+                // le prestataire sur-le-champ, au lieu d'attendre la
+                // prochaine relecture.
+                if (_isLate || draft.paymentUuid == null) ...[
+                  KoraButton(
+                    label: l10n.colisCheckStatus,
+                    icon: Icons.refresh_rounded,
+                    iconPosition: KoraButtonIconPosition.edges,
+                    // Sans paiement serveur, il n'y a rien à relire :
+                    // l'écran redit ce qu'il attend.
+                    onPressed: draft.paymentUuid == null
+                        ? () => KoraToaster.show(context, l10n.colisPendingText)
+                        : () => unawaited(_verify()),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 // Les deux secours, côte à côte et sur fond blanc,
                 // comme la maquette : renvoyer le push ne crée pas une
                 // seconde dette, changer de moyen n'annule pas la
@@ -269,13 +406,18 @@ class _DueBlock extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        l10n.colisSplitDetail(
-                          l10n.colisAmount(draft.transportFee),
-                          l10n.colisAmount(kColisSealFee),
+                      // Hors taxe et TVA, tels que le serveur les a
+                      // arrêtés. La ligne disait « fret + scellé »
+                      // pris de la grille locale : 1 500 et 300 sous
+                      // un total de 1 200, trois chiffres qui ne
+                      // tombaient pas juste.
+                      child: Text(switch (draft.settledQuote) {
+                        final quote? => l10n.colisSplitDetail(
+                          l10n.colisAmount(quote.net),
+                          l10n.colisAmount(quote.tax),
                         ),
-                        style: AppTextStyles.caption(koraColors.textMuted),
-                      ),
+                        null => '',
+                      }, style: AppTextStyles.caption(koraColors.textMuted)),
                     ),
                     const SizedBox(width: 8),
                     Text(

@@ -644,8 +644,15 @@ class AppLocalization {
   String get colisPendingText => translate('colis_pending_text');
   String get colisPendingSimulate => translate('colis_pending_simulate');
   String get colisPendingSwitch => translate('colis_pending_switch');
+
+  /// « Payer 1 800 FCFA ».
+  ///
+  /// Les milliers se séparent ici comme partout ailleurs : le montant
+  /// s'écrivait « 1800 » sur ce seul bouton, et un règlement se relit
+  /// mal quand le chiffre qu'on confirme n'a pas la forme de celui
+  /// qu'on vient de lire sur le devis.
   String colisPayCta(int amount) =>
-      _withArgs('colis_pay_cta', {'amount': amount.toString()});
+      _withArgs('colis_pay_cta', {'amount': _grouped(amount)});
   String colisPaymentContinue(String amount) =>
       _withArgs('colis_payment_continue', {'amount': amount});
   String get colisEditQuote => translate('colis_edit_quote');
@@ -666,7 +673,11 @@ class AppLocalization {
   String colisTomorrowAt(String time) =>
       _withArgs('colis_tomorrow_at', {'time': time});
   String get colisTrackCta => translate('colis_track_cta');
+  /// Le libellé du téléchargement, gardé pour le jour où l'API client
+  /// rendra un PDF (MEZ-192). Tant qu'elle ne rend que les champs du
+  /// reçu, l'écran annonce ce qu'il fait vraiment : [colisReceiptView].
   String get colisReceiptDownload => translate('colis_receipt_download');
+  String get colisReceiptView => translate('colis_receipt_view');
   String get colisPaidTitle => translate('colis_paid_title');
   String get colisPaidText => translate('colis_paid_text');
   String get colisRefShort => translate('colis_ref_short');
@@ -753,6 +764,36 @@ class AppLocalization {
     _ => translate('colis_state_unknown'),
   };
 
+  /// Le catalogue du serveur n'offre aucun encaisseur pour cet envoi.
+  String get colisNoGatewayTitle => translate('colis_no_gateway_title');
+  String get colisNoGatewayText => translate('colis_no_gateway_text');
+
+  /// La demande de règlement n'est pas partie : on reste sur l'écran.
+  String get colisPaymentFailed => translate('colis_payment_failed');
+
+  /// Le reçu du serveur : certifié par la MECeF, ou encore provisoire.
+  String get colisReceiptCertified => translate('colis_receipt_certified');
+  String get colisReceiptProvisional => translate('colis_receipt_provisional');
+  String get colisReferenceLabel => translate('colis_reference_label');
+
+  /// Un dossier déposé n'a pas encore de référence : elle naît au
+  /// paiement, et l'écrire vaut mieux qu'un espace vide.
+  String get colisNoReferenceYet => translate('colis_no_reference_yet');
+
+  /// La liste des envois : vide, ou illisible.
+  String get colisNoShipmentTitle => translate('colis_no_shipment_title');
+  String get colisNoShipmentText => translate('colis_no_shipment_text');
+  String get colisShipmentsFailedTitle =>
+      translate('colis_shipments_failed_title');
+  String get colisShipmentsFailedText =>
+      translate('colis_shipments_failed_text');
+
+  /// Les documents que le serveur rend : l'étiquette et le reçu.
+  String get colisLabelTitle => translate('colis_label_title');
+  String get colisReceiptTitle => translate('colis_receipt_title');
+  String get colisCopyReference => translate('colis_copy_reference');
+  String get colisDocumentFailed => translate('colis_document_failed');
+
   String get colisTrackingUnknown => translate('colis_tracking_unknown');
   String get colisTrackingWeight => translate('colis_tracking_weight');
   String get colisTrackingEta => translate('colis_tracking_eta');
@@ -820,6 +861,26 @@ class AppLocalization {
   String get colisSharePublicText => translate('colis_share_public_text');
   String get colisShareLink => translate('colis_share_link');
   String get colisLinkCopied => translate('colis_link_copied');
+  String get colisCopyLink => translate('colis_copy_link');
+  String get colisShareNow => translate('colis_share_now');
+  String colisShareMessage(String reference, String link) => _withArgs(
+    'colis_share_message',
+    {'reference': reference, 'link': link},
+  );
+  String colisShareSubject(String reference) =>
+      _withArgs('colis_share_subject', {'reference': reference});
+  String get colisShareSent => translate('colis_share_sent');
+  String get colisScanTitle => translate('colis_scan_title');
+  String get colisScanHint => translate('colis_scan_hint');
+  String get colisScanForeign => translate('colis_scan_foreign');
+  String get colisScanNoPermission => translate('colis_scan_no_permission');
+  String get colisScanUnavailable => translate('colis_scan_unavailable');
+  String get colisRevokeLink => translate('colis_revoke_link');
+  String get colisLinkRevoked => translate('colis_link_revoked');
+  String get colisShareFailed => translate('colis_share_failed');
+  String get colisShareWorking => translate('colis_share_working');
+  String get colisTrackingLoading => translate('colis_tracking_loading');
+  String get colisTrackingRetry => translate('colis_tracking_retry');
   String get colisDirections => translate('colis_directions');
   String colisFreeKeepingText(String until, String fee) =>
       _withArgs('colis_free_keeping_text', {'until': until, 'fee': fee});
