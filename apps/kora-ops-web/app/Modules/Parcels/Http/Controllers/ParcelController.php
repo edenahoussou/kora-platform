@@ -3,6 +3,8 @@
 namespace App\Modules\Parcels\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Parcels\Actions\GenerateParcelLabelPdfAction;
+use App\Modules\Parcels\Actions\GenerateParcelReceiptPdfAction;
 use App\Modules\Parcels\Http\Requests\ParcelDocumentRequest;
 use App\Modules\Parcels\Http\Requests\ParcelIntakeRequest;
 use App\Modules\Parcels\Http\Requests\ParcelOperationRequest;
@@ -15,9 +17,11 @@ use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Services\ParcelAccess;
 use App\Modules\Parcels\Services\ParcelDocuments;
 use App\Modules\Parcels\Services\ParcelIntake;
+use App\Modules\Parcels\Services\ParcelLabelDocument;
 use App\Modules\Parcels\Services\ParcelNotifications;
 use App\Modules\Parcels\Services\ParcelPayments;
 use App\Modules\Parcels\Services\ParcelPricing;
+use App\Modules\Parcels\Services\ParcelReceipts;
 use App\Modules\Parcels\Services\ParcelRouting;
 use App\Modules\Payments\Http\Resources\PaymentResource;
 use App\Modules\Payments\Models\Payment;
@@ -26,8 +30,10 @@ use App\Modules\Settings\Settings\GeneralSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 /** @group KORA App Colis */
 class ParcelController extends Controller
@@ -163,19 +169,23 @@ class ParcelController extends Controller
      *
      * @authenticated
      *
-     * @response 200 scenario="Page des colis accessibles au titulaire ou destinataire vérifié" {"data":[{"uuid":"00000000-0000-4000-8000-000000000010","reference":"KC-20261119-95262","tracking_url":"https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262","status":"registered","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":5000,"can_pay":false,"can_receipt":true}],"links":{"first":"https://staging.koraexpress.app/api/v1/parcels?page=1","last":null,"prev":null,"next":null},"meta":{"current_page":1,"per_page":25,"total":1}}
+     * @response 200 scenario="Page des colis accessibles au titulaire ou destinataire vérifié" {"data":[{"uuid":"00000000-0000-4000-8000-000000000010","reference":"KC-20261119-95262","tracking_url":"https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262","status":"registered","direction":"outgoing","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":5000,"can_pay":false,"can_receipt":true,"line_name":null,"last_seen_city":null,"timeline":[]}],"links":{"first":"https://staging.koraexpress.app/api/v1/parcels?page=1","last":null,"prev":null,"next":null},"meta":{"current_page":1,"per_page":25,"total":1}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
      *
      * @responseField data.*.uuid string UUID public du colis.
      * @responseField data.*.reference string Référence logistique publique.
      * @responseField data.*.tracking_url string URL de suivi public.
      * @responseField data.*.status string Statut métier du colis.
+     * @responseField data.*.direction string Sens du colis pour ce compte : outgoing si le compte est expéditeur, incoming s’il accède comme destinataire vérifié.
      * @responseField data.*.origin string Ville de départ.
      * @responseField data.*.destination string Ville d’arrivée.
      * @responseField data.*.recipient_name string Nom du destinataire, masqué sans OTP vérifié.
      * @responseField data.*.weight_grams integer Poids constaté, en grammes.
      * @responseField data.*.can_pay boolean Vrai si le colis peut encore être réglé par cet utilisateur.
      * @responseField data.*.can_receipt boolean Vrai si le reçu peut être téléchargé.
+     * @responseField data.*.line_name string|null Libellé de la ligne de transport du départ affecté. Null avant affectation.
+     * @responseField data.*.last_seen_city string|null Dernière ville où un jalon a été observé. Null dans la liste : la ville n’est servie que par le détail.
+     * @responseField data.*.timeline array Jalons de suivi. Vide dans la liste : la chronologie complète est servie par le détail.
      * @responseField meta.current_page integer Page courante (pagination de 25 colis).
      * @responseField meta.per_page integer Taille de page fixe : 25.
      * @responseField meta.total integer Nombre total de colis accessibles.
@@ -193,13 +203,14 @@ class ParcelController extends Controller
      *
      * @urlParam uuid string required UUID public du colis. Example: 00000000-0000-4000-8000-000000000010
      *
-     * @response 200 scenario="Détail du colis renvoyé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":"KC-20261119-95262","status":"registered","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":5000,"can_pay":false,"can_receipt":true,"withdraw_by":null,"eta":null,"timeline":[{"kind":"registered","observed_at":"2026-11-20T09:15:00+01:00"}]}}
+     * @response 200 scenario="Détail du colis renvoyé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":"KC-20261119-95262","status":"registered","direction":"outgoing","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":5000,"can_pay":false,"can_receipt":true,"withdraw_by":null,"line_name":"Cotonou — Parakou","last_seen_city":"Cotonou","eta":"2026-11-20T18:30:00+01:00","timeline":[{"kind":"registered","observed_at":"2026-11-20T09:15:00+01:00","city":"Cotonou"}]}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
      * @response 404 scenario="Colis introuvable pour cet utilisateur" {"message":"Ressource introuvable."}
      *
      * @responseField data.uuid string UUID public du colis.
      * @responseField data.reference string Référence logistique publique.
      * @responseField data.status string Statut métier courant du colis.
+     * @responseField data.direction string Sens du colis pour ce compte : outgoing (expéditeur) ou incoming (destinataire vérifié).
      * @responseField data.origin string Ville de départ.
      * @responseField data.destination string Ville d’arrivée.
      * @responseField data.recipient_name string Nom du destinataire (pas de téléphone ni de contenu).
@@ -208,12 +219,15 @@ class ParcelController extends Controller
      * @responseField data.can_receipt boolean Vrai si le reçu est disponible.
      * @responseField data.withdraw_by string Date limite de retrait. Null si non encore calculée.
      * @responseField data.eta string Arrivée estimée au hub d’arrivée.
+     * @responseField data.line_name string|null Libellé de la ligne de transport du départ affecté. Null avant affectation.
+     * @responseField data.last_seen_city string|null Dernière ville observée sur un jalon. Null sans jalon localisé.
      * @responseField data.timeline[].kind string Type de jalon public.
      * @responseField data.timeline[].observed_at string Horodatage du jalon.
+     * @responseField data.timeline[].city string|null Ville où le jalon a été observé, comme sur le suivi public.
      */
     public function show(Request $request, Parcel $parcel): ParcelResource
     {
-        $parcel = $this->access->customer($request->user())->with(ParcelResource::relations())->findOrFail($parcel->id);
+        $parcel = $this->access->customer($request->user())->with(ParcelResource::detailRelations())->findOrFail($parcel->id);
 
         return new ParcelResource($parcel);
     }
@@ -614,6 +628,113 @@ class ParcelController extends Controller
 
             return response()->json(['data' => ['uuid' => $incident->uuid, 'blocking' => false]], 201);
         });
+    }
+
+    /**
+     * Télécharge le reçu du colis en PDF, pour l’expéditeur propriétaire.
+     * Même contrat que le PDF de billet : flux `application/pdf` avec nom de fichier.
+     * Le reçu certifié porte le code MECeF et son QR ; le reçu provisoire l’indique explicitement.
+     * Un reçu indisponible (colis non réglé, sans référence, annulé) renvoie 422 `parcel_receipt_unavailable`,
+     * distinct d’une panne de génération.
+     *
+     * @authenticated
+     *
+     * @urlParam parcel_uuid string required UUID public du colis. Example: 00000000-0000-4000-8000-000000000010
+     *
+     * @response 200 scenario="Reçu PDF renvoyé" <<binary>>
+     * @response 403 scenario="Compte non expéditeur du colis" {"message":"Le reçu n’est disponible que pour l’expéditeur du colis."}
+     * @response 404 scenario="Colis introuvable pour cet utilisateur" {"message":"Ressource introuvable."}
+     * @response 422 scenario="Reçu indisponible (non réglé, annulé, sans référence)" {"error":{"code":"parcel_receipt_unavailable","message":"Le reçu de ce colis n’est pas disponible : il n’a pas été réglé ou n’a pas de référence."}}
+     * @response 500 scenario="Échec de génération du PDF" {"error":{"code":"parcel_receipt_generation_failed","message":"Le reçu n’a pas pu être généré."}}
+     */
+    public function receiptPdf(Request $request, Parcel $parcel, ParcelReceipts $receipts, GenerateParcelReceiptPdfAction $pdf): Response|JsonResponse
+    {
+        $parcel = $this->access->customer($request->user())->findOrFail($parcel->id);
+        abort_unless($parcel->sender_user_id === $request->user()->id, 403, __('parcels.receipt_forbidden'));
+
+        $settled = $parcel->reference !== null
+            && $parcel->charges()->where('return_leg', false)->whereNull('superseded_at')->whereNotNull('settled_payment_id')->exists();
+
+        if (! $settled) {
+            return response()->json([
+                'error' => [
+                    'code' => 'parcel_receipt_unavailable',
+                    'message' => __('parcels.receipt_unavailable'),
+                ],
+            ], 422);
+        }
+
+        try {
+            $generated = $pdf->render($receipts->build($parcel, 'receipt'), (string) $parcel->reference);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'error' => [
+                    'code' => 'parcel_receipt_generation_failed',
+                    'message' => __('parcels.receipt_generation_failed'),
+                ],
+            ], 500);
+        }
+
+        return response($generated['content'], Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$generated['filename'].'"',
+            'Content-Length' => (string) strlen($generated['content']),
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /**
+     * Télécharge le bordereau d’envoi du colis en PDF, pour l’expéditeur propriétaire.
+     * Réutilise la mise en page A4 paysage de l’impression au guichet. Un statut qui n’autorise pas
+     * l’impression renvoie 422 `parcel_label_unavailable`.
+     *
+     * @authenticated
+     *
+     * @urlParam parcel_uuid string required UUID public du colis. Example: 00000000-0000-4000-8000-000000000010
+     *
+     * @response 200 scenario="Bordereau PDF renvoyé" <<binary>>
+     * @response 403 scenario="Compte non expéditeur du colis" {"message":"Le bordereau n’est disponible que pour l’expéditeur du colis."}
+     * @response 404 scenario="Colis introuvable pour cet utilisateur" {"message":"Ressource introuvable."}
+     * @response 422 scenario="Bordereau indisponible dans cet état" {"error":{"code":"parcel_label_unavailable","message":"Le bordereau de ce colis n’est pas disponible dans son état actuel."}}
+     * @response 500 scenario="Échec de génération du PDF" {"error":{"code":"parcel_label_generation_failed","message":"Le bordereau n’a pas pu être généré."}}
+     */
+    public function labelPdf(Request $request, Parcel $parcel, ParcelLabelDocument $document, GenerateParcelLabelPdfAction $pdf): Response|JsonResponse
+    {
+        $parcel = $this->access->customer($request->user())->findOrFail($parcel->id);
+        abort_unless($parcel->sender_user_id === $request->user()->id, 403, __('parcels.label_forbidden'));
+
+        if ($parcel->reference === null || $parcel->reference === '' || ! ParcelLabelDocument::statusAllowsPrinting($parcel->status)) {
+            return response()->json([
+                'error' => [
+                    'code' => 'parcel_label_unavailable',
+                    'message' => __('parcels.label_unavailable'),
+                ],
+            ], 422);
+        }
+
+        try {
+            $generated = $pdf->render($document->build($parcel), (string) $parcel->reference);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'error' => [
+                    'code' => 'parcel_label_generation_failed',
+                    'message' => __('parcels.label_generation_failed'),
+                ],
+            ], 500);
+        }
+
+        return response($generated['content'], Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$generated['filename'].'"',
+            'Content-Length' => (string) strlen($generated['content']),
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     private function assertPaymentOwner(Request $request, Parcel $parcel, Payment $payment): void

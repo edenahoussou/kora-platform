@@ -26,9 +26,18 @@ class GenerateParcelLabelPdfAction
         ];
     }
 
-    protected function renderPdf(string $html): string
+    /**
+     * Rend un HTML déjà préparé en PDF, selon un profil de `config/pdf.php`.
+     * Partagé avec les autres documents Colis pour garder une seule configuration Chromium.
+     */
+    public function renderHtml(string $html, string $profileName = 'parcel_label_a4'): string
     {
-        $profile = config('pdf.profiles.parcel_label_a4', []);
+        return $this->renderPdf($html, $profileName);
+    }
+
+    protected function renderPdf(string $html, string $profileName = 'parcel_label_a4'): string
+    {
+        $profile = config('pdf.profiles.'.$profileName, []);
         $configuredCommonArgs = config('pdf.common_args', []);
         $commonArgs = is_array($configuredCommonArgs)
             ? array_values(array_filter($configuredCommonArgs, 'is_string'))

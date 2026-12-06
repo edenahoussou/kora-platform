@@ -128,6 +128,8 @@
                   "reference/parcels/share",
                   "reference/parcels/revoke",
                   "reference/parcels/documents",
+                  "reference/parcels/receipt-pdf",
+                  "reference/parcels/label-pdf",
                   "reference/parcels/methods",
                   "reference/parcels/pay",
                   "reference/parcels/payment",

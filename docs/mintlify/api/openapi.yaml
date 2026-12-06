@@ -7092,12 +7092,16 @@ paths:
                       reference: KC-20261119-95262
                       tracking_url: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262'
                       status: registered
+                      direction: outgoing
                       origin: Cotonou
                       destination: Parakou
                       recipient_name: 'Destinataire privé'
                       weight_grams: 5000
                       can_pay: false
                       can_receipt: true
+                      line_name: null
+                      last_seen_city: null
+                      timeline: []
                   links:
                     first: 'https://staging.koraexpress.app/api/v1/parcels?page=1'
                     last: null
@@ -7116,12 +7120,16 @@ paths:
                         reference: KC-20261119-95262
                         tracking_url: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262'
                         status: registered
+                        direction: outgoing
                         origin: Cotonou
                         destination: Parakou
                         recipient_name: 'Destinataire privé'
                         weight_grams: 5000
                         can_pay: false
                         can_receipt: true
+                        line_name: null
+                        last_seen_city: null
+                        timeline: []
                     items:
                       type: object
                       properties:
@@ -7137,6 +7145,9 @@ paths:
                         status:
                           type: string
                           example: registered
+                        direction:
+                          type: string
+                          example: outgoing
                         origin:
                           type: string
                           example: Cotonou
@@ -7155,6 +7166,17 @@ paths:
                         can_receipt:
                           type: boolean
                           example: false
+                        line_name:
+                          type: string
+                          example: null
+                          nullable: true
+                        last_seen_city:
+                          type: string
+                          example: null
+                          nullable: true
+                        timeline:
+                          type: array
+                          example: []
                   links:
                     type: object
                     properties:
@@ -7195,12 +7217,16 @@ paths:
                     reference: KC-20261119-95262
                     tracking_url: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262'
                     status: registered
+                    direction: outgoing
                     origin: Cotonou
                     destination: Parakou
                     recipient_name: 'Destinataire privé'
                     weight_grams: 5000
                     can_pay: false
                     can_receipt: true
+                    line_name: null
+                    last_seen_city: null
+                    timeline: []
                 links:
                   first: 'https://staging.koraexpress.app/api/v1/parcels?page=1'
                   last: null
@@ -7612,6 +7638,7 @@ paths:
                     uuid: 00000000-0000-4000-8000-000000000010
                     reference: KC-20261119-95262
                     status: registered
+                    direction: outgoing
                     origin: Cotonou
                     destination: Parakou
                     recipient_name: 'Destinataire privé'
@@ -7619,11 +7646,14 @@ paths:
                     can_pay: false
                     can_receipt: true
                     withdraw_by: null
-                    eta: null
+                    line_name: 'Cotonou — Parakou'
+                    last_seen_city: Cotonou
+                    eta: '2026-11-20T18:30:00+01:00'
                     timeline:
                       -
                         kind: registered
                         observed_at: '2026-11-20T09:15:00+01:00'
+                        city: Cotonou
                 properties:
                   data:
                     type: object
@@ -7640,6 +7670,10 @@ paths:
                         type: string
                         example: registered
                         description: 'Statut métier courant du colis.'
+                      direction:
+                        type: string
+                        example: outgoing
+                        description: 'Sens du colis pour ce compte : outgoing (expéditeur) ou incoming (destinataire vérifié).'
                       origin:
                         type: string
                         example: Cotonou
@@ -7668,9 +7702,17 @@ paths:
                         type: string
                         example: null
                         description: 'Date limite de retrait. Null si non encore calculée.'
+                      line_name:
+                        type: string
+                        example: 'Cotonou — Parakou'
+                        description: 'Libellé de la ligne de transport du départ affecté. Null avant affectation.'
+                      last_seen_city:
+                        type: string
+                        example: Cotonou
+                        description: 'Dernière ville observée sur un jalon. Null sans jalon localisé.'
                       eta:
                         type: string
-                        example: null
+                        example: '2026-01-01T00:00:00+00:00'
                         description: 'Arrivée estimée au hub d’arrivée.'
                       timeline:
                         type: array
@@ -7678,6 +7720,7 @@ paths:
                           -
                             kind: registered
                             observed_at: '2026-11-20T09:15:00+01:00'
+                            city: Cotonou
                         items:
                           type: object
                           properties:
@@ -7687,11 +7730,15 @@ paths:
                             observed_at:
                               type: string
                               example: '2026-01-01T00:00:00+00:00'
+                            city:
+                              type: string
+                              example: Cotonou
               example:
                 data:
                   uuid: 00000000-0000-4000-8000-000000000010
                   reference: KC-20261119-95262
                   status: registered
+                  direction: outgoing
                   origin: Cotonou
                   destination: Parakou
                   recipient_name: 'Destinataire privé'
@@ -7699,11 +7746,14 @@ paths:
                   can_pay: false
                   can_receipt: true
                   withdraw_by: null
-                  eta: null
+                  line_name: 'Cotonou — Parakou'
+                  last_seen_city: Cotonou
+                  eta: '2026-11-20T18:30:00+01:00'
                   timeline:
                     -
                       kind: registered
                       observed_at: '2026-11-20T09:15:00+01:00'
+                      city: Cotonou
         '403':
           description: 'Permission Colis client manquante'
           content:
@@ -8294,6 +8344,208 @@ paths:
                   message:
                     type: string
                     example: 'Opération incompatible avec l’état du colis ou du corridor.'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'KORA App Colis'
+    parameters:
+      -
+        in: path
+        name: parcel_uuid
+        description: 'UUID public du colis.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/parcels/{parcel_uuid}/receipt.pdf':
+    get:
+      summary: 'Télécharge le reçu du colis en PDF, pour l’expéditeur propriétaire.'
+      operationId: tlchargeLeReuDuColisEnPDFPourLexpditeurPropritaire
+      description: "Même contrat que le PDF de billet : flux `application/pdf` avec nom de fichier.\nLe reçu certifié porte le code MECeF et son QR ; le reçu provisoire l’indique explicitement.\nUn reçu indisponible (colis non réglé, sans référence, annulé) renvoie 422 `parcel_receipt_unavailable`,\ndistinct d’une panne de génération."
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '403':
+          description: 'Compte non expéditeur du colis'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'This action is unauthorized.'
+                properties:
+                  message:
+                    type: string
+                    example: 'This action is unauthorized.'
+        '404':
+          description: 'Colis introuvable pour cet utilisateur'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Ressource introuvable.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Ressource introuvable.'
+        '422':
+          description: 'Reçu indisponible (non réglé, annulé, sans référence)'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: parcel_receipt_unavailable
+                    message: 'Le reçu de ce colis n’est pas disponible : il n’a pas été réglé ou n’a pas de référence.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: parcel_receipt_unavailable
+                      message:
+                        type: string
+                        example: 'Le reçu de ce colis n’est pas disponible : il n’a pas été réglé ou n’a pas de référence.'
+        '500':
+          description: 'Échec de génération du PDF'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: parcel_receipt_generation_failed
+                    message: 'Le reçu n’a pas pu être généré.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: parcel_receipt_generation_failed
+                      message:
+                        type: string
+                        example: 'Le reçu n’a pas pu être généré.'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'KORA App Colis'
+    parameters:
+      -
+        in: path
+        name: parcel_uuid
+        description: 'UUID public du colis.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/parcels/{parcel_uuid}/label.pdf':
+    get:
+      summary: 'Télécharge le bordereau d’envoi du colis en PDF, pour l’expéditeur propriétaire.'
+      operationId: tlchargeLeBordereauDenvoiDuColisEnPDFPourLexpditeurPropritaire
+      description: "Réutilise la mise en page A4 paysage de l’impression au guichet. Un statut qui n’autorise pas\nl’impression renvoie 422 `parcel_label_unavailable`."
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '403':
+          description: 'Compte non expéditeur du colis'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'This action is unauthorized.'
+                properties:
+                  message:
+                    type: string
+                    example: 'This action is unauthorized.'
+        '404':
+          description: 'Colis introuvable pour cet utilisateur'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Ressource introuvable.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Ressource introuvable.'
+        '422':
+          description: 'Bordereau indisponible dans cet état'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: parcel_label_unavailable
+                    message: 'Le bordereau de ce colis n’est pas disponible dans son état actuel.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: parcel_label_unavailable
+                      message:
+                        type: string
+                        example: 'Le bordereau de ce colis n’est pas disponible dans son état actuel.'
+        '500':
+          description: 'Échec de génération du PDF'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: parcel_label_generation_failed
+                    message: 'Le bordereau n’a pas pu être généré.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: parcel_label_generation_failed
+                      message:
+                        type: string
+                        example: 'Le bordereau n’a pas pu être généré.'
         '401':
           description: Unauthenticated
           content:
