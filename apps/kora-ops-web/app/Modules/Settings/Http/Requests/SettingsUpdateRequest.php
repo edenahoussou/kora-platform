@@ -85,6 +85,7 @@ abstract class SettingsUpdateRequest extends FormRequest
             'paymentTimeoutMinutes',
             'staleDepartureHours',
             'maxDepartureDelayMinutes',
+            'earlyDepartureMaxMinutes',
             'opsSessionTtlMinutes',
             'opsSessionMaxLifetimeMinutes',
             'opsSessionTouchIntervalSeconds',

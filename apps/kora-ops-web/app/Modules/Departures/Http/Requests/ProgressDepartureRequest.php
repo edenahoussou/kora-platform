@@ -29,6 +29,9 @@ class ProgressDepartureRequest extends FormRequest
                 DepartureStatus::Arrived->value,
             ])],
             'occurred_at' => ['nullable', 'date', 'before_or_equal:+5 minutes', 'after:-3 days'],
+            // Confirmation explicite après l'alerte « départ en avance » :
+            // absente des anciens terminaux, donc optionnelle et false par défaut.
+            'early_departure_confirmed' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -42,12 +45,18 @@ class ProgressDepartureRequest extends FormRequest
         return $this->filled('occurred_at') ? Carbon::parse($this->string('occurred_at')->toString()) : null;
     }
 
+    public function earlyDepartureConfirmed(): bool
+    {
+        return $this->boolean('early_departure_confirmed');
+    }
+
     /** @return array<string, array{description: string}> */
     public function bodyParameters(): array
     {
         return [
             'status' => ['description' => 'Statut demandé ou observé.'],
             'occurred_at' => ['description' => 'Date et heure de l’événement au format ISO 8601.'],
+            'early_departure_confirmed' => ['description' => 'Confirmation explicite d’un départ déclaré avant l’heure programmée, après l’alerte affichée à l’opérateur.'],
         ];
     }
 }

@@ -1069,6 +1069,7 @@ export default function SettingsPage({
             'paymentTimeoutMinutes',
             'staleDepartureHours',
             'maxDepartureDelayMinutes',
+            'earlyDepartureMaxMinutes',
             'opsSessionTtlMinutes',
             'opsSessionMaxLifetimeMinutes',
             'opsSessionTouchIntervalSeconds',
@@ -1707,6 +1708,18 @@ export default function SettingsPage({
                             error={error('maxDepartureDelayMinutes')}
                             onChange={(nextValue) =>
                                 setNumber('maxDepartureDelayMinutes', nextValue)
+                            }
+                        />
+                        <SettingsField
+                            label="Avance tolérée au départ effectif"
+                            hint="Au-delà de cette avance sur l’horaire programmé, déclarer le départ effectif demande une confirmation explicite."
+                            value={value('earlyDepartureMaxMinutes') as number}
+                            type="number"
+                            suffix="min"
+                            disabled={!permissions.canManage}
+                            error={error('earlyDepartureMaxMinutes')}
+                            onChange={(nextValue) =>
+                                setNumber('earlyDepartureMaxMinutes', nextValue)
                             }
                         />
                         <SettingsField
