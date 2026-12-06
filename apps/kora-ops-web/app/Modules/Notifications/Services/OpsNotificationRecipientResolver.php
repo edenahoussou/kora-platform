@@ -39,7 +39,7 @@ class OpsNotificationRecipientResolver
             return new Collection;
         }
 
-        return User::query()->whereIn('id', $ids)->get();
+        return $this->recipientsQuery()->whereIn('id', $ids)->get();
     }
 
     /**
@@ -55,7 +55,7 @@ class OpsNotificationRecipientResolver
             return new Collection;
         }
 
-        return User::query()
+        return $this->recipientsQuery()
             ->whereHas('roles', fn (Builder $roles) => $roles->where('name', SystemRole::OperationsDirector->value))
             ->where('status', UserStatus::Active->value)
             ->where('agency_id', $agencyId)
@@ -67,7 +67,7 @@ class OpsNotificationRecipientResolver
      */
     public function superAdmins(): Collection
     {
-        return User::query()
+        return $this->recipientsQuery()
             ->whereHas('roles', fn (Builder $roles) => $roles->where('name', SystemRole::SystemAdmin->value))
             ->where('status', UserStatus::Active->value)
             ->get();
@@ -76,12 +76,28 @@ class OpsNotificationRecipientResolver
     /** @return Collection<int, User> */
     public function usersWithPermission(string $permission, ?int $agencyId = null): Collection
     {
-        return User::query()
+        return $this->recipientsQuery()
             ->where('status', UserStatus::Active->value)
             ->when($agencyId !== null, fn (Builder $query) => $query->where('agency_id', $agencyId))
             ->get()
             ->filter(fn (User $user): bool => $user->can($permission) && $this->canReceive($user))
             ->values();
+    }
+
+    /**
+     * Requête de base des destinataires.
+     *
+     * Les permissions et les rôles sont chargés avec la collection : sans
+     * cela, chaque `can()` de Spatie relance une requête `permissions` +
+     * `model_has_permissions` par utilisateur, ce qui produit un N+1 dont
+     * l'ampleur suit le nombre d'utilisateurs actifs (visible dans le job
+     * FiscalizeParcelInvoiceJob via l'alerte de fiscalisation échouée).
+     *
+     * @return Builder<User>
+     */
+    private function recipientsQuery(): Builder
+    {
+        return User::query()->with(['roles.permissions', 'permissions']);
     }
 
     /**
