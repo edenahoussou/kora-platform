@@ -6,6 +6,7 @@ use App\Modules\Payments\Models\Payment;
 use App\Modules\Support\Models\KoraModel;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property CarbonImmutable|null $superseded_at
@@ -33,6 +34,17 @@ class ParcelCharge extends KoraModel
     public function parcel(): BelongsTo
     {
         return $this->belongsTo(Parcel::class);
+    }
+
+    /**
+     * Toutes les tentatives de paiement de ce devis, dans l’ordre de création.
+     * Chargée par le détail client pour exposer la tentative en cours.
+     *
+     * @return HasMany<Payment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
     }
 
     /** @return BelongsTo<Payment, $this> */
