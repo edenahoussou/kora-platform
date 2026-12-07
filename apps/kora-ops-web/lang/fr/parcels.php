@@ -24,6 +24,8 @@ return [
     'corridor_not_enabled' => 'Le corridor n’est pas configuré ou n’est pas ouvert.',
     'corridor_tariff_before_activation' => 'Créez le corridor et publiez son tarif avant de l’activer.',
     'corridor_unavailable' => 'Le corridor Colis n’est pas disponible.',
+    'counter_label_already_used' => 'Ce libellé de guichet est déjà utilisé par un autre lieu de dépôt de la même ville.',
+    'counter_label_required_same_city' => 'Cette ville compte déjà un autre lieu de dépôt actif : renseignez un libellé de guichet distinct (par exemple « Guichet Dantokpa »).',
     'deposit_already_archived' => 'Ce lieu de dépôt est déjà archivé.',
     'deposit_charge_unsettled_ready' => 'Les frais de dépôt doivent être réglés avant de déclarer le colis prêt.',
     'deposit_hub_country_mismatch' => 'Le lieu de dépôt et son arrêt doivent être dans le même pays.',
