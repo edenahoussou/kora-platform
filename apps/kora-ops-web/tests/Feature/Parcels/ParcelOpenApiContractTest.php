@@ -4,7 +4,21 @@ use Symfony\Component\Yaml\Yaml;
 
 function parcelOpenApiExample(array $media): mixed
 {
-    return $media['example'] ?? $media['schema']['example'] ?? null;
+    $example = $media['example'] ?? $media['schema']['example'] ?? null;
+
+    if ($example !== null) {
+        return $example;
+    }
+
+    // Scribe décrit chaque variante d'une réponse multi-cas (les cinq 409
+    // Colis) dans un oneOf : l'exemple est porté par la variante.
+    foreach ($media['schema']['oneOf'] ?? [] as $variant) {
+        if (($variant['example'] ?? null) !== null) {
+            return $variant['example'];
+        }
+    }
+
+    return null;
 }
 
 it('publishes a complete and non-leaking OpenAPI contract for every parcel client operation', function (): void {
