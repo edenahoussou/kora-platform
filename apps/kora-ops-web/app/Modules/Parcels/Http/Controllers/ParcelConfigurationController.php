@@ -331,6 +331,29 @@ class ParcelConfigurationController extends Controller
         abort_if($kind === ParcelHub::KIND_AGENCY && ParcelHub::query()->where('agency_id', $agency->id)->where('stop_id', '!=', $stop->id)->exists(), 422, __('parcels.agency_already_linked'));
         abort_if($pointId !== null && ParcelHub::query()->where('kora_point_id', $pointId)->where('stop_id', '!=', $stop->id)->exists(), 422, __('parcels.point_already_linked'));
 
+        // Deux guichets d'une même ville doivent rester distinguables côté
+        // app : le libellé de comptoir devient obligatoire, et unique dans
+        // la ville, dès qu'un autre guichet y est déjà actif.
+        if ($request->boolean('enabled')) {
+            $siblings = ParcelHub::query()
+                ->active()
+                ->where('stop_id', '!=', $stop->id)
+                ->whereHas('stop', fn ($query) => $query
+                    ->where('city', $stop->city)
+                    ->where('country', $stop->country))
+                ->get();
+
+            if ($siblings->isNotEmpty()) {
+                $label = trim((string) $request->validated('counter_label'));
+                abort_if($label === '', 422, __('parcels.counter_label_required_same_city'));
+                abort_if(
+                    $siblings->contains(fn (ParcelHub $hub): bool => strcasecmp(trim((string) $hub->counter_label), $label) === 0),
+                    422,
+                    __('parcels.counter_label_already_used'),
+                );
+            }
+        }
+
         return DB::transaction(function () use ($request, $agency, $stop, $kind, $pointId): JsonResponse {
             $values = [
                 'kora_point_id' => $pointId,
