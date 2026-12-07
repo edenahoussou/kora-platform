@@ -57,6 +57,25 @@ class ParcelTransport
     }
 
     /**
+     * Résumé lisible de la soute d'un départ, pour la fiche départ OPS :
+     * capacité configurée (null tant qu'aucun budget n'existe), grammes
+     * déjà réservés par des colis affectés et reste disponible.
+     *
+     * @return array{capacity_grams: int|null, reserved_grams: int, remaining_grams: int|null}
+     */
+    public function souteSummary(Departure $departure): array
+    {
+        $capacity = ParcelSouteBudget::query()->where('departure_id', $departure->id)->value('capacity_grams');
+        $reserved = $this->reservedGrams($departure);
+
+        return [
+            'capacity_grams' => $capacity === null ? null : (int) $capacity,
+            'reserved_grams' => $reserved,
+            'remaining_grams' => $capacity === null ? null : max(0, (int) $capacity - $reserved),
+        ];
+    }
+
+    /**
      * Build the server-derived assignment options for a paid parcel.
      *
      * @return array<string, mixed>
