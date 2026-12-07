@@ -3,9 +3,10 @@
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Payments\Contracts\PaymentProvider;
 use App\Modules\Payments\Contracts\ProviderResponse;
-use App\Modules\Payments\Providers\FedaPayAdapter;
 use App\Modules\Payments\Data\PaymentStatus;
 use App\Modules\Payments\Models\Payment;
+use App\Modules\Payments\PaymentManager;
+use App\Modules\Payments\Providers\FedaPayAdapter;
 use App\Modules\Settings\Settings\IntegrationsSettings;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Http\Request;
@@ -21,7 +22,7 @@ beforeEach(function (): void {
     $settings->save();
 
     app()->instance(FedaPayAdapter::class, new StubFedaPayProvider);
-    app()->forgetInstance(\App\Modules\Payments\PaymentManager::class);
+    app()->forgetInstance(PaymentManager::class);
 });
 
 /** Provider inerte : aucun appel réseau, la tentative reste en attente. */
