@@ -1,12 +1,15 @@
 <?php
 
+use App\Modules\Booking\Services\DepartureStopTimeResolver;
 use App\Modules\BusNetwork\Models\Bus;
 use App\Modules\BusNetwork\Models\Line;
 use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\BusNetwork\Models\Seat;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
+use App\Modules\DynamicPricing\Actions\CalculateFarePreviewAction;
 use App\Modules\DynamicPricing\Models\Fare;
+use App\Modules\SeatInventory\Actions\BuildSeatAvailabilityAction;
 use App\Modules\Settings\Settings\OperationsSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
@@ -42,6 +45,43 @@ it('finds a connection whose second leg departs on date+2 within the max-wait wi
         ->and($response->json('data.0.connections_count'))->toBe(1)
         ->and($response->json('data.0.legs'))->toHaveCount(2)
         ->and($response->json('data.0.legs.1.departure_uuid'))->toBe($scenario['secondLegDeparture']->uuid);
+});
+
+it('skips dynamic pricing when a reachable connection has no usable departure', function (): void {
+    $scenario = longTripConnectionScenario();
+    $scenario['secondLegDeparture']->update(['status' => 'cancelled']);
+    $this->mock(CalculateFarePreviewAction::class)->shouldNotReceive('handleForDeparture');
+
+    $this->getJson('/api/v1/bus/itineraries?'.http_build_query([
+        'from_physical_stop_uuid' => $scenario['originPhysical']->uuid,
+        'to_physical_stop_uuid' => $scenario['destinationPhysical']->uuid,
+        'date' => '2026-09-05',
+    ]))->assertOk()->assertJsonCount(0, 'data');
+});
+
+it('skips transfer stops that can only reach the destination by reusing the current line', function (): void {
+    $scenario = longTripConnectionScenario();
+    $deadEnd = $scenario['east'];
+    Fare::create([
+        'line_id' => $deadEnd->line_id,
+        'origin_stop_id' => $scenario['origin']->id,
+        'destination_stop_id' => $deadEnd->id,
+        'base_amount' => 7000,
+        'currency' => 'XOF',
+        'effective_from' => '2026-01-01',
+        'status' => 'active',
+    ]);
+
+    $seatAvailability = Mockery::mock(BuildSeatAvailabilityAction::class, [app(DepartureStopTimeResolver::class)])->makePartial();
+    $seatAvailability->shouldNotReceive('countAvailableFromLoadedSegments')
+        ->with(Mockery::any(), Mockery::any(), Mockery::on(fn (Stop $stop): bool => $stop->is($deadEnd)), Mockery::any());
+    $this->instance(BuildSeatAvailabilityAction::class, $seatAvailability);
+
+    $this->getJson('/api/v1/bus/itineraries?'.http_build_query([
+        'from_physical_stop_uuid' => $scenario['originPhysical']->uuid,
+        'to_physical_stop_uuid' => $scenario['destinationPhysical']->uuid,
+        'date' => '2026-09-05',
+    ]))->assertOk()->assertJsonCount(1, 'data');
 });
 
 it('finds a leg whose boarding falls on the search date even when departure_date is earlier', function (): void {
@@ -193,6 +233,8 @@ function longTripConnectionScenario(): array
     Fare::create(['line_id' => $secondLine->id, 'origin_stop_id' => $hubDeparture->id, 'destination_stop_id' => $destination->id, 'base_amount' => 3500, 'currency' => 'XOF', 'effective_from' => '2026-01-01', 'status' => 'active']);
 
     return compact(
+        'origin',
+        'east',
         'originPhysical',
         'destinationPhysical',
         'firstLegDeparture',

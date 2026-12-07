@@ -12,8 +12,12 @@ use App\Modules\BusNetwork\Models\Seat;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\Fare;
+use App\Modules\DynamicPricing\Models\PricingRule;
+use App\Modules\DynamicPricing\Models\PricingSetting;
+use App\Modules\DynamicPricing\Models\ServiceClass;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -42,6 +46,60 @@ it('renders the sale page with trip type and return date filters', function (): 
             ->where('search.tripType', 'round_trip')
             ->where('search.returnDate', '2026-08-25')
             ->has('inboundItineraries'));
+});
+
+it('shares fare classes and pricing settings across departures when searching without a date', function (): void {
+    $scenario = roundTripCounterSaleScenario();
+    $nextDeparture = $scenario['outboundDeparture']->replicate(['uuid']);
+    $nextDeparture->fill([
+        'departure_date' => '2026-08-21',
+        'estimated_arrival_at' => Carbon::parse('2026-08-21 20:00'),
+    ])->save();
+    $serviceClass = ServiceClass::create(['code' => 'search-class', 'name' => 'Classe recherche']);
+    $fare = Fare::query()->where('line_id', $scenario['outboundLine']->id)->firstOrFail();
+    $fare->update(['service_class_id' => $serviceClass->id, 'effective_until' => '2026-08-20']);
+    $nextFare = $fare->replicate(['uuid']);
+    $nextFare->fill([
+        'effective_from' => '2026-08-21',
+        'effective_until' => null,
+        'base_amount' => 12000,
+    ])->save();
+    $rule = PricingRule::create([
+        'line_id' => $scenario['outboundLine']->id,
+        'type' => 'increase',
+        'percentage' => 20,
+        'priority' => 1,
+        'status' => 'active',
+        'conditions' => ['hours_before_departure_max' => 30],
+    ]);
+    PricingSetting::create(['ceiling_coefficient' => 1.10]);
+
+    DB::enableQueryLog();
+    try {
+        $response = $this->actingAs($scenario['agent'])->get(route('sale', [
+            'date' => '',
+            'from' => 'Cotonou',
+            'to' => 'Abidjan',
+        ]));
+        $queries = collect(DB::getQueryLog())->pluck('query');
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    $response->assertSuccessful()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('sale')
+            ->where('search.hasDate', false)
+            ->has('outboundItineraries', 2)
+            ->where('outboundItineraries.0.totalAmount', 11000)
+            ->where('outboundItineraries.0.legs.0.pricingRuleUuid', $rule->uuid)
+            ->where('outboundItineraries.0.legs.0.serviceClassCode', $serviceClass->code)
+            ->where('outboundItineraries.1.totalAmount', 12000));
+
+    foreach (['fares', 'service_classes', 'pricing_rules', 'pricing_settings', 'reservation_segments'] as $table) {
+        expect($queries->filter(fn (string $sql): bool => str_contains($sql, 'from "'.$table.'"')))->toHaveCount(1);
+    }
 });
 
 it('builds a unified round-trip itinerary quote with outbound and inbound legs', function (): void {

@@ -2,6 +2,7 @@
 
 namespace App\Modules\DynamicPricing\Actions;
 
+use App\Modules\Booking\Models\ReservationSegment;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Data\DynamicPriceResult;
@@ -11,8 +12,10 @@ use App\Modules\DynamicPricing\Models\Fare;
 use App\Modules\DynamicPricing\Models\PricingRule;
 use App\Modules\DynamicPricing\Models\PricingSetting;
 use App\Modules\DynamicPricing\Models\ServiceClass;
+use App\Modules\DynamicPricing\Services\PricingSearchContext;
 use App\Modules\SeatInventory\Actions\BuildSeatAvailabilityAction;
 use App\Modules\SeatInventory\Data\SeatAvailabilityStatus;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 
 class CalculateDynamicPriceAction
@@ -22,11 +25,14 @@ class CalculateDynamicPriceAction
         private MatchPricingRuleAction $matchPricingRule,
     ) {}
 
+    /** @param Collection<int, ReservationSegment>|null $occupyingSegments */
     public function handle(
         Departure $departure,
         Stop $originStop,
         Stop $destinationStop,
         ?ServiceClass $serviceClass = null,
+        ?PricingSearchContext $search = null,
+        ?Collection $occupyingSegments = null,
     ): ?DynamicPriceResult {
         $departure->loadMissing('line');
 
@@ -39,6 +45,33 @@ class CalculateDynamicPriceAction
             );
         }
 
+        $fare = $search !== null && $departure->line->relationLoaded('fares')
+            ? $this->fareFromLoadedLine($departure, $originStop, $destinationStop, $serviceClass)
+            : $this->queryFare($departure, $originStop, $destinationStop, $serviceClass);
+        if ($fare === null) {
+            return null;
+        }
+
+        [$fillRate, $hoursBeforeDeparture] = $this->measureConditionInputs($departure, $originStop, $destinationStop, $occupyingSegments);
+        $rule = $this->matchPricingRule->handle($departure, $originStop, $destinationStop, $fillRate, $hoursBeforeDeparture, $search);
+        $coefficient = $this->coefficientFor($rule);
+        $settings = $search === null ? PricingSetting::current() : $search->settings();
+        $coefficient = $this->applyFloorAndCeiling($coefficient, $settings);
+        $baseAmount = (int) $fare->base_amount;
+
+        return new DynamicPriceResult(
+            fare: $fare,
+            rule: $rule,
+            fillRate: $fillRate,
+            hoursBeforeDeparture: $hoursBeforeDeparture,
+            coefficient: $coefficient,
+            baseAmount: $baseAmount,
+            finalAmount: (int) round($baseAmount * $coefficient),
+        );
+    }
+
+    private function queryFare(Departure $departure, Stop $originStop, Stop $destinationStop, ?ServiceClass $serviceClass): ?Fare
+    {
         $fareQuery = Fare::query()
             ->with('serviceClass')
             ->whereBelongsTo($departure->line)
@@ -54,32 +87,34 @@ class CalculateDynamicPriceAction
             $fareQuery->where('service_class_id', $serviceClass->id);
         }
 
-        $fare = $fareQuery->orderByDesc('effective_from')->first();
-        if (! $fare) {
+        return $fareQuery->orderByDesc('effective_from')->orderBy('id')->first();
+    }
+
+    private function fareFromLoadedLine(Departure $departure, Stop $originStop, Stop $destinationStop, ?ServiceClass $serviceClass): ?Fare
+    {
+        $date = $departure->departure_date?->toDateString();
+        if ($date === null) {
             return null;
         }
 
-        [$fillRate, $hoursBeforeDeparture] = $this->measureConditionInputs($departure, $originStop, $destinationStop);
-        $rule = $this->matchPricingRule->handle($departure, $originStop, $destinationStop, $fillRate, $hoursBeforeDeparture);
-        $coefficient = $this->coefficientFor($rule);
-        $coefficient = $this->applyFloorAndCeiling($coefficient);
-        $baseAmount = (int) $fare->base_amount;
-
-        return new DynamicPriceResult(
-            fare: $fare,
-            rule: $rule,
-            fillRate: $fillRate,
-            hoursBeforeDeparture: $hoursBeforeDeparture,
-            coefficient: $coefficient,
-            baseAmount: $baseAmount,
-            finalAmount: (int) round($baseAmount * $coefficient),
-        );
+        return $departure->line->fares
+            ->filter(fn (Fare $fare): bool => $fare->origin_stop_id === $originStop->id
+                && $fare->destination_stop_id === $destinationStop->id
+                && ($serviceClass === null || $fare->service_class_id === $serviceClass->id)
+                && $fare->status === FareStatus::Active
+                && $fare->effective_from !== null && $fare->effective_from->toDateString() <= $date
+                && ($fare->effective_until === null || $fare->effective_until->toDateString() >= $date))
+            ->sortBy([['effective_from', 'desc'], ['id', 'asc']])
+            ->first();
     }
 
-    /** @return array{0: float, 1: float} */
-    private function measureConditionInputs(Departure $departure, Stop $originStop, Stop $destinationStop): array
+    /**
+     * @param  Collection<int, ReservationSegment>|null  $occupyingSegments
+     * @return array{0: float, 1: float}
+     */
+    private function measureConditionInputs(Departure $departure, Stop $originStop, Stop $destinationStop, ?Collection $occupyingSegments): array
     {
-        $seats = $this->buildSeatAvailability->handle($departure, $originStop, $destinationStop);
+        $seats = $this->buildSeatAvailability->handle($departure, $originStop, $destinationStop, $occupyingSegments);
         $sellableSeats = $seats->filter(fn ($seat) => $seat->availabilityStatus !== SeatAvailabilityStatus::Blocked);
         $sellableCount = $sellableSeats->count();
 
@@ -106,9 +141,8 @@ class CalculateDynamicPriceAction
             : round(max(0.0, 1.0 - ($percentage / 100)), 4);
     }
 
-    private function applyFloorAndCeiling(float $coefficient): float
+    private function applyFloorAndCeiling(float $coefficient, ?PricingSetting $settings): float
     {
-        $settings = PricingSetting::current();
         if (! $settings) {
             return $coefficient;
         }

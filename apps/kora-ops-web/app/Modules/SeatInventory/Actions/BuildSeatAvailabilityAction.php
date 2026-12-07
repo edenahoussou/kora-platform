@@ -24,13 +24,20 @@ class BuildSeatAvailabilityAction
     ) {}
 
     /**
+     * @param  EloquentCollection<int, ReservationSegment>|null  $allOccupyingSegments
      * @return Collection<int, SeatAvailabilityData>
      */
-    public function handle(Departure $departure, Stop $originStop, Stop $destinationStop): Collection
-    {
+    public function handle(
+        Departure $departure,
+        Stop $originStop,
+        Stop $destinationStop,
+        ?EloquentCollection $allOccupyingSegments = null,
+    ): Collection {
         $departure->loadMissing(['bus.seats']);
 
-        $segments = $this->loadOverlappingSegments($departure, $originStop, $destinationStop);
+        $segments = $allOccupyingSegments === null
+            ? $this->loadOverlappingSegments($departure, $originStop, $destinationStop)
+            : $this->overlappingFromLoadedSegments($departure, $originStop, $destinationStop, $allOccupyingSegments);
 
         return $departure->bus->seats
             ->map(function (Seat $seat) use ($segments): SeatAvailabilityData {
@@ -65,13 +72,7 @@ class BuildSeatAvailabilityAction
         Stop $destinationStop,
         EloquentCollection $allOccupyingSegments,
     ): int {
-        $originOrder = $this->stopTimeResolver->circulationIndexOf($departure, $originStop);
-        $destinationOrder = $this->stopTimeResolver->circulationIndexOf($departure, $destinationStop);
-
-        $overlapping = $allOccupyingSegments
-            ->where('origin_stop_order', '<', $destinationOrder)
-            ->where('destination_stop_order', '>', $originOrder)
-            ->keyBy('seat_id');
+        $overlapping = $this->overlappingFromLoadedSegments($departure, $originStop, $destinationStop, $allOccupyingSegments);
 
         return $departure->bus->seats
             ->filter(function (Seat $seat) use ($overlapping): bool {
@@ -89,18 +90,33 @@ class BuildSeatAvailabilityAction
     }
 
     /**
-     * Load all occupying reservation segments for a departure, without
+     * @param  EloquentCollection<int, ReservationSegment>  $segments
+     * @return Collection<int, ReservationSegment>
+     */
+    private function overlappingFromLoadedSegments(Departure $departure, Stop $originStop, Stop $destinationStop, EloquentCollection $segments): Collection
+    {
+        $originOrder = $this->stopTimeResolver->circulationIndexOf($departure, $originStop);
+        $destinationOrder = $this->stopTimeResolver->circulationIndexOf($departure, $destinationStop);
+
+        return $segments->where('origin_stop_order', '<', $destinationOrder)
+            ->where('destination_stop_order', '>', $originOrder)
+            ->keyBy('seat_id');
+    }
+
+    /**
+     * Load occupying reservation segments across candidate departures, without
      * stop-order filtering. The caller filters by stop-order in PHP.
      *
+     * @param  list<int>  $departureIds
      * @return EloquentCollection<int, ReservationSegment>
      */
-    public function loadAllOccupyingSegments(Departure $departure): EloquentCollection
+    public function loadOccupyingSegmentsForDepartures(array $departureIds): EloquentCollection
     {
         return ReservationSegment::query()
-            ->whereBelongsTo($departure)
+            ->whereIntegerInRaw('departure_id', $departureIds)
             ->whereIn('status', ReservationSegmentStatus::occupyingValues())
             ->with(['reservation:id,expires_at'])
-            ->get(['id', 'reservation_id', 'seat_id', 'status', 'origin_stop_order', 'destination_stop_order']);
+            ->get(['id', 'departure_id', 'reservation_id', 'seat_id', 'status', 'origin_stop_order', 'destination_stop_order']);
     }
 
     /**

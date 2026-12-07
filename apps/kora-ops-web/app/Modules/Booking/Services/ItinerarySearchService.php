@@ -14,6 +14,7 @@ use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Actions\CalculateFarePreviewAction;
 use App\Modules\DynamicPricing\Models\Fare;
+use App\Modules\DynamicPricing\Services\PricingSearchContext;
 use App\Modules\SeatInventory\Actions\BuildSeatAvailabilityAction;
 use App\Modules\Settings\Settings\OperationsSettings;
 use Carbon\CarbonImmutable;
@@ -46,6 +47,35 @@ class ItinerarySearchService
     /** @var array<int, Bus> bus_id => Bus with seats loaded */
     private array $busesCache = [];
 
+    /** @var array<string, array<string, mixed>|null> */
+    private array $farePreviewsCache = [];
+
+    private ?PricingSearchContext $pricingSearch = null;
+
+    /** @var array<string, int|null> */
+    private array $baseFareAmountsCache = [];
+
+    /** @var array<string, int> */
+    private array $availableSeatCountsCache = [];
+
+    /** @var array<string, CarbonImmutable|null> */
+    private array $stopDeparturesCache = [];
+
+    /** @var array<string, CarbonImmutable|null> */
+    private array $stopArrivalsCache = [];
+
+    /** @var array<int, bool> */
+    private array $sellableDepartures = [];
+
+    /** @var array<int, array<int, Stop>> */
+    private array $circulationOrders = [];
+
+    /** @var array{linesByStop: array<int, list<int>>, stopsByLine: array<int, list<int>>}|null */
+    private ?array $network = null;
+
+    /** @var array<string, array<int, int>> */
+    private array $minimumLegsToDestination = [];
+
     public function __construct(
         private DepartureStopTimeResolver $stopTimeResolver,
         private BuildSeatAvailabilityAction $buildSeatAvailability,
@@ -54,9 +84,7 @@ class ItinerarySearchService
     ) {}
 
     /**
-     * Reset per-search caches. Called at the start of each search() invocation
-     * so that multi-day searches (searchUpcoming) and round-trip searches
-     * (searchForCounterSale) do not accumulate stale data across calls.
+     * Reset caches between searches while sharing lookups across dates and stop pairs.
      */
     private function resetSearchCache(): void
     {
@@ -65,6 +93,16 @@ class ItinerarySearchService
         $this->occupyingSegmentsCache = [];
         $this->linesCache = [];
         $this->busesCache = [];
+        $this->farePreviewsCache = [];
+        $this->pricingSearch = null;
+        $this->baseFareAmountsCache = [];
+        $this->availableSeatCountsCache = [];
+        $this->stopDeparturesCache = [];
+        $this->stopArrivalsCache = [];
+        $this->sellableDepartures = [];
+        $this->circulationOrders = [];
+        $this->network = null;
+        $this->minimumLegsToDestination = [];
     }
 
     /**
@@ -171,9 +209,9 @@ class ItinerarySearchService
                         date: $date,
                         passengerCount: 1,
                     )
-                    : $this->searchUpcoming(
-                        originPhysicalStopUuid: $originPhysical->uuid,
-                        destinationPhysicalStopUuid: $destinationPhysical->uuid,
+                    : $this->searchUpcomingWithPhysicalStops(
+                        originPhysical: $originPhysical,
+                        destinationPhysical: $destinationPhysical,
                         fromDate: $fromDate,
                         days: $days,
                         passengerCount: 1,
@@ -213,17 +251,33 @@ class ItinerarySearchService
         string $sortDirection = 'asc',
         ?string $serviceClassCode = null,
     ): array {
-        $days = max(1, min($days, 30));
-        $merged = [];
-        $seen = [];
-
-        // Resolve physical stops once for all days instead of per-day.
+        $this->resetSearchCache();
         $originPhysical = PhysicalStop::query()->where('uuid', $originPhysicalStopUuid)->first();
         $destinationPhysical = PhysicalStop::query()->where('uuid', $destinationPhysicalStopUuid)->first();
 
         if (! $originPhysical || ! $destinationPhysical || $originPhysical->id === $destinationPhysical->id) {
             return [];
         }
+
+        return $this->searchUpcomingWithPhysicalStops(
+            $originPhysical, $destinationPhysical, $fromDate, $days, $passengerCount, $sortBy, $sortDirection, $serviceClassCode,
+        );
+    }
+
+    /** @return list<ItineraryData> */
+    private function searchUpcomingWithPhysicalStops(
+        PhysicalStop $originPhysical,
+        PhysicalStop $destinationPhysical,
+        CarbonImmutable $fromDate,
+        int $days,
+        int $passengerCount,
+        ?string $sortBy = null,
+        string $sortDirection = 'asc',
+        ?string $serviceClassCode = null,
+    ): array {
+        $days = max(1, min($days, 30));
+        $merged = [];
+        $seen = [];
 
         for ($offset = 0; $offset < $days; $offset++) {
             $date = $fromDate->addDays($offset);
@@ -409,13 +463,16 @@ class ItinerarySearchService
         int $passengerCount,
         bool $constrainFirstLegToDate = true,
     ): array {
+        if (($this->minimumLegsFrom($destinationPhysicalId)[$originPhysicalId] ?? PHP_INT_MAX) > $maxLegs) {
+            return [];
+        }
+
         $itineraries = [];
         $this->searchRecursive(
             currentPhysicalId: $originPhysicalId,
             destinationPhysicalId: $destinationPhysicalId,
             date: $date,
             legs: [],
-            usedDepartureIds: [],
             maxLegs: $maxLegs,
             marginMinutes: $marginMinutes,
             maxWaitHours: $maxWaitHours,
@@ -429,10 +486,9 @@ class ItinerarySearchService
     }
 
     /**
-     * Recursive BFS search for itineraries.
+     * Explore sellable itineraries in circulation order.
      *
      * @param  list<ItineraryLegData>  $legs
-     * @param  array<int, int>  $usedDepartureIds
      * @param  list<ItineraryData>  $results
      */
     private function searchRecursive(
@@ -440,7 +496,6 @@ class ItinerarySearchService
         int $destinationPhysicalId,
         CarbonImmutable $date,
         array $legs,
-        array $usedDepartureIds,
         int $maxLegs,
         int $marginMinutes,
         int $maxWaitHours,
@@ -454,6 +509,7 @@ class ItinerarySearchService
         }
 
         $legOrder = count($legs) + 1;
+        $remainingLegs = $maxLegs - $legOrder;
 
         // Find all stops at the current physical stop
         $currentStops = $this->getStopsAtPhysicalStop($currentPhysicalId);
@@ -482,50 +538,16 @@ class ItinerarySearchService
 
         $departures = $this->getDeparturesFromStops($currentStops, $date, $earliestNextDeparture, $latestDeparture, $maxDepartureDate);
 
-        // A connection means changing lines. Once we have at least one leg,
-        // exclude departures on the same line as the previous leg — staying
-        // on the same line is just a direct trip with an unnecessary stop,
-        // not a real connection.
-        $previousLineId = $legs === [] ? null : end($legs)->departure->line_id;
-
-        // Track all physical stops already visited (including the origin)
-        // to prevent the itinerary from looping back to a previous stop.
-        // Without this, the search can produce nonsensical itineraries like
-        // Cotonou → Allada → Cotonou → Dassa.
-        $visitedPhysicalIds = [$currentPhysicalId];
-        foreach ($legs as $existingLeg) {
-            $visitedPhysicalIds[] = $existingLeg->originStop->physical_stop_id;
-        }
-        $visitedPhysicalIds = array_values(array_unique($visitedPhysicalIds));
-
-        // Also track all lines already used in the itinerary. A connection
-        // should not reuse a line from an earlier leg — that indicates the
-        // itinerary is backtracking rather than making forward progress.
+        $visitedPhysicalIds = [$currentPhysicalId => true];
         $usedLineIds = [];
         foreach ($legs as $existingLeg) {
-            $usedLineIds[] = $existingLeg->departure->line_id;
+            $visitedPhysicalIds[$existingLeg->originStop->physical_stop_id] = true;
+            $usedLineIds[$existingLeg->departure->line_id] = true;
         }
-        $usedLineIds = array_values(array_unique($usedLineIds));
+        $minimumLegsByLine = [];
 
         foreach ($departures as $departure) {
-            if (in_array($departure->id, $usedDepartureIds, true)) {
-                continue;
-            }
-
-            if ($previousLineId !== null && $departure->line_id === $previousLineId) {
-                continue;
-            }
-
-            // Never reuse a line already used in an earlier leg. This
-            // prevents backtracking itineraries like
-            // Cotonou(L2)→Allada(L3)→Cotonou(L2)→Dassa.
-            if (in_array($departure->line_id, $usedLineIds, true)) {
-                continue;
-            }
-
-            // Skip departures that are no longer sellable (past cutoff)
-            $sellability = $this->resolveDepartureSellability->handle($departure);
-            if (! $sellability->isSellable) {
+            if (isset($usedLineIds[$departure->line_id])) {
                 continue;
             }
 
@@ -548,7 +570,7 @@ class ItinerarySearchService
             // When stop_times are present, they define the real order (which
             // may be reversed for return trips). Otherwise, fall back to the
             // line's canonical stop_order.
-            $circulationOrder = $this->circulationOrder($departure, $stops);
+            $circulationOrder = $this->circulationOrders[$departure->id] ??= $this->circulationOrder($departure, $stops);
 
             // Find the origin's position in the circulation order.
             $originIndex = array_search($originStop->id, array_keys($circulationOrder), true);
@@ -559,52 +581,46 @@ class ItinerarySearchService
             // Check each subsequent stop in the circulation order as a
             // potential destination for this leg.
             $orderedStops = array_slice($circulationOrder, $originIndex + 1, preserve_keys: true);
+            $minimumLegs = $minimumLegsByLine[$departure->line_id] ??= $remainingLegs === 0
+                ? [$destinationPhysicalId => 0]
+                : $this->minimumLegsFrom($destinationPhysicalId, [...array_keys($usedLineIds), $departure->line_id]);
 
-            $travelDate = CarbonImmutable::parse((string) $departure->departure_date);
             $fares = $line->one_off_route_key !== null ? $departure->punctualFares : $line->getRelation('fares');
-            $occupyingSegments = $this->occupyingSegmentsForDeparture($departure);
 
             foreach ($orderedStops as $stop) {
-                // Never go back to a physical stop already visited. This
-                // prevents loops like Cotonou→Allada→Cotonou.
-                if (in_array($stop->physical_stop_id, $visitedPhysicalIds, true)) {
+                if (($minimumLegs[$stop->physical_stop_id] ?? PHP_INT_MAX) > $remainingLegs
+                    || isset($visitedPhysicalIds[$stop->physical_stop_id])) {
                     continue;
                 }
 
+                $sellable = $this->sellableDepartures[$departure->id] ??= $this->resolveDepartureSellability->handle($departure)->isSellable;
+                if (! $sellable) {
+                    break;
+                }
+
+                $segmentKey = "{$departure->id}:{$originStop->id}:{$stop->id}";
+                if (! array_key_exists($segmentKey, $this->baseFareAmountsCache)) {
+                    $travelDate = CarbonImmutable::parse((string) $departure->departure_date);
+                    $this->baseFareAmountsCache[$segmentKey] = $this->getFareAmount($fares, $originStop, $stop, $travelDate);
+                }
+                $legAmount = $this->baseFareAmountsCache[$segmentKey];
+
                 $legArrivalAt = $this->getStopArrivalTime($departure, $stop);
                 $legDepartureAt = $this->getStopDepartureTime($departure, $originStop);
-                $legAmount = $this->getFareAmount($fares, $originStop, $stop, $travelDate);
 
                 if ($legAmount === null || $legDepartureAt === null || $legArrivalAt === null) {
                     continue;
                 }
 
-                $availableSeatsCount = $this->buildSeatAvailability
-                    ->countAvailableFromLoadedSegments($departure, $originStop, $stop, $occupyingSegments);
+                if (! isset($this->occupyingSegmentsCache[$departure->id])) {
+                    $this->preloadOccupyingSegments($departures);
+                }
+
+                $availableSeatsCount = $this->availableSeatCountsCache[$segmentKey] ??= $this->buildSeatAvailability
+                    ->countAvailableFromLoadedSegments($departure, $originStop, $stop, $this->occupyingSegmentsCache[$departure->id]);
 
                 if ($availableSeatsCount < $passengerCount) {
                     continue;
-                }
-
-                // Apply dynamic pricing per leg so search results show the
-                // actual price the customer will pay, not just the static base
-                // fare. Falls back to the static base amount when no fare or
-                // no pricing engine result is available.
-                $farePreview = $this->calculateFarePreview->handleForDeparture(
-                    $departure,
-                    $originStop,
-                    $stop,
-                );
-
-                if ($farePreview !== null) {
-                    $baseAmount = (int) $farePreview['base_amount'];
-                    $coefficient = (float) $farePreview['coefficient'];
-                    $finalAmount = (int) $farePreview['final_amount'];
-                    $legAmount = $finalAmount;
-                } else {
-                    $baseAmount = $legAmount;
-                    $coefficient = 1.0;
-                    $finalAmount = $legAmount;
                 }
 
                 $leg = new ItineraryLegData(
@@ -616,17 +632,8 @@ class ItinerarySearchService
                     departureAt: $legDepartureAt,
                     arrivalAt: $legArrivalAt,
                     availableSeatsCount: $availableSeatsCount,
-                    serviceClassCode: $farePreview['service_class_code'] ?? null,
-                    serviceClassName: $farePreview['service_class_name'] ?? null,
                     estimatedDurationMinutes: $departure->line->estimated_duration_minutes,
                     bus: $departure->bus,
-                    baseAmount: $baseAmount,
-                    coefficient: $coefficient,
-                    finalAmount: $finalAmount,
-                    dynamicAdjustmentAmount: $finalAmount - $baseAmount,
-                    pricingRuleUuid: $farePreview['pricing_rule_uuid'] ?? null,
-                    fillRate: $farePreview['fill_rate'] ?? null,
-                    hoursBeforeDeparture: $farePreview['hours_before_departure'] ?? null,
                 );
 
                 if ($stop->physical_stop_id === $destinationPhysicalId) {
@@ -651,7 +658,6 @@ class ItinerarySearchService
                         destinationPhysicalId: $destinationPhysicalId,
                         date: $date,
                         legs: [...$legs, $leg],
-                        usedDepartureIds: [...$usedDepartureIds, $departure->id],
                         maxLegs: $maxLegs,
                         marginMinutes: $marginMinutes,
                         maxWaitHours: $maxWaitHours,
@@ -663,6 +669,65 @@ class ItinerarySearchService
                 }
             }
         }
+    }
+
+    /**
+     * Lower bound on the number of legs to the destination, allowing travel
+     * between any two active stops on a line in either direction.
+     *
+     * @param  list<int>  $excludedLineIds
+     * @return array<int, int>
+     */
+    private function minimumLegsFrom(int $destinationId, array $excludedLineIds = []): array
+    {
+        sort($excludedLineIds);
+        $cacheKey = $destinationId.':'.implode(',', $excludedLineIds);
+        if (isset($this->minimumLegsToDestination[$cacheKey])) {
+            return $this->minimumLegsToDestination[$cacheKey];
+        }
+
+        $network = $this->network ??= $this->loadNetwork();
+        $distance = [$destinationId => 0];
+        $visitedLines = array_fill_keys($excludedLineIds, true);
+        $queue = [$destinationId];
+
+        for ($index = 0; $index < count($queue); $index++) {
+            $stopId = $queue[$index];
+            foreach ($network['linesByStop'][$stopId] ?? [] as $lineId) {
+                if (isset($visitedLines[$lineId])) {
+                    continue;
+                }
+                $visitedLines[$lineId] = true;
+
+                foreach ($network['stopsByLine'][$lineId] as $connectedStopId) {
+                    if (! isset($distance[$connectedStopId])) {
+                        $distance[$connectedStopId] = $distance[$stopId] + 1;
+                        $queue[] = $connectedStopId;
+                    }
+                }
+            }
+        }
+
+        return $this->minimumLegsToDestination[$cacheKey] = $distance;
+    }
+
+    /** @return array{linesByStop: array<int, list<int>>, stopsByLine: array<int, list<int>>} */
+    private function loadNetwork(): array
+    {
+        $linesByStop = [];
+        $stopsByLine = [];
+
+        $stops = Stop::query()
+            ->where('status', StopStatus::Active->value)
+            ->whereNotNull('physical_stop_id')
+            ->get(['physical_stop_id', 'line_id']);
+
+        foreach ($stops as $stop) {
+            $linesByStop[$stop->physical_stop_id][] = $stop->line_id;
+            $stopsByLine[$stop->line_id][] = $stop->physical_stop_id;
+        }
+
+        return compact('linesByStop', 'stopsByLine');
     }
 
     /**
@@ -722,7 +787,8 @@ class ItinerarySearchService
         ?CarbonImmutable $latestDeparture = null,
         ?CarbonImmutable $maxDepartureDate = null,
     ): EloquentCollection {
-        $lineIds = $stops->pluck('line_id')->unique()->values()->all();
+        $stopsByLine = $stops->groupBy('line_id');
+        $lineIds = $stopsByLine->keys()->all();
 
         if ($lineIds === []) {
             return new EloquentCollection;
@@ -761,7 +827,7 @@ class ItinerarySearchService
         }
 
         return $this->departuresCache[$cacheKey]
-            ->filter(function (Departure $departure) use ($stops, $earliestDeparture, $latestDeparture, $maxDepartureDate): bool {
+            ->filter(function (Departure $departure) use ($stopsByLine, $earliestDeparture, $latestDeparture, $maxDepartureDate): bool {
                 // When constraining by departure date (first leg with explicit
                 // date), accept any departure whose departure_date falls within
                 // the requested date. This correctly includes overnight trips
@@ -774,9 +840,8 @@ class ItinerarySearchService
                     }
                 }
 
-                return $stops
-                    ->where('line_id', $departure->line_id)
-                    ->contains(function (Stop $stop) use ($departure, $earliestDeparture, $latestDeparture): bool {
+                return $stopsByLine[$departure->line_id]->contains(
+                    function (Stop $stop) use ($departure, $earliestDeparture, $latestDeparture): bool {
                         $stopDepartureAt = $this->getStopDepartureTime($departure, $stop);
 
                         if ($stopDepartureAt === null || $stopDepartureAt->lessThan($earliestDeparture)) {
@@ -788,7 +853,8 @@ class ItinerarySearchService
                         }
 
                         return true;
-                    });
+                    },
+                );
             })
             ->values();
     }
@@ -842,12 +908,40 @@ class ItinerarySearchService
 
     private function getStopDepartureTime(Departure $departure, Stop $stop): ?CarbonImmutable
     {
-        return $this->stopTimeResolver->departureAt($departure, $stop);
+        $key = "{$departure->id}:{$stop->id}";
+
+        if (! array_key_exists($key, $this->stopDeparturesCache)) {
+            $this->stopDeparturesCache[$key] = $this->stopTimeResolver->departureAt($departure, $stop);
+        }
+
+        return $this->stopDeparturesCache[$key];
     }
 
     private function getStopArrivalTime(Departure $departure, Stop $stop): ?CarbonImmutable
     {
-        return $this->stopTimeResolver->arrivalAt($departure, $stop);
+        $key = "{$departure->id}:{$stop->id}";
+
+        if (! array_key_exists($key, $this->stopArrivalsCache)) {
+            $this->stopArrivalsCache[$key] = $this->stopTimeResolver->arrivalAt($departure, $stop);
+        }
+
+        return $this->stopArrivalsCache[$key];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function getFarePreview(string $segmentKey, Departure $departure, Stop $origin, Stop $destination): ?array
+    {
+        if (! array_key_exists($segmentKey, $this->farePreviewsCache)) {
+            $this->farePreviewsCache[$segmentKey] = $this->calculateFarePreview->handleForDeparture(
+                $departure,
+                $origin,
+                $destination,
+                search: $this->pricingSearch ??= new PricingSearchContext,
+                occupyingSegments: $this->occupyingSegmentsCache[$departure->id],
+            );
+        }
+
+        return $this->farePreviewsCache[$segmentKey];
     }
 
     /**
@@ -901,16 +995,18 @@ class ItinerarySearchService
     }
 
     /**
-     * Load all occupying reservation segments for a departure, cached per
-     * departure within a single search so that multiple (origin, destination)
-     * pairs on the same departure share one database query.
-     *
-     * @return EloquentCollection<int, ReservationSegment>
+     * @param  EloquentCollection<int, Departure>  $departures
      */
-    private function occupyingSegmentsForDeparture(Departure $departure): EloquentCollection
+    private function preloadOccupyingSegments(EloquentCollection $departures): void
     {
-        return $this->occupyingSegmentsCache[$departure->id] ??= $this->buildSeatAvailability
-            ->loadAllOccupyingSegments($departure);
+        $missingIds = $departures->modelKeys();
+        $missingIds = array_values(array_diff($missingIds, array_keys($this->occupyingSegmentsCache)));
+        $segmentsByDeparture = $this->buildSeatAvailability->loadOccupyingSegmentsForDepartures($missingIds)
+            ->groupBy('departure_id');
+
+        foreach ($missingIds as $departureId) {
+            $this->occupyingSegmentsCache[$departureId] = $segmentsByDeparture->get($departureId) ?? new EloquentCollection;
+        }
     }
 
     /**
@@ -918,6 +1014,7 @@ class ItinerarySearchService
      */
     private function buildItinerary(array $legs, int $marginMinutes): ItineraryData
     {
+        $legs = array_map($this->priceLeg(...), $legs);
         $totalAmount = array_sum(array_map(fn (ItineraryLegData $leg): int => $leg->amount, $legs));
         $firstLeg = $legs[0];
         $lastLeg = $legs[count($legs) - 1];
@@ -930,6 +1027,36 @@ class ItinerarySearchService
             departureAt: $firstLeg->departureAt,
             arrivalAt: $lastLeg->arrivalAt,
             connectionMarginMinutes: $marginMinutes,
+        );
+    }
+
+    private function priceLeg(ItineraryLegData $leg): ItineraryLegData
+    {
+        $segmentKey = "{$leg->departure->id}:{$leg->originStop->id}:{$leg->destinationStop->id}";
+        $preview = $this->getFarePreview($segmentKey, $leg->departure, $leg->originStop, $leg->destinationStop);
+        $baseAmount = $preview === null ? $leg->amount : (int) $preview['base_amount'];
+        $finalAmount = $preview === null ? $leg->amount : (int) $preview['final_amount'];
+
+        return new ItineraryLegData(
+            departure: $leg->departure,
+            originStop: $leg->originStop,
+            destinationStop: $leg->destinationStop,
+            legOrder: $leg->legOrder,
+            amount: $finalAmount,
+            departureAt: $leg->departureAt,
+            arrivalAt: $leg->arrivalAt,
+            availableSeatsCount: $leg->availableSeatsCount,
+            serviceClassCode: $preview['service_class_code'] ?? null,
+            serviceClassName: $preview['service_class_name'] ?? null,
+            estimatedDurationMinutes: $leg->estimatedDurationMinutes,
+            bus: $leg->bus,
+            baseAmount: $baseAmount,
+            coefficient: $preview === null ? 1.0 : (float) $preview['coefficient'],
+            finalAmount: $finalAmount,
+            dynamicAdjustmentAmount: $finalAmount - $baseAmount,
+            pricingRuleUuid: $preview['pricing_rule_uuid'] ?? null,
+            fillRate: $preview['fill_rate'] ?? null,
+            hoursBeforeDeparture: $preview['hours_before_departure'] ?? null,
         );
     }
 
