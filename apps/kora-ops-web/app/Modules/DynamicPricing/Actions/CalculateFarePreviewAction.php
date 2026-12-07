@@ -2,6 +2,7 @@
 
 namespace App\Modules\DynamicPricing\Actions;
 
+use App\Modules\Booking\Models\ReservationSegment;
 use App\Modules\BusNetwork\Models\Line;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
@@ -9,6 +10,7 @@ use App\Modules\DynamicPricing\Data\FareDirection;
 use App\Modules\DynamicPricing\Data\FareStatus;
 use App\Modules\DynamicPricing\Models\Fare;
 use App\Modules\DynamicPricing\Models\ServiceClass;
+use App\Modules\DynamicPricing\Services\PricingSearchContext;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
@@ -19,11 +21,18 @@ class CalculateFarePreviewAction
     /**
      * Resolve a fare preview for a departure, applying dynamic pricing.
      *
+     * @param  EloquentCollection<int, ReservationSegment>|null  $occupyingSegments
      * @return array<string, mixed>|null
      */
-    public function handleForDeparture(Departure $departure, Stop $originStop, Stop $destinationStop, ?ServiceClass $serviceClass = null): ?array
-    {
-        $price = $this->calculateDynamicPrice->handle($departure, $originStop, $destinationStop, $serviceClass);
+    public function handleForDeparture(
+        Departure $departure,
+        Stop $originStop,
+        Stop $destinationStop,
+        ?ServiceClass $serviceClass = null,
+        ?PricingSearchContext $search = null,
+        ?EloquentCollection $occupyingSegments = null,
+    ): ?array {
+        $price = $this->calculateDynamicPrice->handle($departure, $originStop, $destinationStop, $serviceClass, $search, $occupyingSegments);
         if (! $price) {
             return null;
         }
