@@ -462,6 +462,7 @@ class ParcelController extends Controller
      * @responseField data.confirmed_at string Horodatage de confirmation définitive. Null tant que pending.
      * @responseField data.last_verified_at string Dernière vérification auprès du prestataire.
      * @responseField data.next_action string Prochaine action attendue du client : verify, show_parcel…
+     * @responseField data.failure object Détail d’un échec : code machine stable (payment_declined, payment_cancelled, payment_timeout) et message affichable. Absent tant que la tentative peut encore aboutir.
      * @responseField data.polling_interval_seconds integer Intervalle conseillé entre deux appels de vérification.
      */
     public function pay(ParcelPaymentRequest $request, Parcel $parcel, ParcelPayments $payments): PaymentResource
@@ -509,6 +510,7 @@ class ParcelController extends Controller
      * @responseField data.confirmed_at string Horodatage de confirmation si le prestataire a validé la transaction.
      * @responseField data.last_verified_at string Horodatage de cette vérification.
      * @responseField data.next_action string Prochaine action attendue du client.
+     * @responseField data.failure object Motif d’échec exposé au client dès que le prestataire a tranché : code machine stable et message affichable.
      * @responseField data.polling_interval_seconds integer Intervalle conseillé avant un nouvel appel si le paiement reste pending.
      */
     public function verify(ParcelPaymentRequest $request, Parcel $parcel, Payment $payment, ParcelPayments $payments, PaymentManager $manager): PaymentResource

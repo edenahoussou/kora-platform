@@ -180,11 +180,14 @@ class ParcelPayments
             $candidate->provider_transaction_id = $transactionId;
         }
 
-        return $this->confirmResponse($payment, $this->providers->resolve($payment->provider)->verify($candidate), $authenticatedEvent);
+        // The transaction is fetched with this payment's own provider id, so a
+        // terminal failure reported here is authoritative even when the echoed
+        // metadata no longer matches (renamed field on the provider side).
+        return $this->confirmResponse($payment, $this->providers->resolve($payment->provider)->verify($candidate), $authenticatedEvent, true);
     }
 
     /** @param array<string, mixed> $authenticatedEvent */
-    public function confirmResponse(Payment $payment, ProviderResponse $response, array $authenticatedEvent = []): Payment
+    public function confirmResponse(Payment $payment, ProviderResponse $response, array $authenticatedEvent = [], bool $authoritative = false): Payment
     {
         if ($response->isPending() || $payment->provider === 'fake') {
             return $this->confirm($payment, $response->status, $response->providerReference, $response->payload);
@@ -207,6 +210,14 @@ class ParcelPayments
             || blank($receipt) || strlen($receipt) > 128) {
             Log::warning('Parcel payment provider verification mismatch', ['payment_uuid' => $payment->uuid, 'provider' => $payment->provider]);
 
+            // A mismatch must never settle a payment, but a terminal failure is
+            // still information the client needs: without it the attempt stays
+            // pending until the expiry job runs, which is what the passenger
+            // saw on staging as an endless "en attente de confirmation".
+            if ($authoritative && $response->status->isTerminal() && $response->status !== PaymentStatus::Confirmed) {
+                return $this->confirm($payment, $response->status, $response->providerReference, $data);
+            }
+
             return $payment->refresh();
         }
 
@@ -214,11 +225,11 @@ class ParcelPayments
     }
 
     /** @param array<string, mixed> $payload */
-    public function confirm(Payment $payment, PaymentStatus $status, ?string $reference, array $payload, ?string $receipt = null): Payment
+    public function confirm(Payment $payment, PaymentStatus $status, ?string $reference, array $payload, ?string $receipt = null, ?string $failureCode = null): Payment
     {
         $charge = ParcelCharge::query()->findOrFail($payment->parcel_charge_id);
 
-        return DB::transaction(function () use ($payment, $charge, $status, $reference, $payload, $receipt): Payment {
+        return DB::transaction(function () use ($payment, $charge, $status, $reference, $payload, $receipt, $failureCode): Payment {
             $parcel = Parcel::query()->lockForUpdate()->findOrFail($charge->parcel_id);
             $charge->refresh();
             $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
@@ -247,9 +258,12 @@ class ParcelPayments
             if ($status === PaymentStatus::Confirmed) {
                 $this->settle($parcel, $charge, $payment, $reference, $payload);
             } elseif ($payment->status === PaymentStatus::Pending) {
+                [$failureCode, $failureMessage] = $this->failureDetail($status, $failureCode);
                 $payment->update([
                     'status' => $status, 'provider_reference' => $reference ?? $payment->provider_reference,
                     'provider_payload' => array_replace($payment->provider_payload ?? [], $payload),
+                    'failure_code' => $failureCode,
+                    'failure_message' => $failureMessage,
                 ]);
                 if ($status->isTerminal()) {
                     $this->release->releaseForPayment($payment->id);
@@ -270,9 +284,32 @@ class ParcelPayments
                     $payment = $this->verify($payment);
                 }
                 if ($payment->status === PaymentStatus::Pending) {
-                    $this->confirm($payment, PaymentStatus::Cancelled, null, ['parcel_payment_expired' => true]);
+                    $this->confirm($payment, PaymentStatus::Cancelled, null, ['parcel_payment_expired' => true], failureCode: 'payment_timeout');
                 }
             });
+    }
+
+    /**
+     * Machine code and message persisted when an attempt turns terminal, so the
+     * client can display a reason instead of polling a payment that cannot move.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function failureDetail(PaymentStatus $status, ?string $override = null): array
+    {
+        $code = $override ?? match ($status) {
+            PaymentStatus::Failed => 'payment_declined',
+            PaymentStatus::Cancelled => 'payment_cancelled',
+            default => null,
+        };
+
+        if ($code === null) {
+            return [null, null];
+        }
+
+        $label = __("parcels.{$code}");
+
+        return [$code, is_string($label) ? $label : null];
     }
 
     private function isPayable(Parcel $parcel, ParcelCharge $charge): bool
