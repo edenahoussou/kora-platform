@@ -75,7 +75,7 @@ class PaymentManager
      *
      * @return array{country: string, countries: array<int, string>, currency: string, methods: array<int, array<string, mixed>>}
      */
-    public function catalog(): array
+    public function catalog(?string $country = null): array
     {
         $mobileMoneyProviders = [];
         $cardProviders = [];
@@ -88,6 +88,7 @@ class PaymentManager
                 'label' => 'MTN MoMo',
                 'enabled' => true,
                 'networks' => $this->networksFor('mtn_momo'),
+                'network_options' => $this->networkOptions('mtn_momo', $country),
                 'countries' => ['BJ'],
                 'requires' => ['phone', 'mobile_money_network'],
                 'interaction' => 'push',
@@ -102,7 +103,8 @@ class PaymentManager
                 'code' => 'fedapay',
                 'label' => 'FedaPay',
                 'enabled' => true,
-                'networks' => $this->networksFor('fedapay'),
+                'networks' => $this->networksFor('fedapay', $country),
+                'network_options' => $this->networkOptions('fedapay', $country),
                 'countries' => $this->countriesFor('fedapay'),
                 'requires' => ['phone', 'mobile_money_network'],
                 'interaction' => 'push_or_redirect',
@@ -120,6 +122,7 @@ class PaymentManager
                 'label' => 'KKiaPay',
                 'enabled' => true,
                 'networks' => $this->networksFor('kkiapay'),
+                'network_options' => $this->networkOptions('kkiapay', $country),
                 'countries' => $kkiapayCountries,
                 'requires' => [],
                 'interaction' => 'sdk_widget',
@@ -225,7 +228,7 @@ class PaymentManager
      * Validate the selected provider/network before creating a local payment.
      * In automated tests the configured fake bindings are intentionally allowed.
      */
-    public function assertAvailable(string $method, string $provider, ?string $network = null): void
+    public function assertAvailable(string $method, string $provider, ?string $network = null, ?string $country = null): void
     {
         if ($method === 'wallet') {
             $walletSettings = app(WalletSettings::class);
@@ -272,14 +275,14 @@ class PaymentManager
 
         // KKiaPay collects the network inside its own widget; it stays optional.
         if ($provider === 'kkiapay') {
-            if ($network !== null && ! in_array($network, $this->networksFor($provider), true)) {
+            if ($network !== null && ! in_array($network, $this->networksFor($provider, $country), true)) {
                 throw ValidationException::withMessages(['mobile_money_network' => 'Sélectionnez un réseau Mobile Money compatible avec ce fournisseur.']);
             }
 
             return;
         }
 
-        if ($network === null || ! in_array($network, $this->networksFor($provider), true)) {
+        if ($network === null || ! in_array($network, $this->networksFor($provider, $country), true)) {
             throw ValidationException::withMessages(['mobile_money_network' => 'Sélectionnez un réseau Mobile Money compatible avec ce fournisseur.']);
         }
     }
@@ -287,7 +290,7 @@ class PaymentManager
     /**
      * @return array<int, string>
      */
-    public function networksFor(string $provider): array
+    public function networksFor(string $provider, ?string $country = null): array
     {
         if ($provider === 'mtn_momo') {
             return [MobileMoneyNetwork::MtnMomo->value];
@@ -308,7 +311,49 @@ class PaymentManager
             ));
         }
 
-        return $provider === 'fedapay' ? MobileMoneyNetwork::values() : [];
+        if ($provider === 'fedapay') {
+            return $this->fedapayNetworks($country);
+        }
+
+        return [];
+    }
+
+    /**
+     * FedaPay is collected per market: only the networks of the corridor
+     * country are offered. Advertising the whole enum made the catalogue
+     * promise networks the collection step rejects with a 422.
+     *
+     * @return array<int, string>
+     */
+    private function fedapayNetworks(?string $country = null): array
+    {
+        $country = strtolower($country ?: app(IntegrationsSettings::class)->fedapayDefaultPhoneCountry);
+
+        return array_values(array_map(
+            fn (MobileMoneyNetwork $network): string => $network->value,
+            array_filter(
+                MobileMoneyNetwork::cases(),
+                fn (MobileMoneyNetwork $network): bool => $network->country() === $country,
+            ),
+        ));
+    }
+
+    /**
+     * Catalogue labels per network so clients never render two identical
+     * "MTN MoMo" rows for different countries.
+     *
+     * @return array<int, array{code: string, label: string, country: string}>
+     */
+    public function networkOptions(string $provider, ?string $country = null): array
+    {
+        return array_values(array_map(
+            fn (string $code): array => [
+                'code' => $code,
+                'label' => MobileMoneyNetwork::from($code)->label(),
+                'country' => strtoupper(MobileMoneyNetwork::from($code)->country()),
+            ],
+            $this->networksFor($provider, $country),
+        ));
     }
 
     public function providerCurrency(string $provider): string

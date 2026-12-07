@@ -402,6 +402,8 @@ class ParcelController extends Controller
      *
      * @responseField data.country string Pays ISO du corridor, qui filtre les prestataires disponibles.
      * @responseField data.currency string Devise ISO des montants.
+     * @responseField data.methods[].providers[].networks array Codes de réseaux Mobile Money réellement encaissables dans le pays du corridor de ce colis.
+     * @responseField data.methods[].providers[].network_options array Catalogue des réseaux : code, libellé serveur (distinct par pays) et pays ISO.
      * @responseField data.methods[].code string Code du moyen : mobile_money, card, wallet.
      * @responseField data.methods[].label string Libellé affichable du moyen de paiement.
      * @responseField data.methods[].enabled boolean Faux si aucun prestataire compatible avec le pays ou si le Wallet est désactivé pour le corridor.
@@ -417,7 +419,7 @@ class ParcelController extends Controller
         $this->access->require($request->user(), 'parcels.customer');
         abort_unless($parcel->sender_user_id === $request->user()->id, 404, __('parcels.not_found'));
         $country = strtoupper((string) $parcel->corridor?->originHub?->agency?->country);
-        $catalog = $manager->catalog();
+        $catalog = $manager->catalog($country);
         $methods = array_map(function (array $method) use ($country, $parcel): array {
             if ($method['code'] === 'wallet') {
                 $method['capabilities']['cash'] = $method['capabilities']['cash'] && $parcel->corridor?->wallet_cash_enabled;

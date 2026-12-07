@@ -100,7 +100,7 @@ class ParcelPayments
                 abort_unless($funding->providerAmount > 0 && in_array($method, [PaymentMethod::MobileMoney, PaymentMethod::Card], true), 422);
                 $country = strtoupper((string) $hub?->agency?->country);
                 $network ??= $provider === 'mtn_momo' ? MobileMoneyNetwork::MtnMomo : null;
-                $this->providers->assertAvailable($method->value, $provider, $network?->value);
+                $this->providers->assertAvailable($method->value, $provider, $network?->value, $country);
                 $networkCountry = $network !== null ? strtoupper($network->country()) : null;
                 $kkiapayUnsupported = $provider === 'kkiapay'
                     && ! in_array($country, app(IntegrationsSettings::class)->kkiapayCountries, true);
