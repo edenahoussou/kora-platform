@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import { CrewAssignmentDialog } from '@/components/departures/crew-assignment-dialog';
 import type { CrewOptions } from '@/components/departures/crew-assignment-dialog';
 import { KoraStatusBadge } from '@/components/kora-status-badge';
@@ -154,6 +155,7 @@ type PageProps = {
     crewOptions: CrewOptions;
     routeDrifted: boolean;
     earlyDepartureMaxMinutes: number;
+    parcelSoute: ParcelSoute | null;
     permissions: {
         canUpdate: boolean;
         canCancel: boolean;
@@ -207,6 +209,29 @@ const BUSINESS_RULE =
     "Le véhicule, l'équipage, le quai et le manifeste doivent être conformes avant le départ.";
 
 type Tab = 'exploitation' | 'passengers' | 'crew' | 'parcels';
+
+/**
+ * Soute d'un départ : capacité déclarée (null tant qu'aucun budget
+ * n'existe), grammes déjà réservés par les colis affectés et reste.
+ */
+type ParcelSoute = {
+    capacity_grams: number | null;
+    reserved_grams: number;
+    remaining_grams: number | null;
+    can_configure: boolean;
+};
+
+function formatKg(grams: number): string {
+    return `${new Intl.NumberFormat('fr-FR', {
+        maximumFractionDigits: 1,
+    }).format(grams / 1000)} kg`;
+}
+
+function xsrfToken(): string {
+    const value = document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '';
+
+    return decodeURIComponent(value);
+}
 
 function formatDate(iso: string | null): string {
     if (!iso) {
@@ -262,6 +287,7 @@ export default function DepartureDetailPage({
     crewOptions,
     routeDrifted,
     earlyDepartureMaxMinutes,
+    parcelSoute,
     permissions,
 }: PageProps) {
     // Statut, chronologie et passagers suivent les changements faits
@@ -283,6 +309,86 @@ export default function DepartureDetailPage({
     const [confirmCloseNoShows, setConfirmCloseNoShows] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [crewDialogOpen, setCrewDialogOpen] = useState(false);
+    // Soute : saisie en kilogrammes, stockée en grammes côté serveur.
+    const [souteKg, setSouteKg] = useState<string>(
+        parcelSoute?.capacity_grams != null
+            ? String(parcelSoute.capacity_grams / 1000)
+            : '',
+    );
+    const [souteSaving, setSouteSaving] = useState(false);
+    const [souteError, setSouteError] = useState<string | null>(null);
+    const [souteSaved, setSouteSaved] = useState(false);
+    // Capacité de soute : arrondie au gramme, jamais sous le réservé.
+    const parsedSouteKg = Number(souteKg.replace(',', '.'));
+    const souteGrams =
+        souteKg.trim() !== '' &&
+        Number.isFinite(parsedSouteKg) &&
+        parsedSouteKg > 0
+            ? Math.round(parsedSouteKg * 1000)
+            : null;
+    const souteCanSubmit =
+        parcelSoute !== null &&
+        !souteSaving &&
+        souteGrams !== null &&
+        souteGrams >= parcelSoute.reserved_grams;
+
+    const submitSoute = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+
+        if (!souteCanSubmit || souteGrams === null) {
+            setSouteError(
+                'Saisissez une capacité en kilogrammes, au moins égale au poids déjà réservé.',
+            );
+
+            return;
+        }
+
+        setSouteSaving(true);
+        setSouteError(null);
+        setSouteSaved(false);
+
+        try {
+            const response = await fetch(
+                `/parcels/data/departures/${departure.uuid}/capacity`,
+                {
+                    method: 'PUT',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-XSRF-TOKEN': xsrfToken(),
+                    },
+                    body: JSON.stringify({ capacity_grams: souteGrams }),
+                },
+            );
+            const body: unknown = await response.json().catch(() => null);
+
+            if (!response.ok) {
+                const message =
+                    body !== null &&
+                    typeof body === 'object' &&
+                    'message' in body &&
+                    typeof body.message === 'string'
+                        ? body.message
+                        : null;
+                setSouteError(
+                    message ?? 'La capacité de soute n’a pas été enregistrée.',
+                );
+
+                return;
+            }
+
+            setSouteSaved(true);
+            router.reload({ only: ['parcelSoute'] });
+        } catch {
+            setSouteError(
+                'Le réseau est instable. La capacité n’a pas été enregistrée.',
+            );
+        } finally {
+            setSouteSaving(false);
+        }
+    };
+
     const canAssignCrew =
         permissions.canUpdate &&
         ['scheduled', 'boarding'].includes(departure.status);
@@ -1464,19 +1570,141 @@ export default function DepartureDetailPage({
                                 </div>
                             </div>
 
-                            <div className="rounded-[1rem] border border-dashed border-border/60 bg-muted/20 p-8 text-center">
-                                <span className="mx-auto grid size-12 place-items-center rounded-[0.9rem] bg-muted text-muted-foreground">
-                                    <Package className="size-5" />
-                                </span>
-                                <h4 className="mt-3 text-sm font-bold text-foreground">
-                                    Module colis — à venir
-                                </h4>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                    Le suivi des colis (référence, destination,
-                                    poids, scan) sera alimenté par le module
-                                    dédié.
-                                </p>
-                            </div>
+                            {parcelSoute === null ? (
+                                <div className="rounded-[1rem] border border-dashed border-border/60 bg-muted/20 p-8 text-center">
+                                    <span className="mx-auto grid size-12 place-items-center rounded-[0.9rem] bg-muted text-muted-foreground">
+                                        <Package className="size-5" />
+                                    </span>
+                                    <h4 className="mt-3 text-sm font-bold text-foreground">
+                                        Soute non accessible
+                                    </h4>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        Votre profil n’a pas accès au périmètre
+                                        Colis de ce départ.
+                                    </p>
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="grid gap-3 sm:grid-cols-3">
+                                        <div className="rounded-[0.9rem] border border-border/60 bg-card p-4">
+                                            <span className="block text-[0.5625rem] font-black tracking-[0.13em] text-muted-foreground uppercase">
+                                                Capacité déclarée
+                                            </span>
+                                            <p className="mt-1 text-lg font-bold text-foreground">
+                                                {parcelSoute.capacity_grams ===
+                                                null
+                                                    ? 'Non configurée'
+                                                    : formatKg(
+                                                          parcelSoute.capacity_grams,
+                                                      )}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-[0.9rem] border border-border/60 bg-card p-4">
+                                            <span className="block text-[0.5625rem] font-black tracking-[0.13em] text-muted-foreground uppercase">
+                                                Réservé
+                                            </span>
+                                            <p className="mt-1 text-lg font-bold text-foreground">
+                                                {formatKg(
+                                                    parcelSoute.reserved_grams,
+                                                )}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-[0.9rem] border border-border/60 bg-card p-4">
+                                            <span className="block text-[0.5625rem] font-black tracking-[0.13em] text-muted-foreground uppercase">
+                                                Reste à affecter
+                                            </span>
+                                            <p className="mt-1 text-lg font-bold text-foreground">
+                                                {parcelSoute.remaining_grams ===
+                                                null
+                                                    ? '—'
+                                                    : formatKg(
+                                                          parcelSoute.remaining_grams,
+                                                      )}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {parcelSoute.capacity_grams === null && (
+                                        <div className="mt-4 rounded-[0.9rem] border border-[var(--digital)]/30 bg-[var(--digital)]/5 p-4">
+                                            <p className="text-xs font-semibold text-foreground">
+                                                Soute non configurée : aucun
+                                                colis ne peut être affecté à ce
+                                                départ tant que la capacité
+                                                n’est pas enregistrée.
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {parcelSoute.can_configure ? (
+                                        <form
+                                            onSubmit={submitSoute}
+                                            className="mt-4 rounded-[1rem] border border-border/60 bg-muted/10 p-5"
+                                        >
+                                            <label
+                                                htmlFor="soute-capacity-kg"
+                                                className="block text-[0.6875rem] font-bold text-foreground"
+                                            >
+                                                Capacité de soute (kg)
+                                            </label>
+                                            <p className="mt-1 text-[0.625rem] text-muted-foreground">
+                                                Enregistrée en grammes côté
+                                                serveur. Minimum :{' '}
+                                                {formatKg(
+                                                    parcelSoute.reserved_grams,
+                                                )}{' '}
+                                                déjà réservés.
+                                            </p>
+                                            <div className="mt-3 flex flex-wrap items-end gap-3">
+                                                <input
+                                                    id="soute-capacity-kg"
+                                                    inputMode="decimal"
+                                                    value={souteKg}
+                                                    onChange={(event) => {
+                                                        setSouteKg(
+                                                            event.target.value,
+                                                        );
+                                                        setSouteSaved(false);
+                                                    }}
+                                                    placeholder="ex. 120"
+                                                    className="w-32 rounded-[0.6rem] border border-border/70 bg-card px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                                                />
+                                                <button
+                                                    type="submit"
+                                                    disabled={!souteCanSubmit}
+                                                    className="rounded-[0.6rem] bg-[var(--digital)] px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                                                >
+                                                    {souteSaving
+                                                        ? 'Enregistrement…'
+                                                        : 'Enregistrer la capacité'}
+                                                </button>
+                                            </div>
+                                            {souteError !== null && (
+                                                <p
+                                                    role="alert"
+                                                    className="mt-2 text-xs font-semibold text-destructive"
+                                                >
+                                                    {souteError}
+                                                </p>
+                                            )}
+                                            {souteSaved && (
+                                                <p
+                                                    role="status"
+                                                    className="mt-2 text-xs font-semibold text-emerald-600"
+                                                >
+                                                    Capacité de soute
+                                                    enregistrée.
+                                                </p>
+                                            )}
+                                        </form>
+                                    ) : (
+                                        <p className="mt-4 text-[0.625rem] text-muted-foreground">
+                                            Capacité en lecture seule : elle se
+                                            règle avant l’embarquement, avec le
+                                            droit « Configurer Colis ».
+                                        </p>
+                                    )}
+                                </>
+                            )}
                         </div>
                     )}
                 </section>

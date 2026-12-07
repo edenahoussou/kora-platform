@@ -9,8 +9,10 @@ use App\Modules\Boarding\Models\SeatReleaseEvent;
 use App\Modules\Booking\Data\ReservationSegmentStatus;
 use App\Modules\Booking\Models\ReservationSegment;
 use App\Modules\Booking\Services\DepartureStopTimeResolver;
+use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\Parcels\Services\ParcelRevenue;
+use App\Modules\Parcels\Services\ParcelTransport;
 use App\Modules\Settings\Settings\OperationsSettings;
 use Illuminate\Support\Facades\Gate;
 
@@ -26,6 +28,7 @@ class DepartureDetailService
         private readonly DepartureOccupancyService $occupancyService,
         private readonly ManifestPassengerSerializer $manifestSerializer,
         private readonly DepartureStopTimeResolver $stopTimeResolver,
+        private readonly ParcelTransport $parcelTransport,
     ) {}
 
     /** @return array<string, mixed> */
@@ -65,6 +68,14 @@ class DepartureDetailService
             'departure' => $this->serializeDeparture($departure),
             'passengers' => $segments->map(fn (ReservationSegment $segment): array => $this->manifestSerializer->row($segment, $ticketsByPassengerId, $canViewTickets, $departure->status))->values(),
             'parcelSummary' => $user->can('parcels.network') ? app(ParcelRevenue::class)->departure($departure) : null,
+            // Soute : lecture pour tout agent Colis, écriture réservée à
+            // parcels.configure et aux départs encore affectables.
+            'parcelSoute' => $user->can('parcels.view')
+                ? $this->parcelTransport->souteSummary($departure) + [
+                    'can_configure' => $user->can('parcels.configure')
+                        && in_array($departure->status, [DepartureStatus::Scheduled, DepartureStatus::Boarding], true),
+                ]
+                : null,
             'boardingSummary' => $this->manifestSerializer->summary($segments, $departure->status),
             'timeline' => $this->buildTimeline($departure),
             'crewOptions' => $this->crewOptions(),
