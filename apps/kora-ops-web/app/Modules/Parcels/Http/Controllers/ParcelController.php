@@ -224,6 +224,7 @@ class ParcelController extends Controller
      * @responseField data.timeline[].kind string Type de jalon public.
      * @responseField data.timeline[].observed_at string Horodatage du jalon.
      * @responseField data.timeline[].city string|null Ville où le jalon a été observé, comme sur le suivi public.
+     * @responseField data.active_payment object|null Tentative de paiement encore en attente sur le devis courant : uuid, status, provider, method, amount, currency, created_at, expires_at. Null si aucune ne bloque un nouveau paiement.
      */
     public function show(Request $request, Parcel $parcel): ParcelResource
     {
@@ -449,7 +450,11 @@ class ParcelController extends Controller
      * @response 200 scenario="Rejeu idempotent : paiement existant renvoyé" {"data":{"uuid":"00000000-0000-4000-8000-000000000020","status":"confirmed","amount":1500,"currency":"XOF","method":"wallet","provider":"wallet","provider_reference":null,"provider_transaction_id":null,"confirmed_at":"2026-11-20T09:30:00+01:00","last_verified_at":null,"next_action":"show_parcel","polling_interval_seconds":10}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
      * @response 404 scenario="Colis ou paiement introuvable" {"message":"Ressource introuvable."}
-     * @response 409 scenario="Montant différent du devis serveur ou paiement déjà en cours" {"message":"Le montant doit correspondre au dernier devis pesé ou un paiement est en cours."}
+     * @response 409 scenario="Montant différent du devis serveur" {"message":"Le montant doit correspondre au dernier devis pesé.","error":{"code":"amount_must_match_quote","message":"Le montant doit correspondre au dernier devis pesé."}}
+     * @response 409 scenario="Tentative déjà en vol" {"message":"Un paiement est déjà en cours pour ce colis.","error":{"code":"payment_in_progress","message":"Un paiement est déjà en cours pour ce colis."}}
+     * @response 409 scenario="Devis plus encaissable" {"message":"Le devis de ce colis ne peut plus être encaissé.","error":{"code":"quote_no_longer_collectible","message":"Le devis de ce colis ne peut plus être encaissé."}}
+     * @response 409 scenario="Aucun devis encaissable" {"message":"Ce colis n’a aucun devis encaissable.","error":{"code":"parcel_no_collectible_quote","message":"Ce colis n’a aucun devis encaissable."}}
+     * @response 409 scenario="Clé d’idempotence réutilisée" {"message":"Cette clé de paiement a déjà été utilisée.","error":{"code":"payment_key_reused","message":"Cette clé de paiement a déjà été utilisée."}}
      * @response 422 scenario="Moyen de paiement refusé ou données invalides" {"message":"Le moyen de paiement cash n’est pas disponible depuis l’application.","errors":{"method":["Le moyen de paiement cash n’est pas disponible depuis l’application."]}}
      * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      *

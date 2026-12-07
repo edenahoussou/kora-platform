@@ -8942,17 +8942,116 @@ paths:
                     type: string
                     example: 'Ressource introuvable.'
         '409':
-          description: 'Montant différent du devis serveur ou paiement déjà en cours'
+          description: ''
           content:
             application/json:
               schema:
-                type: object
-                example:
-                  message: 'Le montant doit correspondre au dernier devis pesé ou un paiement est en cours.'
-                properties:
-                  message:
-                    type: string
-                    example: 'Le montant doit correspondre au dernier devis pesé ou un paiement est en cours.'
+                oneOf:
+                  -
+                    description: 'Montant différent du devis serveur'
+                    type: object
+                    example:
+                      message: 'Le montant doit correspondre au dernier devis pesé.'
+                      error:
+                        code: amount_must_match_quote
+                        message: 'Le montant doit correspondre au dernier devis pesé.'
+                    properties:
+                      message:
+                        type: string
+                        example: 'Le montant doit correspondre au dernier devis pesé.'
+                      error:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            example: amount_must_match_quote
+                          message:
+                            type: string
+                            example: 'Le montant doit correspondre au dernier devis pesé.'
+                  -
+                    description: 'Tentative déjà en vol'
+                    type: object
+                    example:
+                      message: 'Un paiement est déjà en cours pour ce colis.'
+                      error:
+                        code: payment_in_progress
+                        message: 'Un paiement est déjà en cours pour ce colis.'
+                    properties:
+                      message:
+                        type: string
+                        example: 'Un paiement est déjà en cours pour ce colis.'
+                      error:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            example: payment_in_progress
+                          message:
+                            type: string
+                            example: 'Un paiement est déjà en cours pour ce colis.'
+                  -
+                    description: 'Devis plus encaissable'
+                    type: object
+                    example:
+                      message: 'Le devis de ce colis ne peut plus être encaissé.'
+                      error:
+                        code: quote_no_longer_collectible
+                        message: 'Le devis de ce colis ne peut plus être encaissé.'
+                    properties:
+                      message:
+                        type: string
+                        example: 'Le devis de ce colis ne peut plus être encaissé.'
+                      error:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            example: quote_no_longer_collectible
+                          message:
+                            type: string
+                            example: 'Le devis de ce colis ne peut plus être encaissé.'
+                  -
+                    description: 'Aucun devis encaissable'
+                    type: object
+                    example:
+                      message: 'Ce colis n’a aucun devis encaissable.'
+                      error:
+                        code: parcel_no_collectible_quote
+                        message: 'Ce colis n’a aucun devis encaissable.'
+                    properties:
+                      message:
+                        type: string
+                        example: 'Ce colis n’a aucun devis encaissable.'
+                      error:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            example: parcel_no_collectible_quote
+                          message:
+                            type: string
+                            example: 'Ce colis n’a aucun devis encaissable.'
+                  -
+                    description: 'Clé d’idempotence réutilisée'
+                    type: object
+                    example:
+                      message: 'Cette clé de paiement a déjà été utilisée.'
+                      error:
+                        code: payment_key_reused
+                        message: 'Cette clé de paiement a déjà été utilisée.'
+                    properties:
+                      message:
+                        type: string
+                        example: 'Cette clé de paiement a déjà été utilisée.'
+                      error:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            example: payment_key_reused
+                          message:
+                            type: string
+                            example: 'Cette clé de paiement a déjà été utilisée.'
         '422':
           description: 'Moyen de paiement refusé ou données invalides'
           content:

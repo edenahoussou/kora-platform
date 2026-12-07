@@ -9,6 +9,7 @@ use App\Modules\Parcels\Models\ParcelEvent;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Services\ParcelAccess;
 use App\Modules\Parcels\Services\ParcelLabelDocument;
+use App\Modules\Payments\Data\PaymentStatus;
 use App\Modules\Settings\Settings\GeneralSettings;
 use App\Modules\Settings\Settings\OperationsSettings;
 use Illuminate\Http\Request;
@@ -24,6 +25,12 @@ class ParcelResource extends JsonResource
         $returnCharge = in_array($parcel->status, ['return_pending', 'returned'], true);
         $charge = $parcel->charges->first(fn ($charge) => $charge->superseded_at === null && $charge->return_leg === $returnCharge);
         $chargeSettled = $charge?->settled_payment_id !== null;
+        $activePayment = $charge?->relationLoaded('payments')
+            ? $charge->payments
+                ->filter(fn ($payment): bool => $payment->status === PaymentStatus::Pending)
+                ->sortByDesc('id')
+                ->first()
+            : null;
         /** @var User|null $user */
         $user = $request->user();
         $canIntake = $user?->can('parcels.intake') === true;
@@ -180,6 +187,16 @@ class ParcelResource extends JsonResource
                 ?? $departure?->estimated_arrival_at?->copy()->addMinutes($departure->delay_minutes)->toIso8601String(),
             'tracking_updated_at' => $departure?->latestTrackingSession?->last_position_at?->toIso8601String(),
             'incident_open' => $parcel->incidents->contains(fn ($incident) => $incident->resolved_at === null),
+            'active_payment' => $activePayment === null ? null : [
+                'uuid' => $activePayment->uuid,
+                'status' => $activePayment->status->value,
+                'provider' => $activePayment->provider,
+                'method' => $activePayment->method?->value,
+                'amount' => $activePayment->amount,
+                'currency' => $activePayment->currency,
+                'created_at' => $activePayment->created_at?->toIso8601String(),
+                'expires_at' => $activePayment->created_at?->copy()->addMinutes($settings->paymentTimeoutMinutes)->toIso8601String(),
+            ],
             'quote' => $charge === null ? null : [
                 'uuid' => $charge->uuid,
                 'net' => $charge->net,
@@ -241,7 +258,7 @@ class ParcelResource extends JsonResource
      */
     public static function detailRelations(): array
     {
-        return [...self::relations(), 'events.hub.stop'];
+        return [...self::relations(), 'events.hub.stop', 'charges.payments'];
     }
 
     /** @return list<string> */

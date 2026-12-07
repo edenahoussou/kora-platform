@@ -12,6 +12,7 @@ use App\Modules\Cash\Models\CashMovement;
 use App\Modules\Cash\Models\CashSession;
 use App\Modules\IdentityAccess\Data\AgencyStatus;
 use App\Modules\Notifications\Services\OpsNotifier;
+use App\Modules\Parcels\Exceptions\ParcelPaymentException;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelCharge;
 use App\Modules\Payments\Contracts\ProviderResponse;
@@ -68,18 +69,28 @@ class ParcelPayments
             }
 
             $charge = $parcel->charges()->where('return_leg', $parcel->status === 'returned')->whereNull('superseded_at')->latest('id')->first();
-            abort_if($charge === null, 409, __('parcels.parcel_no_collectible_quote'));
+            if ($charge === null) {
+                throw ParcelPaymentException::parcelNoCollectibleQuote();
+            }
             $fingerprint = hash('sha256', json_encode($input, JSON_THROW_ON_ERROR));
             $attempts = Payment::query()->where('parcel_charge_id', $charge->id);
             $existing = (clone $attempts)->where('idempotency_key', $input['idempotency_key'])->first();
             if ($existing !== null) {
-                abort_unless($existing->request_fingerprint === $fingerprint, 409, __('parcels.payment_key_reused'));
+                if ($existing->request_fingerprint !== $fingerprint) {
+                    throw ParcelPaymentException::paymentKeyReused();
+                }
 
                 return $existing;
             }
-            abort_unless($this->isPayable($parcel, $charge), 409, __('parcels.quote_no_longer_collectible'));
-            abort_if($attempts->where('status', PaymentStatus::Pending)->exists(), 409, __('parcels.payment_in_progress'));
-            abort_unless((int) $input['amount'] === (int) $charge->total, 409, __('parcels.amount_must_match_quote'));
+            if (! $this->isPayable($parcel, $charge)) {
+                throw ParcelPaymentException::quoteNoLongerCollectible();
+            }
+            if ($attempts->where('status', PaymentStatus::Pending)->exists()) {
+                throw ParcelPaymentException::paymentInProgress();
+            }
+            if ((int) $input['amount'] !== (int) $charge->total) {
+                throw ParcelPaymentException::amountMustMatchQuote();
+            }
 
             $method = PaymentMethod::from($input['method']);
             $walletAmount = (int) ($input['wallet_amount'] ?? 0);
