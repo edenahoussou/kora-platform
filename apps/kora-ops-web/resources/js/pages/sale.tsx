@@ -580,6 +580,9 @@ export default function SalePage(props: SaleProps) {
                                     className="sale-summary-enter"
                                     departure={null}
                                     passengerCount={passengerCount}
+                                    minimumPassengers={
+                                        groupBookingSettings.minimumPassengers
+                                    }
                                     selectedSeatCodes={[]}
                                     quote={null}
                                     itineraryQuote={itineraryQuote ?? null}

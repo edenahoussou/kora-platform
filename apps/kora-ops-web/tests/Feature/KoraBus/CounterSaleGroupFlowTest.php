@@ -154,6 +154,37 @@ it('marks a 5-passenger quote as group without applying the discount', function 
         );
 });
 
+it('uses the configured minimum passenger count when creating a hold', function (): void {
+    $scenario = groupSaleScenario();
+    GroupBookingSetting::current()->update([
+        'minimum_passengers' => 8,
+        'maximum_passengers' => 53,
+    ]);
+    $context = groupSaleContext($scenario);
+
+    $this->actingAs($scenario['agent'])
+        ->post(route('sale.quote'), $context + ['passenger_count' => 6])
+        ->assertRedirect();
+
+    $quote = ItineraryQuote::query()->latest('id')->firstOrFail();
+    $passengers = collect($scenario['seats'])->take(6)->values()->map(fn (Seat $seat, int $i): array => [
+        'passenger_index' => $i,
+        'seat_assignments' => [
+            ['leg_order' => 1, 'direction' => 'outbound', 'seat_uuid' => $seat->uuid],
+        ],
+    ])->all();
+
+    $this->actingAs($scenario['agent'])
+        ->post(route('sale.hold'), $context + [
+            'itinerary_quote_uuid' => $quote->uuid,
+            'idempotency_key' => (string) Str::uuid(),
+            'passengers' => $passengers,
+        ])
+        ->assertRedirect();
+
+    expect(Reservation::query()->latest('id')->firstOrFail()->purchase_type->value)->toBe('individual');
+});
+
 it('creates a group hold with a company payer and reserves company credit', function (): void {
     $scenario = groupSaleScenario();
     $context = groupSaleContext($scenario);

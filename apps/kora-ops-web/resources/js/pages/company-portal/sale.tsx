@@ -694,6 +694,9 @@ export default function CompanyPortalSalePage(props: Props) {
                                 )}
                             <SaleSummaryCard
                                 passengerCount={passengerCountForReservation}
+                                minimumPassengers={
+                                    groupBookingSettings.minimumPassengers
+                                }
                                 selectedSeatCodes={selectedSeatCodes}
                                 quote={activeQuote}
                                 itineraryQuote={activeQuote}

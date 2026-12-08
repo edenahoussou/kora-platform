@@ -53,6 +53,16 @@ const departure: SaleDeparture = {
     },
 };
 
+const groupBookingSettings = {
+    minimumPassengers: 5,
+    maximumPassengers: 53,
+};
+
+const groupDiscountSettings = {
+    passengerThreshold: 10,
+    percentage: 10,
+};
+
 const quote = (
     passengerCount: number,
     totalAmount: number,
@@ -69,11 +79,11 @@ const quote = (
     dynamicAdjustmentAmount: 0,
     groupDiscount: {
         applied: discountAmount > 0,
-        threshold: discountAmount > 0 ? 10 : null,
-        percentage: discountAmount > 0 ? 10 : 0,
+        threshold: discountAmount > 0 ? groupDiscountSettings.passengerThreshold : null,
+        percentage: discountAmount > 0 ? groupDiscountSettings.percentage : 0,
         amount: discountAmount,
     },
-    isGroup: passengerCount >= 5,
+    isGroup: passengerCount >= groupBookingSettings.minimumPassengers,
     passengerAllocations: Array.from({ length: passengerCount }, () =>
         Math.floor(totalAmount / passengerCount),
     ),
@@ -114,6 +124,7 @@ const meta = {
         departure,
         passengerCount: 1,
         selectedSeatCodes: ['2A'],
+        minimumPassengers: groupBookingSettings.minimumPassengers,
         quote: quote(1, 10000),
         reservation: null,
         processing: false,

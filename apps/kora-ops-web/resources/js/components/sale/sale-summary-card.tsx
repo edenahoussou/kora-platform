@@ -24,6 +24,7 @@ type Props = {
     className?: string;
     departure?: SaleDeparture | null;
     passengerCount: number;
+    minimumPassengers?: number;
     selectedSeatCodes: string[];
     quote: SaleQuote | null;
     itineraryQuote?: SaleItineraryQuote | null;
@@ -50,6 +51,7 @@ type Props = {
 export function SaleSummaryCard({
     className,
     passengerCount,
+    minimumPassengers,
     selectedSeatCodes,
     itineraryQuote,
     selectedItinerary,
@@ -105,7 +107,10 @@ export function SaleSummaryCard({
             itineraryQuote?.currency ??
             selectedItinerary.currency;
         const canQuote = selectedItinerary !== null;
-        const isGroup = itineraryQuote?.isGroup ?? passengerCount >= 5;
+        const isGroup =
+            itineraryQuote?.isGroup ??
+            (minimumPassengers !== undefined &&
+                passengerCount >= minimumPassengers);
         const reservationPromotion = reservation?.promotionDiscount;
         const promotionAmount = reservation
             ? (reservationPromotion?.amount ?? 0)
