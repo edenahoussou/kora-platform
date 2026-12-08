@@ -2,6 +2,7 @@
 
 namespace App\Modules\Booking\Services;
 
+use App\Modules\Booking\Models\GroupBookingSetting;
 use App\Modules\Booking\Models\ReservationSegment;
 use App\Modules\BusNetwork\Actions\FindOrCreatePhysicalStopAction;
 use App\Modules\BusNetwork\Data\StopStatus;
@@ -321,7 +322,7 @@ class ItinerarySearchService
         string $sortDirection = 'asc',
         ?string $serviceClassCode = null,
     ): array {
-        if ($passengerCount < 1 || $passengerCount > 10) {
+        if ($passengerCount < 1 || $passengerCount > GroupBookingSetting::current()->maximum_passengers) {
             return [];
         }
 
@@ -420,7 +421,7 @@ class ItinerarySearchService
         int $passengerCount,
         bool $constrainFirstLegToDate = true,
     ): array {
-        if ($passengerCount < 1 || $passengerCount > 10) {
+        if ($passengerCount < 1 || $passengerCount > GroupBookingSetting::current()->maximum_passengers) {
             return [];
         }
 

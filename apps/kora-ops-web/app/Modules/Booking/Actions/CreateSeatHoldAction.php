@@ -8,6 +8,7 @@ use App\Modules\Booking\Data\ReservationChannel;
 use App\Modules\Booking\Data\ReservationSegmentStatus;
 use App\Modules\Booking\Data\ReservationStatus;
 use App\Modules\Booking\Exceptions\SeatUnavailableException;
+use App\Modules\Booking\Models\GroupBookingSetting;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Booking\Models\ReservationSegment;
 use App\Modules\Booking\Services\DepartureStopTimeResolver;
@@ -174,7 +175,7 @@ class CreateSeatHoldAction
                     'payer_user_id' => $payer->payerUserId,
                     'payer_type' => $payer->type,
                     'company_account_id' => $payer->companyAccount?->getKey(),
-                    'purchase_type' => $expectedPassengerCount >= 5 ? 'group' : 'individual',
+                    'purchase_type' => $expectedPassengerCount >= GroupBookingSetting::current()->minimum_passengers ? 'group' : 'individual',
                     'group_size' => $expectedPassengerCount,
                     'payer_snapshot' => $payer->snapshot,
                     'price_quote_id' => $priceQuote->id,
