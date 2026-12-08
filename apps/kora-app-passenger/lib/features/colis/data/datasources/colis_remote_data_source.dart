@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/env/app_env.dart';
 import '../../../../core/network/api_json.dart';
+import '../../../../core/utils/pdf_response.dart';
 import '../../../payment/data/models/payment_attempt_model.dart';
 import '../../../payment/data/models/payment_catalog_model.dart';
 import '../../../payment/domain/entities/payment_attempt.dart';
@@ -11,6 +14,7 @@ import '../../domain/entities/colis_corridor.dart';
 import '../../domain/entities/colis_document.dart';
 import '../../domain/entities/colis_intake.dart';
 import '../../domain/entities/colis_parcel.dart';
+import '../../domain/entities/colis_pdf.dart';
 import '../../domain/entities/colis_quote.dart';
 import '../../domain/entities/colis_tracking.dart';
 import '../models/colis_corridor_model.dart';
@@ -67,6 +71,8 @@ abstract class ColisRemoteDataSource {
   });
 
   Future<ColisDocument> document(String parcelUuid, {required String kind});
+
+  Future<ColisPdf> documentPdf(String parcelUuid, {required String kind});
 
   Future<String> reportIncident({
     required String parcelUuid,
@@ -327,6 +333,52 @@ class ColisRemoteDataSourceImpl implements ColisRemoteDataSource {
     if (document == null) throw const FormatException('document illisible');
 
     return document;
+  }
+
+  /// `GET parcels/{uuid}/receipt.pdf` et `label.pdf` : le document
+  /// officiel en PDF, octet pour octet.
+  ///
+  /// Le serveur le compose lui-même — montants, mentions fiscales, QR
+  /// de suivi. L'app ne le recompose pas : un reçu dessiné localement
+  /// ne vaudrait rien devant un litige, et divergerait le jour où la
+  /// TVA change.
+  @override
+  Future<ColisPdf> documentPdf(
+    String parcelUuid, {
+    required String kind,
+  }) async {
+    final path = switch (kind) {
+      'label' => ApiConstants.parcelLabelPdf(parcelUuid),
+      'receipt' => ApiConstants.parcelReceiptPdf(parcelUuid),
+      _ => throw ArgumentError.value(kind, 'kind', 'genre sans PDF'),
+    };
+
+    final response = await _dio.get<List<int>>(
+      path,
+      options: Options(
+        // Le flux binaire tel quel : décodé en texte, un PDF est
+        // corrompu.
+        responseType: ResponseType.bytes,
+        // Plus large que le délai commun : le serveur compose le
+        // document à la volée, et un reçu coupé à quinze secondes
+        // serait perdu alors qu'il arrivait.
+        receiveTimeout: const Duration(seconds: 60),
+        headers: const {'Accept': 'application/pdf'},
+      ),
+    );
+
+    final bytes = Uint8List.fromList(response.data ?? const []);
+    if (!PdfResponse.isPdf(bytes)) {
+      throw const FormatException('La réponse n’est pas un PDF.');
+    }
+
+    return ColisPdf(
+      fileName: PdfResponse.safeFileName(
+        PdfResponse.fileNameOf(response.headers.value('content-disposition')),
+        fallback: 'KORA-$kind.pdf',
+      ),
+      bytes: bytes,
+    );
   }
 
   /// `POST parcels/{uuid}/incidents` : ouvre un signalement.

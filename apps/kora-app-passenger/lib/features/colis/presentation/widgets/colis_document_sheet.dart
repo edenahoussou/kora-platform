@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
@@ -20,21 +22,37 @@ import '../../domain/entities/colis_document.dart';
 /// référence, le code fiscal — plutôt que de promettre un fichier qui
 /// n'existe pas.
 class ColisDocumentSheet extends StatelessWidget {
-  const ColisDocumentSheet({required this.document, super.key});
+  const ColisDocumentSheet({
+    required this.document,
+    this.onDownload,
+    super.key,
+  });
 
   final ColisDocument document;
 
-  static Future<void> open(BuildContext context, ColisDocument document) =>
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        backgroundColor: context.koraColors.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (_) => ColisDocumentSheet(document: document),
-      );
+  /// Enregistre le PDF du serveur. `null` quand il n'y en a pas à
+  /// attendre pour ce document.
+  final Future<void> Function()? onDownload;
+
+  static Future<void> open(
+    BuildContext context,
+    ColisDocument document, {
+    Future<void> Function()? onDownload,
+  }) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    // Au-dessus de la coquille : sans cela, le bouton flottant
+    // d'assistance du Scaffold d'onglets recouvre le dernier bouton
+    // de la feuille.
+    useRootNavigator: true,
+    backgroundColor: context.koraColors.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (_) =>
+        ColisDocumentSheet(document: document, onDownload: onDownload),
+  );
 
   Future<void> _copy(BuildContext context, String value) async {
     final confirmation = context.l10n.parcelsReferenceCopied;
@@ -46,7 +64,12 @@ class ColisDocumentSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final koraColors = context.koraColors;
-    final qr = document.qrPayload;
+    // Le QR n'appartient qu'à l'étiquette. Le serveur recopie la même
+    // URL de suivi dans le reçu (`ParcelReceipts::build`), mais un reçu
+    // n'est pas une étiquette : le montrer là laissait croire qu'on
+    // présente sa preuve de paiement au guichet, et il arrivait sur un
+    // écran de suivi où le colis est déjà suivi.
+    final qr = document.kind == 'label' ? document.qrPayload : null;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
@@ -91,7 +114,7 @@ class ColisDocumentSheet extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          // Le QR de l'étiquette porte l'URL de suivi public : scanné
+          // Celui de l'étiquette porte l'URL de suivi public : scanné
           // au guichet comme par le destinataire, il mène au même
           // endroit.
           if (qr != null && qr.isNotEmpty) ...[
@@ -120,6 +143,24 @@ class ColisDocumentSheet extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
+          // Le PDF, quand le serveur en imprime un.
+          //
+          // La feuille n'affichait que les champs du reçu : les
+          // montants se lisaient, mais rien ne repartait avec le
+          // voyageur. Le serveur rend le document depuis MEZ-192
+          // (`receipt.pdf`, `label.pdf`) — on l'enregistre tel quel,
+          // au lieu de le redessiner ici.
+          if (onDownload case final download?) ...[
+            KoraButton(
+              label: document.kind == 'label'
+                  ? l10n.colisLabelPdf
+                  : l10n.colisReceiptPdf,
+              icon: Icons.download_rounded,
+              iconPosition: KoraButtonIconPosition.edges,
+              onPressed: () => unawaited(download()),
+            ),
+            const SizedBox(height: 9),
+          ],
           KoraButton(
             label: l10n.colisCopyReference,
             icon: Icons.copy_rounded,

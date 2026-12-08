@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/utils/pdf_response.dart';
 
 /// Le PDF tel que l'API le rend : ses octets, et le nom qu'elle lui donne.
 class TicketPdfPayload {
@@ -55,41 +56,11 @@ class TicketDocumentRemoteDataSource {
     );
   }
 
-  /// Un PDF commence par `%PDF-`.
-  static bool isPdf(List<int> bytes) =>
-      bytes.length > 4 &&
-      bytes[0] == 0x25 &&
-      bytes[1] == 0x50 &&
-      bytes[2] == 0x44 &&
-      bytes[3] == 0x46 &&
-      bytes[4] == 0x2D;
+  /// Un PDF commence par `%PDF-`. Voir [PdfResponse.isPdf], partagé
+  /// avec le téléchargement des reçus Colis.
+  static bool isPdf(List<int> bytes) => PdfResponse.isPdf(bytes);
 
-  /// Le nom de fichier d'un en-tête `Content-Disposition`.
-  ///
-  /// `filename*=UTF-8''…` (RFC 5987) l'emporte quand il est présent : c'est
-  /// lui qui porte les accents. `filename="…"` sert de repli.
-  static String? fileNameOf(String? header) {
-    if (header == null || header.isEmpty) return null;
-
-    final extended = RegExp(
-      r"filename\*\s*=\s*[^']*'[^']*'([^;]+)",
-      caseSensitive: false,
-    ).firstMatch(header);
-    if (extended != null) {
-      try {
-        final decoded = Uri.decodeComponent(extended.group(1)!.trim());
-        if (decoded.isNotEmpty) return decoded;
-      } on ArgumentError {
-        // Encodage invalide : on retombe sur `filename=`.
-      }
-    }
-
-    final plain = RegExp(
-      r'filename\s*=\s*("([^"]*)"|[^;]+)',
-      caseSensitive: false,
-    ).firstMatch(header);
-    final value = (plain?.group(2) ?? plain?.group(1))?.trim();
-
-    return value == null || value.isEmpty ? null : value;
-  }
+  /// Le nom de fichier d'un en-tête `Content-Disposition`. Voir
+  /// [PdfResponse.fileNameOf].
+  static String? fileNameOf(String? header) => PdfResponse.fileNameOf(header);
 }

@@ -5,7 +5,7 @@ import '../../domain/entities/colis_parcel.dart';
 import '../../domain/repositories/colis_repository.dart';
 
 /// Où en est la relecture du dossier au serveur.
-enum ColisParcelStatus { idle, loading, loaded, failed }
+enum ColisParcelStatus { idle, loading, cancelling, loaded, failed }
 
 class ColisParcelState extends Equatable {
   const ColisParcelState({
@@ -24,7 +24,12 @@ class ColisParcelState extends Equatable {
   final String? message;
 
   bool get isLoading => status == ColisParcelStatus.loading;
+  bool get isCancelling => status == ColisParcelStatus.cancelling;
   bool get hasFailed => status == ColisParcelStatus.failed;
+
+  /// L'envoi relu peut-il encore être abandonné ? Faux tant que rien
+  /// n'a été lu : on n'offre pas un geste sur un dossier inconnu.
+  bool get canCancel => parcel?.canCancel == true;
 
   /// Le guichet a-t-il pesé ?
   ///
@@ -58,6 +63,48 @@ class ColisParcelCubit extends Cubit<ColisParcelState> {
     );
 
     final result = await _repository.parcel(uuid);
+
+    return result.fold(
+      (failure) {
+        emit(
+          ColisParcelState(
+            status: ColisParcelStatus.failed,
+            parcel: state.parcel,
+            message: failure.message,
+          ),
+        );
+
+        return null;
+      },
+      (parcel) {
+        emit(
+          ColisParcelState(status: ColisParcelStatus.loaded, parcel: parcel),
+        );
+
+        return parcel;
+      },
+    );
+  }
+
+  /// Abandonne l'envoi [uuid], et rend le dossier fermé — ou `null` si
+  /// le serveur a refusé.
+  ///
+  /// Le serveur est seul juge : il n'accepte que `preregistered` et
+  /// `weighed`, et répond 409 dès que le colis est payé, affecté ou
+  /// remis. L'app masque le geste là où il échouerait, mais ne
+  /// présume jamais du résultat — entre l'affichage et la pression,
+  /// le guichet a pu encaisser.
+  Future<ColisParcel?> cancel(String uuid) async {
+    if (state.isCancelling) return null;
+
+    emit(
+      ColisParcelState(
+        status: ColisParcelStatus.cancelling,
+        parcel: state.parcel,
+      ),
+    );
+
+    final result = await _repository.cancel(uuid);
 
     return result.fold(
       (failure) {

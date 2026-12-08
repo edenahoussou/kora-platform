@@ -11,6 +11,7 @@ class ColisCheckoutArgs {
     required this.gatewayId,
     required this.due,
     this.walletApplied = 0,
+    this.networks = const [],
     this.network,
     this.payerLabel,
     this.payerPhone,
@@ -25,6 +26,15 @@ class ColisCheckoutArgs {
 
   /// Ce que le solde KORA a déjà couvert — rappelé sur le reçu.
   final int walletApplied;
+
+  /// Les réseaux Mobile Money que l'encaisseur retenu sait débiter, tels
+  /// que le serveur les annonce dans son catalogue.
+  ///
+  /// C'est ce qui dit s'il reste quelque chose à choisir : FedaPay en
+  /// sert trois, « MTN MoMo » n'en sert qu'un — et un encaisseur qui
+  /// n'en annonce qu'un ne laisse rien à trancher à l'écran suivant.
+  /// Vide sur un lien profond, ouvert sans ce catalogue.
+  final List<String> networks;
 
   /// Le réseau Mobile Money choisi (`mtn_momo`), quand c'est l'app qui
   /// le demande. KKiaPay le recueille lui-même : il reste nul.
@@ -56,6 +66,7 @@ class ColisCheckoutArgs {
     gatewayId: gatewayId,
     due: due,
     walletApplied: walletApplied,
+    networks: networks,
     network: network ?? this.network,
     payerLabel: payerLabel ?? this.payerLabel,
     payerPhone: payerPhone ?? this.payerPhone,

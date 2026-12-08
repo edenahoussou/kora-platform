@@ -423,8 +423,6 @@ class AppLocalization {
 
   String get colisRouteUnservedTitle => translate('colis_route_unserved_title');
   String get colisRouteUnservedText => translate('colis_route_unserved_text');
-  String get colisAutoAssignTitle => translate('colis_auto_assign_title');
-  String get colisAutoAssignText => translate('colis_auto_assign_text');
   String get colisStepContent => translate('colis_step_content');
   String get colisContentTitle => translate('colis_content_title');
   String get colisContentSubtitle => translate('colis_content_subtitle');
@@ -481,7 +479,6 @@ class AppLocalization {
   String get colisSummaryTitle => translate('colis_summary_title');
   String get colisSummarySubtitle => translate('colis_summary_subtitle');
   String get colisSummaryCta => translate('colis_summary_cta');
-  String get colisSummaryHint => translate('colis_summary_hint');
   String get colisCorridorTitle => translate('colis_corridor_title');
   String get colisServiceLine => translate('colis_service_line');
   String get colisContentCardTitle => translate('colis_content_card_title');
@@ -673,11 +670,18 @@ class AppLocalization {
   String colisTomorrowAt(String time) =>
       _withArgs('colis_tomorrow_at', {'time': time});
   String get colisTrackCta => translate('colis_track_cta');
-  /// Le libellé du téléchargement, gardé pour le jour où l'API client
-  /// rendra un PDF (MEZ-192). Tant qu'elle ne rend que les champs du
-  /// reçu, l'écran annonce ce qu'il fait vraiment : [colisReceiptView].
-  String get colisReceiptDownload => translate('colis_receipt_download');
-  String get colisReceiptView => translate('colis_receipt_view');
+
+  /// Le téléchargement du document officiel.
+  ///
+  /// Le serveur rend bien un PDF depuis MEZ-192 — `receipt.pdf` et
+  /// `label.pdf`. Les deux libellés d'avant (« Télécharger le reçu et
+  /// l'étiquette QR », « Voir le reçu et l'étiquette QR ») promettaient
+  /// les deux documents en un seul geste, alors que chacun a
+  /// maintenant le sien.
+  String get colisReceiptPdf => translate('colis_receipt_pdf');
+  String get colisReceiptSaved => translate('colis_receipt_saved');
+  String get colisLabelPdf => translate('colis_label_pdf');
+  String get colisLabelSaved => translate('colis_label_saved');
   String get colisPaidTitle => translate('colis_paid_title');
   String get colisPaidText => translate('colis_paid_text');
   String get colisRefShort => translate('colis_ref_short');
@@ -751,6 +755,7 @@ class AppLocalization {
     'assigned' => translate('colis_state_assigned'),
     'loaded' => translate('colis_state_loaded'),
     'in_transit' => translate('colis_state_in_transit'),
+    'unloaded' => translate('colis_state_unloaded'),
     'arrived' => translate('colis_state_arrived'),
     'available' => translate('colis_state_available'),
     'withdrawn' => translate('colis_state_withdrawn'),
@@ -760,6 +765,8 @@ class AppLocalization {
     'return_transit' => translate('colis_state_return_transit'),
     'return_arrived' => translate('colis_state_return_arrived'),
     'returned' => translate('colis_state_returned'),
+    'return_handed_over' => translate('colis_state_return_handed_over'),
+    'expired' => translate('colis_state_expired'),
     'incident' => translate('colis_state_incident'),
     _ => translate('colis_state_unknown'),
   };
@@ -783,6 +790,7 @@ class AppLocalization {
   /// La liste des envois : vide, ou illisible.
   String get colisNoShipmentTitle => translate('colis_no_shipment_title');
   String get colisNoShipmentText => translate('colis_no_shipment_text');
+  String get colisShipmentsLoading => translate('colis_shipments_loading');
   String get colisShipmentsFailedTitle =>
       translate('colis_shipments_failed_title');
   String get colisShipmentsFailedText =>
@@ -791,6 +799,20 @@ class AppLocalization {
   /// Les documents que le serveur rend : l'étiquette et le reçu.
   String get colisLabelTitle => translate('colis_label_title');
   String get colisReceiptTitle => translate('colis_receipt_title');
+  String get colisResumePayment => translate('colis_resume_payment');
+
+  /// Les sous-titres des actions du dossier, dans leur bloc unique.
+  String get colisActionPayHint => translate('colis_action_pay_hint');
+
+  String get colisActionLabelHint => translate('colis_action_label_hint');
+
+  String get colisActionReceiptHint => translate('colis_action_receipt_hint');
+
+  String get colisActionShareHint => translate('colis_action_share_hint');
+
+  /// Le surtitre de la vignette d'opérateur, quand l'encaisseur retenu
+  /// n'en sert qu'un et qu'il n'y a donc rien à choisir.
+  String get colisMomoOperatorFixed => translate('colis_momo_operator_fixed');
   String get colisCopyReference => translate('colis_copy_reference');
   String get colisDocumentFailed => translate('colis_document_failed');
 
@@ -815,6 +837,15 @@ class AppLocalization {
   String colisCheckpoint(String place) =>
       _withArgs('colis_checkpoint', {'place': place});
   String get colisNoIncident => translate('colis_no_incident');
+
+  /// « Étape 3 sur 8 » : où l'on en est du parcours.
+  String colisMilestoneStep(int step, int total) => translate(
+    'colis_milestone_step',
+  ).replaceAll('{step}', '$step').replaceAll('{total}', '$total');
+
+  /// Le dernier hub où le colis a été pointé.
+  String get colisLastCheckpoint => translate('colis_last_checkpoint');
+
   String get colisMilestonesSource => translate('colis_milestones_source');
   String get colisRecipientSection => translate('colis_recipient_section');
   String get colisDeliveryProtocol => translate('colis_delivery_protocol');
@@ -863,10 +894,8 @@ class AppLocalization {
   String get colisLinkCopied => translate('colis_link_copied');
   String get colisCopyLink => translate('colis_copy_link');
   String get colisShareNow => translate('colis_share_now');
-  String colisShareMessage(String reference, String link) => _withArgs(
-    'colis_share_message',
-    {'reference': reference, 'link': link},
-  );
+  String colisShareMessage(String reference, String link) =>
+      _withArgs('colis_share_message', {'reference': reference, 'link': link});
   String colisShareSubject(String reference) =>
       _withArgs('colis_share_subject', {'reference': reference});
   String get colisShareSent => translate('colis_share_sent');
@@ -911,13 +940,34 @@ class AppLocalization {
   String get colisGuaranteeText => translate('colis_guarantee_text');
   String get colisIncidentSend => translate('colis_incident_send');
   String get colisIncidentSent => translate('colis_incident_sent');
-  String get colisClaimSample => translate('colis_claim_sample');
   String get colisClaimOpened => translate('colis_claim_opened');
   String get colisClaimsSupport => translate('colis_claims_support');
   String colisClaimOpenedText(String corridor) =>
       _withArgs('colis_claim_opened_text', {'corridor': corridor});
   String colisClaimContact(String name) =>
       _withArgs('colis_claim_contact', {'name': name});
+
+  /// Le dossier ouvert par le serveur, et son échec.
+  ///
+  /// Le numéro vient de l'API : l'app n'en compose plus, un `#INC-…`
+  /// fabriqué localement ne désignait rien chez personne.
+  String get colisClaimReference => translate('colis_claim_reference');
+  String get colisClaimCopied => translate('colis_claim_copied');
+  String get colisIncidentFailed => translate('colis_incident_failed');
+  String get colisIncidentNoParcelTitle =>
+      translate('colis_incident_no_parcel_title');
+  String get colisIncidentNoParcelText =>
+      translate('colis_incident_no_parcel_text');
+
+  /// L'abandon d'un envoi que le guichet n'a pas encore encaissé.
+  String get colisCancelAction => translate('colis_cancel_action');
+  String get colisCancelHint => translate('colis_cancel_hint');
+  String get colisCancelTitle => translate('colis_cancel_title');
+  String get colisCancelText => translate('colis_cancel_text');
+  String get colisCancelKeep => translate('colis_cancel_keep');
+  String get colisCancelConfirm => translate('colis_cancel_confirm');
+  String get colisCancelDone => translate('colis_cancel_done');
+  String get colisCancelFailed => translate('colis_cancel_failed');
   String get colisTrackingTitle => translate('colis_tracking_title');
   String get colisDeparture => translate('colis_departure');
   String get colisArrival => translate('colis_arrival');
@@ -1578,9 +1628,6 @@ class AppLocalization {
       _withArgs('home_passengers_group', {'min': min, 'max': max});
   String homePassengersGroupApplies(int min) =>
       _withArgs('home_passengers_group_applies', {'min': min});
-  String get homePassengersBusinessPayer =>
-      translate('home_passengers_business_payer');
-  String get homePassengersBusiness => translate('home_passengers_business');
   String homePassengersConfirm(int count) => _withArgs(
     count > 1 ? 'home_passengers_confirm_plural' : 'home_passengers_confirm',
     {'count': count},

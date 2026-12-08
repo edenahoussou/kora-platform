@@ -9,16 +9,21 @@ import '../../../../core/di/injector.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
+import '../../../../core/widgets/screen_header.dart';
 import '../../domain/entities/colis_parcel.dart';
 import '../../domain/entities/colis_tracking.dart';
 import '../bloc/colis_document_cubit.dart';
+import '../bloc/colis_draft_cubit.dart';
 import '../bloc/colis_parcel_cubit.dart';
 import '../bloc/colis_share_cubit.dart';
 import '../bloc/colis_tracking_cubit.dart';
+import '../pdf/colis_pdf_actions.dart';
+import '../widgets/colis_cancel_action.dart';
 import '../widgets/colis_document_sheet.dart';
 import '../widgets/colis_server_tracking.dart';
 import '../widgets/colis_share_sheet.dart';
 import '../widgets/colis_surface.dart';
+import 'colis_incident_page.dart';
 
 /// Ce que l'écran de suivi reçoit de l'écran d'où l'on vient.
 ///
@@ -159,7 +164,45 @@ class _TrackingBodyState extends State<_TrackingBody> {
       return;
     }
 
-    await ColisDocumentSheet.open(context, document);
+    await ColisDocumentSheet.open(
+      context,
+      document,
+      onDownload: () => _savePdf(uuid, kind),
+    );
+  }
+
+  /// Enregistre le PDF du serveur là où le voyageur choisit.
+  ///
+  /// Le reçu ne se lisait qu'à l'écran : la feuille affichait les
+  /// montants, et il n'en restait rien une fois refermée. Le serveur
+  /// imprime le document — c'est lui qu'on remet, sans le redessiner.
+  Future<void> _savePdf(String parcelUuid, String kind) async {
+    final l10n = context.l10n;
+    final documents = context.read<ColisDocumentCubit>();
+    final pdf = await documents.pdf(parcelUuid, kind: kind);
+
+    if (!mounted) return;
+
+    if (pdf == null) {
+      KoraToaster.show(
+        context,
+        documents.state.message ?? l10n.colisDocumentFailed,
+      );
+
+      return;
+    }
+
+    // `false` quand le sélecteur est refermé sans rien enregistrer :
+    // le voyageur a changé d'avis, ce n'est pas un échec à annoncer.
+    final saved = await ColisPdfActions.save(pdf);
+    if (!mounted || !saved) return;
+
+    KoraToaster.show(
+      context,
+      kind == ColisDocumentCubit.label
+          ? l10n.colisLabelSaved
+          : l10n.colisReceiptSaved,
+    );
   }
 
   /// Émet le lien de suivi révocable, puis ouvre la feuille de partage.
@@ -183,6 +226,23 @@ class _TrackingBodyState extends State<_TrackingBody> {
     await sheet;
   }
 
+  /// Abandonne l'envoi, après confirmation, puis quitte l'écran : le
+  /// suivi d'un dossier fermé n'a plus rien à montrer.
+  Future<void> _cancel() async {
+    final uuid = widget.parcelUuid;
+    if (uuid == null) return;
+
+    final cancelled = await confirmColisCancel(
+      context,
+      parcels: context.read<ColisParcelCubit>(),
+      parcelUuid: uuid,
+    );
+
+    if (!cancelled || !mounted) return;
+
+    context.go('/colis');
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -198,7 +258,11 @@ class _TrackingBodyState extends State<_TrackingBody> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _TrackingHeader(),
+              ScreenHeader(
+                eyebrow: l10n.colisShipmentsEyebrow,
+                title: l10n.colisTrackingTitle,
+                action: const _SessionPill(),
+              ),
               Expanded(
                 child: served == null
                     ? _Pending(
@@ -216,7 +280,9 @@ class _TrackingBodyState extends State<_TrackingBody> {
                         onRefresh: _refresh,
                         child: ColisServerTracking(
                           tracking: served,
+                          parcel: parcel,
                           readAt: state.readAt,
+                          onRefresh: () => unawaited(_refresh()),
                           footer: _Actions(
                             parcelUuid: widget.parcelUuid,
                             parcel: parcel,
@@ -226,8 +292,21 @@ class _TrackingBodyState extends State<_TrackingBody> {
                             onReceipt: () => unawaited(
                               _openDocument(ColisDocumentCubit.receipt),
                             ),
-                            onShare: () =>
-                                unawaited(_share(served.reference)),
+                            onShare: () => unawaited(_share(served.reference)),
+                            onCancel: () => unawaited(_cancel()),
+                            // Le dossier part sur l'UUID : le serveur
+                            // n'ouvre un incident que sur un colis du
+                            // compte, et refuse (409) celui qui n'a
+                            // pas encore de référence logistique.
+                            onReport: parcel == null
+                                ? null
+                                : () => context.push(
+                                    AppRouter.colisIncidentPath,
+                                    extra: ColisIncidentArgs(
+                                      parcelUuid: parcel.uuid,
+                                      parcel: parcel,
+                                    ),
+                                  ),
                           ),
                         ),
                       ),
@@ -326,6 +405,8 @@ class _Actions extends StatelessWidget {
     required this.onLabel,
     required this.onReceipt,
     required this.onShare,
+    required this.onCancel,
+    required this.onReport,
   });
 
   final String? parcelUuid;
@@ -338,123 +419,214 @@ class _Actions extends StatelessWidget {
   final VoidCallback onReceipt;
   final VoidCallback onShare;
 
+  /// Abandonne l'envoi. N'est offert que tant que le serveur
+  /// l'accepte — c'est-à-dire avant l'encaissement.
+  final VoidCallback onCancel;
+
+  /// Ouvre le signalement d'incident, dossier en main. Nul tant que le
+  /// détail du colis n'a pas été lu : sans lui, rien à signaler.
+  final VoidCallback? onReport;
+
+  /// Reprend le règlement d'un colis pesé mais pas encore réglé.
+  ///
+  /// Le devis se lisait au sortir du guichet, et nulle part ailleurs :
+  /// qui fermait l'app à ce moment-là ne pouvait plus payer son colis
+  /// depuis le téléphone — le brouillon, lui, ne survit pas. Le dossier
+  /// du serveur suffit à le reconstruire, et c'est lui qu'on reprend.
+  void _resume(BuildContext context, ColisParcel parcel) {
+    getIt<ColisDraftCubit>().resume(parcel);
+    unawaited(context.push(AppRouter.colisQuotePath));
+  }
+
   @override
   Widget build(BuildContext context) {
     if (parcelUuid == null) return const SizedBox.shrink();
 
     final l10n = context.l10n;
+    final held = parcel;
+
+    final owes = held != null && held.isWeighed && held.quote != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (parcel?.recipientName case final recipient?) ...[
-          const SizedBox(height: AppSpacing.sm),
-          ColisNote(
-            icon: Icons.person_outline_rounded,
-            title: l10n.colisDesignatedRecipient,
-            message: recipient,
-          ),
-        ],
         const SizedBox(height: AppSpacing.sm),
-        KoraButton(
-          label: l10n.colisShowLabel,
-          icon: Icons.qr_code_2_rounded,
-          onPressed: onLabel,
+        // Un seul bloc, comme le détail d'un billet : quatre boutons
+        // pleine largeur empilés pesaient tous le même poids et
+        // repoussaient l'assistance hors de l'écran. En liste, on lit
+        // d'un coup ce que le dossier permet, et chaque ligne dit ce
+        // qu'elle fait.
+        KoraMenuList(
+          items: [
+            // Pesé, chiffré, pas encore réglé : c'est la seule chose à
+            // faire sur cet écran, et elle passe donc en tête.
+            if (owes)
+              KoraMenuItem(
+                icon: Icons.lock_outline_rounded,
+                title: l10n.colisResumePayment,
+                subtitle: l10n.colisActionPayHint,
+                onTap: () => _resume(context, held),
+              ),
+            KoraMenuItem(
+              icon: Icons.qr_code_2_rounded,
+              title: l10n.colisShowLabel,
+              subtitle: l10n.colisActionLabelHint,
+              onTap: onLabel,
+            ),
+            // Le reçu naît avec la référence, c'est-à-dire au paiement.
+            if (parcel?.reference != null)
+              KoraMenuItem(
+                icon: Icons.receipt_long_outlined,
+                title: l10n.colisReceiptTitle,
+                subtitle: l10n.colisActionReceiptHint,
+                onTap: onReceipt,
+              ),
+            KoraMenuItem(
+              icon: Icons.share_outlined,
+              title: l10n.colisShareTracking,
+              subtitle: l10n.colisActionShareHint,
+              onTap: onShare,
+            ),
+            // Dernier de la liste, et seulement tant qu'il aboutit :
+            // le serveur ferme la porte dès l'encaissement.
+            if (held?.canCancel == true)
+              KoraMenuItem(
+                icon: Icons.cancel_outlined,
+                title: l10n.colisCancelAction,
+                subtitle: l10n.colisCancelHint,
+                onTap: onCancel,
+              ),
+          ],
         ),
-        // Le reçu naît avec la référence, c'est-à-dire au paiement.
-        if (parcel?.reference != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          KoraButton(
-            label: l10n.colisReceiptTitle,
-            icon: Icons.receipt_long_outlined,
-            variant: KoraButtonVariant.secondary,
-            onPressed: onReceipt,
-          ),
-        ],
         const SizedBox(height: AppSpacing.sm),
-        KoraButton(
-          label: l10n.colisShareTracking,
-          variant: KoraButtonVariant.secondary,
-          icon: Icons.share_outlined,
-          onPressed: onShare,
-        ),
+        // Le signalement veut une référence logistique : avant le
+        // paiement, la cellule litiges n'a pas de dossier à ouvrir.
+        if (onReport case final report? when held?.canReportIncident == true)
+          _SupportCard(line: held?.lineName, onReport: report),
         const SizedBox(height: AppSpacing.lg),
       ],
     );
   }
 }
 
-/// L'en-tête : le retour nommé, et la pastille de session.
+/// L'assistance de la ligne, et la porte du litige.
 ///
-/// Pas de grand titre : l'écran s'ouvre par-dessus la liste des envois,
-/// et c'est son nom qu'on remet sous les yeux pour savoir où l'on
-/// retombera en revenant.
-class _TrackingHeader extends StatelessWidget {
-  const _TrackingHeader();
+/// Un colis qui n'avance plus se signale depuis l'écran où on l'a
+/// constaté : renvoyer vers un menu d'aide générique obligeait à
+/// redonner la référence qu'on avait sous les yeux.
+class _SupportCard extends StatelessWidget {
+  const _SupportCard({required this.line, required this.onReport});
+
+  /// La ligne qui porte le colis, quand le serveur la nomme.
+  final String? line;
+
+  final VoidCallback onReport;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final koraColors = context.koraColors;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: koraColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        boxShadow: kColisCardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          InkWell(
-            onTap: () => context.pop(),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Icon(
-                Icons.arrow_back_rounded,
-                size: 20,
-                color: context.koraTitleColor,
+          Text(
+            line == null
+                ? l10n.colisClaimsSupport
+                : l10n.colisLineSupport(line!),
+            style: TextStyle(
+              color: context.koraTitleColor,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            l10n.colisConvoyDesk,
+            style: AppTextStyles.caption(koraColors.textMuted),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: InkWell(
+              onTap: onReport,
+              borderRadius: BorderRadius.circular(AppRadius.base),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.report_problem_outlined,
+                      size: 17,
+                      color: AppColors.danger,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Flexible(
+                      child: Text(
+                        l10n.colisReportIncident,
+                        style: const TextStyle(
+                          color: AppColors.danger,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              l10n.colisShipmentsTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: context.koraTitleColor,
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          // La pastille de session : une puce verte et un mot, posés
-          // sur le fond plutôt que dans une carte.
+        ],
+      ),
+    );
+  }
+}
+
+/// La pastille de session, posée à droite de l'en-tête.
+///
+/// Elle dit que la lecture se fait sur une session authentifiée — ce
+/// qui explique pourquoi cet écran montre le destinataire et le reçu là
+/// où un lien partagé ne montre que l'acheminement.
+class _SessionPill extends StatelessWidget {
+  const _SessionPill();
+
+  @override
+  Widget build(BuildContext context) {
+    final koraColors = context.koraColors;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: koraColors.background,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: koraColors.background,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
+            width: 6,
+            height: 6,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.success,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.success,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  l10n.colisSecureSession,
-                  style: TextStyle(
-                    color: koraColors.textMuted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
+          ),
+          const SizedBox(width: 6),
+          Text(
+            context.l10n.colisSecureSession,
+            style: TextStyle(
+              color: koraColors.textMuted,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],

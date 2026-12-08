@@ -113,7 +113,10 @@ class _SummaryBody extends StatelessWidget {
           subtitle: l10n.colisSummarySubtitle,
           footer: ColisStepFooter(
             label: l10n.colisSummaryCta,
-            hint: l10n.colisSummaryHint,
+            // Pas de mention sous le bouton : l'encart « Tarif
+            // provisoire » juste au-dessus dit déjà qu'aucun paiement
+            // n'est demandé à cette étape, et le redire une ligne plus
+            // bas n'ajoutait rien.
             // Grisé le temps de l'aller-retour : un second appui
             // n'ouvrirait pas un second dossier — la clé d'idempotence
             // y veille — mais il n'y a rien à gagner à l'autoriser.

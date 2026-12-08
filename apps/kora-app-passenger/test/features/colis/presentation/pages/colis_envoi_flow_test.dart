@@ -21,6 +21,7 @@ import 'package:kora_app_passenger/features/colis/domain/entities/colis_corridor
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_document.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_intake.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_parcel.dart';
+import 'package:kora_app_passenger/features/colis/domain/entities/colis_pdf.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_quote.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_tracking.dart';
 import 'package:kora_app_passenger/features/colis/domain/repositories/colis_repository.dart';
@@ -139,6 +140,12 @@ class _ColisNetwork implements ColisRepository {
     required String parcelUuid,
     required String paymentUuid,
     String? transactionId,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Either<Failure, ColisPdf>> documentPdf(
+    String parcelUuid, {
+    required String kind,
   }) => throw UnimplementedError();
 
   @override

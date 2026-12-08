@@ -296,6 +296,15 @@ class ColisDraft extends Equatable {
     String? paymentKey,
     String? parcelUuid,
     String? paymentUuid,
+
+    /// Oublie la tentative de règlement retenue, au lieu de la garder.
+    ///
+    /// `copyWith` ne sait pas effacer : passer `paymentUuid: null`
+    /// conserve l'ancienne valeur. Reprendre un dossier depuis le suivi
+    /// traînait donc l'identifiant du paiement du colis précédent, et
+    /// l'écran d'attente serait allé relire une tentative qui ne
+    /// concernait pas ce colis-là.
+    bool forgetPayment = false,
     String? reference,
     bool? editing,
     bool? certified,
@@ -322,7 +331,7 @@ class ColisDraft extends Equatable {
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
       paymentKey: paymentKey ?? this.paymentKey,
       parcelUuid: parcelUuid ?? this.parcelUuid,
-      paymentUuid: paymentUuid ?? this.paymentUuid,
+      paymentUuid: forgetPayment ? null : (paymentUuid ?? this.paymentUuid),
       reference: reference ?? this.reference,
       editing: editing ?? this.editing,
       certified: certified ?? this.certified,
@@ -490,6 +499,20 @@ class ColisDraftCubit extends Cubit<ColisDraft> {
     return key;
   }
 
+  /// Repart sur une clé neuve, la précédente ayant vécu.
+  ///
+  /// Le serveur ne consomme une clé qu'une fois : rejouer celle d'une
+  /// tentative refusée fait refuser la suivante — « cette clé de
+  /// paiement a déjà été utilisée » —, et le payeur reste bloqué sur
+  /// une passerelle qui ne veut plus rien encaisser. Une clé vaut pour
+  /// une tentative, pas pour un dossier.
+  String renewPaymentKey() {
+    final key = idempotencyKey();
+    emit(state.copyWith(paymentKey: key));
+
+    return key;
+  }
+
   /// Retient le paiement ouvert, pour pouvoir le relire ensuite.
   void rememberPayment(String uuid) => emit(state.copyWith(paymentUuid: uuid));
 
@@ -513,11 +536,44 @@ class ColisDraftCubit extends Cubit<ColisDraft> {
           ? ColisDraftStage.weighed
           : ColisDraftStage.preregistered,
       parcelUuid: parcel.uuid,
+      // La tentative retenue appartenait au dossier précédent : la
+      // garder ferait relire un paiement étranger à ce colis-ci.
+      forgetPayment: true,
       certifiedWeightKg: parcel.isWeighed ? parcel.weightGrams / 1000 : null,
       settledQuote: parcel.quote,
       reference: parcel.reference,
+      // Les deux guichets viennent du dossier, et non de ce qui
+      // traînait en mémoire : repris depuis le suivi, après un
+      // redémarrage, le brouillon est vide, et le devis affichait
+      // alors un axe sans villes.
+      originHubRef: _hubOf(parcel.depositHubName, parcel.depositHubCity),
+      destinationHubRef: _hubOf(
+        parcel.destinationHubName,
+        parcel.destinationHubCity,
+      ),
     ),
   );
+
+  /// Le guichet tel que le dossier le nomme.
+  ///
+  /// Le détail d'un colis ne porte que le nom et la ville — ni adresse,
+  /// ni horaires. Les champs manquants restent vides plutôt que
+  /// d'inventer : c'est ce vide qui les fait disparaître de l'écran.
+  static ColisHub? _hubOf(String? name, String? city) {
+    if (city == null || city.isEmpty) return null;
+
+    return ColisHub(
+      id: '',
+      city: city,
+      name: name == null || name.isEmpty ? city : name,
+      counter: '',
+      zone: '',
+      address: '',
+      phone: '',
+      weekdayHours: '',
+      weekendHours: '',
+    );
+  }
 
   /// Le paiement passe, et la référence officielle naît à cet instant.
   void settle(String reference, {ColisSettlement? settlement}) => emit(

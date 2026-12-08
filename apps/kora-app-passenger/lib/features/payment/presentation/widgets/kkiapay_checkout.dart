@@ -40,6 +40,12 @@ class KkiapayResult {
 ///
 /// [name] et [email] ne servent qu'au confort du payeur — le widget les
 /// pré-remplit. Ils ne décident de rien.
+///
+/// L'adresse de repli que le serveur fabrique pour un compte ouvert au
+/// téléphone (`…@accounts.kora.invalid`) ne part **pas** : elle ne mène
+/// nulle part, et la montrer au payeur dans la fenêtre de l'encaisseur
+/// lui ferait croire qu'un reçu l'y attend. Le champ reste vide, le
+/// payeur le remplit s'il veut son reçu.
 Future<KkiapayResult> openKkiapayCheckout(
   BuildContext context, {
   required KkiapayWidget widget,
@@ -61,7 +67,7 @@ Future<KkiapayResult> openKkiapayCheckout(
     reason: widget.reason ?? 'KORA BUS',
     phone: widget.phone,
     name: name,
-    email: email,
+    email: _realAddress(email),
     // `partnerId` rattache la transaction au paiement KORA, y compris
     // quand la confirmation arrive par le webhook plutôt que par l'app.
     partnerId: widget.partnerId,
@@ -98,6 +104,17 @@ Future<KkiapayResult> openKkiapayCheckout(
 
 /// Le marine de KORA, pour que la feuille ne détonne pas.
 const String _koraNavy = '#001D4E';
+
+/// L'adresse, ou `null` si c'est celle que le serveur invente faute de
+/// mieux.
+///
+/// `.invalid` est le domaine réservé qui, par convention, ne résout
+/// jamais : le serveur s'en sert pour donner une adresse à un compte qui
+/// n'en a pas. Elle identifie le compte ; elle ne reçoit rien.
+String? _realAddress(String? email) {
+  if (email == null || email.isEmpty) return null;
+  return email.endsWith('.invalid') ? null : email;
+}
 
 /// Lit le verdict d'une réponse du SDK, ou `null` si elle n'en porte pas.
 ///

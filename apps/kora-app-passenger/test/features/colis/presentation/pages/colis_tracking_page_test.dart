@@ -11,9 +11,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:kora_app_passenger/core/di/injector.dart';
 import 'package:kora_app_passenger/core/error/failures.dart';
 import 'package:kora_app_passenger/core/l10n/app_localization.dart';
+import 'package:kora_app_passenger/features/booking/presentation/widgets/kora_qr.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_document.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_parcel.dart';
 import 'package:kora_app_passenger/features/colis/domain/entities/colis_tracking.dart';
@@ -39,6 +41,7 @@ class _Server implements ColisRepository {
   var parcelCalls = 0;
   var shareCalls = 0;
   final documentKinds = <String>[];
+  final cancelled = <String>[];
 
   @override
   Future<Either<Failure, ColisTracking>> tracking(String reference) async {
@@ -69,7 +72,8 @@ class _Server implements ColisRepository {
       ColisDocument(
         kind: kind,
         reference: 'KC-20261206-00042',
-        qrPayload: 'https://staging.kora.test/api/v1/parcels/tracking/'
+        qrPayload:
+            'https://staging.kora.test/api/v1/parcels/tracking/'
             'KC-20261206-00042',
       ),
     );
@@ -80,6 +84,23 @@ class _Server implements ColisRepository {
     shareCalls++;
 
     return const Right('https://staging.kora.test/api/v1/parcels/shared/abc');
+  }
+
+  @override
+  Future<Either<Failure, ColisParcel>> cancel(String parcelUuid) async {
+    cancelled.add(parcelUuid);
+
+    return held == null
+        ? const Left(ServerFailure('Colis introuvable.'))
+        : Right(
+            ColisParcel(
+              uuid: held!.uuid,
+              status: 'cancelled',
+              weightGrams: held!.weightGrams,
+              declaredGrams: held!.declaredGrams,
+              inspectionState: held!.inspectionState,
+            ),
+          );
   }
 
   @override
@@ -127,24 +148,50 @@ void main() {
       ..registerFactory<ColisShareCubit>(() => ColisShareCubit(server));
   }
 
-  Future<void> pump(WidgetTester tester, ColisTrackingPage page) async {
+  Future<void> pump(
+    WidgetTester tester,
+    ColisTrackingPage page, {
+    bool routed = false,
+  }) async {
     tester.view.physicalSize = const Size(390 * 3, 2400 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
 
+    const locale = Locale('fr', 'FR');
+    const delegates = <LocalizationsDelegate<dynamic>>[
+      AppLocalization.delegate,
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ];
+
+    // Les gestes qui quittent l'écran — l'annulation rentre à
+    // l'accueil Colis — ont besoin d'un routeur au-dessus d'eux.
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        locale: const Locale('fr', 'FR'),
-        supportedLocales: const [Locale('fr', 'FR')],
-        localizationsDelegates: const [
-          AppLocalization.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        home: page,
-      ),
+      routed
+          ? MaterialApp.router(
+              theme: AppTheme.light,
+              locale: locale,
+              supportedLocales: const [locale],
+              localizationsDelegates: delegates,
+              routerConfig: GoRouter(
+                routes: [
+                  GoRoute(path: '/', builder: (context, state) => page),
+                  GoRoute(
+                    path: '/colis',
+                    builder: (context, state) =>
+                        const Scaffold(body: Text('Accueil Colis')),
+                  ),
+                ],
+              ),
+            )
+          : MaterialApp(
+              theme: AppTheme.light,
+              locale: locale,
+              supportedLocales: const [locale],
+              localizationsDelegates: delegates,
+              home: page,
+            ),
     );
     await tester.pumpAndSettle();
   }
@@ -153,16 +200,16 @@ void main() {
     final server = _Server(tracked: _tracking());
     register(server);
 
-    await pump(
-      tester,
-      const ColisTrackingPage(reference: 'KC-20261206-00042'),
-    );
+    await pump(tester, const ColisTrackingPage(reference: 'KC-20261206-00042'));
 
     // C'est le manque que signalait la recette : l'écran s'ouvrait sans
     // rien demander, et affichait un colis de démonstration.
     expect(server.trackingCalls, 1);
     expect(find.text('KC-20261206-00042'), findsOneWidget);
-    expect(find.text('Cotonou → Parakou'), findsOneWidget);
+    // Le trajet se lit en deux bornes, départ à gauche et arrivée à
+    // droite, comme sur la carte du design.
+    expect(find.text('Cotonou'), findsOneWidget);
+    expect(find.text('Parakou'), findsOneWidget);
     expect(find.text('5.2 kg'), findsOneWidget);
   });
 
@@ -206,10 +253,7 @@ void main() {
 
     await pump(
       tester,
-      ColisTrackingPage(
-        tracking: _tracking(),
-        parcelUuid: _parcel.uuid,
-      ),
+      ColisTrackingPage(tracking: _tracking(), parcelUuid: _parcel.uuid),
     );
 
     // Le détail du colis porte ce que le suivi public taira toujours.
@@ -224,6 +268,32 @@ void main() {
 
     expect(server.documentKinds, ['label']);
     expect(find.text('Étiquette et QR de dépôt'), findsOneWidget);
+    // C'est l'étiquette : son QR porte l'URL de suivi, et c'est lui
+    // qu'on présente au guichet.
+    expect(find.byType(KoraQr), findsOneWidget);
+  });
+
+  testWidgets('le reçu n’affiche pas le QR de l’étiquette', (tester) async {
+    final server = _Server(tracked: _tracking(), held: _parcel);
+    register(server);
+
+    await pump(
+      tester,
+      ColisTrackingPage(tracking: _tracking(), parcelUuid: _parcel.uuid),
+    );
+
+    final receipt = find.text('Reçu de l’expédition');
+    expect(receipt, findsOneWidget);
+
+    await tester.tap(receipt);
+    await tester.pumpAndSettle();
+
+    expect(server.documentKinds, ['receipt']);
+    // Le serveur recopie l'URL de suivi dans le reçu, et la feuille
+    // l'affichait en QR : une preuve de paiement prenait l'allure d'une
+    // étiquette à faire scanner, sur l'écran même où le colis est suivi.
+    expect(find.byType(KoraQr), findsNothing);
+    expect(find.text('KC-20261206-00042'), findsWidgets);
   });
 
   testWidgets('le partage demande au serveur un lien révocable', (
@@ -262,5 +332,105 @@ void main() {
     );
 
     expect(find.text('Voir le guichet de retrait'), findsOneWidget);
+  });
+
+  testWidgets('un colis en route ne s’annule plus', (tester) async {
+    final server = _Server(tracked: _tracking(), held: _parcel);
+    register(server);
+
+    await pump(
+      tester,
+      ColisTrackingPage(tracking: _tracking(), parcelUuid: _parcel.uuid),
+    );
+
+    // Le serveur refuse (409) dès l'encaissement : offrir le geste
+    // ferait appuyer sur un bouton qui ne peut qu'échouer.
+    expect(find.text('Annuler cet envoi'), findsNothing);
+  });
+
+  testWidgets('un colis pré-enregistré s’annule, après confirmation', (
+    tester,
+  ) async {
+    const waiting = ColisParcel(
+      uuid: '00000000-0000-4000-8000-000000000011',
+      status: 'preregistered',
+      weightGrams: 5000,
+      declaredGrams: 5000,
+      inspectionState: 'pending_inspection',
+    );
+    final server = _Server(
+      tracked: _tracking(status: 'preregistered'),
+      held: waiting,
+    );
+    register(server);
+
+    await pump(
+      tester,
+      ColisTrackingPage(
+        tracking: _tracking(status: 'preregistered'),
+        parcelUuid: waiting.uuid,
+      ),
+      routed: true,
+    );
+
+    await tester.tap(find.text('Annuler cet envoi'));
+    await tester.pumpAndSettle();
+
+    // Rien n'est parti sur la seule pression : un dossier fermé ne se
+    // rouvre pas, et le serveur ne publie aucune route pour cela.
+    expect(server.cancelled, isEmpty);
+    expect(find.text('Annuler cet envoi ?'), findsOneWidget);
+
+    await tester.tap(find.text('Garder l’envoi'));
+    await tester.pumpAndSettle();
+
+    expect(server.cancelled, isEmpty);
+
+    await tester.tap(find.text('Annuler cet envoi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Annuler l’envoi'));
+    await tester.pumpAndSettle();
+
+    expect(server.cancelled, [waiting.uuid]);
+
+    // Le dossier fermé, le suivi n'a plus rien à montrer : on rentre.
+    await tester.pumpAndSettle();
+    expect(find.text('Accueil Colis'), findsOneWidget);
+
+    // Le toast de confirmation porte un minuteur : le laisser pendre
+    // ferait échouer le test à la destruction de l'arbre.
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('un colis sans référence n’ouvre pas de signalement', (
+    tester,
+  ) async {
+    const waiting = ColisParcel(
+      uuid: '00000000-0000-4000-8000-000000000011',
+      status: 'preregistered',
+      weightGrams: 5000,
+      declaredGrams: 5000,
+      inspectionState: 'pending_inspection',
+    );
+    final server = _Server(
+      tracked: _tracking(status: 'preregistered'),
+      held: waiting,
+    );
+    register(server);
+
+    await pump(
+      tester,
+      ColisTrackingPage(
+        tracking: _tracking(status: 'preregistered'),
+        parcelUuid: waiting.uuid,
+      ),
+    );
+
+    // Le serveur répond 409 sans référence logistique : la cellule
+    // litiges n'a alors pas de dossier à instruire.
+    expect(
+      find.text('Signaler une anomalie ou ouvrir un litige'),
+      findsNothing,
+    );
   });
 }

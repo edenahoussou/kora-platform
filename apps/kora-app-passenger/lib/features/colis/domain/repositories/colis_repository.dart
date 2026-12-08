@@ -7,6 +7,7 @@ import '../entities/colis_corridor.dart';
 import '../entities/colis_document.dart';
 import '../entities/colis_intake.dart';
 import '../entities/colis_parcel.dart';
+import '../entities/colis_pdf.dart';
 import '../entities/colis_quote.dart';
 import '../entities/colis_tracking.dart';
 
@@ -74,6 +75,13 @@ abstract class ColisRepository {
 
   /// Étiquette, reçu ou reçu de retour, rendus par le serveur.
   Future<Either<Failure, ColisDocument>> document(
+    String parcelUuid, {
+    required String kind,
+  });
+
+  /// Le même document en PDF : celui que le serveur imprime, prêt à
+  /// enregistrer ou à transmettre. [kind] vaut `receipt` ou `label`.
+  Future<Either<Failure, ColisPdf>> documentPdf(
     String parcelUuid, {
     required String kind,
   });

@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/colis_document.dart';
+import '../../domain/entities/colis_pdf.dart';
 import '../../domain/repositories/colis_repository.dart';
 
 /// Où en est la lecture d'un document.
@@ -43,6 +44,52 @@ class ColisDocumentCubit extends Cubit<ColisDocumentState> {
   static const String label = 'label';
   static const String receipt = 'receipt';
   static const String returnReceipt = 'return_receipt';
+
+  /// Télécharge le PDF officiel que le serveur imprime.
+  ///
+  /// Le reçu n'était accessible qu'en JSON : l'écran affichait les
+  /// montants et s'arrêtait là, faute de fichier. Le serveur en rend
+  /// un depuis MEZ-192 (`GET parcels/{uuid}/receipt.pdf`) — c'est lui
+  /// qu'on enregistre, sans rien redessiner.
+  ///
+  /// `null` quand le serveur refuse : rien n'est soldé, ou la
+  /// génération a échoué. Le message du serveur reste dans l'état.
+  Future<ColisPdf?> pdf(String parcelUuid, {String kind = receipt}) async {
+    if (state.isLoading) return null;
+
+    emit(
+      ColisDocumentState(
+        status: ColisDocumentStatus.loading,
+        document: state.document,
+      ),
+    );
+
+    final result = await _repository.documentPdf(parcelUuid, kind: kind);
+
+    return result.fold(
+      (failure) {
+        emit(
+          ColisDocumentState(
+            status: ColisDocumentStatus.failed,
+            document: state.document,
+            message: failure.message,
+          ),
+        );
+
+        return null;
+      },
+      (pdf) {
+        emit(
+          ColisDocumentState(
+            status: ColisDocumentStatus.loaded,
+            document: state.document,
+          ),
+        );
+
+        return pdf;
+      },
+    );
+  }
 
   Future<ColisDocument?> load(
     String parcelUuid, {

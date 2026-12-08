@@ -286,12 +286,6 @@ String colisNewTransactionId(DateTime now) {
   return 'TRX-$date-$suffix';
 }
 
-/// L'agent d'escale qui a pesé et scellé le colis.
-///
-/// Cité sur le devis : une pesée contestée se règle en nommant qui
-/// l'a faite, et le ticket demande que le contrôle soit traçable.
-const String kColisWeighingAgent = '#742';
-
 /// Le solde KORA du compte de démonstration, en francs.
 ///
 /// Il ne couvre pas un envoi entier : la maquette montre justement le

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
@@ -11,6 +13,7 @@ import '../../../../core/widgets/screen_header.dart';
 import '../../data/datasources/colis_network_mock.dart';
 import '../bloc/colis_draft_cubit.dart';
 import '../widgets/colis_banner.dart';
+import '../widgets/colis_cancel_action.dart';
 import '../widgets/colis_surface.dart';
 
 /// Écran 07 — « Poids confirmé & devis final ».
@@ -43,6 +46,16 @@ class _ColisQuotePageState extends State<ColisQuotePage> {
         cubit.state.certifiedWeightKg == null) {
       cubit.confirmWeight(cubit.state.declaredWeightKg + 0.4);
     }
+  }
+
+  /// Abandonne l'envoi pesé, puis rentre : le devis affiché ne vaut
+  /// plus rien une fois le dossier fermé.
+  Future<void> _cancel(BuildContext context, String parcelUuid) async {
+    final cancelled = await confirmColisCancel(context, parcelUuid: parcelUuid);
+
+    if (!cancelled || !context.mounted) return;
+
+    context.go('/colis');
   }
 
   @override
@@ -138,6 +151,38 @@ class _ColisQuotePageState extends State<ColisQuotePage> {
                           onPressed: () =>
                               context.push(AppRouter.colisPaymentPath),
                         ),
+                        // Renoncer, tant que rien n'est encaissé : le
+                        // serveur accepte encore l'annulation d'un
+                        // colis pesé, et la refusera dès le paiement.
+                        // C'est donc ici le dernier écran qui peut
+                        // l'offrir.
+                        //
+                        // Le mot seul, comme à chaque étape du
+                        // parcours : ni pictogramme ni contour.
+                        if (draft.parcelUuid case final parcelUuid?)
+                          Align(
+                            alignment: Alignment.center,
+                            child: TextButton(
+                              onPressed: () =>
+                                  unawaited(_cancel(context, parcelUuid)),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.danger.withValues(
+                                  alpha: 0.7,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md,
+                                  vertical: 6,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                textStyle: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              child: Text(l10n.colisCancelAction),
+                            ),
+                          ),
                         const SizedBox(height: 10),
                         // L'assistance ne se redit pas ici : le bouton
                         // flottant la porte sur tout le parcours, et
@@ -328,32 +373,29 @@ class _WeighingCard extends StatelessWidget {
           const SizedBox(height: 10),
           // Ce que l'agent a vu dans le colis : le poids seul ne dit
           // pas que le contenu déclaré a été vérifié.
-          Row(
+          //
+          // Sans matricule d'agent : la pastille « Agent #742 » venait
+          // des données de démonstration, et le serveur n'en publie
+          // aucun — `ParcelResource` rend la date, le hub et la
+          // catégorie de l'inspection, jamais qui l'a faite. Un numéro
+          // inventé sur un document de pesée se recopie dans une
+          // réclamation, où il ne correspond à personne.
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      l10n.colisNatureChecked,
-                      style: AppTextStyles.caption(koraColors.textMuted),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      nature,
-                      style: TextStyle(
-                        color: context.koraTitleColor,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
+              Text(
+                l10n.colisNatureChecked,
+                style: AppTextStyles.caption(koraColors.textMuted),
               ),
-              KoraTag(
-                label: l10n.colisAgentRef(kColisWeighingAgent),
-                variant: KoraTagVariant.outline,
+              const SizedBox(height: 2),
+              Text(
+                nature,
+                style: TextStyle(
+                  color: context.koraTitleColor,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ],
           ),
@@ -612,19 +654,20 @@ class _AxisCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 11),
+          // Les deux bouts sont reliés par un fil : sans lui, deux
+          // pastilles flottaient l'une sous l'autre et rien ne disait
+          // que c'était un trajet. C'est la ligne qui fait l'axe.
           _AxisPoint(
             label: l10n.colisOriginHubLabel,
             city: origin?.city ?? '',
-            hub: origin == null ? '' : '${origin.name} — ${origin.counter}',
+            hub: _hubLine(origin),
             isOrigin: true,
+            linked: true,
           ),
-          const SizedBox(height: 10),
           _AxisPoint(
             label: l10n.colisDestinationHubLabel,
             city: destination?.city ?? '',
-            hub: destination == null
-                ? ''
-                : '${destination.name} — ${destination.counter}',
+            hub: _hubLine(destination),
             isOrigin: false,
           ),
         ],
@@ -634,12 +677,22 @@ class _AxisCard extends StatelessWidget {
 }
 
 /// Un bout de l'axe : sa pastille, son intitulé, sa ville, son guichet.
+/// Le guichet sous la ville : son nom, et le comptoir quand il y en a
+/// un. Le tiret était écrit d'office, et un hub sans comptoir — tous
+/// ceux que le serveur rend aujourd'hui — affichait « Cotonou — ».
+String _hubLine(ColisHub? hub) {
+  if (hub == null) return '';
+
+  return hub.counter.isEmpty ? hub.name : '${hub.name} — ${hub.counter}';
+}
+
 class _AxisPoint extends StatelessWidget {
   const _AxisPoint({
     required this.label,
     required this.city,
     required this.hub,
     required this.isOrigin,
+    this.linked = false,
   });
 
   final String label;
@@ -647,51 +700,71 @@ class _AxisPoint extends StatelessWidget {
   final String hub;
   final bool isOrigin;
 
+  /// Un fil descend de la pastille vers le point suivant.
+  final bool linked;
+
   @override
   Widget build(BuildContext context) {
     final koraColors = context.koraColors;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Container(
-            width: 9,
-            height: 9,
-            decoration: BoxDecoration(
-              // Marine au départ, doré à l'arrivée : la même grammaire
-              // que les champs d'itinéraire de l'étape 1.
-              color: isOrigin ? AppColors.kora : AppColors.gold,
-              shape: BoxShape.circle,
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Column(
             children: [
-              Text(
-                label.toUpperCase(),
-                style: AppTextStyles.eyebrow(koraColors.textMuted),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                city,
-                style: TextStyle(
-                  color: context.koraTitleColor,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    // Marine au départ, doré à l'arrivée : la même
+                    // grammaire que les champs d'itinéraire de l'étape 1.
+                    color: isOrigin ? AppColors.kora : AppColors.gold,
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
-              const SizedBox(height: 1),
-              Text(hub, style: AppTextStyles.caption(koraColors.textMuted)),
+              if (linked)
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    margin: const EdgeInsets.symmetric(vertical: 3),
+                    color: koraColors.line,
+                  ),
+                ),
             ],
           ),
-        ),
-      ],
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: linked ? 12 : 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label.toUpperCase(),
+                    style: AppTextStyles.eyebrow(koraColors.textMuted),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    city,
+                    style: TextStyle(
+                      color: context.koraTitleColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(hub, style: AppTextStyles.caption(koraColors.textMuted)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

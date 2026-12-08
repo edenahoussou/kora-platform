@@ -35,6 +35,7 @@ class ColisPaymentState extends Equatable {
     this.catalog,
     this.attempt,
     this.message,
+    this.isVerifying = false,
   });
 
   final ColisPaymentStage stage;
@@ -48,6 +49,12 @@ class ColisPaymentState extends Equatable {
 
   final String? message;
 
+  /// Le serveur est en train d'interroger le prestataire, à la demande
+  /// du voyageur. Ce n'est pas une étape du règlement — l'étape ne
+  /// change qu'au verdict —, mais l'écran d'attente doit le montrer :
+  /// un bouton muet se faisait presser deux fois.
+  final bool isVerifying;
+
   bool get isBusy =>
       stage == ColisPaymentStage.loadingMethods ||
       stage == ColisPaymentStage.paying;
@@ -60,7 +67,7 @@ class ColisPaymentState extends Equatable {
   bool get isPending => stage == ColisPaymentStage.pending;
 
   @override
-  List<Object?> get props => [stage, catalog, attempt, message];
+  List<Object?> get props => [stage, catalog, attempt, message, isVerifying];
 }
 
 /// Règle un envoi, du catalogue des moyens jusqu'à la confirmation.
@@ -166,6 +173,19 @@ class ColisPaymentCubit extends Cubit<ColisPaymentState> {
     required String paymentUuid,
     String? transactionId,
   }) async {
+    // Un second appui pendant que le serveur interroge relancerait la
+    // même question au prestataire, qui facture ses appels.
+    if (state.isVerifying) return null;
+
+    emit(
+      ColisPaymentState(
+        stage: state.stage,
+        catalog: state.catalog,
+        attempt: state.attempt,
+        isVerifying: true,
+      ),
+    );
+
     final result = await _repository.verifyPayment(
       parcelUuid: parcelUuid,
       paymentUuid: paymentUuid,

@@ -30,7 +30,9 @@ import 'package:kora_app_passenger/features/colis/presentation/pages/colis_momo_
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_payment_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_pending_page.dart';
 import 'package:kora_app_passenger/features/colis/presentation/pages/colis_receipt_page.dart';
+import 'package:kora_app_passenger/features/payment/domain/entities/payment_attempt.dart';
 import 'package:kora_app_passenger/features/payment/domain/entities/payment_catalog.dart';
+import 'package:kora_app_passenger/features/payment/presentation/widgets/operator_tile.dart';
 
 /// Le dossier tel que le serveur le rendrait au pré-enregistrement :
 /// un identifiant, un état, et toujours pas de référence.
@@ -70,9 +72,42 @@ const _catalog = PaymentCatalog(
           enabled: true,
           interaction: 'sdk_widget',
         ),
+        // Un encaisseur qui ne sert qu'un réseau : le toucher, c'est
+        // déjà choisir l'opérateur.
+        PaymentProvider(
+          code: 'mtn_momo',
+          label: 'MTN MoMo',
+          enabled: true,
+          networks: ['mtn_momo'],
+          interaction: 'push',
+        ),
       ],
     ),
   ],
+);
+
+/// Le paiement tel que le serveur l'ouvre : un identifiant, et rien de
+/// conclu. C'est lui, et lui seul, qui dira plus tard que c'est payé.
+const _opened = PaymentAttempt(
+  id: '00000000-0000-4000-8000-0000000000a1',
+  status: PaymentAttemptStatus.pending,
+);
+
+/// Le même paiement, une fois l'encaisseur revenu.
+const _settled = PaymentAttempt(
+  id: '00000000-0000-4000-8000-0000000000a1',
+  status: PaymentAttemptStatus.confirmed,
+);
+
+/// Le colis tel que le serveur le rend une fois payé : c'est là, et
+/// nulle part ailleurs, que naît la référence officielle.
+const _paid = ColisParcel(
+  uuid: '00000000-0000-4000-8000-000000000001',
+  reference: 'KC-20261207-00042',
+  status: 'paid',
+  weightGrams: 3400,
+  declaredGrams: 3000,
+  inspectionState: 'weighed',
 );
 
 /// Le dépôt Colis, réduit à ce que le règlement lui demande.
@@ -82,6 +117,34 @@ class _ColisPayments implements ColisRepository {
   @override
   Future<Either<Failure, PaymentCatalog>> paymentMethods(String parcelUuid) =>
       Future.value(const Right(_catalog));
+
+  /// Le serveur accepte la demande et rend un paiement en vol. Aucune
+  /// fenêtre à ouvrir : l'encaisseur pousse sa demande lui-même, et
+  /// l'app n'a plus qu'à attendre.
+  @override
+  Future<Either<Failure, PaymentAttempt>> pay({
+    required String parcelUuid,
+    required String method,
+    required int amount,
+    required String idempotencyKey,
+    String? provider,
+    String? network,
+    String? payerPhone,
+    int? walletAmount,
+    int? pointsAmount,
+  }) => Future.value(const Right(_opened));
+
+  /// La relecture automatique de l'écran d'attente : l'encaisseur a
+  /// conclu.
+  @override
+  Future<Either<Failure, PaymentAttempt>> paymentStatus({
+    required String parcelUuid,
+    required String paymentUuid,
+  }) => Future.value(const Right(_settled));
+
+  @override
+  Future<Either<Failure, ColisParcel>> parcel(String uuid) =>
+      Future.value(const Right(_paid));
 
   /// Les autres appels ne sont pas joués ici : le reste du parcours a
   /// ses propres tests, et une valeur plausible masquerait un appel
@@ -260,11 +323,42 @@ void main() {
     expect(find.text('Choisissez votre opérateur'), findsOneWidget);
     expect(tester.widget<KoraButton>(payCta()).onPressed, isNull);
 
-    await tester.tap(find.text('MTN MoMo'));
+    // La vignette de l'écran FedaPay, et non la carte « MTN MoMo » du
+    // catalogue restée sous elle : le serveur sert aussi cet
+    // encaisseur-là, qui porte le même nom que le réseau.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(OperatorTile),
+        matching: find.text('MTN MoMo'),
+      ),
+    );
     await tester.pumpAndSettle();
     // L'opérateur seul ne suffit pas.
     expect(tester.widget<KoraButton>(payCta()).onPressed, isNull);
 
+    await tester.enterText(find.byType(TextField).last, '0152235689');
+    await tester.pumpAndSettle();
+    expect(tester.widget<KoraButton>(payCta()).onPressed, isNotNull);
+  });
+
+  testWidgets('un encaisseur à réseau unique ne refait pas choisir', (
+    tester,
+  ) async {
+    // Toucher « MTN MoMo » **est** le choix de l'opérateur : l'écran
+    // suivant reposait la question, et laissait même désigner Moov ou
+    // Celtiis, que cet encaisseur-là ne débite pas.
+    await pumpFlow(tester);
+
+    await choose(tester, 'MTN MoMo');
+
+    expect(find.text('Choisissez votre opérateur'), findsNothing);
+    expect(find.byType(OperatorTile), findsNothing);
+    // L'opérateur se rappelle, il ne se redemande pas.
+    expect(find.text('OPÉRATEUR RETENU'), findsOneWidget);
+
+    // Le réseau étant déjà connu, le numéro suffit à rendre le bouton
+    // vivant — là où il fallait auparavant cocher d'abord.
+    expect(tester.widget<KoraButton>(payCta()).onPressed, isNull);
     await tester.enterText(find.byType(TextField).last, '0152235689');
     await tester.pumpAndSettle();
     expect(tester.widget<KoraButton>(payCta()).onPressed, isNotNull);
@@ -322,15 +416,19 @@ void main() {
     // une barre de progression indéterminée, qui tourne sans fin.
     await settle(tester);
 
-    // L'attente ne conclut rien d'elle-même : aucun opérateur n'est au
-    // bout du fil, et le bouton le dit.
+    // Le paiement est ouvert, pas conclu : l'app attend l'encaisseur,
+    // et n'a toujours aucune référence à montrer.
     expect(find.text('Paiement en attente de confirmation…'), findsOneWidget);
     expect(draft.state.reference, isNull);
 
-    await tester.tap(find.text('Simuler la confirmation'));
+    // La relecture automatique, au rythme que l'écran s'est donné. Ce
+    // n'est pas l'app qui décide que c'est payé : elle relit, et c'est
+    // le serveur qui conclut.
+    await tester.pump(const Duration(seconds: 11));
     await settle(tester);
 
     expect(find.text('Paiement confirmé'), findsOneWidget);
-    expect(draft.state.reference, startsWith('KC-'));
+    // La référence vient du colis relu, jamais d'un tirage local.
+    expect(draft.state.reference, _paid.reference);
   });
 }

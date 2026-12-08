@@ -679,7 +679,12 @@ class _ForbiddenCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          // La case : carrée, grise au repos, marine une fois cochée.
+          // La case : carrée, cerclée de marine au repos, pleine une
+          // fois cochée.
+          //
+          // Elle était grise sur fond gris clair : on ne la voyait pas,
+          // et la mention obligatoire semblait n'attendre aucun geste.
+          // C'est le contour qui dit qu'il y a là quelque chose à faire.
           InkWell(
             onTap: () => onCertify(!certified),
             borderRadius: BorderRadius.circular(AppRadius.base),
@@ -694,14 +699,23 @@ class _ForbiddenCard extends StatelessWidget {
                     margin: const EdgeInsets.only(top: 2),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: certified ? AppColors.kora : koraColors.background,
+                      // En thème sombre, le bleu KORA disparaîtrait sur
+                      // le fond navy : c'est la couleur des titres qui
+                      // suit déjà cette règle.
+                      color: certified
+                          ? context.koraTitleColor
+                          : koraColors.surface,
                       borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: context.koraTitleColor,
+                        width: certified ? 0 : 1.6,
+                      ),
                     ),
                     child: certified
-                        ? const Icon(
+                        ? Icon(
                             Icons.check_rounded,
                             size: 15,
-                            color: AppColors.white,
+                            color: koraColors.surface,
                           )
                         : null,
                   ),

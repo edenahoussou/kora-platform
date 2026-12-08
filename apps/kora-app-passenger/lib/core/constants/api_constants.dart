@@ -119,6 +119,18 @@ class ApiConstants {
   /// remise, quand ils existent.
   static String parcelDocuments(String uuid) => '$_v1/parcels/$uuid/documents';
 
+  /// `GET parcels/{uuid}/receipt.pdf` : le reçu officiel en PDF, rendu
+  /// par le serveur.
+  ///
+  /// Réservé à l'expéditeur, et seulement une fois l'envoi réglé : le
+  /// serveur répond 422 `parcel_receipt_unavailable` tant qu'aucun
+  /// paiement n'est soldé.
+  static String parcelReceiptPdf(String uuid) =>
+      '$_v1/parcels/$uuid/receipt.pdf';
+
+  /// `GET parcels/{uuid}/label.pdf` : l'étiquette de dépôt en PDF.
+  static String parcelLabelPdf(String uuid) => '$_v1/parcels/$uuid/label.pdf';
+
   /// `POST parcels/{uuid}/incidents` : ouvre un signalement.
   static String parcelIncidents(String uuid) => '$_v1/parcels/$uuid/incidents';
 

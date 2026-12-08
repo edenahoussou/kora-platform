@@ -32,15 +32,22 @@ class ColisTrackingModel {
       withdrawBy: DateTime.tryParse(ApiJson.string(_json['withdraw_by'])),
       eta: DateTime.tryParse(ApiJson.string(_json['eta'])),
       lastEventAt: DateTime.tryParse(ApiJson.string(_json['last_event_at'])),
-      timeline: [
-        for (final event in ApiJson.list(_json['timeline'])) ?_event(event),
-      ],
+      timeline: timelineOf(_json['timeline']),
     );
   }
 
+  /// Les jalons d'une charge utile `timeline`.
+  ///
+  /// Partagé avec le détail d'un colis : `ParcelResource` publie la même
+  /// forme que la route publique, et deux lectures divergentes du même
+  /// contrat finiraient par ne plus afficher la même frise.
+  static List<ColisTrackingEvent> timelineOf(Object? payload) => [
+    for (final event in ApiJson.list(payload)) ?eventOf(event),
+  ];
+
   /// Un jalon sans horodatage lisible est écarté : la frise se lit dans
   /// l'ordre du temps, et une date absente le romprait.
-  static ColisTrackingEvent? _event(Map<String, dynamic> json) {
+  static ColisTrackingEvent? eventOf(Map<String, dynamic> json) {
     final observedAt = DateTime.tryParse(ApiJson.string(json['observed_at']));
     final kind = ApiJson.string(json['kind']);
     if (observedAt == null || kind.isEmpty) return null;

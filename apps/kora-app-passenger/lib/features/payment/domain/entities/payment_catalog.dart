@@ -208,7 +208,16 @@ class PaymentProvider extends Equatable {
   /// Le voyageur choisit MTN, pas « MTN Côte d'Ivoire » : la liste des
   /// opérateurs afficherait sinon trois fois Moov, une fois par pays
   /// desservi. Le pays, lui, vient de l'indicatif qu'il compose.
-  List<String> get networkBrands {
+  List<String> get networkBrands => brandsIn(networks);
+
+  /// Les marques d'une liste de réseaux quelconque.
+  ///
+  /// La même règle que [networkBrands], mais offerte à qui n'a que les
+  /// codes sous la main : le parcours Colis porte la liste du catalogue
+  /// dans ses arguments d'écran, pas le [PaymentProvider] entier. Sans
+  /// ce passage par les marques, il affichait les neuf réseaux bruts —
+  /// MTN deux fois, Moov trois fois, un par pays desservi.
+  static List<String> brandsIn(List<String> networks) {
     final brands = <String>[];
 
     for (final network in networks) {
@@ -225,7 +234,15 @@ class PaymentProvider extends Equatable {
   /// C'est ce code-là que `POST payments/initiate` attend : une marque
   /// seule ne lui suffit pas, et un suffixe qui ne correspond pas au
   /// numéro composé ferait débiter un compte dans le mauvais pays.
-  String? networkFor(String brand, String country) {
+  String? networkFor(String brand, String country) =>
+      networkIn(networks, brand, country);
+
+  /// Le même croisement marque × pays, sur une liste de réseaux nue.
+  static String? networkIn(
+    List<String> networks,
+    String brand,
+    String country,
+  ) {
     final suffix = countrySuffixes[country];
     if (suffix == null) return null;
 
@@ -235,10 +252,15 @@ class PaymentProvider extends Equatable {
 
   /// Les pays où cette marque est servie, pour dire au voyageur ce qui
   /// l'attend avant qu'il compose son numéro.
-  List<String> countriesServing(String brand) => [
-    for (final entry in countrySuffixes.entries)
-      if (networks.contains('$brand${entry.value}')) entry.key,
-  ];
+  List<String> countriesServing(String brand) =>
+      countriesServingIn(networks, brand);
+
+  /// Les pays servant [brand], sur une liste de réseaux nue.
+  static List<String> countriesServingIn(List<String> networks, String brand) =>
+      [
+        for (final entry in countrySuffixes.entries)
+          if (networks.contains('$brand${entry.value}')) entry.key,
+      ];
 
   static String _brandOf(String network) {
     for (final suffix in countrySuffixes.values) {

@@ -15,6 +15,7 @@ import '../../domain/entities/colis_document.dart';
 import '../bloc/colis_document_cubit.dart';
 import '../bloc/colis_draft_cubit.dart';
 import '../bloc/colis_tracking_cubit.dart';
+import '../pdf/colis_pdf_actions.dart';
 import '../widgets/colis_document_sheet.dart';
 import '../widgets/colis_surface.dart';
 import 'colis_tracking_page.dart';
@@ -91,13 +92,13 @@ class _ReceiptBodyState extends State<_ReceiptBody> {
     );
   }
 
-  /// Ouvre le reçu et l'étiquette rendus par le serveur.
+  /// Ouvre l'étiquette de dépôt rendue par le serveur : son QR porte
+  /// l'URL de suivi public, et c'est lui que le guichet scanne.
   ///
   /// Le bouton ne faisait qu'afficher son propre libellé. Il va
-  /// maintenant chercher le document : montants, statut fiscal, code
-  /// de certification quand elle a eu lieu, et le QR de l'étiquette,
-  /// qui porte l'URL de suivi public.
-  Future<void> _openDocuments() async {
+  /// chercher le document, et la feuille propose ensuite le PDF que le
+  /// serveur imprime.
+  Future<void> _openLabel() async {
     final parcelUuid = context.read<ColisDraftCubit>().state.parcelUuid;
     if (parcelUuid == null) return;
 
@@ -118,7 +119,49 @@ class _ReceiptBodyState extends State<_ReceiptBody> {
       return;
     }
 
-    await ColisDocumentSheet.open(context, label);
+    await ColisDocumentSheet.open(
+      context,
+      label,
+      onDownload: () => _savePdf(ColisDocumentCubit.label),
+    );
+  }
+
+  /// Enregistre le PDF officiel là où le voyageur choisit.
+  ///
+  /// Le reçu n'avait aucune sortie : l'écran menait à l'étiquette, et
+  /// la pièce de l'expédition réglée restait côté serveur. Il la rend
+  /// en PDF (`GET parcels/{uuid}/receipt.pdf`, MEZ-192) — le même
+  /// document que le guichet imprime, pas une recomposition locale.
+  Future<void> _savePdf(String kind) async {
+    final parcelUuid = context.read<ColisDraftCubit>().state.parcelUuid;
+    if (parcelUuid == null) return;
+
+    final l10n = context.l10n;
+    final documents = context.read<ColisDocumentCubit>();
+    final pdf = await documents.pdf(parcelUuid, kind: kind);
+
+    if (!mounted) return;
+
+    if (pdf == null) {
+      KoraToaster.show(
+        context,
+        documents.state.message ?? l10n.colisDocumentFailed,
+      );
+
+      return;
+    }
+
+    // `false` quand le sélecteur est refermé sans rien enregistrer :
+    // le voyageur a changé d'avis, ce n'est pas un échec à annoncer.
+    final saved = await ColisPdfActions.save(pdf);
+    if (!mounted || !saved) return;
+
+    KoraToaster.show(
+      context,
+      kind == ColisDocumentCubit.label
+          ? l10n.colisLabelSaved
+          : l10n.colisReceiptSaved,
+    );
   }
 
   Future<void> _copy(BuildContext context, String reference) async {
@@ -223,22 +266,25 @@ class _ReceiptBodyState extends State<_ReceiptBody> {
                         : () => unawaited(_follow(reference)),
                   ),
                   const SizedBox(height: 10),
-                  // Le reçu s'ouvre sur fond blanc, pas sur le marine
-                  // plein : deux pavés de même poids se disputaient
-                  // l'attention, alors que la maquette n'en met qu'un
-                  // en avant.
+                  // Deux sorties distinctes, et non plus un bouton
+                  // pour les deux.
                   //
-                  // « Voir » et non « Télécharger » : l'API client ne
-                  // rend aucun PDF de colis (MEZ-192 le demande). Le
-                  // bouton affiche le reçu du serveur — montants,
-                  // statut fiscal, code de certification, QR — et
-                  // laisse copier la référence. Promettre un fichier
-                  // qui n'arrive pas vaut moins que tenir ce qu'on
-                  // annonce.
+                  // « Voir le reçu et l'étiquette QR » n'ouvrait que
+                  // l'étiquette : le QR s'affichait, et du reçu il n'y
+                  // avait rien — ni montants, ni fichier. Chaque
+                  // document a maintenant son action, et le reçu
+                  // s'enregistre en PDF, celui que le serveur imprime.
                   ColisFlatAction(
-                    label: l10n.colisReceiptView,
+                    label: l10n.colisShowLabel,
                     icon: Icons.qr_code_2_rounded,
-                    onTap: () => unawaited(_openDocuments()),
+                    onTap: () => unawaited(_openLabel()),
+                  ),
+                  const SizedBox(height: 9),
+                  ColisFlatAction(
+                    label: l10n.colisReceiptPdf,
+                    icon: Icons.download_rounded,
+                    onTap: () =>
+                        unawaited(_savePdf(ColisDocumentCubit.receipt)),
                   ),
                   const SizedBox(height: 10),
                   Center(

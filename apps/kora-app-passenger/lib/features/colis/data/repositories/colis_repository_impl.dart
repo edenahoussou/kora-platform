@@ -8,6 +8,7 @@ import '../../domain/entities/colis_corridor.dart';
 import '../../domain/entities/colis_document.dart';
 import '../../domain/entities/colis_intake.dart';
 import '../../domain/entities/colis_parcel.dart';
+import '../../domain/entities/colis_pdf.dart';
 import '../../domain/entities/colis_quote.dart';
 import '../../domain/entities/colis_tracking.dart';
 import '../../domain/repositories/colis_repository.dart';
@@ -109,6 +110,12 @@ class ColisRepositoryImpl with ApiFailureMapper implements ColisRepository {
     String parcelUuid, {
     required String kind,
   }) => attempt(() => _remote.document(parcelUuid, kind: kind));
+
+  @override
+  Future<Either<Failure, ColisPdf>> documentPdf(
+    String parcelUuid, {
+    required String kind,
+  }) => attempt(() => _remote.documentPdf(parcelUuid, kind: kind));
 
   @override
   Future<Either<Failure, String>> reportIncident({

@@ -14,6 +14,7 @@ import '../../domain/entities/colis_parcel.dart';
 import '../bloc/colis_shipments_cubit.dart';
 import '../bloc/colis_tracking_cubit.dart';
 import '../widgets/colis_shipment_card.dart';
+import '../widgets/colis_step_scaffold.dart';
 import '../widgets/colis_surface.dart';
 import 'colis_scan_page.dart';
 import 'colis_tracking_page.dart';
@@ -156,6 +157,9 @@ class _ColisShipmentsPageState extends State<_ShipmentsBody> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      // Au-dessus de la coquille d'onglets, sinon le bouton flottant
+      // d'assistance recouvre le bas de la feuille.
+      useRootNavigator: true,
       backgroundColor: context.koraColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -205,7 +209,7 @@ class _ColisShipmentsPageState extends State<_ShipmentsBody> {
                     child: KoraButton(
                       label: l10n.parcelsCreateTitle,
                       icon: Icons.add_box_outlined,
-                      onPressed: () => context.push(AppRouter.colisRoutePath),
+                      onPressed: () => colisStartShipment(context),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -278,9 +282,28 @@ class _ColisShipmentsPageState extends State<_ShipmentsBody> {
               ),
               const SizedBox(height: AppSpacing.md),
               Expanded(
-                child: parcels.isEmpty
+                // Trois états, et non un seul.
+                //
+                // L'écran affichait « Aucun envoi actif dans cet
+                // onglet » dans les trois cas : pendant la lecture,
+                // après son échec, et quand le compte n'a vraiment
+                // rien. L'accueil montrait quatorze envois au même
+                // moment, et celui-ci disait qu'il n'y en avait aucun
+                // — un voyageur n'a aucun moyen de savoir lequel des
+                // deux écrans dit vrai, ni qu'il peut réessayer.
+                child: shipments.isLoading && all.isEmpty
+                    ? const _Reading()
+                    : shipments.hasFailed && all.isEmpty
+                    ? _Unreadable(
+                        message:
+                            shipments.message ?? l10n.colisShipmentsFailedText,
+                        onRetry: () => unawaited(
+                          context.read<ColisShipmentsCubit>().load(),
+                        ),
+                      )
+                    : parcels.isEmpty
                     ? _EmptyShelf(
-                        onCreate: () => context.push(AppRouter.colisRoutePath),
+                        onCreate: () => colisStartShipment(context),
                         onTrack: _trackExternal,
                       )
                     : RefreshIndicator(
@@ -319,6 +342,62 @@ class _ColisShipmentsPageState extends State<_ShipmentsBody> {
             _isOutgoing(parcel) == _outgoing && _shelfOf(parcel) == shelf,
       )
       .length;
+}
+
+/// La lecture en cours : l'attente se dit, elle ne se déguise pas en
+/// liste vide.
+class _Reading extends StatelessWidget {
+  const _Reading();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2.4),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          context.l10n.colisShipmentsLoading,
+          style: AppTextStyles.caption(context.koraColors.textMuted),
+        ),
+      ],
+    ),
+  );
+}
+
+/// La lecture a échoué : on le dit, avec la raison du serveur, et on
+/// laisse réessayer sur place.
+class _Unreadable extends StatelessWidget {
+  const _Unreadable({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+      children: [
+        ColisNote(
+          icon: Icons.cloud_off_outlined,
+          title: l10n.colisShipmentsFailedTitle,
+          message: message,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        ColisFlatAction(
+          label: l10n.colisTrackingRetry,
+          icon: Icons.refresh_rounded,
+          onTap: onRetry,
+        ),
+      ],
+    );
+  }
 }
 
 /// Un en-tête sobre : un retour, un surtitre et un titre, sans la marque.
@@ -691,9 +770,15 @@ class _TrackExternalSheetState extends State<_TrackExternalSheet> {
   /// étiquette froissée mal décodée mènerait sinon au colis d'un autre
   /// sans qu'on puisse s'en apercevoir.
   Future<void> _scan() async {
-    final reference = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const ColisScanPage()),
-    );
+    // Navigateur racine : l'écran de scan se pose **au-dessus** de la
+    // coquille d'onglets. Poussé sur le navigateur de la branche, il
+    // laissait la barre de navigation et le bouton d'assistance
+    // par-dessus la caméra, et c'est la barre qui masquait la consigne
+    // de cadrage.
+    final reference = await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<String>(MaterialPageRoute(builder: (_) => const ColisScanPage()));
 
     if (!mounted || reference == null) return;
 

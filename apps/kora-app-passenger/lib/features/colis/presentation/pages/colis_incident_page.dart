@@ -1,10 +1,17 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_design_system/flutter_design_system.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_design_system/flutter_design_system.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../core/di/injector.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../data/datasources/colis_network_mock.dart';
-import '../../data/datasources/colis_tracking_mock.dart';
+import '../../domain/entities/colis_parcel.dart';
+import '../bloc/colis_incident_cubit.dart';
 import '../widgets/colis_surface.dart';
 import 'colis_shipments_page.dart';
 
@@ -21,7 +28,33 @@ enum ColisIncidentReason {
   damage,
 
   /// Anomalie de remise : refus au guichet, transfert non conforme.
-  custody,
+  custody;
+
+  /// La nature telle que le serveur la nomme.
+  ///
+  /// `POST parcels/{uuid}/incidents` n'accepte que ces trois valeurs,
+  /// et renvoie 422 sur toute autre : le vocabulaire de l'écran et
+  /// celui de l'API se tiennent ici, en un seul endroit.
+  String get kind => switch (this) {
+    ColisIncidentReason.loss => ColisIncidentCubit.loss,
+    ColisIncidentReason.damage => ColisIncidentCubit.damage,
+    ColisIncidentReason.custody => ColisIncidentCubit.discrepancy,
+  };
+}
+
+/// Le colis sur lequel on ouvre un dossier.
+///
+/// L'écran ne travaille plus sur une référence seule : le serveur
+/// identifie le colis par son UUID, et seul un dossier qui appartient
+/// au compte peut être signalé.
+class ColisIncidentArgs {
+  const ColisIncidentArgs({required this.parcelUuid, required this.parcel});
+
+  final String parcelUuid;
+
+  /// Le dossier déjà lu par l'écran appelant : le signalement ne le
+  /// relit pas, il n'a besoin que de le rappeler.
+  final ColisParcel parcel;
 }
 
 /// Écran — « Signalement d'incident ».
@@ -30,21 +63,79 @@ enum ColisIncidentReason {
 /// un. Il se lit depuis le suivi, quand ce que montre le suivi ne
 /// correspond plus à ce que le voyageur constate.
 ///
-/// **Aucune requête n'est envoyée** : aucun endpoint `parcel` n'existe,
-/// et le ticket l'interdit. Le récépissé affiché après l'envoi est un
-/// aperçu de ce que la cellule litiges renverra.
-class ColisIncidentPage extends StatefulWidget {
-  const ColisIncidentPage({super.key, this.reference});
+/// Le dossier part à `POST parcels/{uuid}/incidents`, et le numéro
+/// affiché est celui que le serveur rend. Un signalement ouvert depuis
+/// l'app n'est jamais bloquant : seul le guichet peut retenir un colis.
+class ColisIncidentPage extends StatelessWidget {
+  const ColisIncidentPage({super.key, this.args});
 
-  /// La référence du colis concerné. Sans elle, l'écran ouvre le
-  /// premier envoi suivi — un signalement sans colis n'a pas de sens.
-  final String? reference;
+  /// Le colis concerné. Sans lui, l'écran le dit plutôt que d'ouvrir
+  /// un formulaire qui n'aboutira nulle part.
+  final ColisIncidentArgs? args;
 
   @override
-  State<ColisIncidentPage> createState() => _ColisIncidentPageState();
+  Widget build(BuildContext context) {
+    final held = args;
+
+    if (held == null) return const _NoParcel();
+
+    return BlocProvider(
+      create: (_) => getIt<ColisIncidentCubit>(),
+      child: _IncidentForm(args: held),
+    );
+  }
 }
 
-class _ColisIncidentPageState extends State<ColisIncidentPage> {
+/// L'écran ouvert sans colis — un lien profond, ou un redémarrage à
+/// chaud. Un cul-de-sac nommé plutôt qu'un formulaire sans
+/// destinataire.
+class _NoParcel extends StatelessWidget {
+  const _NoParcel();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ScreenHeaderless(
+                eyebrow: l10n.colisIncidentEyebrow,
+                title: l10n.colisIncidentTitle,
+              ),
+              ColisNote(
+                icon: Icons.inventory_2_outlined,
+                title: l10n.colisIncidentNoParcelTitle,
+                message: l10n.colisIncidentNoParcelText,
+              ),
+              const Spacer(),
+              KoraButton(
+                label: l10n.colisBackToParcels,
+                onPressed: () => context.go('/colis'),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IncidentForm extends StatefulWidget {
+  const _IncidentForm({required this.args});
+
+  final ColisIncidentArgs args;
+
+  @override
+  State<_IncidentForm> createState() => _ColisIncidentPageState();
+}
+
+class _ColisIncidentPageState extends State<_IncidentForm> {
   static const int _maxLength = 500;
 
   /// En deçà, la cellule litiges rappelle pour demander des précisions,
@@ -54,7 +145,6 @@ class _ColisIncidentPageState extends State<ColisIncidentPage> {
   final _description = TextEditingController();
 
   ColisIncidentReason? _reason;
-  var _sent = false;
 
   @override
   void dispose() {
@@ -65,11 +155,37 @@ class _ColisIncidentPageState extends State<ColisIncidentPage> {
   bool get _canSend =>
       _reason != null && _description.text.trim().length >= _minLength;
 
+  /// Dépose le signalement, et laisse l'état du cubit dire la suite.
+  ///
+  /// Le message d'échec est celui du serveur quand il en donne un :
+  /// un colis sans référence, un quota atteint ou un dossier déjà
+  /// ouvert ne se disent pas de la même façon.
+  Future<void> _send() async {
+    final reason = _reason;
+    if (reason == null) return;
+
+    final cubit = context.read<ColisIncidentCubit>();
+    final opened = await cubit.report(
+      parcelUuid: widget.args.parcelUuid,
+      kind: reason.kind,
+      description: _description.text.trim(),
+    );
+
+    if (!mounted || opened != null) return;
+
+    KoraToaster.show(
+      context,
+      cubit.state.message ?? context.l10n.colisIncidentFailed,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final koraColors = context.koraColors;
-    final parcel = colisParcelByReference(widget.reference ?? '');
+    final parcel = widget.args.parcel;
+    final claim = context.watch<ColisIncidentCubit>().state;
+    final sent = claim.uuid != null;
 
     return Scaffold(
       body: SafeArea(
@@ -196,46 +312,18 @@ class _ColisIncidentPageState extends State<ColisIncidentPage> {
                     // Le récépissé n'apparaît qu'après l'envoi : avant,
                     // il n'y a pas de dossier, et en montrer un serait
                     // promettre une prise en charge qui n'existe pas.
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.colisClaimOpened.toUpperCase(),
-                            style: AppTextStyles.eyebrow(koraColors.textMuted),
-                          ),
-                        ),
-                        // Tant que rien n'est envoyé, l'accusé est un
-                        // exemple — et le cartouche le dit, pour qu'on
-                        // ne cherche pas un dossier qui n'existe pas.
-                        if (!_sent)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: koraColors.background,
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.pill,
-                              ),
-                            ),
-                            child: Text(
-                              l10n.colisClaimSample,
-                              style: TextStyle(
-                                color: koraColors.textMuted,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Opacity(
-                      opacity: _sent ? 1 : 0.6,
-                      child: _Receipt(parcel: parcel),
-                    ),
+                    // L'écran en montrait un aperçu grisé, numéro
+                    // compris — un numéro composé par l'app, qui ne
+                    // désignait rien chez personne.
+                    if (claim.uuid case final claimUuid?) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        l10n.colisClaimOpened.toUpperCase(),
+                        style: AppTextStyles.eyebrow(koraColors.textMuted),
+                      ),
+                      const SizedBox(height: 8),
+                      _Receipt(parcel: parcel, claim: claimUuid),
+                    ],
                     const SizedBox(height: AppSpacing.md),
                     _ClaimsSupport(),
                   ],
@@ -244,16 +332,15 @@ class _ColisIncidentPageState extends State<ColisIncidentPage> {
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.lg),
                 child: KoraButton(
-                  label: _sent
-                      ? l10n.colisIncidentSent
-                      : l10n.colisIncidentSend,
+                  label: sent ? l10n.colisIncidentSent : l10n.colisIncidentSend,
                   icon: Icons.send_rounded,
                   iconPosition: KoraButtonIconPosition.edges,
+                  isLoading: claim.isSending,
                   // Inerte tant que le dossier n'est pas instruisible :
                   // un signalement sans motif ni détail revient par
                   // téléphone, et perd les 24 h promises.
-                  onPressed: _canSend && !_sent
-                      ? () => setState(() => _sent = true)
+                  onPressed: _canSend && !sent && !claim.isSending
+                      ? () => unawaited(_send())
                       : null,
                 ),
               ),
@@ -269,12 +356,13 @@ class _ColisIncidentPageState extends State<ColisIncidentPage> {
 class _ParcelRecap extends StatelessWidget {
   const _ParcelRecap({required this.parcel});
 
-  final ColisTrackedParcel parcel;
+  final ColisParcel parcel;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final koraColors = context.koraColors;
+    final line = parcel.lineName;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -305,10 +393,13 @@ class _ParcelRecap extends StatelessWidget {
                   ),
                 ),
               ),
-              KoraTag(
-                label: l10n.colisLineTag(parcel.line),
-                variant: KoraTagVariant.outline,
-              ),
+              // La ligne n'est nommée qu'une fois un départ affecté :
+              // avant, il n'y a pas de car à citer.
+              if (line != null && line.isNotEmpty)
+                KoraTag(
+                  label: l10n.colisLineTag(line),
+                  variant: KoraTagVariant.outline,
+                ),
             ],
           ),
           const SizedBox(height: 10),
@@ -318,7 +409,7 @@ class _ParcelRecap extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            parcel.reference,
+            parcel.reference ?? l10n.colisNoReferenceYet,
             style: TextStyle(
               color: context.koraTitleColor,
               fontSize: 15,
@@ -327,10 +418,12 @@ class _ParcelRecap extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
+          // Le comptoir quand le serveur le nomme, la ville sinon :
+          // `GET parcels` ne publie pas toujours le hub.
           Text(
-            '${parcel.originCity} (${parcel.originHub})'
+            '${parcel.depositHubLabel ?? parcel.origin ?? ''}'
             '  →  '
-            '${parcel.destinationCity} (${parcel.destinationHub})',
+            '${parcel.destinationHubLabel ?? parcel.destination ?? ''}',
             style: TextStyle(
               color: context.koraTitleColor,
               fontSize: 12,
@@ -338,23 +431,25 @@ class _ParcelRecap extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Icon(
-                Icons.verified_user_outlined,
-                size: 15,
-                color: koraColors.textMuted,
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  '${l10n.colisSender} : ${parcel.senderName}',
-                  style: AppTextStyles.caption(koraColors.textMuted),
+          if (parcel.senderName case final sender?) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  Icons.verified_user_outlined,
+                  size: 15,
+                  color: koraColors.textMuted,
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    '${l10n.colisSender} : $sender',
+                    style: AppTextStyles.caption(koraColors.textMuted),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -470,16 +565,32 @@ class _ReasonTile extends StatelessWidget {
   }
 }
 
-/// L'accusé de réception du signalement.
+/// L'accusé de réception du signalement, tel que le serveur le rend.
 class _Receipt extends StatelessWidget {
-  const _Receipt({required this.parcel});
+  const _Receipt({required this.parcel, required this.claim});
 
-  final ColisTrackedParcel parcel;
+  final ColisParcel parcel;
+
+  /// Le dossier ouvert par l'API. C'est lui qu'on cite à l'assistance,
+  /// et il se copie : personne ne recopie un UUID à la main.
+  final String claim;
+
+  Future<void> _copy(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: claim));
+
+    if (!context.mounted) return;
+
+    KoraToaster.show(context, context.l10n.colisClaimCopied);
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final koraColors = context.koraColors;
+    final corridor = [
+      parcel.origin,
+      parcel.destination,
+    ].whereType<String>().join(' → ');
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -513,35 +624,55 @@ class _Receipt extends StatelessWidget {
             ],
           ),
           // Le numéro du dossier : c'est lui qu'on cite à
-          // l'assistance, et il se lit avant l'explication.
-          const SizedBox(height: 6),
+          // l'assistance, et il se lit avant l'explication. Celui du
+          // serveur est un UUID — trop long pour être recopié, il
+          // s'affiche en entier et se copie d'un geste.
+          const SizedBox(height: 8),
           Text(
-            colisNewIncidentNumber(DateTime.now()),
-            style: TextStyle(
-              color: context.koraTitleColor,
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            l10n.colisClaimReference.toUpperCase(),
+            style: AppTextStyles.eyebrow(koraColors.textMuted),
+          ),
+          const SizedBox(height: 3),
+          Row(
+            children: [
+              Expanded(
+                child: SelectableText(
+                  claim,
+                  style: TextStyle(
+                    color: context.koraTitleColor,
+                    fontSize: 13,
+                    height: 1.3,
+                    fontWeight: FontWeight.w900,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                onPressed: () => unawaited(_copy(context)),
+                icon: const Icon(Icons.copy_rounded, size: 18),
+                color: context.koraTitleColor,
+                tooltip: l10n.colisClaimReference,
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
           ),
           const SizedBox(height: 9),
           Text(
-            l10n.colisClaimOpenedText(
-              '${parcel.originCity} → ${parcel.destinationCity}',
-            ),
+            l10n.colisClaimOpenedText(corridor),
             style: TextStyle(
               color: koraColors.textMuted,
               fontSize: 12,
               height: 1.45,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            l10n.colisClaimContact(parcel.senderName),
-            style: AppTextStyles.caption(koraColors.textMuted),
-          ),
-          const SizedBox(height: 2),
-          Text('', style: AppTextStyles.caption(koraColors.textMuted)),
+          if (parcel.senderName case final sender?) ...[
+            const SizedBox(height: 6),
+            Text(
+              l10n.colisClaimContact(sender),
+              style: AppTextStyles.caption(koraColors.textMuted),
+            ),
+          ],
         ],
       ),
     );

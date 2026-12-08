@@ -34,83 +34,54 @@ class ColisBanner extends StatelessWidget {
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.kora,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (icon case final icon?) ...[
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.gold,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Icon(icon, size: 22, color: AppColors.kora),
-            ),
-            const SizedBox(width: 12),
-          ],
-          Expanded(child: _Body(this)),
-        ],
-      ),
-    );
-  }
-}
-
-/// Le contenu du bandeau : sa pastille, son guichet, son titre, sa
-/// phrase. Séparé pour que la tuile dorée puisse se poser à côté sans
-/// décaler le texte d'une ligne.
-class _Body extends StatelessWidget {
-  const _Body(this.banner);
-
-  final ColisBanner banner;
-
-  @override
-  Widget build(BuildContext context) {
-    final tag = banner.tag;
-    final caption = banner.caption;
-    final title = banner.title;
-    final text = banner.text;
-
-    return Column(
+  Widget build(BuildContext context) => KoraCard(
+    // La carte navy du design system, et non un conteneur peint à la
+    // main : l'arrondi, l'ombre et le comportement en thème sombre y
+    // sont ceux de toutes les cartes bleues de l'app.
+    variant: KoraCardVariant.navy,
+    padding: const EdgeInsets.all(AppSpacing.md),
+    child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            KoraTag(label: tag, variant: banner.tagVariant),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                caption,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: AppTextStyles.caption(
-                  AppColors.white.withValues(alpha: 0.72),
+            if (icon case final icon?) ...[
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.gold,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
+                child: Icon(icon, size: 22, color: AppColors.kora),
+              ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  KoraTag(label: tag, variant: tagVariant),
+                  const SizedBox(height: 8),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: AppColors.white,
+                      fontSize: 19,
+                      height: 1.15,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ),
         const SizedBox(height: 10),
-        Text(
-          title,
-          style: const TextStyle(
-            color: AppColors.white,
-            fontSize: 20,
-            height: 1.15,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(height: 6),
         Text(
           text,
           style: TextStyle(
@@ -119,9 +90,47 @@ class _Body extends StatelessWidget {
             height: 1.4,
           ),
         ),
+        // Le guichet sur sa propre ligne, avec son pictogramme.
+        //
+        // Il partageait la ligne de la pastille, calé à droite et coupé
+        // au premier mot de trop : « Comptoir KORA Hub Gare… » ne dit
+        // pas où se présenter. C'est l'information qu'on relit au
+        // moment de partir, elle mérite sa ligne.
+        if (caption.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(AppRadius.base),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.storefront_outlined,
+                  size: 15,
+                  color: AppColors.gold,
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    caption,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.white.withValues(alpha: 0.85),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
-    );
-  }
+    ),
+  );
 }
 
 /// Une ligne de montant : son intitulé à gauche, sa valeur à droite.
@@ -135,6 +144,7 @@ class ColisAmountRow extends StatelessWidget {
     required this.value,
     this.isTotal = false,
     this.valueColor,
+    this.onNavy = false,
   });
 
   final String label;
@@ -145,9 +155,18 @@ class ColisAmountRow extends StatelessWidget {
   /// se dit en vert sur la maquette, et non dans le bleu des sommes dues.
   final Color? valueColor;
 
+  /// La rangée est posée sur une card marine : le graphite et le bleu
+  /// KORA y seraient illisibles. Le libellé passe en blanc atténué, la
+  /// valeur en blanc, et le total en doré — la même grammaire que les
+  /// cards marine du billet.
+  final bool onNavy;
+
   @override
   Widget build(BuildContext context) {
     final koraColors = context.koraColors;
+    final labelColor = onNavy
+        ? AppColors.white.withValues(alpha: isTotal ? 0.85 : 0.65)
+        : null;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -157,18 +176,22 @@ class ColisAmountRow extends StatelessWidget {
             label,
             style: isTotal
                 ? TextStyle(
-                    color: context.koraTitleColor,
+                    color: labelColor ?? context.koraTitleColor,
                     fontSize: 14,
                     fontWeight: FontWeight.w900,
                   )
-                : AppTextStyles.body(koraColors.textMuted),
+                : AppTextStyles.body(labelColor ?? koraColors.textMuted),
           ),
         ),
         const SizedBox(width: 10),
         Text(
           value,
           style: TextStyle(
-            color: valueColor ?? context.koraTitleColor,
+            color:
+                valueColor ??
+                (onNavy
+                    ? (isTotal ? AppColors.gold : AppColors.white)
+                    : context.koraTitleColor),
             fontSize: isTotal ? 20 : 13,
             fontWeight: isTotal ? FontWeight.w900 : FontWeight.w800,
           ),

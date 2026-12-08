@@ -74,14 +74,28 @@ class _ColisPaymentPageState extends State<_PaymentBody> {
       provider.collectsInApp
           ? AppRouter.colisGatewayPath
           : AppRouter.colisMomoPath,
-      extra: ColisCheckoutArgs(gatewayId: provider.code, due: due),
+      extra: ColisCheckoutArgs(
+        gatewayId: provider.code,
+        due: due,
+        // Les réseaux de l'encaisseur, tels que le serveur les annonce.
+        // L'écran suivant s'en sert pour savoir s'il reste un choix à
+        // poser : toucher « MTN MoMo » **est** le choix de l'opérateur,
+        // et le redemander ensuite faisait douter de ce qu'on venait de
+        // trancher.
+        networks: provider.networks,
+        // La **marque**, pas le réseau : c'est elle que l'écran suivant
+        // coche, et le suffixe de pays ne s'y recolle qu'au moment de
+        // payer, une fois l'indicatif connu.
+        network: provider.networkBrands.length == 1
+            ? provider.networkBrands.single
+            : null,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final koraColors = context.koraColors;
 
     final payments = context.watch<ColisPaymentCubit>().state;
     final providers = payments.catalog?.mobileMoneyProviders ?? const [];
@@ -183,44 +197,15 @@ class _ColisPaymentPageState extends State<_PaymentBody> {
                         // règlement part vraiment chez l'encaisseur, et
                         // promettre le contraire serait faux.
                         const SizedBox(height: AppSpacing.sm),
-                        // Revenir au devis se dit en lien, pas en
-                        // bouton : c'est la sortie de l'écran, et un
-                        // second pavé à côté du premier ferait deux
-                        // actions de même poids.
-                        Center(
-                          child: InkWell(
-                            onTap: () => context.pop(),
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.edit_note_rounded,
-                                    size: 17,
-                                    color: koraColors.textMuted,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      l10n.colisEditQuote,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: koraColors.textMuted,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                        // Revenir au devis est le bouton blanc du design
+                        // system, pas un lien gris : c'est une action de
+                        // l'écran, et son contour la rend cliquable à
+                        // l'œil comme partout ailleurs dans l'app.
+                        KoraButton(
+                          label: l10n.colisEditQuote,
+                          icon: Icons.edit_note_rounded,
+                          variant: KoraButtonVariant.ghost,
+                          onPressed: () => context.pop(),
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
@@ -310,15 +295,12 @@ class _DueCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final koraColors = context.koraColors;
-
-    return Container(
+    // La card marine du design system : c'est le montant dû, la seule
+    // information de l'écran qui engage une somme, et le marine la pose
+    // au même rang que le billet et le solde du wallet.
+    return KoraCard(
+      variant: KoraCardVariant.navy,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: koraColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        boxShadow: kColisCardShadow,
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -333,7 +315,9 @@ class _DueCard extends StatelessWidget {
                   children: [
                     Text(
                       l10n.colisCorridorTitle.toUpperCase(),
-                      style: AppTextStyles.eyebrow(koraColors.textMuted),
+                      style: AppTextStyles.eyebrow(
+                        AppColors.white.withValues(alpha: 0.6),
+                      ),
                     ),
                     const SizedBox(height: 3),
                     Row(
@@ -343,8 +327,8 @@ class _DueCard extends StatelessWidget {
                             draft.originHub?.city ?? '',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.koraTitleColor,
+                            style: const TextStyle(
+                              color: AppColors.white,
                               fontSize: 15,
                               fontWeight: FontWeight.w900,
                             ),
@@ -354,7 +338,7 @@ class _DueCard extends StatelessWidget {
                         Icon(
                           Icons.arrow_forward_rounded,
                           size: 15,
-                          color: koraColors.textMuted,
+                          color: AppColors.white.withValues(alpha: 0.6),
                         ),
                         const SizedBox(width: 6),
                         Flexible(
@@ -362,8 +346,8 @@ class _DueCard extends StatelessWidget {
                             draft.destinationHub?.city ?? '',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.koraTitleColor,
+                            style: const TextStyle(
+                              color: AppColors.white,
                               fontSize: 15,
                               fontWeight: FontWeight.w900,
                             ),
@@ -375,25 +359,15 @@ class _DueCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              // Le poids facturé, en pastille grise : c'est lui qui
-              // explique le montant, et il doit se lire à côté.
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
+              // Le poids facturé, en pastille dorée : c'est lui qui
+              // explique le montant, et il doit se lire à côté. Sur
+              // marine, le doré est la seule pastille du design system
+              // — c'est le texte qui dit de quoi il s'agit.
+              KoraTag(
+                label: l10n.colisBalanceTag(
+                  colisWeightText(draft.billableWeightKg),
                 ),
-                decoration: BoxDecoration(
-                  color: koraColors.background,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: Text(
-                  l10n.colisBalanceTag(colisWeightText(draft.billableWeightKg)),
-                  style: TextStyle(
-                    color: context.koraTitleColor,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                variant: KoraTagVariant.gold,
               ),
             ],
           ),
@@ -409,18 +383,26 @@ class _DueCard extends StatelessWidget {
           if (draft.settledQuote case final quote?) ...[
             Container(
               padding: const EdgeInsets.all(11),
-              decoration: colisInsetDecoration(context),
+              decoration: BoxDecoration(
+                // L'encart creusé dans le marine, et non le gris de la
+                // page : celui-ci ferait une tache claire au milieu de
+                // la card.
+                color: AppColors.white.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ColisAmountRow(
                     label: l10n.colisQuoteNet,
                     value: l10n.colisAmount(quote.net),
+                    onNavy: true,
                   ),
                   const SizedBox(height: 8),
                   ColisAmountRow(
                     label: l10n.colisQuoteTax,
                     value: l10n.colisAmount(quote.tax),
+                    onNavy: true,
                   ),
                 ],
               ),
@@ -431,6 +413,7 @@ class _DueCard extends StatelessWidget {
             label: l10n.colisTotalDue,
             value: l10n.colisAmount(draft.total),
             isTotal: true,
+            onNavy: true,
           ),
         ],
       ),

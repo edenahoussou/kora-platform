@@ -65,9 +65,7 @@ void main() {
   void register(ColisRepository server) {
     getIt
       ..registerFactory<ColisTrackingCubit>(() => ColisTrackingCubit(server))
-      ..registerFactory<ColisShipmentsCubit>(
-        () => ColisShipmentsCubit(server),
-      );
+      ..registerFactory<ColisShipmentsCubit>(() => ColisShipmentsCubit(server));
   }
 
   Future<void> pumpColis(WidgetTester tester) async {
@@ -86,6 +84,12 @@ void main() {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
+        // Le point qui bat devant l'état d'un envoi tourne sans fin :
+        // sans ce drapeau, `pumpAndSettle` attendrait qu'il s'arrête.
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
         home: const ColisPage(),
       ),
     );

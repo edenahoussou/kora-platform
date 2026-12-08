@@ -11,12 +11,11 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../../../core/widgets/brand_mini.dart';
 import '../../../../core/widgets/screen_header.dart';
-import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../domain/entities/colis_parcel.dart';
-import '../bloc/colis_draft_cubit.dart';
 import '../bloc/colis_shipments_cubit.dart';
 import '../bloc/colis_tracking_cubit.dart';
 import '../widgets/colis_shipment_card.dart';
+import '../widgets/colis_step_scaffold.dart';
 import '../widgets/colis_surface.dart';
 import 'colis_scan_page.dart';
 import 'colis_tracking_page.dart';
@@ -106,9 +105,15 @@ class _ColisPageState extends State<ColisPage> {
   /// et corrigeable — et on suit le même chemin que la saisie à la
   /// main, route publique comprise.
   Future<void> _scan() async {
-    final reference = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const ColisScanPage()),
-    );
+    // Navigateur racine : l'écran de scan se pose **au-dessus** de la
+    // coquille d'onglets. Poussé sur le navigateur de la branche, il
+    // laissait la barre de navigation et le bouton d'assistance
+    // par-dessus la caméra, et c'est la barre qui masquait la consigne
+    // de cadrage.
+    final reference = await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<String>(MaterialPageRoute(builder: (_) => const ColisScanPage()));
 
     if (!mounted || reference == null) return;
 
@@ -118,31 +123,16 @@ class _ColisPageState extends State<ColisPage> {
 
   /// Ouvre un envoi, le déposant pris sur **le compte connecté**.
   ///
-  /// Il était écrit en dur — « Koffi MENSAH » — depuis les maquettes, si
-  /// bien que le récapitulatif et le pré-enregistrement annonçaient un
-  /// déposant qui n'était pas celui qui expédie. Le serveur garde ce
-  /// nom sur le colis et le recopie sur le reçu : il doit être le bon.
-  void _startShipment() {
-    final user = context.read<AuthBloc>().state.session?.user;
-    final phone = (user?.phone ?? '').trim();
-    final dialCode = (user?.countryCode ?? '').trim();
-
-    // Le compte garde le numéro entier ; quand il arrive sans son
-    // indicatif, on le rétablit à partir du pays du compte.
-    final senderPhone =
-        phone.isEmpty || phone.startsWith('+') || dialCode.isEmpty
-        ? phone
-        : '$dialCode $phone';
-
-    // Pris au conteneur, et non au contexte : l'accueil vit dans la
-    // coquille à onglets, hors du fournisseur qui couvre les cinq
-    // écrans du parcours.
-    getIt<ColisDraftCubit>().start(
-      senderName: (user?.name ?? '').trim(),
-      senderPhone: senderPhone,
-    );
-    context.push(AppRouter.colisRoutePath);
-  }
+  /// Le nom était écrit en dur — « Koffi MENSAH » — depuis les
+  /// maquettes, si bien que le récapitulatif et le pré-enregistrement
+  /// annonçaient un déposant qui n'était pas celui qui expédie. Le
+  /// serveur garde ce nom sur le colis et le recopie sur le reçu : il
+  /// doit être le bon.
+  ///
+  /// Le geste vit maintenant dans [colisStartShipment], partagé avec la
+  /// liste des envois : elle poussait vers l'itinéraire sans ouvrir de
+  /// brouillon, et son parcours mourait à l'étape des coordonnées.
+  void _startShipment() => colisStartShipment(context);
 
   /// Le suivi rapide interroge vraiment la route publique.
   ///
@@ -180,11 +170,10 @@ class _ColisPageState extends State<ColisPage> {
   /// sans ce relais, `context.watch` ne trouvait aucun fournisseur et
   /// l'onglet Colis tombait à l'ouverture.
   @override
-  Widget build(BuildContext context) =>
-      BlocProvider<ColisShipmentsCubit>.value(
-        value: _shipments,
-        child: Builder(builder: _body),
-      );
+  Widget build(BuildContext context) => BlocProvider<ColisShipmentsCubit>.value(
+    value: _shipments,
+    child: Builder(builder: _body),
+  );
 
   Widget _body(BuildContext context) {
     final l10n = context.l10n;
@@ -243,7 +232,11 @@ class _ColisPageState extends State<ColisPage> {
                     // Les envois du titulaire, lus du serveur. La liste
                     // affichait trois colis de démonstration, les mêmes
                     // pour tout le monde.
-                    for (final parcel in shipments.open)
+                    //
+                    // Les premiers seulement, en entier : le compteur
+                    // du titre dit combien il y en a, et « Voir mes
+                    // envois » mène aux autres.
+                    for (final parcel in shipments.featured)
                       ColisShipmentCard(
                         parcel: parcel,
                         onDetails: () => unawaited(_follow(parcel)),

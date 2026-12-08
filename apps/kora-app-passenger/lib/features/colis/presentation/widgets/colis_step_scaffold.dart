@@ -3,13 +3,45 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/di/injector.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../../../core/widgets/brand_mini.dart';
 import '../../../../core/widgets/screen_header.dart';
+import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../bloc/colis_draft_cubit.dart';
-import 'colis_surface.dart';
+
+/// Ouvre un envoi, le déposant pris sur **le compte connecté**, puis
+/// mène à la première étape.
+///
+/// Le brouillon doit naître ici et nulle part ailleurs : l'étape des
+/// coordonnées exige un nom de déposant, et celui-ci ne se saisit pas —
+/// il vient du compte. Les boutons « Nouvel envoi » de la liste des
+/// envois poussaient directement vers l'itinéraire sans ouvrir de
+/// brouillon : l'expéditeur restait vide, et le parcours s'arrêtait à
+/// l'étape 3 sur un bouton mort que rien n'expliquait.
+///
+/// Le cubit se prend au conteneur et non au contexte : l'accueil Colis
+/// comme la liste des envois vivent dans la coquille à onglets, hors du
+/// fournisseur qui couvre les cinq écrans du parcours.
+void colisStartShipment(BuildContext context) {
+  final user = context.read<AuthBloc>().state.session?.user;
+  final phone = (user?.phone ?? '').trim();
+  final dialCode = (user?.countryCode ?? '').trim();
+
+  // Le compte garde le numéro entier ; quand il arrive sans son
+  // indicatif, on le rétablit à partir du pays du compte.
+  final senderPhone = phone.isEmpty || phone.startsWith('+') || dialCode.isEmpty
+      ? phone
+      : '$dialCode $phone';
+
+  getIt<ColisDraftCubit>().start(
+    senderName: (user?.name ?? '').trim(),
+    senderPhone: senderPhone,
+  );
+  context.push(AppRouter.colisRoutePath);
+}
 
 /// Valide l'étape courante et passe à [next] — sauf si le voyageur est
 /// venu corriger depuis le récapitulatif.
@@ -220,15 +252,32 @@ class ColisStepFooter extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 10),
-        // Deux boutons, pas plus : celui qui avance, et celui qui
-        // renonce. Le retour à l'étape précédente a disparu — le
-        // bouton système le fait déjà, et il doublait l'abandon d'un
-        // geste de même poids.
-        ColisFlatAction(
-          label: context.l10n.colisCancel,
-          icon: Icons.close_rounded,
-          tint: koraColors.textMuted,
-          onTap: onCancel,
+        // L'abandon se dit, il ne se propose pas.
+        //
+        // C'était un bouton pleine largeur, contour et croix comprises :
+        // à chaque étape du parcours, renoncer avait la même présence
+        // que continuer, et finissait par y inviter. Il ne reste que le
+        // mot, en petit et dans un rouge adouci — lisible pour qui le
+        // cherche, muet pour qui ne le cherche pas.
+        Align(
+          alignment: Alignment.center,
+          child: TextButton(
+            onPressed: onCancel,
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.danger.withValues(alpha: 0.7),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: 6,
+              ),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            child: Text(context.l10n.colisCancel),
+          ),
         ),
       ],
     );

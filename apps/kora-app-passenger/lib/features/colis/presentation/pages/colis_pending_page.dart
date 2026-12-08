@@ -19,11 +19,11 @@ import 'colis_missing_checkout.dart';
 
 /// La demande est partie, sa confirmation se fait attendre.
 ///
-/// C'est le seul écran d'attente du règlement, comme pour un billet. Mais
-/// là où le billet attend le verdict du serveur, celui-ci n'attend rien :
-/// aucun endpoint `parcel` n'existe, et le ticket interdit tout paiement
-/// réel. Le bouton le dit en toutes lettres — **simuler** la confirmation
-/// — plutôt qu'un faux délai qui ferait croire à un vrai opérateur.
+/// C'est le seul écran d'attente du règlement, comme pour un billet, et
+/// il attend la même chose : le verdict du serveur sur la tentative que
+/// l'écran de passerelle vient d'ouvrir. Il relit tout seul, et ouvre le
+/// reçu dès que le serveur conclut. Le levier de démonstration ne
+/// subsiste que pour un parcours sans dossier serveur.
 ///
 /// L'écran porte tout ce qu'il faut pour ne pas payer deux fois :
 /// l'identifiant de la tentative, la répartition du montant, le numéro
@@ -108,7 +108,13 @@ class _PendingBodyState extends State<_PendingBody> {
     final draft = context.read<ColisDraftCubit>().state;
     final parcelUuid = draft.parcelUuid;
     final paymentUuid = draft.paymentUuid;
-    if (parcelUuid == null || paymentUuid == null) return;
+    if (parcelUuid == null || paymentUuid == null) {
+      // Le verrou se relâche même ici : sorti sans le rendre, il
+      // bloquait définitivement toute relecture ultérieure.
+      _reading = false;
+
+      return;
+    }
 
     final payments = context.read<ColisPaymentCubit>();
     await payments.refresh(parcelUuid: parcelUuid, paymentUuid: paymentUuid);
@@ -171,6 +177,7 @@ class _PendingBodyState extends State<_PendingBody> {
     final l10n = context.l10n;
     final koraColors = context.koraColors;
     final args = widget.args;
+    final verifying = context.watch<ColisPaymentCubit>().state.isVerifying;
 
     if (args == null) return const ColisMissingCheckout();
 
@@ -258,11 +265,16 @@ class _PendingBodyState extends State<_PendingBody> {
                     label: l10n.colisCheckStatus,
                     icon: Icons.refresh_rounded,
                     iconPosition: KoraButtonIconPosition.edges,
+                    // La relecture est en vol : le bouton le montre,
+                    // comme à l'achat d'un billet. Muet, il laissait
+                    // croire que le geste n'avait rien déclenché, et le
+                    // payeur le pressait une seconde fois.
+                    isLoading: verifying,
                     // Sans paiement serveur, il n'y a rien à relire :
                     // l'écran redit ce qu'il attend.
                     onPressed: draft.paymentUuid == null
                         ? () => KoraToaster.show(context, l10n.colisPendingText)
-                        : () => unawaited(_verify()),
+                        : (verifying ? null : () => unawaited(_verify())),
                   ),
                   const SizedBox(height: 10),
                 ],
@@ -856,14 +868,16 @@ class _PendingHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final koraColors = context.koraColors;
+    final muted = koraColors.textMuted;
 
-    return Container(
+    // Card blanche, comme avant, et non le pavé marine : l'attente
+    // n'est pas un verdict. Le marine est la couleur des cards qui
+    // annoncent un fait acquis — un envoi enregistré, un billet émis —
+    // et il donnait à l'écran le poids d'un règlement conclu alors que
+    // rien ne l'est encore. L'état se lit à la pastille et aux flèches
+    // qui tournent, pas au fond.
+    return KoraCard(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: koraColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        boxShadow: kColisCardShadow,
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -894,7 +908,10 @@ class _PendingHeader extends StatelessWidget {
                     const SizedBox(width: 6),
                     Text(
                       l10n.colisPendingTag.toUpperCase(),
-                      style: AppTextStyles.eyebrow(AppColors.warning),
+                      // Sur blanc, le doré seul passerait inaperçu :
+                      // c'est le bleu KORA qui porte le libellé, la
+                      // pastille gardant son point d'or.
+                      style: AppTextStyles.eyebrow(context.koraTitleColor),
                     ),
                   ],
                 ),
@@ -908,7 +925,7 @@ class _PendingHeader extends StatelessWidget {
                   l10n.colisTransactionId(transactionId),
                   textAlign: TextAlign.end,
                   maxLines: 2,
-                  style: AppTextStyles.caption(koraColors.textMuted),
+                  style: AppTextStyles.caption(muted),
                 ),
               ),
             ],
@@ -922,14 +939,12 @@ class _PendingHeader extends StatelessWidget {
                 height: 46,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
+                  // Le marine passe sur la tuile : les flèches dorées y
+                  // gardent le contraste qu'elles avaient sur le fond.
                   color: AppColors.kora,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
-                child: const Icon(
-                  Icons.sync_rounded,
-                  size: 24,
-                  color: AppColors.gold,
-                ),
+                child: const _TurningSync(),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -949,7 +964,7 @@ class _PendingHeader extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       l10n.colisPendingText,
-                      style: AppTextStyles.caption(koraColors.textMuted),
+                      style: AppTextStyles.caption(muted),
                     ),
                   ],
                 ),
@@ -959,15 +974,14 @@ class _PendingHeader extends StatelessWidget {
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: colisInsetDecoration(context),
+            decoration: BoxDecoration(
+              color: koraColors.background,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.info_outline_rounded,
-                  size: 19,
-                  color: koraColors.textMuted,
-                ),
+                Icon(Icons.info_outline_rounded, size: 19, color: muted),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -985,7 +999,7 @@ class _PendingHeader extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         l10n.colisNoReferenceText,
-                        style: AppTextStyles.caption(koraColors.textMuted),
+                        style: AppTextStyles.caption(muted),
                       ),
                     ],
                   ),
@@ -997,4 +1011,56 @@ class _PendingHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Les deux flèches qui tournent, le temps que l'opérateur réponde.
+///
+/// Un écran d'attente immobile ne se distingue pas d'un écran figé : le
+/// payeur, sans rien qui bouge, croyait l'app bloquée et relançait son
+/// paiement. La rotation ne dit rien de plus que la pastille
+/// « Confirmation en cours » — elle le dit sans qu'on ait à lire.
+class _TurningSync extends StatefulWidget {
+  const _TurningSync();
+
+  @override
+  State<_TurningSync> createState() => _TurningSyncState();
+}
+
+class _TurningSyncState extends State<_TurningSync>
+    with SingleTickerProviderStateMixin {
+  /// Un tour toutes les deux secondes : assez lent pour qu'on y lise une
+  /// attente plutôt qu'un chargement, assez vif pour qu'on le voie.
+  late final AnimationController _turn = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 2),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Le système peut demander moins d'animation — vestibulaire, ou
+    // simple économie de batterie. On le respecte : la pastille et le
+    // titre disent alors seuls ce qu'il faut, et rien ne tourne.
+    //
+    // C'est ici et non dans `build` : lancer un ticker en construisant
+    // l'arbre est un effet de bord, et `didChangeDependencies` est le
+    // seul endroit qui voie le `MediaQuery` avant le premier rendu.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _turn.stop();
+    } else if (!_turn.isAnimating) {
+      unawaited(_turn.repeat());
+    }
+  }
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RotationTransition(
+    turns: _turn,
+    child: const Icon(Icons.sync_rounded, size: 24, color: AppColors.gold),
+  );
 }

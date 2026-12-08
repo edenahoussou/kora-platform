@@ -97,6 +97,9 @@ class _ColisRoutePageState extends State<ColisRoutePage> {
     return showModalBottomSheet<ColisHub>(
       context: context,
       useSafeArea: true,
+      // Au-dessus de la coquille d'onglets, sinon le bouton flottant
+      // d'assistance recouvre le bas de la feuille.
+      useRootNavigator: true,
       backgroundColor: context.koraColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -228,11 +231,14 @@ class _ColisRoutePageState extends State<ColisRoutePage> {
               // Le réseau n'a rien à proposer : ce n'est pas une panne, et
               // le dire autrement enverrait appuyer sur « Réessayer » en
               // boucle.
+              //
+              // D'où la note blanche et non le bloc sable : le sable
+              // avertit, et il n'y a rien à corriger ici — le réseau
+              // ouvrira ses liaisons quand l'exploitation les ouvrira.
               if (network.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: KoraAlert(
-                    variant: KoraAlertVariant.warning,
+                  child: ColisNote(
                     icon: Icons.near_me_disabled_rounded,
                     title: l10n.colisRouteNetworkEmptyTitle,
                     message: l10n.colisRouteNetworkEmptyText,
@@ -261,14 +267,6 @@ class _ColisRoutePageState extends State<ColisRoutePage> {
                     message: l10n.colisRouteUnservedText,
                   ),
                 ),
-              ColisNote(
-                // Le bouclier de la maquette, pas l'étincelle : ce qui
-                // est promis ici est une garantie d'acheminement, pas un
-                // tour de magie.
-                icon: Icons.verified_user_outlined,
-                title: l10n.colisAutoAssignTitle,
-                message: l10n.colisAutoAssignText,
-              ),
             ],
           );
         },

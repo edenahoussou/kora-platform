@@ -45,6 +45,9 @@ class ColisShareSheet extends StatelessWidget {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    // Au-dessus de la coquille : sans cela, le bouton flottant
+    // d'assistance recouvre « Couper le lien de suivi ».
+    useRootNavigator: true,
     backgroundColor: context.koraColors.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),

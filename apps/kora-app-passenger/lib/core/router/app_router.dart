@@ -973,8 +973,11 @@ class AppRouter {
             ),
             GoRoute(
               path: colisIncidentPath,
+              // Le signalement part sur l'UUID du colis, et le serveur
+              // vérifie qu'il appartient au compte : une référence
+              // seule, lue sur une étiquette, n'ouvre pas de dossier.
               builder: (context, state) =>
-                  ColisIncidentPage(reference: state.extra as String?),
+                  ColisIncidentPage(args: state.extra as ColisIncidentArgs?),
             ),
             GoRoute(
               path: colisTrackingPath,

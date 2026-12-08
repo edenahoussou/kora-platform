@@ -14,6 +14,7 @@ import '../../../../core/widgets/screen_header.dart';
 import '../../data/datasources/colis_network_mock.dart';
 import '../bloc/colis_draft_cubit.dart';
 import '../bloc/colis_parcel_cubit.dart';
+import '../widgets/colis_cancel_action.dart';
 import '../widgets/colis_surface.dart';
 
 /// Écran 06 — « Pré-enregistrement validé ».
@@ -126,6 +127,23 @@ class _PreregisteredBodyState extends State<_PreregisteredBody> {
     super.dispose();
   }
 
+  /// Abandonne le dossier, puis rentre : l'écran dit « attendu au
+  /// guichet », ce qui n'a plus de sens une fois l'envoi annulé.
+  Future<void> _cancel(BuildContext context, String parcelUuid) async {
+    final cancelled = await confirmColisCancel(
+      context,
+      parcels: context.read<ColisParcelCubit>(),
+      parcelUuid: parcelUuid,
+    );
+
+    if (!cancelled || !context.mounted) return;
+
+    // Le brouillon n'est pas effacé ici : `start()` repart d'une
+    // feuille blanche au prochain envoi, et l'écran qu'on quitte ne
+    // se rouvre pas sans passer par là.
+    context.go('/colis');
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -229,6 +247,42 @@ class _PreregisteredBodyState extends State<_PreregisteredBody> {
                           icon: Icons.inventory_2_outlined,
                           onTap: () => context.go('/colis'),
                         ),
+                        // Renoncer au dépôt, tant que le guichet n'a
+                        // pas encaissé. Le serveur n'accepte que
+                        // `preregistered` et `weighed` : ailleurs le
+                        // geste n'est pas offert, plutôt que refusé
+                        // après coup.
+                        //
+                        // Le mot seul, comme à chaque étape du
+                        // parcours : ni pictogramme ni contour.
+                        // L'abandon se dit, il ne se propose pas, et
+                        // une carte de plus lui donnerait le poids de
+                        // l'action qui fait avancer.
+                        if (parcels.canCancel)
+                          Align(
+                            alignment: Alignment.center,
+                            child: TextButton(
+                              onPressed: () => unawaited(
+                                _cancel(context, parcels.parcel!.uuid),
+                              ),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.danger.withValues(
+                                  alpha: 0.7,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md,
+                                  vertical: 6,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                textStyle: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              child: Text(l10n.colisCancelAction),
+                            ),
+                          ),
                       ],
                     ),
                   ),

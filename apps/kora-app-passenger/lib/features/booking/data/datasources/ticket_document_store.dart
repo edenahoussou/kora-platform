@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../../../../core/utils/pdf_response.dart';
 import '../../domain/entities/ticket_document.dart';
 
 /// Couche DATA : les PDF officiels enregistrés sur le téléphone.
@@ -103,16 +104,8 @@ class TicketDocumentStore {
   static String _nameOf(File file) => file.uri.pathSegments.last;
 
   /// Le nom du backend, gardé autant que possible, mais sans rien qui
-  /// puisse désigner un autre dossier : ni séparateur, ni `..`, ni
-  /// caractère refusé par Android ou iOS.
-  static String safeFileName(String? raw, {required String fallback}) {
-    final base = (raw ?? '').split(RegExp(r'[/\\]')).last.trim();
-    final cleaned = base
-        .replaceAll(RegExp(r'[\x00-\x1F<>:"|?*]'), '_')
-        .replaceAll(RegExp(r'^\.+'), '');
-
-    if (cleaned.isEmpty) return fallback;
-
-    return cleaned.toLowerCase().endsWith('.pdf') ? cleaned : '$cleaned.pdf';
-  }
+  /// puisse désigner un autre dossier. Voir [PdfResponse.safeFileName],
+  /// partagé avec le téléchargement des reçus Colis.
+  static String safeFileName(String? raw, {required String fallback}) =>
+      PdfResponse.safeFileName(raw, fallback: fallback);
 }
