@@ -89,6 +89,8 @@ final class OperationsSettings extends Settings
 
     public float $groupDiscountPercentage = 10.0;
 
+    public int $groupBookingMaximumPassengers = 53;
+
     public int $parcelIntakeExpiryHours = 48;
 
     public int $parcelMinimumWeightGrams = 1;

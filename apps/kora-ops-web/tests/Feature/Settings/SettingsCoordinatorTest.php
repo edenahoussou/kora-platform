@@ -339,6 +339,34 @@ it('persists group discount settings within the configured passenger bounds', fu
     ))->toThrow(ValidationException::class);
 });
 
+it('exposes and persists the maximum group booking capacity from operations settings', function (): void {
+    $admin = settingsAdmin();
+    $this->actingAs($admin);
+    GroupBookingSetting::query()->create([
+        'minimum_passengers' => 5,
+        'maximum_passengers' => 53,
+    ]);
+    $coordinator = app(SettingsCoordinator::class);
+
+    expect($coordinator->snapshot(SettingsGroup::Operations)->values['groupBookingMaximumPassengers'])
+        ->toBe(53);
+
+    $snapshot = $coordinator->update(
+        SettingsGroup::Operations,
+        new OperationsSettingsUpdate(['groupBookingMaximumPassengers' => 20]),
+        $admin,
+    );
+
+    expect($snapshot->values['groupBookingMaximumPassengers'])->toBe(20)
+        ->and(GroupBookingSetting::current()->maximum_passengers)->toBe(20);
+
+    expect(fn () => $coordinator->update(
+        SettingsGroup::Operations,
+        new OperationsSettingsUpdate(['groupBookingMaximumPassengers' => 54]),
+        $admin,
+    ))->toThrow(ValidationException::class);
+});
+
 it('exposes profitability GPS thresholds and validates their bounds', function (): void {
     $admin = settingsAdmin();
     $this->actingAs($admin);

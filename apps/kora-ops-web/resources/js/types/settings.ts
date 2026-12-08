@@ -35,6 +35,7 @@ export type OperationsSettingsValues = {
     groupDiscountEnabled: boolean;
     groupDiscountPassengerThreshold: number;
     groupDiscountPercentage: number;
+    groupBookingMaximumPassengers: number;
     profitabilityGpsMinCoveragePercent: number;
     profitabilityGpsMaxGapMinutes: number;
     profitabilityGpsMaxSpeedKmh: number;

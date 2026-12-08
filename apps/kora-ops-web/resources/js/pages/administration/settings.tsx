@@ -32,6 +32,7 @@ import {
     Repeat2,
     ScrollText,
     Smartphone,
+    Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
@@ -1535,7 +1536,7 @@ export default function SettingsPage({
                     title="Remise groupe automatique"
                     description="À partir du seuil configuré, la remise s’applique à tous les voyageurs de la même réservation, y compris ceux ajoutés au-delà du seuil."
                 >
-                    <div className="grid gap-5 md:grid-cols-3">
+                    <div className="grid gap-5 md:grid-cols-4">
                         <SettingsToggle
                             label="Remise groupe active"
                             hint="Les comptes entreprise utilisent leur remise négociée à la place."
@@ -1560,6 +1561,24 @@ export default function SettingsPage({
                             onChange={(nextValue) =>
                                 setNumber(
                                     'groupDiscountPassengerThreshold',
+                                    nextValue,
+                                )
+                            }
+                        />
+                        <SettingsField
+                            label="Maximum de voyageurs"
+                            hint="Nombre maximal de voyageurs autorisés dans une même réservation groupée."
+                            value={
+                                value('groupBookingMaximumPassengers') as number
+                            }
+                            type="number"
+                            suffix="places"
+                            icon={Users}
+                            disabled={!permissions.canManage}
+                            error={error('groupBookingMaximumPassengers')}
+                            onChange={(nextValue) =>
+                                setNumber(
+                                    'groupBookingMaximumPassengers',
                                     nextValue,
                                 )
                             }

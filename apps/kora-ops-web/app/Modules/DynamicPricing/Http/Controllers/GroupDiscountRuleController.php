@@ -7,6 +7,7 @@ use App\Modules\Booking\Http\Requests\UpdateGroupBookingSettingRequest;
 use App\Modules\Booking\Models\GroupBookingSetting;
 use App\Modules\DynamicPricing\Http\Requests\StoreGroupDiscountRuleRequest;
 use App\Modules\DynamicPricing\Models\GroupDiscountRule;
+use App\Modules\Settings\Settings\OperationsSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -195,6 +196,9 @@ class GroupDiscountRuleController extends Controller
     {
         $settings = GroupBookingSetting::current();
         $settings->update($request->validated() + ['updated_by' => $request->user()->getKey()]);
+        $operationsSettings = app(OperationsSettings::class);
+        $operationsSettings->groupBookingMaximumPassengers = (int) $settings->maximum_passengers;
+        $operationsSettings->save();
         activity()->event('group_booking_settings_updated')->performedOn($settings)->causedBy($request->user())->withProperties($settings->only(['minimum_passengers', 'maximum_passengers']))->log('group_booking_settings_updated');
 
         return response()->json(['data' => $settings->fresh()->only(['minimum_passengers', 'maximum_passengers'])]);

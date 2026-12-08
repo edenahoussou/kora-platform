@@ -121,6 +121,14 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
             $settings->fill($values)->save();
             app(SettingsCacheFactory::class)->build($settings::repository())->clear();
 
+            if ($group === SettingsGroup::Operations && array_key_exists('groupBookingMaximumPassengers', $update->values())) {
+                $groupBookingSettings = GroupBookingSetting::current();
+                $groupBookingSettings->forceFill([
+                    'maximum_passengers' => $values['groupBookingMaximumPassengers'],
+                    'updated_by' => $actor->getKey(),
+                ])->save();
+            }
+
             $this->recordAudit($group, $actor, $before, $values, $sensitive);
 
             return SettingsSnapshot::fromSettings($group, $settings->refresh(), $sensitive);
@@ -276,6 +284,12 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
                     'max:'.GroupBookingSetting::current()->maximum_passengers,
                 ],
                 'groupDiscountPercentage' => ['required', 'numeric', 'min:0', 'max:100'],
+                'groupBookingMaximumPassengers' => [
+                    'required',
+                    'integer',
+                    'between:1,'.GroupBookingSetting::MAXIMUM_ALLOWED_PASSENGERS,
+                    'gte:groupDiscountPassengerThreshold',
+                ],
             ];
         }
 
