@@ -47,7 +47,7 @@ type Props = {
     seats: SaleSeat[];
     selectedSeatCodes: string[];
     passengerCount: number;
-    maxPassengers?: number;
+    maxPassengers: number;
     minPassengers?: number;
     loading: boolean;
     processing: boolean;
@@ -68,7 +68,7 @@ export function SeatSelectionRail({
     seats,
     selectedSeatCodes,
     passengerCount,
-    maxPassengers = 10,
+    maxPassengers,
     minPassengers = 1,
     loading,
     processing,
