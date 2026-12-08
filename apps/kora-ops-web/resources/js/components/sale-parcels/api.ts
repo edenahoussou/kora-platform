@@ -54,13 +54,7 @@ export interface ApiHub {
 export interface ParcelConfiguration {
     currency: string;
     hubs: ApiHub[];
-    corridors: Array<{
-        uuid: string;
-        origin_hub_uuid: string;
-        origin_hub_kind: string;
-        destination_hub_uuid: string;
-        enabled: boolean;
-    }>;
+    routes: Array<{ origin_hub_uuid: string; destination_hub_uuid: string }>;
     options: {
         stops: Array<{
             uuid: string;
@@ -84,19 +78,15 @@ export interface ParcelConfiguration {
 export interface ApiQuote {
     weight_grams: number;
     currency: string;
-    base_amount: number;
-    step_amount: number;
-    step_grams: number;
-    extra_steps: number;
-    tiers: Array<{
-        label?: string;
-        from?: number;
-        to?: number;
-        amount: number;
-    }>;
+    components: {
+        transport: number;
+        value_surcharge: number;
+        customs_provision: number;
+    };
+    approval_required: boolean;
     total: number;
-    net: number;
-    tax: number;
+    net: number | null;
+    tax: number | null;
     tax_rate: string;
     estimated: boolean;
 }
@@ -133,6 +123,7 @@ export interface ParcelApiRecord {
     weight_grams: number;
     quote: {
         uuid: string;
+        components: ApiQuote['components'] | null;
         total: number;
         currency: string;
         net: number;
@@ -335,6 +326,16 @@ export async function fetchConfiguration(): Promise<ParcelConfiguration> {
     return payload.data;
 }
 
+export async function fetchGoodsCategories(): Promise<
+    Array<{ code: string; label: string }>
+> {
+    const payload = await request<{
+        data: Array<{ code: string; label: string }>;
+    }>('/parcels/data/goods-categories');
+
+    return payload.data;
+}
+
 export async function fetchRouting(
     originHubUuid: string,
     destinationHubUuid: string,
@@ -354,6 +355,8 @@ export async function fetchQuote(input: {
     deposit_hub_uuid: string;
     destination_hub_uuid: string;
     weight_grams: number;
+    declared_value: number;
+    goods_category: ParcelGoodsCategory | null;
 }): Promise<ApiQuote> {
     const payload = await request<{ data: ApiQuote }>('/parcels/data/quote', {
         method: 'POST',
@@ -591,10 +594,10 @@ function durationLabel(
 
 export function quoteToBreakdown(quote: ApiQuote): ParcelQuoteBreakdown {
     return {
-        basePrice: quote.base_amount,
+        basePrice: quote.components.transport,
         chargeableWeight: quote.weight_grams / 1000,
-        weightSurcharge: quote.step_amount * quote.extra_steps,
-        transferFee: 0,
+        weightSurcharge: quote.components.value_surcharge,
+        transferFee: quote.components.customs_provision,
         subtotalHt: quote.net,
         vat18: quote.tax,
         totalTtc: quote.total,

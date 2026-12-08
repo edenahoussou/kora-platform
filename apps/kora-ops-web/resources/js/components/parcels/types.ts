@@ -41,32 +41,15 @@ export type StopOption = {
     line_name: string | null;
 };
 
-export type ParcelTariff = {
-    uuid: string;
-    deposit_kind: DepositHubKind;
-    version: number;
-    base_amount: number;
-    step_amount: number;
-    step_grams: number;
-    maximum_grams: number;
-    return_amount: number;
-    created_at: string | null;
-};
-
-export type ParcelCorridor = {
-    uuid: string;
-    origin_hub_uuid: string | null;
-    origin_hub_kind: DepositHubKind | null;
-    destination_hub_uuid: string | null;
-    enabled: boolean;
-    wallet_cash_enabled: boolean;
-    tariffs: ParcelTariff[];
+export type ParcelRoute = {
+    origin_hub_uuid: string;
+    destination_hub_uuid: string;
 };
 
 export type ParcelConfiguration = {
     currency: string;
     hubs: DepositHub[];
-    corridors: ParcelCorridor[];
+    routes: ParcelRoute[];
     options: {
         internal_agencies: InternalAgencyOption[];
         partner_points: PartnerPointOption[];
@@ -96,37 +79,34 @@ export type DepositHubPayload = {
     hours_weekend?: string | null;
 };
 
-export type CorridorPayload = {
-    origin_hub_uuid: string;
-    destination_hub_uuid: string;
-    enabled: boolean;
-    wallet_cash_enabled: boolean;
-};
-
-export type TariffPayload = {
-    deposit_kind: DepositHubKind;
-    base_amount: number;
-    step_amount: number;
-    step_grams: number;
-    maximum_grams: number;
-    return_amount: number;
-};
-
 export type CapacityDeparture = {
     uuid: string;
     line_code: string | null;
     line_name: string | null;
     departure_at: string;
     status: string;
+    bus_registration: string | null;
+    authorized_weight_grams: number;
+    empty_weight_grams: number | null;
+    expected_passengers: number;
+    boarded_passengers: number;
+    estimated_passengers: number;
+    passenger_weight_grams: number;
+    baggage_grams: number;
+    crew_weight_grams: number;
+    safety_margin_grams: number;
+    estimated_loaded_weight_grams: number | null;
+    estimated_maximum_grams: number | null;
     capacity_grams: number | null;
     reserved_grams: number;
     available_grams: number | null;
-    corridor_uuids: string[];
+    review_required: boolean;
 };
 
 export type CapacityConfigurationResponse = {
     data: {
-        horizon_days: number;
+        date: string;
+        horizon_days?: number;
         departures: CapacityDeparture[];
     };
 };
@@ -143,29 +123,21 @@ export type ParcelIntakePayload = {
     weight_grams: number;
 };
 
-export type QuoteTier = {
-    kind: 'base' | 'step' | 'return';
-    from_grams: number;
-    to_grams: number;
-    amount: number;
-};
-
 export type ParcelQuote = {
     estimated: boolean;
     weight_grams: number;
     currency: string;
-    deposit_kind: DepositHubKind;
     tariff_uuid: string;
     tariff_version: number;
-    maximum_grams: number;
-    base_amount: number;
-    step_amount: number;
-    step_grams: number;
-    extra_steps: number;
-    tiers: QuoteTier[];
+    components: {
+        transport?: number;
+        value_surcharge?: number;
+        customs_provision?: number;
+    };
+    approval_required: boolean;
     total: number;
-    net: number;
-    tax: number;
+    net: number | null;
+    tax: number | null;
     tax_code: string;
     tax_rate: string;
     fiscal_group: string;
@@ -195,11 +167,6 @@ export type ParcelIntakeResult = {
         currency: string;
         tariff_uuid?: string | null;
         tariff_version?: number | null;
-        deposit_kind?: DepositHubKind | null;
-        base_amount?: number | null;
-        step_amount?: number | null;
-        step_grams?: number | null;
-        maximum_grams?: number | null;
     } | null;
     expires_at: string;
 };
@@ -211,6 +178,7 @@ export type ParcelIntakeResponse = {
 export type LaravelValidationErrors = Record<string, string[]>;
 
 export type ParcelListItem = {
+    can_approve_tariff?: boolean;
     uuid: string;
     reference: string;
     tracking_url: string | null;
@@ -370,7 +338,6 @@ export type ParcelReceipt = {
     route: {
         origin: string | null;
         destination: string | null;
-        corridor_uuid: string | null;
     };
     parcel: {
         weight_grams: number | null;
@@ -453,6 +420,10 @@ export type ParcelRuntimeSettings = {
     parcelFiscalAlertHours: number;
     parcelRoutingHorizonDays: number;
     parcelIdentityOverrideEnabled: boolean;
+    parcelCapacityPersonWeightGrams: number;
+    parcelCapacitySafetyMarginGrams: number;
+    parcelPassengerBaggageAllowanceGrams: number;
+    parcelPassengerBaggageExcessPerKgFcfa: number;
 };
 
 export type ParcelSettingsResponse = {
@@ -462,111 +433,4 @@ export type ParcelSettingsResponse = {
             canManage: boolean;
         };
     };
-};
-
-export type ParcelSupervisionStatusRow = {
-    status: string;
-    count: number;
-};
-
-export type ParcelSupervisionCorridorRow = {
-    uuid: string;
-    label: string;
-    enabled: boolean;
-    count: number;
-};
-
-export type ParcelSupervisionIncident = {
-    uuid: string;
-    parcel_uuid: string | null;
-    parcel_reference: string | null;
-    kind: string;
-    blocking: boolean;
-    description: string;
-    opened_at: string | null;
-};
-
-export type ParcelSupervisionCapacityDeparture = {
-    uuid: string;
-    line_code: string | null;
-    label: string;
-    departure_at: string;
-    capacity_grams: number | null;
-    reserved_grams: number;
-    available_grams: number | null;
-};
-
-export type ParcelSupervisionAlert = {
-    code: string;
-    severity: string;
-    message: string;
-};
-
-export type ParcelSupervisionFinanceItem = {
-    uuid: string;
-    parcel_uuid: string | null;
-    parcel_reference: string | null;
-    amount?: number;
-    currency?: string;
-    kora_reference?: string | null;
-    status?: string;
-    status_label?: string;
-    total?: number;
-    detected_at?: string | null;
-    requested_at?: string | null;
-};
-
-export type ParcelSupervisionFinanceQueue = {
-    count: number;
-    total_amount: number;
-    items: ParcelSupervisionFinanceItem[];
-};
-
-export type ParcelSupervision = {
-    generated_at: string;
-    meta: {
-        total: number;
-        awaiting_reception: number;
-        available: number;
-        returns_to_handle: number;
-        open_incidents: number;
-        withdrawn_today: number;
-    };
-    by_status: ParcelSupervisionStatusRow[];
-    by_corridor: ParcelSupervisionCorridorRow[];
-    incidents: {
-        open: number;
-        blocking: number;
-        recent: ParcelSupervisionIncident[];
-    };
-    capacity: {
-        horizon_days: number;
-        departures_count: number;
-        without_capacity_count: number;
-        saturated_count: number;
-        available_grams: number;
-        without_capacity: ParcelSupervisionCapacityDeparture[];
-        saturated: ParcelSupervisionCapacityDeparture[];
-    };
-    config_health: {
-        hubs_without_corridor: Array<{ uuid: string; label: string }>;
-        hubs_without_departure: Array<{ uuid: string; label: string }>;
-        hubs_without_weighing: Array<{ uuid: string; label: string }>;
-        corridors_without_tariff: Array<{ uuid: string; label: string }>;
-        departures_without_capacity: ParcelSupervisionCapacityDeparture[];
-        alerts: ParcelSupervisionAlert[];
-    };
-    finance: {
-        reconciliations: ParcelSupervisionFinanceQueue;
-        pending_refunds: ParcelSupervisionFinanceQueue;
-        pending_invoices: ParcelSupervisionFinanceQueue;
-    } | null;
-    permissions: {
-        can_finance: boolean;
-        can_configure: boolean;
-    };
-};
-
-export type ParcelSupervisionResponse = {
-    data: ParcelSupervision;
 };

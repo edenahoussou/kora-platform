@@ -1,10 +1,12 @@
 <?php
 
 use App\Models\User;
+use App\Modules\BusNetwork\Models\Bus;
+use App\Modules\Departures\Models\Departure;
 use App\Modules\IdentityAccess\Models\Agency;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use Database\Seeders\KoraBusRolePermissionSeeder;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function (): void {
@@ -162,8 +164,9 @@ test('network roles can read the administration screen and capacity projection',
     }
 });
 
-test('an agency operator receives only operational corridors and the current tariff', function (): void {
-    [, $originStop, $destinationStop] = lineWithStops();
+test('an agency operator receives only available routes in their scope and no legacy prices', function (): void {
+    [$line, $originStop, $destinationStop] = lineWithStops();
+    [, $unrelatedOriginStop, $unrelatedDestinationStop] = lineWithStops();
     $originAgency = Agency::factory()->create(['country' => 'BJ']);
     $destinationAgency = Agency::factory()->create(['country' => 'BJ']);
     $otherOriginAgency = Agency::factory()->create(['country' => 'BJ']);
@@ -176,23 +179,16 @@ test('an agency operator receives only operational corridors and the current tar
         'agency_id' => $destinationAgency->id, 'stop_id' => $destinationStop->id, 'enabled' => true,
     ]);
     $otherOrigin = ParcelHub::query()->create([
-        'agency_id' => $otherOriginAgency->id, 'stop_id' => $destinationStop->id, 'enabled' => true,
+        'agency_id' => $otherOriginAgency->id, 'stop_id' => $unrelatedOriginStop->id, 'enabled' => true,
     ]);
     $otherDestination = ParcelHub::query()->create([
-        'agency_id' => $otherDestinationAgency->id, 'stop_id' => $originStop->id, 'enabled' => true,
+        'agency_id' => $otherDestinationAgency->id, 'stop_id' => $unrelatedDestinationStop->id, 'enabled' => true,
     ]);
 
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id, 'destination_hub_id' => $destination->id, 'enabled' => true,
-    ]);
-    $otherCorridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $otherOrigin->id, 'destination_hub_id' => $otherDestination->id, 'enabled' => true,
-    ]);
-    $corridor->tariffs()->create([
-        'base_amount' => 1500, 'return_amount' => 600, 'created_by' => User::factory()->create()->id,
-    ]);
-    $corridor->tariffs()->create([
-        'base_amount' => 2500, 'return_amount' => 600, 'version' => 2, 'created_by' => User::factory()->create()->id,
+    $bus = Bus::query()->create(['registration_number' => 'ADMIN-'.Str::random(8), 'brand' => 'Kora', 'model' => 'Coach', 'seat_count' => 50, 'status' => 'active']);
+    Departure::query()->create([
+        'line_id' => $line->id, 'bus_id' => $bus->id,
+        'departure_date' => now()->addDay()->toDateString(), 'departure_time' => '08:00', 'status' => 'scheduled',
     ]);
 
     $agent = User::factory()->create(['agency_id' => $originAgency->id])->assignRole('agency_agent');
@@ -201,12 +197,13 @@ test('an agency operator receives only operational corridors and the current tar
         ->assertSuccessful()
         ->json('data');
 
-    expect(collect($payload['corridors'])->pluck('uuid')->all())->toBe([$corridor->uuid])
+    expect($payload['routes'])->toBe([[
+        'origin_hub_uuid' => $origin->uuid,
+        'destination_hub_uuid' => $destination->uuid,
+    ]])
+        ->and($payload)->not->toHaveKey('corridors')
         ->and(collect($payload['hubs'])->pluck('uuid')->all())->toContain($origin->uuid, $destination->uuid)
         ->and(collect($payload['hubs'])->pluck('uuid')->all())->not->toContain($otherOrigin->uuid, $otherDestination->uuid)
-        ->and(collect($payload['corridors'])->pluck('uuid')->all())->not->toContain($otherCorridor->uuid)
-        ->and($payload['corridors'][0]['tariffs'])->toHaveCount(1)
-        ->and($payload['corridors'][0]['tariffs'][0]['base_amount'])->toBe(2500)
         ->and($payload['options']['internal_agencies'])->toBe([])
         ->and($payload['options']['partner_points'])->toBe([])
         ->and($payload['permissions']['canConfigure'])->toBeFalse();

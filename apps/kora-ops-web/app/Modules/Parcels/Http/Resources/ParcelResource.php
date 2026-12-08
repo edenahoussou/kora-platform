@@ -45,7 +45,7 @@ class ParcelResource extends JsonResource
         $receivedEvent = $handoffEvent !== null && in_array($handoffEvent->kind, ['available', 'returned'], true) ? $handoffEvent : null;
         $deliveredEvent = $handoffEvent !== null && in_array($handoffEvent->kind, ['withdrawn', 'return_handed_over'], true) ? $handoffEvent : null;
         $handoffHub = $handoffEvent !== null ? $handoffEvent->hub : $parcel->custodyHub;
-        $labelHub = $parcel->custodyHub ?? $parcel->depositHub ?? $parcel->corridor?->originHub;
+        $labelHub = $parcel->custodyHub ?? $parcel->depositHub;
         $handoffHubAccess = function (?ParcelHub $hub, string $permission) use ($user): bool {
             return $hub !== null
                 && $user !== null
@@ -79,15 +79,15 @@ class ParcelResource extends JsonResource
             'qr_payload' => $trackingUrl,
             'status' => $parcel->status,
             'direction' => $this->direction($parcel, $user),
-            'origin' => $parcel->corridor?->originHub?->stop?->city,
-            'destination' => $parcel->corridor?->destinationHub?->stop?->city,
+            'origin' => $parcel->depositHub?->stop?->city,
+            'destination' => $parcel->destinationHub?->stop?->city,
             'sender_name' => $parcel->sender_name,
             'recipient_name' => $parcel->recipient_name,
             'contents' => $parcel->contents,
             'weight_grams' => $parcel->weight_grams,
             'declared_grams' => $parcel->declared_grams,
             'declared_value' => $parcel->declared_value,
-            'goods_category' => $parcel->goods_category?->value,
+            'goods_category' => $parcel->goods_category,
             'pricing_zone' => $parcel->pricing_zone?->value,
             'out_of_gauge' => [
                 'is_out_of_gauge' => (bool) $parcel->is_out_of_gauge,
@@ -102,6 +102,8 @@ class ParcelResource extends JsonResource
                 'hub_uuid' => $parcel->inspectionHub?->uuid,
                 'hub_name' => $parcel->inspectionHub?->stop?->name,
             ],
+            'can_approve_tariff' => $request->user()?->hasRole('agency_manager') === true
+                && $request->user()->agency_id === $parcel->depositHub?->agency_id,
             'can_pay' => $canIntake && $parcel->status === 'weighed' && $charge !== null && ! $parcel->incidents->contains(fn ($incident) => $incident->blocking && $incident->resolved_at === null) && $parcel->expires_at->isFuture(),
             'can_receipt' => $canIntake && $chargeSettled,
             'can_label' => $canIntake
@@ -117,8 +119,8 @@ class ParcelResource extends JsonResource
                 && $canManifest
                 && ($canNetwork || (
                     $userAgencyId !== null
-                    && ($parcel->corridor?->originHub?->agency_id === $userAgencyId
-                        || $parcel->corridor?->destinationHub?->agency_id === $userAgencyId)
+                    && ($parcel->depositHub?->agency_id === $userAgencyId
+                        || $parcel->destinationHub?->agency_id === $userAgencyId)
                 )),
             'can_receive' => in_array($parcel->status, ['arrived', 'return_arrived'], true)
                 && $handoffHubAccess($handoffHub, 'parcels.handoff'),
@@ -130,15 +132,15 @@ class ParcelResource extends JsonResource
                 && $handoffHubAccess($handoffHub, 'parcels.override'),
             'can_return_charge' => $parcel->status === 'returned'
                 && ! $hasReturnCharge
-                && $handoffHubAccess($parcel->corridor?->originHub, 'parcels.intake'),
+                && $handoffHubAccess($parcel->depositHub, 'parcels.intake'),
             'can_pay_return' => $parcel->status === 'returned'
                 && $charge !== null
                 && ! $chargeSettled
-                && $handoffHubAccess($parcel->corridor?->originHub, 'parcels.intake'),
+                && $handoffHubAccess($parcel->depositHub, 'parcels.intake'),
             'can_print_handoff_proof' => $deliveredEvent !== null
                 && $handoffHubAccess($deliveredEvent->hub, 'parcels.handoff'),
-            'origin_hub_uuid' => $parcel->corridor?->originHub?->uuid,
-            'destination_hub_uuid' => $parcel->corridor?->destinationHub?->uuid,
+            'origin_hub_uuid' => $parcel->depositHub?->uuid,
+            'destination_hub_uuid' => $parcel->destinationHub?->uuid,
             'custody_hub_uuid' => $parcel->custodyHub?->uuid,
             'deposit_hub_uuid' => $parcel->depositHub?->uuid,
             'deposit_hub' => $parcel->depositHub === null ? null : [
@@ -147,11 +149,11 @@ class ParcelResource extends JsonResource
                 'city' => $parcel->depositHub->stop?->city,
                 'name' => $parcel->depositHub->displayName(),
             ],
-            'destination_hub' => $parcel->corridor?->destinationHub === null ? null : [
-                'uuid' => $parcel->corridor->destinationHub->uuid,
-                'kind' => $parcel->corridor->destinationHub->kind,
-                'city' => $parcel->corridor->destinationHub->stop?->city,
-                'name' => $parcel->corridor->destinationHub->displayName(),
+            'destination_hub' => $parcel->destinationHub === null ? null : [
+                'uuid' => $parcel->destinationHub->uuid,
+                'kind' => $parcel->destinationHub->kind,
+                'city' => $parcel->destinationHub->stop?->city,
+                'name' => $parcel->destinationHub->displayName(),
             ],
             'selling_agency_uuid' => $parcel->sellingAgency?->uuid,
             'selling_agency' => $parcel->sellingAgency === null ? null : [
@@ -203,13 +205,10 @@ class ParcelResource extends JsonResource
                 'tax' => $charge->tax,
                 'total' => $charge->total,
                 'currency' => app(GeneralSettings::class)->currency,
-                'tariff_uuid' => $charge->tariff?->uuid,
-                'tariff_version' => $charge->tariff?->version,
-                'deposit_kind' => $charge->tariff?->deposit_kind,
-                'base_amount' => $charge->tariff?->base_amount,
-                'step_amount' => $charge->tariff?->step_amount,
-                'step_grams' => $charge->tariff?->step_grams,
-                'maximum_grams' => $charge->tariff?->maximum_grams,
+                'tariff_uuid' => $charge->tariffVersion?->uuid,
+                'tariff_version' => $charge->tariffVersion?->version_number,
+                'deposit_kind' => $parcel->depositHub?->kind,
+                'components' => $charge->pricing_snapshot['components'] ?? null,
             ],
             'timeline' => $parcel->relationLoaded('events')
                 ? $timelineEvents->map(fn (ParcelEvent $event): array => [
@@ -264,6 +263,6 @@ class ParcelResource extends JsonResource
     /** @return list<string> */
     public static function relations(): array
     {
-        return ['corridor.originHub.stop', 'corridor.destinationHub.stop', 'custodyHub.stop', 'depositHub.stop', 'depositHub.koraPoint', 'corridor.destinationHub.koraPoint', 'inspectionHub.stop', 'sellingAgency', 'charges.tariff', 'assignments.departure.line', 'assignments.departure.latestTrackingSession', 'incidents', 'latestCustodyEvent.actor', 'latestCustodyEvent.hub.stop'];
+        return ['depositHub.stop', 'destinationHub.stop', 'custodyHub.stop', 'depositHub.stop', 'depositHub.koraPoint', 'destinationHub.koraPoint', 'inspectionHub.stop', 'sellingAgency', 'charges.tariffVersion', 'assignments.departure.line', 'assignments.departure.latestTrackingSession', 'incidents', 'latestCustodyEvent.actor', 'latestCustodyEvent.hub.stop'];
     }
 }

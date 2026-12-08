@@ -16,8 +16,9 @@ use App\Modules\Support\Models\KoraModel;
 class ParcelTariffRule extends KoraModel
 {
     protected $fillable = [
-        'kind', 'scope', 'from_grams', 'to_grams', 'amount_fcfa',
-        'basis_points', 'multiplier', 'active', 'notes',
+        'tariff_version_id', 'kind', 'scope', 'from_grams', 'to_grams',
+        'from_value_fcfa', 'to_value_fcfa', 'amount_fcfa', 'basis_points',
+        'minimum_basis_points', 'maximum_basis_points', 'multiplier', 'active', 'notes',
     ];
 
     protected function casts(): array
@@ -26,8 +27,12 @@ class ParcelTariffRule extends KoraModel
             'kind' => ParcelTariffRuleKind::class,
             'from_grams' => 'integer',
             'to_grams' => 'integer',
+            'from_value_fcfa' => 'integer',
+            'to_value_fcfa' => 'integer',
             'amount_fcfa' => 'integer',
             'basis_points' => 'integer',
+            'minimum_basis_points' => 'integer',
+            'maximum_basis_points' => 'integer',
             'multiplier' => 'float',
             'active' => 'boolean',
         ];

@@ -72,7 +72,7 @@ class ParcelPaymentRequest extends FormRequest
                     'required' => true,
                 ],
                 'provider' => [
-                    'description' => 'Prestataire souhaité, facultatif. Le serveur retient un prestataire autorisé pour le pays du corridor.',
+                    'description' => 'Prestataire souhaité, facultatif. Le serveur retient un prestataire autorisé pour le pays du trajet.',
                     'example' => 'fedapay',
                     'required' => false,
                 ],
@@ -87,7 +87,7 @@ class ParcelPaymentRequest extends FormRequest
                     'required' => false,
                 ],
                 'points_amount' => [
-                    'description' => 'Nombre de points de fidélité appliqués, facultatif. Borné par le minimum du corridor.',
+                    'description' => 'Nombre de points de fidélité appliqués, facultatif. Borné par le minimum du trajet.',
                     'example' => 100,
                     'required' => false,
                 ],

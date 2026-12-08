@@ -79,6 +79,11 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
             'parcelFiscalAlertHours',
             'parcelRoutingHorizonDays',
             'parcelIdentityOverrideEnabled',
+            'parcelWalletCashEnabled',
+            'parcelCapacityPersonWeightGrams',
+            'parcelCapacitySafetyMarginGrams',
+            'parcelPassengerBaggageAllowanceGrams',
+            'parcelPassengerBaggageExcessPerKgFcfa',
         ];
         if (array_diff(array_keys($values), $allowed) !== []) {
             throw ValidationException::withMessages(['settings' => 'Paramètres runtime Colis uniquement.']);
@@ -221,6 +226,11 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
                 'parcelFiscalAlertHours' => ['required', 'integer', 'between:1,23'],
                 'parcelRoutingHorizonDays' => ['required', 'integer', 'between:1,365'],
                 'parcelIdentityOverrideEnabled' => ['required', 'boolean'],
+                'parcelWalletCashEnabled' => ['required', 'boolean'],
+                'parcelCapacityPersonWeightGrams' => ['required', 'integer', 'between:1,500000'],
+                'parcelCapacitySafetyMarginGrams' => ['required', 'integer', 'between:0,10000000'],
+                'parcelPassengerBaggageAllowanceGrams' => ['required', 'integer', 'between:0,1000000'],
+                'parcelPassengerBaggageExcessPerKgFcfa' => ['required', 'integer', 'between:0,1000000'],
                 'koraPointCommissionBasisPoints' => ['nullable', 'integer', 'between:0,10000'],
                 'koraPointCeilingAmount' => ['nullable', 'integer', 'min:0', 'max:1000000000000'],
                 'koraPointGraceDays' => ['required', 'integer', 'between:0,365'],

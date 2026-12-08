@@ -7,7 +7,6 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Parcels\Actions\GenerateParcelLabelPdfAction;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Services\ParcelIntake;
 use App\Modules\Parcels\Services\ParcelLabelDocument;
@@ -22,6 +21,7 @@ beforeEach(function (): void {
 /** @return array<string, mixed> */
 function labelFixture(): array
 {
+    activeParcelTariffForTest();
     [$line, $originStop, $destinationStop] = lineWithStops();
     $originAgency = Agency::factory()->create(['country' => 'BJ']);
     $destinationAgency = Agency::factory()->create(['country' => 'BJ']);
@@ -35,16 +35,6 @@ function labelFixture(): array
         'agency_id' => $destinationAgency->id,
         'stop_id' => $destinationStop->id,
         'enabled' => true,
-    ]);
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id,
-        'destination_hub_id' => $destination->id,
-        'enabled' => true,
-    ]);
-    $corridor->tariffs()->create([
-        'base_amount' => 1500,
-        'return_amount' => 600,
-        'created_by' => User::factory()->create()->id,
     ]);
     TaxRule::query()->create([
         'service_type' => 'parcel',
@@ -84,7 +74,7 @@ function labelFixture(): array
     ], true);
     $parcel->update(['status' => 'weighed']);
 
-    return compact('originAgency', 'destinationAgency', 'origin', 'destination', 'corridor', 'agent', 'parcel');
+    return compact('originAgency', 'destinationAgency', 'origin', 'destination', 'agent', 'parcel');
 }
 
 it('renders the A4 label with runtime brand, two panels, a QR and no financial data on the glued panel', function (): void {

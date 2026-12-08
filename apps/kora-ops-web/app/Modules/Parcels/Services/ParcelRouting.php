@@ -5,7 +5,6 @@ namespace App\Modules\Parcels\Services;
 use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\Parcels\Models\ParcelAssignment;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelSouteBudget;
 use App\Modules\Settings\Settings\OperationsSettings;
@@ -22,7 +21,10 @@ use Illuminate\Support\Collection;
  */
 class ParcelRouting
 {
-    public function __construct(private OperationsSettings $settings) {}
+    public function __construct(
+        private OperationsSettings $settings,
+        private ParcelDepartureCapacity $departureCapacity,
+    ) {}
 
     public function horizonDays(): int
     {
@@ -47,12 +49,7 @@ class ParcelRouting
     public function assertStructurallyRoutable(ParcelHub $origin, ParcelHub $destination): void
     {
         abort_unless($this->isActiveHub($origin) && $this->isActiveHub($destination), 409, __('parcels.deposit_locations_inactive'));
-        abort_unless($this->isStructurallyRoutable($origin, $destination), 409, __('parcels.corridor_no_line_both_stops'));
-    }
-
-    public function assertDepositMatchesCorridor(ParcelHub $depositHub, ParcelCorridor $corridor): void
-    {
-        abort_unless($corridor->origin_hub_id === $depositHub->id, 409, __('parcels.deposit_must_be_origin'));
+        abort_unless($this->isStructurallyRoutable($origin, $destination), 409, __('parcels.route_no_line_both_stops'));
     }
 
     public function assertOperationallyAvailable(ParcelHub $origin, ParcelHub $destination, int $grams = 0): void
@@ -89,61 +86,91 @@ class ParcelRouting
     }
 
     /**
-     * Single query for every corridor of a listing: keeps the public corridor
-     * endpoint free of N+1 queries.
-     *
-     * @param  Collection<int, ParcelCorridor>  $corridors
-     * @return Collection<int, ParcelCorridor>
+     * @param  Collection<int, ParcelHub>  $hubs
+     * @return Collection<int, array{origin: ParcelHub, destination: ParcelHub}>
      */
-    public function filterOperationallyAvailable(Collection $corridors, ?CarbonInterface $from = null): Collection
+    public function activeRoutes(Collection $hubs): Collection
     {
-        $from ??= now();
-        $lineIds = $corridors->map(fn (ParcelCorridor $corridor): ?int => $corridor->originHub?->stop?->line_id)->filter()->unique()->values();
-
-        if ($lineIds->isEmpty()) {
-            return $corridors->take(0);
+        $hubs = $hubs->filter(fn (ParcelHub $hub): bool => $this->isActiveHub($hub) && $hub->stop !== null);
+        if ($hubs->isEmpty()) {
+            return collect();
         }
 
-        $departures = $this->query($lineIds->all(), $from, $from->copy()->addDays($this->horizonDays()));
+        $from = now();
+        $departures = $this->query($hubs->pluck('stop.line_id')->unique()->all(), $from, $from->copy()->addDays($this->horizonDays()))
+            ->filter(fn (Departure $departure): bool => $departure->scheduledDepartureAt()->gte($from))
+            ->groupBy('line_id');
 
-        return $corridors->filter(function (ParcelCorridor $corridor) use ($departures, $from): bool {
-            if (! $corridor->enabled || ! $corridor->originHub || ! $corridor->destinationHub
-                || ! $this->isActiveHub($corridor->originHub) || ! $this->isActiveHub($corridor->destinationHub)) {
-                return false;
-            }
-
-            $originStopId = (int) $corridor->originHub->stop?->id;
-            $destinationStopId = (int) $corridor->destinationHub->stop?->id;
-
-            return $departures->contains(fn (Departure $departure): bool => $departure->line_id === $corridor->originHub->stop?->line_id
-                && $this->departureServes($departure, $originStopId, $destinationStopId, $from));
-        })->values();
+        return $hubs->flatMap(fn (ParcelHub $origin) => $hubs->filter(fn (ParcelHub $destination): bool => $this->isStructurallyRoutable($origin, $destination)
+            && ($departures->get($origin->stop->line_id) ?? collect())->contains(
+                fn (Departure $departure): bool => $this->departureServes($departure, $origin->stop_id, $destination->stop_id, $from)
+            )
+        )->map(fn (ParcelHub $destination): array => ['origin' => $origin, 'destination' => $destination])->values())->values();
     }
 
     /**
-     * @return Collection<int, array{departure: Departure, capacity_grams: int|null, reserved_grams: int}>
+     * @return Collection<int, array{departure: Departure, budget: ParcelSouteBudget|null, capacity_grams: int|null, reserved_grams: int}>
      */
     public function availability(ParcelHub $origin, ParcelHub $destination, ?CarbonInterface $from = null): Collection
     {
-        $departures = $this->departures($origin, $destination, $from);
+        return $this->capacityForDepartures($this->departures($origin, $destination, $from));
+    }
+
+    /** @return Collection<int, array{departure: Departure, budget: ParcelSouteBudget|null, capacity_grams: int|null, reserved_grams: int}> */
+    public function activeHubDepartures(string $date): Collection
+    {
+        $physicalStopIds = ParcelHub::query()->active()->with('stop')->get()
+            ->pluck('stop.physical_stop_id')->filter()->unique()->values();
+
+        if ($physicalStopIds->isEmpty()) {
+            return collect();
+        }
+
+        $departures = Departure::query()
+            ->whereDate('departure_date', $date)
+            ->where('status', '!=', DepartureStatus::Cancelled)
+            ->whereHas('line.stops', fn ($query) => $query->whereIn('physical_stop_id', $physicalStopIds))
+            ->with(['line.stops', 'bus'])
+            ->get()
+            ->filter(fn (Departure $departure): bool => $departure->tripStops()
+                ->contains(fn ($stop): bool => $physicalStopIds->contains($stop->physical_stop_id)));
+
+        return $this->capacityForDepartures($departures);
+    }
+
+    /**
+     * @param  Collection<int, Departure>  $departures
+     * @return Collection<int, array{departure: Departure, budget: ParcelSouteBudget|null, capacity_grams: int|null, reserved_grams: int}>
+     */
+    private function capacityForDepartures(Collection $departures): Collection
+    {
         $departureIds = $departures->pluck('id')->all();
 
         if ($departureIds === []) {
             return collect();
         }
 
+        $this->departureCapacity->loadPassengers($departures);
         $budgets = ParcelSouteBudget::query()->whereIn('departure_id', $departureIds)->get()->keyBy('departure_id');
-        $reserved = ParcelAssignment::query()->whereIn('departure_id', $departureIds)->whereNull('released_at')
+        $reserved = ParcelAssignment::query()->whereIn('departure_id', $departureIds)->whereNull('released_at')->whereNull('unloaded_at')
             ->join('parcels', 'parcels.id', '=', 'parcel_assignments.parcel_id')
             ->selectRaw('parcel_assignments.departure_id as departure_id, COALESCE(SUM(parcels.weight_grams), 0) as grams')
             ->groupBy('parcel_assignments.departure_id')
             ->pluck('grams', 'departure_id');
 
-        return $departures->map(fn (Departure $departure): array => [
-            'departure' => $departure,
-            'capacity_grams' => $budgets->get($departure->id)?->capacity_grams,
-            'reserved_grams' => (int) ($reserved[$departure->id] ?? 0),
-        ]);
+        return $departures->map(function (Departure $departure) use ($budgets, $reserved): array {
+            $budget = $budgets->get($departure->id);
+            if ($budget?->bus_id !== $departure->bus_id) {
+                $budget = null;
+            }
+
+            return [
+                'departure' => $departure,
+                'budget' => $budget,
+                'capacity_grams' => $this->departureCapacity->effectiveLimit($departure, $budget),
+                'reserved_grams' => (int) ($reserved[$departure->id] ?? 0),
+            ];
+        });
     }
 
     /**

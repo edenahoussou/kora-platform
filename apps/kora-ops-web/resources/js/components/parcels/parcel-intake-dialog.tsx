@@ -24,7 +24,7 @@ import { ParcelButton } from '@/components/parcels/parcel-button';
 import type {
     DepositHub,
     LaravelValidationErrors,
-    ParcelCorridor,
+    ParcelRoute,
     ParcelIntakePayload,
     ParcelIntakeResult,
     ParcelQuote,
@@ -43,7 +43,7 @@ type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     hubs: DepositHub[];
-    corridors: ParcelCorridor[];
+    routes: ParcelRoute[];
     stops: StopOption[];
     busy: boolean;
     generalError: string | null;
@@ -93,7 +93,7 @@ export function ParcelIntakeDialog({
     open,
     onOpenChange,
     hubs,
-    corridors,
+    routes,
     stops,
     busy,
     generalError,
@@ -129,51 +129,50 @@ export function ParcelIntakeDialog({
         [activeHubs],
     );
 
-    const openCorridors = useMemo(
+    const openRoutes = useMemo(
         () =>
-            corridors.filter(
-                (corridor) =>
-                    corridor.enabled &&
-                    corridor.origin_hub_uuid !== null &&
-                    corridor.destination_hub_uuid !== null &&
-                    hubsByUuid.has(corridor.origin_hub_uuid) &&
-                    hubsByUuid.has(corridor.destination_hub_uuid),
+            routes.filter(
+                (route) =>
+                    route.origin_hub_uuid !== null &&
+                    route.destination_hub_uuid !== null &&
+                    hubsByUuid.has(route.origin_hub_uuid) &&
+                    hubsByUuid.has(route.destination_hub_uuid),
             ),
-        [corridors, hubsByUuid],
+        [routes, hubsByUuid],
     );
 
     const depositHubs = useMemo(() => {
         const uuids = new Set(
-            openCorridors
-                .map((corridor) => corridor.origin_hub_uuid)
+            openRoutes
+                .map((route) => route.origin_hub_uuid)
                 .filter((uuid): uuid is string => uuid !== null),
         );
 
         return activeHubs.filter(
             (hub) => hub.deposit_allowed && uuids.has(hub.uuid),
         );
-    }, [activeHubs, openCorridors]);
+    }, [activeHubs, openRoutes]);
 
-    const destinationCorridors = useMemo(
+    const destinationRoutes = useMemo(
         () =>
-            openCorridors.filter(
-                (corridor) => corridor.origin_hub_uuid === depositHubUuid,
+            openRoutes.filter(
+                (route) => route.origin_hub_uuid === depositHubUuid,
             ),
-        [depositHubUuid, openCorridors],
+        [depositHubUuid, openRoutes],
     );
 
     const destinationHubs = useMemo(() => {
-        return destinationCorridors
-            .map((corridor) =>
-                corridor.destination_hub_uuid === null
+        return destinationRoutes
+            .map((route) =>
+                route.destination_hub_uuid === null
                     ? undefined
-                    : hubsByUuid.get(corridor.destination_hub_uuid),
+                    : hubsByUuid.get(route.destination_hub_uuid),
             )
             .filter((hub): hub is DepositHub => hub !== undefined);
-    }, [destinationCorridors, hubsByUuid]);
+    }, [destinationRoutes, hubsByUuid]);
 
-    const selectedCorridor = destinationCorridors.find(
-        (corridor) => corridor.destination_hub_uuid === destinationHubUuid,
+    const selectedRoute = destinationRoutes.find(
+        (route) => route.destination_hub_uuid === destinationHubUuid,
     );
 
     const selectedDestination = destinationHubUuid
@@ -184,8 +183,7 @@ export function ParcelIntakeDialog({
         ? hubsByUuid.get(depositHubUuid)
         : undefined;
 
-    const maximumWeight =
-        selectedCorridor?.tariffs[0]?.maximum_grams ?? 1_000_000;
+    const maximumWeight = 1_000_000;
     const weightValue = /^\d+$/.test(weight.trim()) ? Number(weight) : null;
     const senderPhoneValid = isValidPhoneNumber(senderPhone);
     const recipientPhoneValid = isValidPhoneNumber(recipientPhone);
@@ -321,7 +319,7 @@ export function ParcelIntakeDialog({
                                     htmlFor="parcel-deposit"
                                     icon={MapPin}
                                     required
-                                    hint="Agence ou point partenaire relié à un corridor actif."
+                                    hint="Agence ou point partenaire desservi par un départ."
                                     hintId="parcel-deposit-hint"
                                 >
                                     Lieu de dépôt
@@ -384,7 +382,7 @@ export function ParcelIntakeDialog({
                                     htmlFor="parcel-destination"
                                     icon={Route}
                                     required
-                                    hint="Arrêt desservi dans le bon ordre par le corridor choisi."
+                                    hint="Arrêt desservi dans le bon ordre par le départ."
                                     hintId="parcel-destination-hint"
                                 >
                                     Destination
@@ -445,8 +443,7 @@ export function ParcelIntakeDialog({
                                 )}
                                 {depositHubs.length === 0 && (
                                     <p className="text-xs text-amber-700">
-                                        Aucun corridor actif. Publiez et activez
-                                        un corridor avant de créer un colis.
+                                        Aucun départ ne relie les lieux actifs.
                                     </p>
                                 )}
                             </div>
@@ -700,36 +697,7 @@ export function ParcelIntakeDialog({
                                             <Coins className="mt-0.5 size-4 shrink-0 text-gold" />
                                             <div>
                                                 <p className="text-xs font-semibold text-foreground">
-                                                    Devis estimatif · grille{' '}
-                                                    {quote.deposit_kind ===
-                                                    'partner_point'
-                                                        ? 'point partenaire'
-                                                        : 'agence'}{' '}
-                                                    V{quote.tariff_version}
-                                                </p>
-                                                <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
-                                                    Base{' '}
-                                                    {formatAmount(
-                                                        quote.base_amount,
-                                                        quote.currency,
-                                                    )}{' '}
-                                                    +{' '}
-                                                    {formatAmount(
-                                                        quote.step_amount,
-                                                        quote.currency,
-                                                    )}{' '}
-                                                    par tranche de{' '}
-                                                    {new Intl.NumberFormat(
-                                                        'fr-FR',
-                                                    ).format(
-                                                        quote.step_grams,
-                                                    )}{' '}
-                                                    g · {quote.extra_steps}{' '}
-                                                    {`tranche${
-                                                        quote.extra_steps > 1
-                                                            ? 's'
-                                                            : ''
-                                                    }`}
+                                                    Devis estimatif
                                                 </p>
                                             </div>
                                         </div>
@@ -741,27 +709,37 @@ export function ParcelIntakeDialog({
                                         </p>
                                     </div>
                                     <dl className="mt-2 grid gap-1 border-t border-gold/20 pt-2 text-[0.6875rem] text-foreground/70 sm:grid-cols-3">
-                                        <div>
-                                            <dt>Net</dt>
-                                            <dd>
-                                                {formatAmount(
-                                                    quote.net,
-                                                    quote.currency,
-                                                )}
-                                            </dd>
-                                        </div>
-                                        <div>
-                                            <dt>
-                                                TVA {quote.tax_code} (
-                                                {quote.tax_rate})
-                                            </dt>
-                                            <dd>
-                                                {formatAmount(
-                                                    quote.tax,
-                                                    quote.currency,
-                                                )}
-                                            </dd>
-                                        </div>
+                                        {(
+                                            [
+                                                [
+                                                    'Transport',
+                                                    quote.components.transport,
+                                                ],
+                                                [
+                                                    'Majoration sur la valeur',
+                                                    quote.components
+                                                        .value_surcharge,
+                                                ],
+                                                [
+                                                    'Provision douanière',
+                                                    quote.components
+                                                        .customs_provision,
+                                                ],
+                                                ['TVA', quote.tax],
+                                            ] as const
+                                        ).map(([label, amount]) =>
+                                            typeof amount === 'number' ? (
+                                                <div key={label}>
+                                                    <dt>{label}</dt>
+                                                    <dd>
+                                                        {formatAmount(
+                                                            amount,
+                                                            quote.currency,
+                                                        )}
+                                                    </dd>
+                                                </div>
+                                            ) : null,
+                                        )}
                                         <div>
                                             <dt>Poids tarifé</dt>
                                             <dd>
@@ -774,35 +752,13 @@ export function ParcelIntakeDialog({
                                             </dd>
                                         </div>
                                     </dl>
-                                    {quote.tiers.length > 1 && (
-                                        <p className="mt-2 text-[0.6875rem] text-muted-foreground">
-                                            {quote.tiers
-                                                .slice(1)
-                                                .map(
-                                                    (tier) =>
-                                                        `${new Intl.NumberFormat(
-                                                            'fr-FR',
-                                                        ).format(
-                                                            tier.from_grams,
-                                                        )}–${new Intl.NumberFormat(
-                                                            'fr-FR',
-                                                        ).format(
-                                                            tier.to_grams,
-                                                        )} g : ${formatAmount(
-                                                            tier.amount,
-                                                            quote.currency,
-                                                        )}`,
-                                                )
-                                                .join(' · ')}
-                                        </p>
-                                    )}
                                     <p className="mt-2 text-[0.625rem] text-muted-foreground">
                                         Montant prévisionnel : la pesée
                                         d’inspection fixe le devis définitif.
                                     </p>
                                 </div>
                             ) : (
-                                selectedCorridor &&
+                                selectedRoute &&
                                 selectedDeposit &&
                                 selectedDestination && (
                                     <div className="flex items-start gap-3 rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-xs leading-5 text-foreground/75">

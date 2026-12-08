@@ -20,6 +20,7 @@ use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\PaymentManager;
 use App\Modules\Payments\Providers\Fake\FakePaymentProvider;
 use App\Modules\Settings\Settings\IntegrationsSettings;
+use App\Modules\Settings\Settings\OperationsSettings;
 use App\Modules\Ticketing\Data\TicketIssuanceStatus;
 use App\Modules\Ticketing\Jobs\IssueReservationTicketsJob;
 use App\Modules\Ticketing\Models\Ticket;
@@ -408,6 +409,13 @@ it('preserves a callback confirmation that lands before the 202 response', funct
 });
 
 it('issues one ticket per passenger asynchronously after payment confirmation', function (): void {
+    Queue::fake([IssueReservationTicketsJob::class]);
+    $settings = app(OperationsSettings::class);
+    $settings->fill([
+        'parcelPassengerBaggageAllowanceGrams' => 28_000,
+        'parcelPassengerBaggageExcessPerKgFcfa' => 175,
+    ])->save();
+
     $scenario = paymentTestScenario();
     $passenger = ReservationPassenger::create([
         'reservation_id' => $scenario['reservation']->id,
@@ -436,6 +444,17 @@ it('issues one ticket per passenger asynchronously after payment confirmation', 
         'status' => 'success',
         'provider_reference' => 'MM-TICKET1',
     ])->assertOk();
+
+    $settings->fill([
+        'parcelPassengerBaggageAllowanceGrams' => 30_000,
+        'parcelPassengerBaggageExcessPerKgFcfa' => 200,
+    ])->save();
+    Queue::assertPushed(IssueReservationTicketsJob::class, 1);
+    app()->call([new IssueReservationTicketsJob($scenario['reservation']->id), 'handle']);
+
+    $ticket = Ticket::query()->where('reservation_id', $scenario['reservation']->id)->sole();
+    expect($ticket->baggage_allowance_grams)->toBe(28000)
+        ->and($ticket->baggage_excess_per_kg_fcfa)->toBe(175);
 
     expect($scenario['reservation']->fresh()->status)->toBe(ReservationStatus::Ticketed)
         ->and($scenario['reservation']->fresh()->ticket_issuance_status)->toBe(TicketIssuanceStatus::Issued)

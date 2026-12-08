@@ -6,7 +6,6 @@ use App\Modules\Notifications\Services\Sms\ConexteoSmsClient;
 use App\Modules\Notifications\Services\WhatsApp\WhatsAppMessageDispatcher;
 use App\Modules\Parcels\Data\ParcelEventKind;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelIncident;
 use App\Modules\Parcels\Models\ParcelOutbox;
@@ -25,10 +24,11 @@ beforeEach(function (): void {
 });
 
 /**
- * @return array{origin: ParcelHub, destination: ParcelHub, corridor: ParcelCorridor, sender: User, ops: User}
+ * @return array{origin: ParcelHub, destination: ParcelHub, sender: User, ops: User}
  */
 function lotIScenario(): array
 {
+    activeParcelTariffForTest();
     [$line, $originStop, $destinationStop] = lineWithStops();
     $originAgency = Agency::factory()->create(['country' => 'BJ']);
     $destinationAgency = Agency::factory()->create(['country' => 'BJ']);
@@ -44,21 +44,10 @@ function lotIScenario(): array
         'enabled' => true,
         'supports_weighing' => true,
     ]);
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id,
-        'destination_hub_id' => $destination->id,
-        'enabled' => true,
-        'wallet_cash_enabled' => true,
-    ]);
-    $corridor->tariffs()->create([
-        'base_amount' => 1500,
-        'return_amount' => 600,
-        'created_by' => User::factory()->create()->id,
-    ]);
     $sender = User::factory()->create(['phone' => '+2290191000000'])->assignRole('passenger');
     $ops = User::factory()->create()->assignRole('operations_director');
 
-    return compact('origin', 'destination', 'corridor', 'sender', 'ops', 'line');
+    return compact('origin', 'destination', 'sender', 'ops', 'line');
 }
 
 /** @param array<string, mixed> $overrides */
@@ -67,8 +56,8 @@ function lotIParcel(array $scenario, string $status = 'arrived', array $override
     return Parcel::query()->create(array_merge([
         'uuid' => (string) Str::uuid(),
         'reference' => 'KC-'.now()->format('Ymd').'-'.str_pad((string) random_int(1, 99999), 5, '0', STR_PAD_LEFT),
-        'corridor_id' => $scenario['corridor']->id,
         'deposit_hub_id' => $scenario['origin']->id,
+        'destination_hub_id' => $scenario['destination']->id,
         'custody_hub_id' => $scenario['destination']->id,
         'sender_user_id' => $scenario['sender']->id,
         'status' => $status,
@@ -292,42 +281,6 @@ it('rate limits client incident declarations', function (): void {
         'description' => 'Signalement 6',
         'idempotency_key' => (string) Str::uuid(),
     ])->assertStatus(429)->assertJsonPath('message', 'Trop de tentatives. Réessayez dans un instant.');
-});
-
-it('exports incident counters without identity or incident text', function (): void {
-    $scenario = lotIScenario();
-    $open = lotIParcel($scenario, 'arrived');
-    $resolved = lotIParcel($scenario, 'arrived');
-    $open->incidents()->create([
-        'kind' => 'damage',
-        'description' => 'Client Lot I '.$open->sender_phone.' — contenu visible',
-        'blocking' => true,
-        'opened_by_id' => $scenario['ops']->id,
-    ]);
-    $incident = $resolved->incidents()->create([
-        'kind' => 'loss',
-        'description' => 'Dossier résolu',
-        'blocking' => false,
-        'opened_by_id' => $scenario['ops']->id,
-    ]);
-    $incident->update([
-        'resolved_at' => now(),
-        'resolved_by_id' => $scenario['ops']->id,
-        'resolution_reason' => 'Retrouvé',
-    ]);
-
-    $response = $this->actingAs($scenario['ops'], 'web')->get('/parcels/data/supervision/export')->assertOk();
-    $csv = $response->streamedContent();
-    $lines = array_values(array_filter(explode("\n", $csv), fn (string $line): bool => str_starts_with($line, 'Incidents,')));
-
-    expect($lines)->toHaveCount(3)
-        ->and($lines[0])->toContain('Ouverts')->toContain('Tous')->toContain('1')
-        ->and($lines[1])->toContain('Ouverts')->toContain('Bloquants')->toContain('1')
-        ->and($lines[2])->toContain('Résolus aujourd’hui')->toContain('1')
-        ->and($csv)->not->toContain($open->sender_phone)
-        ->not->toContain('Client Lot I')
-        ->not->toContain('contenu visible')
-        ->not->toContain('Dossier résolu');
 });
 
 it('advances due handoffs idempotently across replays', function (): void {

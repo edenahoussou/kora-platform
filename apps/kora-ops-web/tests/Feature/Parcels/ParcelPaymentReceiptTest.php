@@ -13,7 +13,6 @@ use App\Modules\Fiscalization\Models\FiscalInvoice;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Services\ParcelIntake;
 use App\Modules\Parcels\Services\ParcelPayments;
@@ -57,17 +56,7 @@ function paymentReceiptFixture(bool $partnerPoint = false): array
         'stop_id' => $destinationStop->id,
         'enabled' => true,
     ]);
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id,
-        'destination_hub_id' => $destination->id,
-        'enabled' => true,
-    ]);
     $ops = User::factory()->create()->assignRole('operations_director');
-    $corridor->tariffs()->create([
-        'base_amount' => 1500,
-        'return_amount' => 600,
-        'created_by' => $ops->id,
-    ]);
     Departure::query()->create([
         'line_id' => $line->id,
         'bus_id' => Bus::query()->create([
@@ -80,6 +69,7 @@ function paymentReceiptFixture(bool $partnerPoint = false): array
         'status' => DepartureStatus::Scheduled,
         'stop_times' => [['stop_uuid' => $originStop->uuid], ['stop_uuid' => $destinationStop->uuid]],
     ]);
+    activeParcelTariffForTest();
     TaxRule::query()->create([
         'service_type' => 'parcel', 'scope' => 'BJ', 'tax_code' => 'COLIS-BJ', 'tax_rate' => 18,
         'starts_on' => now()->subDay()->toDateString(), 'status' => 'active',
@@ -118,7 +108,7 @@ function paymentReceiptFixture(bool $partnerPoint = false): array
         'agency_payment_account_id' => $account->id,
     ]);
 
-    return compact('originAgency', 'destinationAgency', 'origin', 'destination', 'corridor', 'agent', 'ops', 'parcel', 'session', 'cash', 'mobile', 'account', 'line');
+    return compact('originAgency', 'destinationAgency', 'origin', 'destination', 'agent', 'ops', 'parcel', 'session', 'cash', 'mobile', 'account', 'line');
 }
 
 /** @param array<string, mixed> $fixture */
@@ -419,7 +409,7 @@ test('a non-intake user cannot collect a parcel', function (): void {
 
 test('a partner point collects cash without a cash session or treasury movement', function (): void {
     $fixture = paymentReceiptFixture(partnerPoint: true);
-    $fixture['parcel']->load('corridor.originHub.agency');
+    $fixture['parcel']->load('depositHub.agency');
     $fixture['mobile']->delete();
     $fixture['cash']->delete();
     $fixture['session']->delete();

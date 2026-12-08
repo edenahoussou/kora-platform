@@ -33,7 +33,7 @@ it('publishes a complete and non-leaking OpenAPI contract for every parcel clien
 
     $expected = [
         '/api/v1/parcels',
-        '/api/v1/parcels/corridors',
+        '/api/v1/parcels/routes',
         '/api/v1/parcels/quote',
         '/api/v1/parcels/tracking/{reference}',
         '/api/v1/parcels/shared/{token}',
@@ -194,8 +194,8 @@ it('publishes a complete and non-leaking OpenAPI contract for every parcel clien
 
     $store = $spec['paths']['/api/v1/parcels']['post'];
     $storeSchema = $store['requestBody']['content']['application/json']['schema'];
-    expect($storeSchema['required'])->not->toContain('corridor_uuid')
-        ->and($storeSchema['properties'])->toHaveKeys(['corridor_uuid', 'deposit_hub_uuid', 'destination_hub_uuid']);
+    expect($storeSchema['required'])->toContain('deposit_hub_uuid', 'destination_hub_uuid')
+        ->and($storeSchema['properties'])->toHaveKeys(['deposit_hub_uuid', 'destination_hub_uuid']);
 
     foreach (['/api/v1/parcels/tracking/{reference}', '/api/v1/parcels/shared/{token}'] as $publicPath) {
         $operation = $spec['paths'][$publicPath]['get'];
@@ -207,7 +207,7 @@ it('publishes a complete and non-leaking OpenAPI contract for every parcel clien
             ->and($operation['security'])->toBe([]);
     }
 
-    foreach (['/api/v1/parcels/tracking/{reference}', '/api/v1/parcels/shared/{token}', '/api/v1/parcels/corridors'] as $publicPath) {
+    foreach (['/api/v1/parcels/tracking/{reference}', '/api/v1/parcels/shared/{token}', '/api/v1/parcels/routes'] as $publicPath) {
         $operation = $spec['paths'][$publicPath]['get'];
         expect($operation['security'])->toBe([]);
     }

@@ -18,35 +18,10 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('parcel_corridors', function (Blueprint $table): void {
-            $table->id();
-            $table->uuid('uuid')->unique();
-            $table->foreignId('origin_hub_id')->constrained('parcel_hubs')->restrictOnDelete();
-            $table->foreignId('destination_hub_id')->constrained('parcel_hubs')->restrictOnDelete();
-            $table->boolean('enabled')->default(false);
-            $table->boolean('wallet_cash_enabled')->default(false);
-            $table->unique(['origin_hub_id', 'destination_hub_id']);
-            $table->timestamps();
-        });
-
-        Schema::create('parcel_tariffs', function (Blueprint $table): void {
-            $table->id();
-            $table->uuid('uuid')->unique();
-            $table->foreignId('corridor_id')->constrained('parcel_corridors')->restrictOnDelete();
-            $table->unsignedInteger('base_amount');
-            $table->unsignedInteger('step_amount')->default(1500);
-            $table->unsignedInteger('step_grams')->default(5000);
-            $table->unsignedInteger('maximum_grams')->default(30000);
-            $table->unsignedInteger('return_amount');
-            $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
-            $table->timestamps();
-        });
-
         Schema::create('parcels', function (Blueprint $table): void {
             $table->id();
             $table->uuid('uuid')->unique();
             $table->string('reference', 17)->nullable()->unique();
-            $table->foreignId('corridor_id')->constrained('parcel_corridors')->restrictOnDelete();
             $table->foreignId('sender_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('custody_hub_id')->nullable()->constrained('parcel_hubs')->restrictOnDelete();
             $table->string('status', 24)->index();
@@ -97,7 +72,6 @@ return new class extends Migration
             $table->id();
             $table->uuid('uuid')->unique();
             $table->foreignId('parcel_id')->constrained()->restrictOnDelete();
-            $table->foreignId('tariff_id')->constrained('parcel_tariffs')->restrictOnDelete();
             $table->foreignId('tax_rule_id')->constrained()->restrictOnDelete();
             $table->boolean('return_leg')->default(false);
             $table->unsignedInteger('total');
@@ -155,7 +129,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['parcel_outboxes', 'parcel_incidents', 'parcel_events', 'parcel_charges', 'parcel_assignments', 'parcel_soute_budgets', 'parcels', 'parcel_tariffs', 'parcel_corridors', 'parcel_hubs'] as $table) {
+        foreach (['parcel_outboxes', 'parcel_incidents', 'parcel_events', 'parcel_charges', 'parcel_assignments', 'parcel_soute_budgets', 'parcels', 'parcel_hubs'] as $table) {
             Schema::dropIfExists($table);
         }
     }

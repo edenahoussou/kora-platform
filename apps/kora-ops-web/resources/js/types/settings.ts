@@ -41,6 +41,10 @@ export type OperationsSettingsValues = {
     profitabilityGpsMaxSpeedKmh: number;
     parcelRoutingHorizonDays: number;
     parcelIdentityOverrideEnabled: boolean;
+    parcelCapacityPersonWeightGrams: number;
+    parcelCapacitySafetyMarginGrams: number;
+    parcelPassengerBaggageAllowanceGrams: number;
+    parcelPassengerBaggageExcessPerKgFcfa: number;
     parcelMinimumWeightGrams: number;
     parcelMaximumWeightGrams: number;
     parcelCashDeclarationThresholdFcfa: number;

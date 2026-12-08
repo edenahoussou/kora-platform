@@ -9,7 +9,6 @@ use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
 use App\Modules\Parcels\Http\Resources\ParcelResource;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelSouteBudget;
 use App\Modules\Parcels\Services\ParcelAccess;
@@ -54,16 +53,7 @@ function counterIntakeFixture(bool $partnerPoint = false, bool $withDeparture = 
         'stop_id' => $destinationStop->id,
         'enabled' => true,
     ]);
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id,
-        'destination_hub_id' => $destination->id,
-        'enabled' => true,
-    ]);
-    $corridor->tariffs()->create([
-        'base_amount' => 1500,
-        'return_amount' => 600,
-        'created_by' => User::factory()->create()->id,
-    ]);
+    activeParcelTariffForTest();
     TaxRule::query()->create([
         'service_type' => 'parcel', 'scope' => 'BJ', 'tax_code' => 'COLIS-BJ', 'tax_rate' => 18,
         'starts_on' => now()->subDay()->toDateString(), 'status' => 'active',
@@ -77,7 +67,7 @@ function counterIntakeFixture(bool $partnerPoint = false, bool $withDeparture = 
 
     return compact(
         'line', 'originStop', 'destinationStop', 'originAgency', 'destinationAgency',
-        'origin', 'destination', 'corridor', 'agent', 'sender', 'point',
+        'origin', 'destination', 'agent', 'sender', 'point',
     );
 }
 
@@ -239,8 +229,8 @@ test('the database rejects a duplicate idempotency key for the same agency', fun
     app(ParcelIntake::class)->createForDeposit($fixture['origin'], $fixture['destination'], $fixture['agent'], $payload, true);
 
     expect(fn (): Parcel => Parcel::query()->create([
-        'corridor_id' => $fixture['corridor']->id,
         'deposit_hub_id' => $fixture['origin']->id,
+        'destination_hub_id' => $fixture['destination']->id,
         'selling_agency_id' => $fixture['origin']->agency_id,
         'idempotency_key' => $payload['idempotency_key'],
         'intake_fingerprint' => str_repeat('a', 64),

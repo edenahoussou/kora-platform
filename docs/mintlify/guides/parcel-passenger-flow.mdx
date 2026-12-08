@@ -1,17 +1,17 @@
 ---
 title: Parcours Colis côté application passager
-description: Enchaînement complet des appels Colis, du choix du corridor au retrait au hub, avec les états, l'idempotence et les erreurs à gérer à l'écran.
+description: Enchaînement complet des appels Colis, du choix du trajet au retrait au hub, avec les états, l'idempotence et les erreurs à gérer à l'écran.
 ---
 
 Cette page relie les endpoints Colis dans l'ordre où l'application les appelle. Chaque opération a sa page de référence détaillée ; ici, on décrit le parcours, ce que le serveur décide et ce que l'interface doit afficher.
 
-Prérequis : jeton Sanctum valide (`Authorization: Bearer $KORA_TOKEN`) et compte disposant de la permission `parcels.customer`. Les endpoints `corridors`, `quote`, `tracking` et `shared` sont publics et ne demandent pas de jeton.
+Prérequis : jeton Sanctum valide (`Authorization: Bearer $KORA_TOKEN`) et compte disposant de la permission `parcels.customer`. Les endpoints `routes`, `quote`, `tracking` et `shared` sont publics et ne demandent pas de jeton.
 
 ## Vue d'ensemble
 
 | Étape | Qui agit | Endpoint | Statut colis après l'appel |
 | --- | --- | --- | --- |
-| 1. Choisir le trajet | App | `GET /api/v1/parcels/corridors` | — |
+| 1. Choisir le trajet | App | `GET /api/v1/parcels/routes` | — |
 | 2. Estimer le prix | App | `POST /api/v1/parcels/quote` | — |
 | 3. Pré-enregistrer | App | `POST /api/v1/parcels` | `preregistered` |
 | 4. Déposer et peser au hub | Guichet OPS | — | `weighed` ou `refused` |
@@ -26,30 +26,30 @@ Trois points structurants à ne pas confondre dans l'interface :
 - Le poids déclaré (`declared_grams`) n'est qu'une estimation pour le devis indicatif. Le devis qui fait foi est celui du poids vérifié (`weight_grams`) après pesée au hub.
 - Aucun montant n'est calculé côté application. L'app affiche ce que le serveur retourne, et envoie ce montant tel quel au paiement.
 
-## 1. Choisir le corridor
+## 1. Choisir le trajet
 
-`GET /api/v1/parcels/corridors` — public, 30 requêtes par minute.
+`GET /api/v1/parcels/routes` — public, 30 requêtes par minute.
 
-Retourne uniquement les corridors activés dont les deux hubs sont actifs, non archivés et disponibles. Chaque hub n'expose que son UUID public, sa ville et son nom.
+Retourne les trajets desservis par au moins un départ programmé entre deux lieux actifs.
 
 ```bash cURL
-curl -X GET 'https://staging.koraexpress.app/api/v1/parcels/corridors' \
+curl -X GET 'https://staging.koraexpress.app/api/v1/parcels/routes' \
   -H 'Accept: application/json'
 ```
 
-Si la liste est vide, l'onglet Colis doit afficher un état « service indisponible sur cet axe » plutôt qu'un formulaire inutilisable. Un corridor peut disparaître entre l'affichage et la soumission : le pré-enregistrement renverra alors `422`, et l'écran doit revenir au choix du trajet. Voir [Lister les corridors](/reference/parcels/corridors).
+Si la liste est vide, l'onglet Colis doit afficher un état « service indisponible sur cet axe » plutôt qu'un formulaire inutilisable. Un trajet peut disparaître entre l'affichage et la soumission : le pré-enregistrement renverra alors `409`, et l'écran doit revenir au choix du trajet. Voir [Lister les trajets](/reference/parcels/routes).
 
 ## 2. Estimer le prix avant dépôt
 
 `POST /api/v1/parcels/quote` — public, 30 requêtes par minute.
 
-L'app envoie le corridor et le poids déclaré, jamais un montant. La réponse contient les paliers, la TVA et le total TTC.
+L’app envoie les deux lieux et le poids déclaré. Le serveur retourne le détail de la tarification et le total estimé.
 
 ```bash cURL
 curl -X POST 'https://staging.koraexpress.app/api/v1/parcels/quote' \
   -H 'Accept: application/json' \
   -H 'Content-Type: application/json' \
-  --data '{"corridor_uuid":"00000000-0000-4000-8000-000000000001","weight_grams":5000}'
+  --data '{"deposit_hub_uuid":"00000000-0000-4000-8000-000000000001","destination_hub_uuid":"00000000-0000-4000-8000-000000000002","weight_grams":5000}'
 ```
 
 Ce total est **indicatif** : il sera recalculé sur le poids réel après pesée. Affichez-le comme une estimation, avec la mention que le tarif final dépend de la pesée au hub. Voir [Estimer le prix](/reference/parcels/quote).
@@ -58,14 +58,14 @@ Ce total est **indicatif** : il sera recalculé sur le poids réel après pesée
 
 `POST /api/v1/parcels` — 20 requêtes par minute.
 
-Fournir soit `corridor_uuid`, soit `deposit_hub_uuid` + `destination_hub_uuid`. `idempotency_key` est **obligatoire** : c'est un UUID généré une fois par tentative de création et conservé tant que le résultat n'est pas connu.
+Fournir `deposit_hub_uuid` et `destination_hub_uuid`. `idempotency_key` est **obligatoire** : c'est un UUID généré une fois par tentative de création et conservé tant que le résultat n'est pas connu.
 
 ```bash cURL
 curl -X POST 'https://staging.koraexpress.app/api/v1/parcels' \
   -H 'Authorization: Bearer $KORA_TOKEN' \
   -H 'Accept: application/json' \
   -H 'Content-Type: application/json' \
-  --data '{"corridor_uuid":"00000000-0000-4000-8000-000000000001","idempotency_key":"00000000-0000-4000-8000-000000000099","weight_grams":5000,"sender_name":"Expéditeur Exemple","sender_phone":"+22900000000","recipient_name":"Destinataire Exemple","recipient_phone":"+22900000001","contents":"Documents"}'
+  --data '{"deposit_hub_uuid":"00000000-0000-4000-8000-000000000001","destination_hub_uuid":"00000000-0000-4000-8000-000000000002","idempotency_key":"00000000-0000-4000-8000-000000000099","weight_grams":5000,"sender_name":"Expéditeur Exemple","sender_phone":"+22900000000","recipient_name":"Destinataire Exemple","recipient_phone":"+22900000001","contents":"Documents"}'
 ```
 
 Règles de rejeu :
@@ -98,7 +98,7 @@ Un colis pré-enregistré peut être annulé par l'expéditeur via `POST /api/v1
 
 Deux appels précèdent le paiement :
 
-- `GET /api/v1/parcels/{parcel_uuid}/payment-methods` : pays, devise et moyens autorisés pour ce corridor. L'application cliente ne propose **jamais** `cash` ; seuls `mobile_money`, `card` et `wallet` sont acceptés, conformément à la validation serveur.
+- `GET /api/v1/parcels/{parcel_uuid}/payment-methods` : pays, devise et moyens autorisés pour ce trajet. L'application cliente ne propose **jamais** `cash` ; seuls `mobile_money`, `card` et `wallet` sont acceptés, conformément à la validation serveur.
 - Le montant à envoyer est `quote.total` du dernier devis pesé, tel quel.
 
 `POST /api/v1/parcels/{parcel_uuid}/payments` — 10 requêtes par minute.
@@ -168,7 +168,7 @@ Deux opérations seulement exigent une clé d'idempotence : la création du coli
 | `403` | Permission `parcels.customer` manquante, ou document non autorisé | Message explicite, pas de boucle de retry |
 | `404` | Colis inexistant ou non accessible. Sur le suivi public, la réponse est toujours `{"message":"Not Found"}`, sans indice sur l'existence du colis | « Envoi introuvable » sans détail |
 | `409` | Conflit : montant, rejeu incohérent, paiement en cours, colis non payable | Message métier précis, avec l'action possible |
-| `422` | Validation : corridor fermé, poids hors bornes, champ manquant | Erreur sur le champ concerné |
+| `422` | Validation : trajet indisponible, poids hors bornes, champ manquant | Erreur sur le champ concerné |
 | `429` | Limite de débit atteinte | Attendre et réessayer, sans relance en boucle |
 
 Le format d'erreur est uniforme : `{"error":{"code":"...","message":"..."}}`. Utilisez `code` pour la logique et `message` pour l'affichage, les messages étant déjà rédigés en français.
@@ -182,10 +182,10 @@ La collecte à domicile, la livraison à domicile et le retrait en KORA POINT ne
 Base publique : `https://staging.koraexpress.app`. Les endpoints publics sont testables sans compte, ce qui permet de valider le contrat avant même de brancher les écrans.
 
 ```bash cURL
-curl -s 'https://staging.koraexpress.app/api/v1/parcels/corridors' -H 'Accept: application/json'
+curl -s 'https://staging.koraexpress.app/api/v1/parcels/routes' -H 'Accept: application/json'
 curl -s -X POST 'https://staging.koraexpress.app/api/v1/parcels/quote' \
   -H 'Accept: application/json' -H 'Content-Type: application/json' \
-  --data '{"corridor_uuid":"00000000-0000-4000-8000-000000000001","weight_grams":5000}'
+  --data '{"deposit_hub_uuid":"00000000-0000-4000-8000-000000000001","destination_hub_uuid":"00000000-0000-4000-8000-000000000002","weight_grams":5000}'
 ```
 
 Les réponses réelles de staging font foi. Si un exemple de cette page diverge d'une réponse observée, ouvrez un ticket : c'est le contrat qui doit être corrigé, pas l'application.

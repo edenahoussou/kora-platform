@@ -36,8 +36,8 @@ class ParcelAccess
 
         return Parcel::query()->when(! $this->allows($actor, 'parcels.network'), function (Builder $query) use ($actor): void {
             abort_if($actor->agency_id === null, 403);
-            $query->whereHas('corridor', fn (Builder $corridor) => $corridor
-                ->whereRelation('originHub', 'agency_id', $actor->agency_id)
+            $query->where(fn (Builder $scope) => $scope
+                ->whereRelation('depositHub', 'agency_id', $actor->agency_id)
                 ->orWhereRelation('destinationHub', 'agency_id', $actor->agency_id));
         });
     }

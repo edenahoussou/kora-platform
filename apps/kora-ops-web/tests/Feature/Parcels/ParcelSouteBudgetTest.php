@@ -25,7 +25,11 @@ it('shows an unconfigured soute on the departure detail and lets ops set it', fu
             ->where('parcelSoute.remaining_grams', null)
             ->where('parcelSoute.can_configure', true));
 
-    $this->putJson('/parcels/data/departures/'.$departure->uuid.'/capacity', ['capacity_grams' => 120000])
+    $this->putJson('/parcels/data/departures/'.$departure->uuid.'/capacity', [
+        'authorized_weight_grams' => 8_000_000,
+        'empty_weight_grams' => 6_000_000,
+        'capacity_grams' => 120000,
+    ])
         ->assertOk()
         ->assertJsonPath('data.capacity_grams', 120000);
 

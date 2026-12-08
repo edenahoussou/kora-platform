@@ -2,7 +2,6 @@
 
 use App\Modules\Parcels\Http\Controllers\OpsParcelController;
 use App\Modules\Parcels\Http\Controllers\ParcelConfigurationController;
-use App\Modules\Parcels\Http\Controllers\ParcelSupervisionController;
 use Illuminate\Support\Facades\Route;
 
 Route::controller(ParcelConfigurationController::class)->group(function (): void {
@@ -11,18 +10,18 @@ Route::controller(ParcelConfigurationController::class)->group(function (): void
     Route::put('settings', 'saveSettings')->middleware(['can:parcels.network', 'can:parcels.configure'])->name('settings.update');
     Route::get('tariff-policy', 'tariffPolicy')->middleware('can:parcels.view')->name('tariff-policy.show');
     Route::put('tariff-policy', 'saveTariffPolicy')->middleware('can:parcels.configure')->name('tariff-policy.update');
+    Route::post('tariff-policy/versions', 'createTariffDraft')->middleware('can:parcels.configure')->name('tariff-policy.versions.store');
+    Route::delete('tariff-policy/versions/{versionUuid}', 'deleteTariffDraft')->middleware('can:parcels.configure')->name('tariff-policy.versions.destroy');
+    Route::post('tariff-policy/publish', 'publishTariffVersion')->middleware('can:parcels.configure')->name('tariff-policy.publish');
+    Route::post('tariff-policy/simulate', 'simulateTariff')->middleware('can:parcels.view')->name('tariff-policy.simulate');
+    Route::post('tariff-policy/categories', 'createGoodsCategory')->middleware('can:parcels.configure')->name('tariff-policy.categories.store');
+    Route::post('tariff-policy/categories/{code}/archive', 'archiveGoodsCategory')->middleware('can:parcels.configure')->name('tariff-policy.categories.archive');
+    Route::get('goods-categories', 'goodsCategories')->middleware('can:parcels.view')->name('goods-categories.index');
     Route::put('hubs', 'hub')->middleware(['can:parcels.network', 'can:parcels.configure'])->name('hubs.update');
     Route::post('hubs/{hub:uuid}/archive', 'archive')->middleware(['can:parcels.network', 'can:parcels.configure'])->name('hubs.archive');
     Route::get('routing/departures', 'routing')->middleware('can:parcels.view')->name('routing.departures');
     Route::get('capacity', 'capacityIndex')->middleware('can:parcels.network')->name('capacity.index');
-    Route::put('corridors', 'corridor')->middleware('can:parcels.configure')->name('corridors.update');
-    Route::post('corridors/{corridor:uuid}/tariffs', 'tariff')->middleware('can:parcels.tariffs')->name('tariffs.store');
     Route::put('departures/{departure:uuid}/capacity', 'capacity')->middleware('can:parcels.configure')->name('capacity.update');
-});
-
-Route::controller(ParcelSupervisionController::class)->group(function (): void {
-    Route::get('supervision', 'index')->middleware('can:parcels.view')->name('supervision.index');
-    Route::get('supervision/export', 'export')->middleware('can:parcels.view')->name('supervision.export');
 });
 
 Route::controller(OpsParcelController::class)->group(function (): void {

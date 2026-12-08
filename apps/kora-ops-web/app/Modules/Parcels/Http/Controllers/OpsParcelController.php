@@ -24,7 +24,6 @@ use App\Modules\Parcels\Http\Resources\ParcelQuoteResource;
 use App\Modules\Parcels\Http\Resources\ParcelResource;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelIncident;
 use App\Modules\Parcels\Services\ParcelAccess;
@@ -73,8 +72,7 @@ class OpsParcelController extends Controller
         $query = $this->access->operations($request->user());
         $data = $request->validated();
         $query->when(isset($data['status']), fn ($query) => $query->where('status', $data['status']))
-            ->when(isset($data['reference']), fn ($query) => $query->where('reference', $data['reference']))
-            ->when(isset($data['corridor_uuid']), fn ($query) => $query->whereRelation('corridor', 'uuid', $data['corridor_uuid']));
+            ->when(isset($data['reference']), fn ($query) => $query->where('reference', $data['reference']));
 
         return ParcelResource::collection($query->with(ParcelResource::relations())->latest('id')->paginate(25));
     }
@@ -159,23 +157,18 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Le corridor Colis n’est pas disponible."}
+     * @response 409 {"message":"Le trajet Colis n’est pas disponible."}
      */
-    public function quote(ParcelConfigurationRequest $request, ParcelPricing $pricing): ParcelQuoteResource
+    public function quote(ParcelConfigurationRequest $request, ParcelPricing $pricing, ParcelRouting $routing): ParcelQuoteResource
     {
         $this->access->require($request->user(), 'parcels.intake');
         $deposit = ParcelHub::query()->where('uuid', $request->validated('deposit_hub_uuid'))->firstOrFail();
         $destination = ParcelHub::query()->where('uuid', $request->validated('destination_hub_uuid'))->firstOrFail();
         $this->access->atHub($request->user(), $deposit, 'parcels.intake');
 
-        $corridor = ParcelCorridor::query()
-            ->where('origin_hub_id', $deposit->id)
-            ->where('destination_hub_id', $destination->id)
-            ->first();
-        abort_if($corridor === null, 409, __('parcels.no_corridor_for_route'));
-
-        $pricing->ensureOpen($corridor);
-        $quote = $pricing->calculate($corridor, $request->integer('weight_grams'));
+        $pricing->ensureLocationsOpen($deposit, $destination);
+        $routing->assertOperationallyAvailable($deposit, $destination, $request->integer('weight_grams'));
+        $quote = $pricing->calculate($deposit, $destination, $request->integer('weight_grams'), $request->validated());
 
         return new ParcelQuoteResource($quote);
     }
@@ -200,16 +193,10 @@ class OpsParcelController extends Controller
             ->with('stop')
             ->firstOrFail();
 
-        $corridors = ParcelCorridor::query()
-            ->where('destination_hub_id', $destination->id)
-            ->where('enabled', true)
-            ->with(['originHub.stop', 'destinationHub.stop'])
-            ->get();
-        $available = $routing->filterOperationallyAvailable($corridors);
-
-        $hubs = $available
-            ->map(fn (ParcelCorridor $corridor): ?ParcelHub => $corridor->originHub)
-            ->filter(fn (?ParcelHub $hub): bool => $hub !== null && $this->access->canViewHub($request->user(), $hub))
+        $hubs = $routing->activeRoutes(ParcelHub::query()->active()->with(['stop', 'agency', 'koraPoint'])->get())
+            ->filter(fn (array $route): bool => $route['destination']->is($destination)
+                && $this->access->canViewHub($request->user(), $route['origin']))
+            ->pluck('origin')
             ->unique('id')
             ->values()
             ->map(fn (ParcelHub $hub): array => [
@@ -231,7 +218,7 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      * @response 422 {"message":"Les données de cette opération sont invalides."}
      */
     public function inspect(ParcelIntakeRequest $request, Parcel $parcel, ParcelIntake $intake): ParcelResource
@@ -246,7 +233,7 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      */
     public function cancel(Request $request, Parcel $parcel, ParcelIntake $intake): ParcelResource
     {
@@ -264,8 +251,8 @@ class OpsParcelController extends Controller
      */
     public function paymentOptions(Request $request, Parcel $parcel): JsonResponse
     {
-        $parcel->loadMissing('corridor.originHub.agency');
-        $hub = $parcel->corridor?->originHub;
+        $parcel->loadMissing('depositHub.agency');
+        $hub = $parcel->depositHub;
         abort_if($hub === null, 409, __('parcels.parcel_no_deposit_hub'));
         $this->access->atHub($request->user(), $hub, 'parcels.intake');
         $session = CashSession::query()
@@ -330,7 +317,7 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      */
     public function ready(Request $request, Parcel $parcel): ParcelResource
     {
@@ -374,7 +361,7 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      */
     public function correction(ParcelOperationRequest $request, Parcel $parcel): ParcelResource
     {
@@ -424,7 +411,7 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      */
     public function receive(Request $request, Parcel $parcel): ParcelResource
     {
@@ -451,7 +438,7 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      * @response 422 {"message":"Les données de cette opération sont invalides."}
      * @response 429 {"message":"Nombre maximal d’essais de retrait atteint."}
      */
@@ -467,7 +454,7 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      */
     public function returnCharge(Request $request, Parcel $parcel): ParcelResource
     {
@@ -483,7 +470,7 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      */
     public function documents(ParcelOperationRequest $request, Parcel $parcel, ParcelDocuments $documents): JsonResponse
     {
@@ -492,7 +479,7 @@ class OpsParcelController extends Controller
         if ($kind === 'handoff_proof') {
             return response()->json(['data' => $documents->handoffProof($parcel, $request->user())]);
         }
-        $hub = $kind === 'label' ? ($parcel->custodyHub ?? $parcel->corridor->originHub) : $parcel->corridor->originHub;
+        $hub = $kind === 'label' ? ($parcel->custodyHub ?? $parcel->depositHub) : $parcel->depositHub;
         $this->access->atHub($request->user(), $hub, 'parcels.intake');
         $terminal = $request->attributes->get('terminal');
 
@@ -511,8 +498,8 @@ class OpsParcelController extends Controller
     public function receipt(Request $request, Parcel $parcel, ParcelReceipts $receipts): JsonResponse
     {
         $this->access->operations($request->user())->findOrFail($parcel->id);
-        $parcel->loadMissing('corridor.originHub');
-        $hub = $parcel->corridor?->originHub;
+        $parcel->loadMissing('depositHub');
+        $hub = $parcel->depositHub;
         abort_if($hub === null, 409, __('parcels.parcel_no_deposit_hub'));
         $this->access->atHub($request->user(), $hub, 'parcels.intake');
         $kind = $request->query('kind', 'receipt');
@@ -584,7 +571,7 @@ class OpsParcelController extends Controller
      * @response 200 {"data":{"uuid":"00000000-0000-4000-8000-000000000030","blocking":true}}
      * @response 201 {"data":{"uuid":"00000000-0000-4000-8000-000000000030","blocking":true}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      * @response 422 {"message":"Les données de cette opération sont invalides."}
      */
     public function incident(ParcelOperationRequest $request, Parcel $parcel, ParcelNotifications $notifications): JsonResponse
@@ -780,7 +767,7 @@ class OpsParcelController extends Controller
      *
      * @response 201 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      */
     public function authorizeRefund(ParcelOperationRequest $request, Parcel $parcel, ParcelFinance $finance): JsonResponse
     {
@@ -798,7 +785,7 @@ class OpsParcelController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      */
     public function completeRefund(ParcelOperationRequest $request, Parcel $parcel, PaymentRefund $refund, ParcelFinance $finance): JsonResponse
     {

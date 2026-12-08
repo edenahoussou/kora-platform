@@ -481,6 +481,15 @@ Lieu KORA habilité pour le dépôt et le retrait de colis. Il relie une agence 
 **Acheminement Colis**:
 Transport d’un colis entre deux hubs sur un départ Bus direct. L’aller et le retour constituent deux acheminements distincts.
 
+**Tronçon de départ**:
+Portion d’un départ Bus entre deux arrêts consécutifs effectivement desservis.
+
+**Réserve bagages passagers**:
+Part de la charge protégée pour les bagages accompagnés des passagers ayant un billet ou pouvant encore acheter une place sur un tronçon.
+
+**Capacité Colis disponible**:
+Poids supplémentaire de colis pouvant être affecté à un trajet compte tenu de la réserve passagers, des colis déjà affectés et des limites du bus et de sa soute sur chaque tronçon traversé.
+
 **Garde du colis**:
 Responsabilité physique du colis exercée par le hub qui le détient ou par l’équipage du départ qui le transporte.
 

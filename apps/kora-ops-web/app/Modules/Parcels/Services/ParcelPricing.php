@@ -2,60 +2,132 @@
 
 namespace App\Modules\Parcels\Services;
 
+use App\Models\User;
 use App\Modules\DynamicPricing\Data\TaxRuleStatus;
 use App\Modules\DynamicPricing\Data\TaxServiceType;
 use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Data\AgencyStatus;
-use App\Modules\Parcels\Models\ParcelCorridor;
-use App\Modules\Parcels\Models\ParcelTariff;
+use App\Modules\IdentityAccess\Data\SystemRole;
+use App\Modules\Parcels\Models\ParcelHub;
+use App\Modules\Parcels\Models\ParcelTariffVersion;
 use App\Modules\Settings\Settings\GeneralSettings;
+use App\Modules\Settings\Settings\IntegrationsSettings;
 use Illuminate\Validation\ValidationException;
 
 class ParcelPricing
 {
-    public function __construct(private readonly GeneralSettings $generalSettings) {}
+    public function __construct(
+        private readonly GeneralSettings $settings,
+        private readonly ParcelTariffCalculator $calculator,
+        private readonly ParcelZoneResolver $zones,
+        private readonly IntegrationsSettings $integrations,
+    ) {}
 
-    public function ensureOpen(ParcelCorridor $corridor): void
+    public function ensureLocationsOpen(ParcelHub $origin, ParcelHub $destination): void
     {
-        $corridor->loadMissing(['originHub.agency', 'destinationHub.agency']);
-
-        abort_unless($corridor->enabled
-            && $corridor->originHub?->enabled && $corridor->originHub->archived_at === null && $corridor->originHub->agency?->status === AgencyStatus::Active
-            && $corridor->destinationHub?->enabled && $corridor->destinationHub->archived_at === null && $corridor->destinationHub->agency?->status === AgencyStatus::Active, 409, __('parcels.corridor_unavailable'));
+        foreach ([$origin, $destination] as $hub) {
+            abort_unless($hub->isActive() && $hub->agency?->status === AgencyStatus::Active, 409, 'Le lieu de dépôt ou de destination est fermé.');
+        }
     }
 
-    /**
-     * @return array{
-     *     tariff_id:int, tariff_uuid:string, tariff_version:int, deposit_kind:string,
-     *     tax_rule_id:int, weight_grams:int, currency:string, maximum_grams:int,
-     *     base_amount:int, step_amount:int, step_grams:int, extra_steps:int,
-     *     tiers:list<array{kind:string, from_grams:int, to_grams:int, amount:int}>,
-     *     total:int, net:int, tax:int, tax_code:string, tax_rate:string, fiscal_group:string
-     * }
+    /** @param array<string, mixed> $input
+     * @return array<string, mixed>
      */
-    public function calculate(ParcelCorridor $corridor, int $grams, bool $return = false): array
+    public function calculate(ParcelHub $origin, ParcelHub $destination, int $grams, array $input = [], bool $return = false, ?User $actor = null): array
     {
-        $corridor->loadMissing(['originHub.agency', 'destinationHub.agency']);
-        $depositKind = (string) $corridor->originHub?->kind;
-        abort_if($depositKind === '', 409, __('parcels.deposit_kind_incomplete'));
+        $version = ParcelTariffVersion::effective();
+        abort_unless($version instanceof ParcelTariffVersion, 409, 'Aucune grille Colis publiée n’est en vigueur.');
+        $originCountry = strtoupper(trim((string) $origin->stop?->country));
+        $destinationCountry = strtoupper(trim((string) $destination->stop?->country));
 
-        $tariff = $corridor->tariffs()
-            ->where('deposit_kind', $depositKind)
-            ->latest('version')
-            ->latest('id')
-            ->first();
-        abort_unless($tariff instanceof ParcelTariff, 409, __('parcels.no_tariff_published'));
-
-        $maximum = (int) $tariff->maximum_grams;
-
-        if ($grams < 1 || (! $return && $grams > $maximum)) {
-            throw ValidationException::withMessages([
-                'weight_grams' => "Le poids doit être compris entre 1 g et {$maximum} g pour cette grille tarifaire.",
+        if ($return) {
+            abort_if($version->return_amount_fcfa === null, 409, 'Renseignez un forfait retour dans une grille tarifaire publiée avant l’encaissement.');
+            $result = [
+                'status' => 'complete',
+                'total' => $version->return_amount_fcfa,
+                'components' => ['return' => $version->return_amount_fcfa],
+            ];
+        } else {
+            abort_if(filter_var($input['is_out_of_gauge'] ?? false, FILTER_VALIDATE_BOOLEAN), 409, 'Un colis hors gabarit nécessite un devis dédié.');
+            $zone = $originCountry !== '' && $originCountry === $destinationCountry
+                ? 'national'
+                : $this->zones->forCountries($originCountry, $destinationCountry)?->value;
+            abort_if($zone === null, 409, 'La grille ne couvre pas les pays de ce trajet.');
+            $result = $this->calculator->simulate($version, [
+                'weight_grams' => $grams,
+                'zone' => $zone,
+                'declared_value' => (int) ($input['declared_value'] ?? 0),
+                'goods_category' => $input['goods_category'] ?? null,
+                'surcharge_basis_points' => isset($input['surcharge_basis_points']) ? (int) $input['surcharge_basis_points'] : null,
             ]);
+            if ($result['status'] === 'incomplete') {
+                throw ValidationException::withMessages(['tariff' => $result['missing']]);
+            }
         }
 
-        $country = strtoupper((string) $corridor->originHub?->agency?->country);
-        $today = now()->toDateString();
+        if ($actor !== null) {
+            abort_if($result['exceeds_configured_maximum'] ?? false, 422, 'Le taux dépasse le plafond de la grille.');
+            if ($result['status'] === 'approval_required') {
+                abort_unless(
+                    $actor->hasRole(SystemRole::AgencyManager->value) && $actor->agency_id === $origin->agency_id
+                    && filter_var($input['approve_tariff'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    409,
+                    'Le responsable de l’agence doit valider ce tarif depuis la pesée.',
+                );
+                $result['approval'] = ['actor_id' => $actor->id, 'approved_at' => now()->toIso8601String()];
+            }
+            if (isset($input['surcharge_basis_points']) && $result['rates']['value_reference_basis_points'] !== (int) $input['surcharge_basis_points']) {
+                $reason = trim((string) ($input['tariff_reason'] ?? ''));
+                if ($reason === '') {
+                    throw ValidationException::withMessages(['tariff_reason' => 'Indiquez le motif de modification de la majoration.']);
+                }
+                $result['surcharge_reason'] = $reason;
+            }
+            abort_if(($result['components']['customs_provision'] ?? 0) > 0, 409, 'La ventilation fiscale de la provision douanière doit être validée avant encaissement.');
+        }
+
+        $total = (int) $result['total'];
+        $provision = (int) ($result['components']['customs_provision'] ?? 0);
+        $country = strtoupper(trim((string) $origin->agency?->country));
+        $fiscalCountry = strtoupper(trim($this->integrations->emecfCountry));
+        abort_if($fiscalCountry === '', 409, __('parcels.no_fiscal_country'));
+        abort_unless($country === $fiscalCountry, 409, __('parcels.fiscal_provider_unsupported'));
+        $rule = $this->taxRule($country);
+        $group = match ((float) $rule->tax_rate) {
+            0.0 => 'A',
+            18.0 => 'B',
+            default => abort(409, 'La règle fiscale Colis utilise un taux non pris en charge.'),
+        };
+        $net = (int) round($total / (1 + ((float) $rule->tax_rate / 100)));
+        unset($result['estimated'], $result['charge_created']);
+
+        return [
+            'tariff_version_id' => $version->id,
+            'tariff_uuid' => $version->uuid,
+            'tariff_version' => $version->version_number,
+            'pricing_snapshot' => [
+                ...$result,
+                'weight_grams' => $grams,
+                'declared_value' => (int) ($input['declared_value'] ?? 0),
+                'goods_category' => $input['goods_category'] ?? null,
+                'origin_country' => $originCountry,
+                'destination_country' => $destinationCountry,
+            ],
+            'tax_rule_id' => $rule->id,
+            'weight_grams' => $grams,
+            'currency' => $this->settings->currency,
+            'total' => $total,
+            'net' => $provision > 0 ? null : $net,
+            'tax' => $provision > 0 ? null : $total - $net,
+            'tax_code' => $rule->tax_code,
+            'tax_rate' => (string) $rule->tax_rate,
+            'fiscal_group' => $group,
+        ];
+    }
+
+    private function taxRule(string $country): TaxRule
+    {
+        $today = today($this->settings->timezone)->toDateString();
         $rules = TaxRule::query()
             ->where('service_type', TaxServiceType::Parcel)
             ->where('status', TaxRuleStatus::Active)
@@ -64,79 +136,18 @@ class ParcelPricing
             ->where(fn ($query) => $query->whereNull('ends_on')->orWhereDate('ends_on', '>=', $today))
             ->limit(2)->get();
         abort_unless($rules->count() === 1, 409, __('parcels.single_tax_rule_required'));
-        $rule = $rules->firstOrFail();
 
-        $group = match ((float) $rule->tax_rate) {
-            0.0 => 'A',
-            18.0 => 'B',
-            default => abort(409, 'The parcel tax rate does not match a supported tax group.'),
-        };
-
-        $stepGrams = (int) $tariff->step_grams;
-        $stepAmount = (int) $tariff->step_amount;
-        $baseAmount = (int) $tariff->base_amount;
-        $extraSteps = $return ? 0 : intdiv(max(0, $grams - 1), $stepGrams);
-        $total = $return ? (int) $tariff->return_amount : $baseAmount + $extraSteps * $stepAmount;
-
-        if ($return) {
-            $tiers = [[
-                'kind' => 'return',
-                'from_grams' => 1,
-                'to_grams' => $maximum,
-                'amount' => (int) $tariff->return_amount,
-            ]];
-        } else {
-            $tiers = [[
-                'kind' => 'base',
-                'from_grams' => 1,
-                'to_grams' => $stepGrams,
-                'amount' => $baseAmount,
-            ]];
-
-            for ($index = 1; $index <= $extraSteps; $index++) {
-                $tiers[] = [
-                    'kind' => 'step',
-                    'from_grams' => ($index - 1) * $stepGrams + $stepGrams + 1,
-                    'to_grams' => min($index * $stepGrams + $stepGrams, $maximum),
-                    'amount' => $stepAmount,
-                ];
-            }
-        }
-
-        $net = (int) round($total / (1 + ((float) $rule->tax_rate / 100)));
-
-        return [
-            'tariff_id' => (int) $tariff->id,
-            'tariff_uuid' => (string) $tariff->uuid,
-            'tariff_version' => (int) $tariff->version,
-            'deposit_kind' => $depositKind,
-            'tax_rule_id' => (int) $rule->id,
-            'weight_grams' => $grams,
-            'currency' => $this->generalSettings->currency,
-            'maximum_grams' => $maximum,
-            'base_amount' => $baseAmount,
-            'step_amount' => $stepAmount,
-            'step_grams' => $stepGrams,
-            'extra_steps' => $extraSteps,
-            'tiers' => $tiers,
-            'total' => $total,
-            'net' => $net,
-            'tax' => $total - $net,
-            'tax_code' => $rule->tax_code,
-            'tax_rate' => (string) $rule->tax_rate,
-            'fiscal_group' => $group,
-        ];
+        return $rules->firstOrFail();
     }
 
-    /**
-     * Remove persistence-only identifiers before exposing a quote.
-     *
-     * @param  array<string, mixed>  $quote
+    /** @param array<string, mixed> $quote
      * @return array<string, mixed>
      */
     public function present(array $quote): array
     {
-        unset($quote['tariff_id'], $quote['tax_rule_id']);
+        $quote['components'] = $quote['pricing_snapshot']['components'];
+        $quote['approval_required'] = $quote['pricing_snapshot']['approval_required'] ?? false;
+        unset($quote['tariff_version_id'], $quote['tax_rule_id'], $quote['pricing_snapshot']);
         $quote['estimated'] = true;
 
         return $quote;

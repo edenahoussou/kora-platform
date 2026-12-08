@@ -18,6 +18,7 @@ import {
     departureToItinerary,
     describeApiError,
     fetchConfiguration,
+    fetchGoodsCategories,
     fetchPaymentOptions,
     fetchParcel,
     fetchQuote,
@@ -136,6 +137,9 @@ export default function SaleParcelsPage() {
     const [maxReachedStep, setMaxReachedStep] = useState<number>(1);
     const [configuration, setConfiguration] =
         useState<ParcelConfiguration | null>(null);
+    const [goodsCategories, setGoodsCategories] = useState<
+        Array<{ code: string; label: string }>
+    >([]);
     const [originHub, setOriginHub] = useState<ParcelHub>(EMPTY_HUB);
     const [draft, setDraft] = useState<ParcelIntakeDraft>(
         emptyDraft(EMPTY_HUB),
@@ -164,8 +168,8 @@ export default function SaleParcelsPage() {
     useEffect(() => {
         let active = true;
 
-        fetchConfiguration()
-            .then((config) => {
+        Promise.all([fetchConfiguration(), fetchGoodsCategories()])
+            .then(([config, categories]) => {
                 if (!active) {
                     return;
                 }
@@ -211,6 +215,7 @@ export default function SaleParcelsPage() {
                 } as ParcelHub;
 
                 setConfiguration(config);
+                setGoodsCategories(categories);
                 setOriginHub(mapped);
                 setDraft((previous) => ({
                     ...previous,
@@ -262,12 +267,8 @@ export default function SaleParcelsPage() {
             return [];
         }
 
-        const destinationUuids = configuration.corridors
-            .filter(
-                (corridor) =>
-                    corridor.enabled &&
-                    corridor.origin_hub_uuid === originHub.uuid,
-            )
+        const destinationUuids = configuration.routes
+            .filter((corridor) => corridor.origin_hub_uuid === originHub.uuid)
             .map((corridor) => corridor.destination_hub_uuid);
 
         return [...new Set(destinationUuids)]
@@ -411,12 +412,16 @@ export default function SaleParcelsPage() {
                 recipientPhone: draft.recipientPhone,
                 notes: draft.notes,
                 nature: draft.nature,
+                declaredValue: draft.declaredValueFcfa,
+                goodsCategory: draft.goodsCategory,
             });
 
             const freshQuote = await fetchQuote({
                 deposit_hub_uuid: originHub.uuid,
                 destination_hub_uuid: draft.destinationHub.uuid,
                 weight_grams: weightGrams,
+                declared_value: Math.round(draft.declaredValueFcfa),
+                goods_category: draft.goodsCategory || null,
             });
             setQuote(quoteToBreakdown(freshQuote));
 
@@ -446,7 +451,19 @@ export default function SaleParcelsPage() {
                 throw new Error('Le colis n’a pas pu être préparé.');
             }
 
-            await inspectParcel(intakeRef.current.parcelUuid, weightGrams);
+            const inspected = await inspectParcel(
+                intakeRef.current.parcelUuid,
+                weightGrams,
+            );
+            if (inspected.quote?.components) {
+                setQuote(
+                    quoteToBreakdown({
+                        ...freshQuote,
+                        ...inspected.quote,
+                        components: inspected.quote.components,
+                    }),
+                );
+            }
 
             const options = await fetchPaymentOptions(
                 intakeRef.current.parcelUuid,
@@ -826,6 +843,7 @@ export default function SaleParcelsPage() {
                             {step === 2 && (
                                 <ParcelStepDetailsWeighing
                                     draft={draft}
+                                    goodsCategories={goodsCategories}
                                     itineraries={itineraries}
                                     knownClients={[]}
                                     onChange={handleUpdateDraft}

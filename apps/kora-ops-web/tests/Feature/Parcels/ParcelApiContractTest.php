@@ -15,8 +15,9 @@ beforeEach(function (): void {
 });
 
 it('exposes only the public tracking contract and keeps PII out of reference and shared links', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
 
     $tracking = $this->getJson('/api/v1/parcels/tracking/'.$parcel->reference)->assertOk();
     $public = $tracking->json('data');
@@ -68,9 +69,10 @@ it('returns a neutral 404 on unknown public tracking routes', function (): void 
 });
 
 it('keeps holder creation idempotent and exposes only UUIDs and public references', function (): void {
-    extract(apiParcelScenario());
+    $route = apiParcelScenario();
+    extract($route);
     Sanctum::actingAs($sender);
-    $payload = apiParcelPayload($corridor, ['idempotency_key' => '11111111-1111-4111-8111-111111111111']);
+    $payload = apiParcelPayload($route, ['idempotency_key' => '11111111-1111-4111-8111-111111111111']);
 
     $first = $this->postJson('/api/v1/parcels', $payload)->assertCreated();
     $second = $this->postJson('/api/v1/parcels', $payload)->assertOk();
@@ -82,8 +84,9 @@ it('keeps holder creation idempotent and exposes only UUIDs and public reference
 });
 
 it('does not serve the OPS handoff proof through the holder documents endpoint', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
 
     Sanctum::actingAs($sender);
     $this->getJson('/api/v1/parcels/'.$parcel->uuid.'/documents?kind=handoff_proof')->assertNotFound();
@@ -104,8 +107,9 @@ it('does not serve the OPS handoff proof through the holder documents endpoint',
 });
 
 it('authorizes incident reporting only for the holder or a verified recipient', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
     $stranger = User::factory()->create()->assignRole('passenger');
 
     Sanctum::actingAs($stranger);
@@ -133,9 +137,10 @@ it('authorizes incident reporting only for the holder or a verified recipient', 
 });
 
 it('denies holder endpoints without authentication and hides a foreign parcel', function (): void {
-    extract(apiParcelScenario());
+    $route = apiParcelScenario();
+    extract($route);
     Sanctum::actingAs($sender);
-    $uuid = $this->postJson('/api/v1/parcels', apiParcelPayload($corridor))->assertCreated()->json('data.uuid');
+    $uuid = $this->postJson('/api/v1/parcels', apiParcelPayload($route))->assertCreated()->json('data.uuid');
 
     $this->app['auth']->forgetGuards();
     $this->getJson('/api/v1/parcels')->assertUnauthorized();
@@ -148,16 +153,17 @@ it('denies holder endpoints without authentication and hides a foreign parcel', 
 });
 
 it('returns explicit business messages for client payment, cancellation and unreferenced incidents', function (): void {
-    extract(apiParcelScenario());
+    $route = apiParcelScenario();
+    extract($route);
     Sanctum::actingAs($sender);
 
-    $cancelled = $this->postJson('/api/v1/parcels', apiParcelPayload($corridor))->assertCreated()->json('data.uuid');
+    $cancelled = $this->postJson('/api/v1/parcels', apiParcelPayload($route))->assertCreated()->json('data.uuid');
     $this->postJson('/api/v1/parcels/'.$cancelled.'/cancel')->assertOk();
     $this->postJson('/api/v1/parcels/'.$cancelled.'/cancel')
         ->assertStatus(409)
         ->assertJsonPath('message', 'Le colis ne peut pas être annulé dans son statut actuel.');
 
-    $cash = $this->postJson('/api/v1/parcels', apiParcelPayload($corridor))->assertCreated()->json('data.uuid');
+    $cash = $this->postJson('/api/v1/parcels', apiParcelPayload($route))->assertCreated()->json('data.uuid');
     $this->postJson('/api/v1/parcels/'.$cash.'/payments', [
         'idempotency_key' => (string) Str::uuid(),
         'method' => 'cash',
@@ -166,7 +172,7 @@ it('returns explicit business messages for client payment, cancellation and unre
         ->assertJsonPath('message', 'Le moyen de paiement cash n’est pas disponible depuis l’application.')
         ->assertJsonPath('errors.method.0', 'Le moyen de paiement cash n’est pas disponible depuis l’application.');
 
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
     $parcel->update(['reference' => null]);
     Sanctum::actingAs($sender);
     $this->postJson('/api/v1/parcels/'.$parcel->uuid.'/incidents', [
@@ -176,8 +182,9 @@ it('returns explicit business messages for client payment, cancellation and unre
 });
 
 it('enforces the public tracking rate limit', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
 
     $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.77']);
     for ($i = 0; $i < 15; $i++) {

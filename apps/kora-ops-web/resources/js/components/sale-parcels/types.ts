@@ -64,8 +64,7 @@ export interface ParcelItinerary {
     tariffMultiplier: number;
 }
 
-export type ParcelGoodsCategory =
-    'staple_food' | 'personal_goods' | 'electronics_valuables';
+export type ParcelGoodsCategory = string;
 
 export type ParcelNatureId =
     'standard' | 'documents' | 'fragile' | 'express_valeur';
@@ -131,8 +130,8 @@ export interface ParcelQuoteBreakdown {
     chargeableWeight: number;
     weightSurcharge: number;
     transferFee: number;
-    subtotalHt: number;
-    vat18: number;
+    subtotalHt: number | null;
+    vat18: number | null;
     totalTtc: number;
 }
 

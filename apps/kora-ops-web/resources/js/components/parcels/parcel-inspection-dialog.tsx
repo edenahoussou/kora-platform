@@ -37,6 +37,9 @@ export type ParcelInspectionCategory =
 
 export type ParcelInspectionPayload = {
     weight_grams?: number;
+    approve_tariff?: boolean;
+    surcharge_basis_points?: number;
+    tariff_reason?: string;
     category: ParcelInspectionCategory;
     cash_value?: number;
     reason?: string;
@@ -87,6 +90,9 @@ export function ParcelInspectionDialog({
     const [weight, setWeight] = useState('');
     const [cashValue, setCashValue] = useState('');
     const [reason, setReason] = useState('');
+    const [surcharge, setSurcharge] = useState('');
+    const [tariffReason, setTariffReason] = useState('');
+    const [approveTariff, setApproveTariff] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [errors, setErrors] = useState<LaravelValidationErrors>({});
@@ -103,6 +109,9 @@ export function ParcelInspectionDialog({
         );
         setCashValue('');
         setReason('');
+        setSurcharge('');
+        setTariffReason('');
+        setApproveTariff(false);
         setError(null);
         setErrors({});
     }, [parcel]);
@@ -137,6 +146,15 @@ export function ParcelInspectionDialog({
             errors?: LaravelValidationErrors;
         } = await onSubmit({
             ...(needsWeight ? { weight_grams: grams } : {}),
+            ...(needsWeight && surcharge.trim() !== ''
+                ? {
+                      surcharge_basis_points: Math.round(
+                          Number(surcharge) * 100,
+                      ),
+                      tariff_reason: tariffReason.trim(),
+                  }
+                : {}),
+            ...(needsWeight && approveTariff ? { approve_tariff: true } : {}),
             category,
             ...(category === 'cash'
                 ? { cash_value: Number(cashValue || 0) }
@@ -211,6 +229,54 @@ export function ParcelInspectionDialog({
                             </p>
                         )}
                     </div>
+
+                    {needsWeight && (
+                        <div className="grid gap-3 rounded-xl border border-border p-3">
+                            <label className="grid gap-1 text-xs font-semibold">
+                                Majoration sur la valeur déclarée (%)
+                                <input
+                                    type="number"
+                                    className="control"
+                                    min={0}
+                                    max={100}
+                                    step={0.01}
+                                    placeholder="Taux de la grille"
+                                    value={surcharge}
+                                    onChange={(event) =>
+                                        setSurcharge(event.target.value)
+                                    }
+                                />
+                                {fieldError(errors, 'surcharge_basis_points')}
+                            </label>
+                            {surcharge !== '' && (
+                                <label className="grid gap-1 text-xs font-semibold">
+                                    Motif du changement de taux
+                                    <input
+                                        className="control"
+                                        value={tariffReason}
+                                        onChange={(event) =>
+                                            setTariffReason(event.target.value)
+                                        }
+                                    />
+                                    {fieldError(errors, 'tariff_reason')}
+                                </label>
+                            )}
+                            {parcel?.can_approve_tariff && (
+                                <label className="flex items-center gap-2 text-xs">
+                                    <input
+                                        type="checkbox"
+                                        checked={approveTariff}
+                                        onChange={(event) =>
+                                            setApproveTariff(
+                                                event.target.checked,
+                                            )
+                                        }
+                                    />
+                                    Valider la tarification pour cette pesée
+                                </label>
+                            )}
+                        </div>
+                    )}
 
                     {category === 'cash' && (
                         <div>

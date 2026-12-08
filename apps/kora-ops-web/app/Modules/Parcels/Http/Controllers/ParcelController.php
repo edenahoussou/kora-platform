@@ -13,7 +13,7 @@ use App\Modules\Parcels\Http\Resources\ParcelPublicTrackingResource;
 use App\Modules\Parcels\Http\Resources\ParcelQuoteResource;
 use App\Modules\Parcels\Http\Resources\ParcelResource;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
+use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Services\ParcelAccess;
 use App\Modules\Parcels\Services\ParcelDocuments;
 use App\Modules\Parcels\Services\ParcelIntake;
@@ -27,6 +27,7 @@ use App\Modules\Payments\Http\Resources\PaymentResource;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\PaymentManager;
 use App\Modules\Settings\Settings\GeneralSettings;
+use App\Modules\Settings\Settings\OperationsSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -40,77 +41,42 @@ class ParcelController extends Controller
 {
     public function __construct(private ParcelAccess $access, private ParcelPricing $pricing, private ParcelIntake $intake) {}
 
-    /**
-     * Lister les corridors Colis ouverts.
-     *
-     * Retourne uniquement les corridors activés, dont les hubs de départ et d’arrivée sont actifs et non archivés.
-     * Les hubs sont filtrés par disponibilité opérationnelle. Aucun identifiant interne ni donnée personnelle n’est exposé.
-     *
-     * @unauthenticated
-     *
-     * @response 200 scenario="Corridor Colis ouvert renvoyé" {"data":[{"uuid":"00000000-0000-4000-8000-000000000001","origin":{"uuid":"00000000-0000-4000-8000-000000000002","city":"Cotonou","name":"Guichet Dantokpa","counter_label":"Guichet Dantokpa","address":"Rue 12.045, Dantokpa","phone":"+229 97 00 00 01","hours":{"weekday":"08h00 – 19h00","weekend":"09h00 – 14h00"}},"destination":{"uuid":"00000000-0000-4000-8000-000000000003","city":"Parakou","name":"Parakou · Gare centrale","counter_label":null,"address":null,"phone":null,"hours":{"weekday":null,"weekend":null}}}]}
-     * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
-     *
-     * @responseField data.*.uuid string UUID public du corridor, utilisé pour le devis et le pré-enregistrement.
-     * @responseField data.*.origin.uuid string UUID public du hub de départ.
-     * @responseField data.*.origin.city string Ville du hub de départ.
-     * @responseField data.*.origin.name string Libellé affiché du hub de départ : libellé de comptoir s’il est renseigné, sinon nom de l’arrêt.
-     * @responseField data.*.origin.counter_label string|null Libellé de comptoir saisi par l’exploitation, qui distingue deux hubs d’une même ville.
-     * @responseField data.*.origin.address string|null Adresse du comptoir, reprise de l’adresse du point partenaire à défaut.
-     * @responseField data.*.origin.phone string|null Téléphone du comptoir, repris du point partenaire à défaut.
-     * @responseField data.*.origin.hours object Horaires d’ouverture : `weekday` en semaine, `weekend` le week-end.
-     * @responseField data.*.origin.hours.weekday string|null Horaires en semaine.
-     * @responseField data.*.origin.hours.weekend string|null Horaires le week-end.
-     * @responseField data.*.destination.uuid string UUID public du hub d’arrivée.
-     * @responseField data.*.destination.city string Ville du hub d’arrivée.
-     * @responseField data.*.destination.name string Libellé affiché du hub d’arrivée : libellé de comptoir s’il est renseigné, sinon nom de l’arrêt.
-     * @responseField data.*.destination.counter_label string|null Libellé de comptoir du hub d’arrivée.
-     * @responseField data.*.destination.address string|null Adresse du comptoir d’arrivée.
-     * @responseField data.*.destination.phone string|null Téléphone du comptoir d’arrivée.
-     * @responseField data.*.destination.hours object Horaires d’ouverture du comptoir d’arrivée.
-     */
-    public function corridors(ParcelRouting $routing): JsonResponse
+    public function availableRoutes(ParcelRouting $routing): JsonResponse
     {
-        $corridors = ParcelCorridor::query()->where('enabled', true)
-            ->whereHas('originHub', fn ($query) => $query->where('enabled', true)->whereNull('archived_at'))
-            ->whereHas('destinationHub', fn ($query) => $query->where('enabled', true)->whereNull('archived_at'))
-            ->with([
-                'originHub.stop', 'originHub.koraPoint',
-                'destinationHub.stop', 'destinationHub.koraPoint',
-            ])->get();
+        $routes = $routing->activeRoutes(ParcelHub::query()->active()->with(['stop', 'koraPoint'])->get());
 
-        $corridors = $routing->filterOperationallyAvailable($corridors);
-
-        return response()->json(['data' => $corridors->map(fn (ParcelCorridor $corridor): array => [
-            'uuid' => $corridor->uuid,
-            'origin' => $corridor->originHub?->publicProfile(),
-            'destination' => $corridor->destinationHub?->publicProfile(),
+        return response()->json(['data' => $routes->map(fn (array $route): array => [
+            'origin' => $route['origin']->publicProfile(),
+            'destination' => $route['destination']->publicProfile(),
         ])]);
     }
 
     /**
-     * Estime le prix TTC à partir du corridor et du poids déclaré, avant dépôt.
+     * Estime le prix TTC à partir des lieux et du poids déclaré, avant dépôt.
      * Le calcul est autoritatif côté serveur : le client ne doit jamais envoyer un montant.
      *
      * @unauthenticated
      *
      * @response 200 scenario="Devis TTC calculé côté serveur" {"data":{"estimated":true,"weight_grams":5000,"total":1500,"net":1271,"tax":229,"currency":"XOF"}}
-     * @response 409 scenario="Aucune grille tarifaire publiée ou corridor fermé" {"message":"Opération incompatible avec l’état du colis ou du corridor."}
-     * @response 422 scenario="Corridor ou poids invalide" {"message":"Les données de cette opération sont invalides."}
+     * @response 409 scenario="Aucune grille tarifaire publiée ou trajet fermé" {"message":"Opération incompatible avec l’état du colis ou du trajet."}
+     * @response 422 scenario="Trajet ou poids invalide" {"message":"Les données de cette opération sont invalides."}
      * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      *
      * @responseField data.estimated boolean Toujours vrai : le montant est une estimation autoritative du serveur, avant pesée.
      * @responseField data.weight_grams integer Poids déclaré retenu pour le calcul, en grammes.
-     * @responseField data.total integer Montant total TTC à régler, en devise du corridor.
+     * @responseField data.total integer Montant total TTC à régler, en devise du trajet.
      * @responseField data.net integer Part hors taxe du montant.
      * @responseField data.tax integer Part de taxe appliquée au montant.
-     * @responseField data.currency string Code devise ISO du corridor (ex. XOF).
+     * @responseField data.currency string Code devise ISO du trajet (ex. XOF).
      */
     public function quote(ParcelIntakeRequest $request): JsonResponse
     {
-        $corridor = ParcelCorridor::query()->where('uuid', $request->validated('corridor_uuid'))->firstOrFail();
-        $this->pricing->ensureOpen($corridor);
-        $quote = $this->pricing->calculate($corridor, $request->integer('weight_grams'));
+        $locations = $this->intake->resolve($request->validated());
+        $origin = $locations['deposit'];
+        $destination = $locations['destination'];
+        $this->pricing->ensureLocationsOpen($origin, $destination);
+        app(ParcelRouting::class)->assertOperationallyAvailable($origin, $destination, $request->integer('weight_grams'));
+        $quote = $this->pricing->calculate($origin, $destination, $request->integer('weight_grams'), $request->validated());
 
         return (new ParcelQuoteResource($quote))->response();
     }
@@ -130,7 +96,7 @@ class ParcelController extends Controller
      * @response 201 scenario="Pré-enregistrement créé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":null,"tracking_url":null,"qr_payload":null,"status":"preregistered","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":null,"declared_grams":5000,"declared_value":75000,"goods_category":"personal_goods","pricing_zone":null,"out_of_gauge":{"is_out_of_gauge":false,"item":null},"inspection_state":"pending_inspection","can_pay":false,"expires_at":"2026-11-22T10:00:00+01:00","timeline":[]}}
      * @response 200 scenario="Rejeu idempotent : colis existant renvoyé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":null,"status":"preregistered","origin":"Cotonou","destination":"Parakou","declared_grams":5000,"inspection_state":"pending_inspection","can_pay":false,"timeline":[]}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 scenario="Corridor ou état de colis incompatible" {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 scenario="Trajet ou état de colis incompatible" {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      * @response 422 scenario="Données de pré-enregistrement invalides" {"message":"Les données de cette opération sont invalides."}
      * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      *
@@ -146,7 +112,7 @@ class ParcelController extends Controller
      * @responseField data.declared_grams integer Poids déclaré par l’expéditeur, en grammes.
      * @responseField data.declared_value integer Valeur déclarée des biens en francs CFA. Null si non renseignée ; sert de plafond d’indemnisation.
      * @responseField data.goods_category string Nature déclarée des biens (staple_food, personal_goods, electronics_valuables). Null si non renseignée.
-     * @responseField data.pricing_zone string Bande de distance du corridor (A, B ou C). Null pour un envoi national ou hors gabarit.
+     * @responseField data.pricing_zone string Bande de distance du trajet (A, B ou C). Null pour un envoi national ou hors gabarit.
      * @responseField data.out_of_gauge object Bloc hors gabarit : is_out_of_gauge (booléen) et item (désignation de l’objet).
      * @responseField data.inspection_state string État de l’inspection physique (pending_inspection, accepted, refused…).
      * @responseField data.can_pay boolean Vrai lorsque le colis est pesé, accepté et payable.
@@ -389,28 +355,28 @@ class ParcelController extends Controller
     }
 
     /**
-     * Liste les moyens de paiement autorisés pour le corridor du colis.
-     * Réservé à l’expéditeur propriétaire. Les prestataires sont filtrés par pays et les capacités Wallet par corridor.
+     * Liste les moyens de paiement autorisés pour le trajet du colis.
+     * Réservé à l’expéditeur propriétaire. Les prestataires sont filtrés par pays et les capacités Wallet selon les réglages Colis.
      * Aucun secret ni payload prestataire n’est exposé.
      *
      * @authenticated
      *
      * @urlParam parcel_uuid string required UUID public du colis. Example: 00000000-0000-4000-8000-000000000010
      *
-     * @response 200 scenario="Moyens de paiement autorisés pour le corridor" {"data":{"country":"BJ","currency":"XOF","methods":[{"code":"mobile_money","label":"Mobile Money","enabled":false,"providers":[]},{"code":"card","label":"Carte bancaire","enabled":false,"providers":[]},{"code":"wallet","label":"Wallet KORA","enabled":true,"availability":"points_only","providers":[],"requires":["wallet_amount"],"capabilities":{"cash":false,"points":true},"min_points_amount":100,"point_value_fcfa":1}]}}
+     * @response 200 scenario="Moyens de paiement autorisés pour le trajet" {"data":{"country":"BJ","currency":"XOF","methods":[{"code":"mobile_money","label":"Mobile Money","enabled":false,"providers":[]},{"code":"card","label":"Carte bancaire","enabled":false,"providers":[]},{"code":"wallet","label":"Wallet KORA","enabled":true,"availability":"points_only","providers":[],"requires":["wallet_amount"],"capabilities":{"cash":false,"points":true},"min_points_amount":100,"point_value_fcfa":1}]}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
      * @response 404 scenario="Colis introuvable ou non détenu par l’appelant" {"message":"Ressource introuvable."}
      *
-     * @responseField data.country string Pays ISO du corridor, qui filtre les prestataires disponibles.
+     * @responseField data.country string Pays ISO du trajet, qui filtre les prestataires disponibles.
      * @responseField data.currency string Devise ISO des montants.
-     * @responseField data.methods[].providers[].networks array Codes de réseaux Mobile Money réellement encaissables dans le pays du corridor de ce colis.
+     * @responseField data.methods[].providers[].networks array Codes de réseaux Mobile Money réellement encaissables dans le pays du trajet de ce colis.
      * @responseField data.methods[].providers[].network_options array Catalogue des réseaux : code, libellé serveur (distinct par pays) et pays ISO.
      * @responseField data.methods[].code string Code du moyen : mobile_money, card, wallet.
      * @responseField data.methods[].label string Libellé affichable du moyen de paiement.
-     * @responseField data.methods[].enabled boolean Faux si aucun prestataire compatible avec le pays ou si le Wallet est désactivé pour le corridor.
+     * @responseField data.methods[].enabled boolean Faux si aucun prestataire compatible avec le pays ou si le Wallet est désactivé pour le trajet.
      * @responseField data.methods[].availability string Restriction d’usage éventuelle, ex. points_only pour le Wallet.
      * @responseField data.methods[].requires array Champs requis en complément du moyen, ex. wallet_amount.
-     * @responseField data.methods[].capabilities.cash boolean Vrai si la part cash du Wallet est autorisée sur ce corridor.
+     * @responseField data.methods[].capabilities.cash boolean Vrai si la part cash du Wallet est autorisée dans les réglages Colis.
      * @responseField data.methods[].capabilities.points boolean Vrai si les points de fidélité sont utilisables.
      * @responseField data.methods[].min_points_amount integer Nombre minimal de points utilisables par paiement.
      * @responseField data.methods[].point_value_fcfa integer Valeur d’un point en devise locale.
@@ -419,11 +385,11 @@ class ParcelController extends Controller
     {
         $this->access->require($request->user(), 'parcels.customer');
         abort_unless($parcel->sender_user_id === $request->user()->id, 404, __('parcels.not_found'));
-        $country = strtoupper((string) $parcel->corridor?->originHub?->agency?->country);
+        $country = strtoupper((string) $parcel->depositHub?->agency?->country);
         $catalog = $manager->catalog($country);
-        $methods = array_map(function (array $method) use ($country, $parcel): array {
+        $methods = array_map(function (array $method) use ($country): array {
             if ($method['code'] === 'wallet') {
-                $method['capabilities']['cash'] = $method['capabilities']['cash'] && $parcel->corridor?->wallet_cash_enabled;
+                $method['capabilities']['cash'] = $method['capabilities']['cash'] && app(OperationsSettings::class)->parcelWalletCashEnabled;
                 $method['enabled'] = $method['capabilities']['cash'] || $method['capabilities']['points'];
                 $method['label'] = 'Wallet KORA';
             } else {
@@ -460,7 +426,7 @@ class ParcelController extends Controller
      *
      * @responseField data.uuid string UUID public du paiement, à réutiliser pour la consultation et la vérification.
      * @responseField data.status string État du paiement : pending, confirmed, failed.
-     * @responseField data.amount integer Montant réellement débité, en devise du corridor.
+     * @responseField data.amount integer Montant réellement débité, en devise du trajet.
      * @responseField data.currency string Devise ISO du paiement.
      * @responseField data.method string Moyen effectivement utilisé : mobile_money, card, wallet.
      * @responseField data.provider string Prestataire de paiement retenu par le serveur.
@@ -548,7 +514,7 @@ class ParcelController extends Controller
      * @response 200 scenario="Étiquette QR ou reçu renvoyé selon kind" {"data":{"kind":"label","width_mm":58,"reference":"KC-20261119-95262","qr_payload":"https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262","esc_pos_base64":"G1A="}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
      * @response 404 scenario="Colis introuvable, document non autorisé ou handoff_proof hors API client" {"message":"Ressource introuvable."}
-     * @response 409 scenario="Document indisponible dans cet état" {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 scenario="Document indisponible dans cet état" {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      *
      * @responseField data.kind string Document renvoyé : label, receipt ou return_receipt.
      * @responseField data.width_mm integer Largeur d’impression attendue, en millimètres.

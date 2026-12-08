@@ -12,7 +12,6 @@ use App\Modules\IdentityAccess\Models\TerminalP501;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelAssignment;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelSouteBudget;
 use App\Modules\Parcels\Services\ParcelIntake;
@@ -40,14 +39,11 @@ function assignmentFixture(): array
     $destination = ParcelHub::query()->create([
         'agency_id' => $destinationAgency->id, 'stop_id' => $destinationStop->id, 'enabled' => true,
     ]);
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id, 'destination_hub_id' => $destination->id, 'enabled' => true,
-    ]);
     $ops = User::factory()->create()->assignRole('operations_director');
     $agent = User::factory()->create(['agency_id' => $originAgency->id])->assignRole('agency_agent');
     $receiver = User::factory()->create(['agency_id' => $destinationAgency->id])->assignRole('agency_agent');
     $conductor = User::factory()->create()->assignRole('conductor');
-    $corridor->tariffs()->create(['base_amount' => 1500, 'return_amount' => 600, 'created_by' => $ops->id]);
+    activeParcelTariffForTest();
     TaxRule::query()->create([
         'service_type' => 'parcel', 'scope' => 'BJ', 'tax_code' => 'COLIS-BJ', 'tax_rate' => 18,
         'starts_on' => now()->subDay()->toDateString(), 'status' => 'active',
@@ -80,7 +76,7 @@ function assignmentFixture(): array
 
     return compact(
         'line', 'originStop', 'destinationStop', 'originAgency', 'destinationAgency',
-        'origin', 'destination', 'corridor', 'ops', 'agent', 'receiver', 'conductor',
+        'origin', 'destination', 'ops', 'agent', 'receiver', 'conductor',
         'bus', 'departure', 'second', 'reverse', 'session', 'ledger',
     );
 }
@@ -117,7 +113,11 @@ function payAndReady(TestCase $test, array $fixture, Parcel $parcel): void
 function approveCapacity(TestCase $test, array $fixture, Departure $departure, int $grams): void
 {
     $test->actingAs($fixture['ops'], 'web')
-        ->putJson('/parcels/data/departures/'.$departure->uuid.'/capacity', ['capacity_grams' => $grams])
+        ->putJson('/parcels/data/departures/'.$departure->uuid.'/capacity', [
+            'authorized_weight_grams' => 8_000_000,
+            'empty_weight_grams' => 6_000_000,
+            'capacity_grams' => $grams,
+        ])
         ->assertOk();
 }
 

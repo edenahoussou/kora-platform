@@ -10,24 +10,26 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property CarbonImmutable|null $superseded_at
+ * @property array<string, mixed>|null $pricing_snapshot
  */
 class ParcelCharge extends KoraModel
 {
-    protected $fillable = ['parcel_id', 'tariff_id', 'tax_rule_id', 'return_leg', 'total', 'net', 'tax', 'tax_code', 'tax_rate', 'fiscal_group', 'settled_payment_id', 'superseded_at'];
+    protected $fillable = ['parcel_id', 'tariff_version_id', 'pricing_snapshot', 'tax_rule_id', 'return_leg', 'total', 'net', 'tax', 'tax_code', 'tax_rate', 'fiscal_group', 'settled_payment_id', 'superseded_at'];
 
     protected function casts(): array
     {
         return [
+            'pricing_snapshot' => 'array',
             'return_leg' => 'boolean',
             'tax_rate' => 'decimal:4',
             'superseded_at' => 'immutable_datetime',
         ];
     }
 
-    /** @return BelongsTo<ParcelTariff, $this> */
-    public function tariff(): BelongsTo
+    /** @return BelongsTo<ParcelTariffVersion, $this> */
+    public function tariffVersion(): BelongsTo
     {
-        return $this->belongsTo(ParcelTariff::class);
+        return $this->belongsTo(ParcelTariffVersion::class);
     }
 
     /** @return BelongsTo<Parcel, $this> */

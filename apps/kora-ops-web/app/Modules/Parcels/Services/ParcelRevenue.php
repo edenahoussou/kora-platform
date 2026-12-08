@@ -5,7 +5,7 @@ namespace App\Modules\Parcels\Services;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\Finance\Data\RevenuePeriod;
 use App\Modules\Parcels\Models\ParcelCharge;
-use App\Modules\Parcels\Models\ParcelCorridor;
+use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Payments\Data\PaymentRefundStatus;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,7 +36,7 @@ class ParcelRevenue
         }
 
         return [
-            'enabled' => $byDeparture !== [] || $unassigned !== 0 || ParcelCorridor::query()->where('enabled', true)->exists(),
+            'enabled' => $byDeparture !== [] || $unassigned !== 0 || ParcelHub::query()->active()->exists(),
             'net' => array_sum($byDeparture) + $unassigned,
             'unassigned' => $unassigned,
             'byDeparture' => $byDeparture,
@@ -97,8 +97,8 @@ class ParcelRevenue
                 ->whereHas('settledPayment', fn (Builder $payments) => $payments->where($confirmed)->orWhereHas('refunds', $completed))
                 ->when($departureIds !== [], fn (Builder $charges) => $charges->orWhereHas('parcel.assignments', $transported)))
             ->with(['settledPayment.refunds' => fn (HasMany $refunds) => $departureIds === []
-                ? $completed($refunds->getQuery()) : $refunds->where('status', PaymentRefundStatus::Completed), 'parcel.corridor.originHub.agency', 'parcel.corridor.destinationHub.agency',
-                'parcel.corridor.originHub.stop', 'parcel.corridor.destinationHub.stop', 'parcel.assignments.departure'])
+                ? $completed($refunds->getQuery()) : $refunds->where('status', PaymentRefundStatus::Completed), 'parcel.depositHub.agency', 'parcel.destinationHub.agency',
+                'parcel.depositHub.stop', 'parcel.destinationHub.stop', 'parcel.assignments.departure'])
             ->lazyById(250);
         foreach ($charges as $charge) {
             $parcel = $charge->parcel;
@@ -110,12 +110,12 @@ class ParcelRevenue
                 && $row->transported_at !== null);
             $shared = [
                 'reference' => $parcel->reference,
-                'hub' => $parcel->corridor?->originHub?->agency?->name,
-                'origin' => $parcel->corridor?->originHub?->stop?->city,
-                'destination' => $parcel->corridor?->destinationHub?->stop?->city,
+                'hub' => $parcel->depositHub?->agency?->name,
+                'origin' => $parcel->depositHub?->stop?->city,
+                'destination' => $parcel->destinationHub?->stop?->city,
                 'departureUuid' => $assignment?->departure?->uuid,
                 'departureId' => $assignment === null ? null : (int) $assignment->departure_id,
-                'agencyId' => $parcel->corridor?->originHub?->agency_id,
+                'agencyId' => $parcel->depositHub?->agency_id,
                 'method' => $payment->method?->value,
             ];
             $withinDepartures = $assignment !== null && in_array((int) $assignment->departure_id, $departureIds, true);

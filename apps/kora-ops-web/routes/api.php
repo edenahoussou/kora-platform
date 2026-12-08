@@ -52,7 +52,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::prefix('parcels')->name('parcels.')->controller(ParcelController::class)->group(function (): void {
-        Route::get('corridors', 'corridors')->middleware('throttle:30,1')->name('corridors');
+        Route::get('routes', 'availableRoutes')->middleware('throttle:30,1')->name('routes');
         Route::post('quote', 'quote')->middleware('throttle:30,1')->name('quote');
         Route::get('tracking/{reference}', 'tracking')->where('reference', 'KC-[0-9]{8}-[0-9]{5}')->middleware('throttle:15,1')->name('tracking');
         Route::get('shared/{token}', 'shared')->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:15,1')->name('shared');

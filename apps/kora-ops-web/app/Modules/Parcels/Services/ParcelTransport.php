@@ -17,6 +17,7 @@ use App\Modules\Parcels\Models\ParcelSouteBudget;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ParcelTransport
 {
@@ -25,13 +26,14 @@ class ParcelTransport
         private CrewDepartureScope $crew,
         private ParcelNotifications $notifications,
         private ParcelRouting $routing,
+        private ParcelDepartureCapacity $departureCapacity,
     ) {}
 
     public function ready(Parcel $parcel, User $actor): Parcel
     {
         return DB::transaction(function () use ($parcel, $actor): Parcel {
             $parcel = $this->lock($parcel);
-            $hub = $parcel->corridor->originHub;
+            $hub = $parcel->depositHub;
             $this->access->atHub($actor, $hub, 'parcels.intake');
             abort_unless($parcel->status === 'registered', 409);
             abort_unless($this->settledCharge($parcel, false), 409, __('parcels.deposit_charge_unsettled_ready'));
@@ -43,16 +45,30 @@ class ParcelTransport
         });
     }
 
-    public function capacity(Departure $departure, int $grams): ParcelSouteBudget
+    public function capacity(Departure $departure, int $grams, int $authorized, int $empty): ParcelSouteBudget
     {
-        return DB::transaction(function () use ($departure, $grams): ParcelSouteBudget {
+        return DB::transaction(function () use ($departure, $grams, $authorized, $empty): ParcelSouteBudget {
             $departure = Departure::query()->lockForUpdate()->findOrFail($departure->id);
-            abort_unless(in_array($departure->status, [DepartureStatus::Scheduled, DepartureStatus::Boarding], true), 409);
+            abort_unless(in_array($departure->status, [DepartureStatus::Scheduled, DepartureStatus::Boarding], true), 409, 'Ce départ ne peut plus être modifié.');
             abort_if($this->reservedGrams($departure) > $grams, 409, __('parcels.capacity_below_reserved'));
 
-            return ParcelSouteBudget::query()->updateOrCreate(['departure_id' => $departure->id], [
-                'bus_id' => $departure->bus_id, 'capacity_grams' => $grams,
-            ]);
+            $budget = ParcelSouteBudget::query()->firstOrNew(['departure_id' => $departure->id]);
+            $estimate = $this->departureCapacity->estimate($departure, $authorized, $empty);
+            if ($grams > $estimate['estimated_maximum_grams']) {
+                $maximum = number_format($estimate['estimated_maximum_grams'], 0, ',', ' ');
+                throw ValidationException::withMessages([
+                    'capacity_grams' => "La capacité Colis ne peut pas dépasser le maximum estimé de {$maximum} g.",
+                ]);
+            }
+
+            $budget->fill([
+                'bus_id' => $departure->bus_id,
+                'capacity_grams' => $grams,
+                'authorized_weight_grams' => $authorized,
+                'empty_weight_grams' => $empty,
+            ])->save();
+
+            return $budget;
         });
     }
 
@@ -65,7 +81,8 @@ class ParcelTransport
      */
     public function souteSummary(Departure $departure): array
     {
-        $capacity = ParcelSouteBudget::query()->where('departure_id', $departure->id)->value('capacity_grams');
+        $budget = ParcelSouteBudget::query()->where('departure_id', $departure->id)->first();
+        $capacity = $this->departureCapacity->effectiveLimit($departure, $budget);
         $reserved = $this->reservedGrams($departure);
 
         return [
@@ -84,7 +101,7 @@ class ParcelTransport
     {
         $this->access->require($actor, 'parcels.assign');
 
-        $parcel = Parcel::query()->with(['corridor.originHub.stop', 'corridor.destinationHub.stop', 'charges.settledPayment', 'assignments'])->findOrFail($parcel->id);
+        $parcel = Parcel::query()->with(['depositHub.stop', 'destinationHub.stop', 'charges.settledPayment', 'assignments'])->findOrFail($parcel->id);
         $this->ensureUnblocked($parcel);
         abort_unless(in_array($parcel->status, ['ready', 'assigned', 'return_pending'], true), 409, __('parcels.parcel_not_ready'));
         $return = $parcel->status === 'return_pending';
@@ -102,6 +119,7 @@ class ParcelTransport
             ->with(['line.stops', 'bus'])
             ->get();
 
+        $this->departureCapacity->loadPassengers($departures);
         $budgets = ParcelSouteBudget::query()->whereIn('departure_id', $departures->pluck('id'))->get()->keyBy('departure_id');
         $reserved = ParcelAssignment::query()
             ->whereIn('departure_id', $departures->pluck('id'))
@@ -122,7 +140,7 @@ class ParcelTransport
             }
             $budget = $budgets->get($departure->id);
             $reservedGrams = (int) ($reserved[$departure->id] ?? 0);
-            $capacity = $budget?->capacity_grams;
+            $capacity = $this->departureCapacity->effectiveLimit($departure, $budget);
             $remaining = $capacity === null ? null : max(0, $capacity - $reservedGrams);
             $eligible = $remaining !== null && $remaining >= $parcel->weight_grams;
             $reason = $capacity === null ? 'capacity_not_configured' : ($eligible ? null : 'insufficient_capacity');
@@ -182,7 +200,8 @@ class ParcelTransport
                 return $parcel;
             }
             $budget = ParcelSouteBudget::query()->where('departure_id', $departure->id)->where('bus_id', $departure->bus_id)->first();
-            abort_unless($budget !== null && $this->reservedGrams($departure, $parcel->id) + $parcel->weight_grams <= $budget->capacity_grams, 409, __('parcels.hold_capacity_insufficient'));
+            $limit = $this->departureCapacity->effectiveLimit($departure, $budget);
+            abort_unless($limit !== null && $this->reservedGrams($departure, $parcel->id) + $parcel->weight_grams <= $limit, 409, __('parcels.hold_capacity_insufficient'));
             if ($old !== null) {
                 $old->update(['released_at' => now()]);
                 $parcel->record('assignment_released', $actor, $origin, $old);
@@ -237,6 +256,9 @@ class ParcelTransport
                 abort_unless(in_array($parcel->status, ['ready', 'assigned', 'return_pending'], true)
                     && $assignment->loaded_at === null
                     && ($departure->departed_at === null || $observedAt->lte($departure->departed_at)), 409, 'Chargement incompatible avec le départ.');
+                $budget = ParcelSouteBudget::query()->where('departure_id', $departure->id)->first();
+                $limit = $this->departureCapacity->effectiveLimit($departure, $budget);
+                abort_unless($limit !== null && $this->reservedGrams($departure) <= $limit, 409, __('parcels.hold_capacity_insufficient'));
                 $assignment->update(['loaded_at' => $observedAt]);
                 $parcel->update(['custody_hub_id' => null, 'status' => 'loaded']);
             } else {
@@ -329,9 +351,9 @@ class ParcelTransport
     /** @return array{ParcelHub, ParcelHub} */
     private function hubs(Parcel $parcel, bool $return): array
     {
-        $corridor = $parcel->corridor;
-
-        return $return ? [$corridor->destinationHub, $corridor->originHub] : [$corridor->originHub, $corridor->destinationHub];
+        return $return
+            ? [$parcel->destinationHub, $parcel->depositHub]
+            : [$parcel->depositHub, $parcel->destinationHub];
     }
 
     private function reservedGrams(Departure $departure, ?int $except = null): int

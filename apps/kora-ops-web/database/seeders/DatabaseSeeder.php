@@ -29,6 +29,7 @@ class DatabaseSeeder extends Seeder
             KoraCompanyAccountSeeder::class,
             KoraExpenseCategorySeeder::class,
             WalletLoyaltyRuleVersionSeeder::class,
+            ParcelTariffV2Seeder::class,
         ]);
     }
 }

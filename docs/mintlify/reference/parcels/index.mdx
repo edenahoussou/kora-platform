@@ -112,10 +112,7 @@ final parcels = response.data['data'] as List;
         "tariff_uuid": "00000000-0000-4000-8000-000000000101",
         "tariff_version": 2,
         "deposit_kind": "agency",
-        "base_amount": 1500,
-        "step_amount": 0,
-        "step_grams": 1000,
-        "maximum_grams": 30000
+        "components": { "transport": 1500, "value_surcharge": 0, "customs_provision": 0 }
       }
     }
   ],

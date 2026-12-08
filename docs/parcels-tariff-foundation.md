@@ -9,7 +9,7 @@ non implémenté tant que la Direction n'a pas tranché la grille.
 | --- | --- | --- |
 | `declared_value` | entier FCFA ≥ 0, nullable | Valeur déclarée des biens. Base de l'indemnisation en cas de perte ou d'avarie. |
 | `goods_category` | `staple_food`, `personal_goods`, `electronics_valuables` | Nature déclarée des biens. Alimentera la provision douane des liaisons transfrontalières. |
-| `pricing_zone` | `A`, `B`, `C` ou null | Bande de distance déduite du couple de pays du corridor. Null = envoi national (ou hors gabarit). |
+| `pricing_zone` | `A`, `B`, `C` ou null | Bande de distance déduite du couple de pays du trajet. Null = envoi national (ou hors gabarit). |
 | `is_out_of_gauge` | booléen | Envoi hors gabarit, facturé à la pièce. |
 | `out_of_gauge_item` | chaîne (80) | Désignation de l'objet hors gabarit, obligatoire quand `is_out_of_gauge` est vrai. |
 

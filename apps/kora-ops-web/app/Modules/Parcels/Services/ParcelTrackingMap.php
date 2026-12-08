@@ -25,8 +25,8 @@ class ParcelTrackingMap
     public function build(Parcel $parcel): array
     {
         $parcel->loadMissing([
-            'corridor.originHub.stop',
-            'corridor.destinationHub.stop',
+            'depositHub.stop',
+            'destinationHub.stop',
             'events.hub.stop',
             'assignments.departure.bus',
             'assignments.departure.line.stops',
@@ -50,8 +50,8 @@ class ParcelTrackingMap
         return [
             'reference' => $parcel->reference,
             'status' => $parcel->status,
-            'origin' => $parcel->corridor?->originHub?->stop?->city,
-            'destination' => $parcel->corridor?->destinationHub?->stop?->city,
+            'origin' => $parcel->depositHub?->stop?->city,
+            'destination' => $parcel->destinationHub?->stop?->city,
             'weight_grams' => $parcel->weight_grams,
             'eta' => $this->eta($parcel),
             'withdraw_by' => $parcel->return_due_at?->toIso8601String(),
@@ -89,8 +89,8 @@ class ParcelTrackingMap
      */
     private function tripStops(Parcel $parcel, ?Departure $departure): Collection
     {
-        $origin = $parcel->corridor?->originHub?->stop;
-        $destination = $parcel->corridor?->destinationHub?->stop;
+        $origin = $parcel->depositHub?->stop;
+        $destination = $parcel->destinationHub?->stop;
 
         if ($departure !== null) {
             $stops = $this->sliceTripStops($departure->tripStops(), $origin, $destination);

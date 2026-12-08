@@ -8,7 +8,6 @@ use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelEvent;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Services\ParcelIntake;
@@ -25,6 +24,7 @@ beforeEach(function (): void {
 /** @return array<string, mixed> */
 function opsTrackingFixture(): array
 {
+    activeParcelTariffForTest();
     [$line, $originStop, $destinationStop] = lineWithStops();
 
     $originStop->update(['latitude' => 6.3654, 'longitude' => 2.4183]);
@@ -42,11 +42,6 @@ function opsTrackingFixture(): array
     $destination = ParcelHub::query()->create([
         'agency_id' => $destinationAgency->id,
         'stop_id' => $destinationStop->id,
-        'enabled' => true,
-    ]);
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id,
-        'destination_hub_id' => $destination->id,
         'enabled' => true,
     ]);
 
@@ -74,11 +69,6 @@ function opsTrackingFixture(): array
         ],
     ]);
 
-    $corridor->tariffs()->create([
-        'base_amount' => 1500,
-        'return_amount' => 600,
-        'created_by' => $ops->id,
-    ]);
     TaxRule::query()->create([
         'service_type' => 'parcel',
         'scope' => 'BJ',
@@ -100,7 +90,7 @@ function opsTrackingFixture(): array
 
     return compact(
         'line', 'originStop', 'destinationStop', 'originAgency',
-        'destinationAgency', 'origin', 'destination', 'corridor',
+        'destinationAgency', 'origin', 'destination',
         'ops', 'agent', 'conductor', 'bus', 'departure', 'parcel',
     );
 }

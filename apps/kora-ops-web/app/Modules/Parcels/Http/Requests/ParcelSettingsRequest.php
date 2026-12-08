@@ -29,6 +29,11 @@ class ParcelSettingsRequest extends FormRequest
             'parcelFiscalAlertHours' => ['required', 'integer', 'between:1,23'],
             'parcelRoutingHorizonDays' => ['required', 'integer', 'between:1,365'],
             'parcelIdentityOverrideEnabled' => ['required', 'boolean'],
+            'parcelWalletCashEnabled' => ['sometimes', 'required', 'boolean'],
+            'parcelCapacityPersonWeightGrams' => ['sometimes', 'required', 'integer', 'between:1,500000'],
+            'parcelCapacitySafetyMarginGrams' => ['sometimes', 'required', 'integer', 'between:0,10000000'],
+            'parcelPassengerBaggageAllowanceGrams' => ['sometimes', 'required', 'integer', 'between:0,1000000'],
+            'parcelPassengerBaggageExcessPerKgFcfa' => ['sometimes', 'required', 'integer', 'between:0,1000000'],
         ];
     }
 

@@ -31,8 +31,8 @@ class ParcelPublicTrackingResource extends JsonResource
             'status' => $parcel->incidents->contains(
                 fn ($incident): bool => $incident->blocking && $incident->resolved_at === null,
             ) ? 'incident' : $parcel->status,
-            'origin' => $parcel->corridor?->originHub?->stop?->city,
-            'destination' => $parcel->corridor?->destinationHub?->stop?->city,
+            'origin' => $parcel->depositHub?->stop?->city,
+            'destination' => $parcel->destinationHub?->stop?->city,
             'weight_grams' => $parcel->weight_grams ?? $parcel->declared_grams,
             'withdraw_by' => $parcel->return_due_at?->toIso8601String(),
             'eta' => $eta,
@@ -49,8 +49,8 @@ class ParcelPublicTrackingResource extends JsonResource
     public static function relations(): array
     {
         return [
-            'corridor.originHub.stop',
-            'corridor.destinationHub.stop',
+            'depositHub.stop',
+            'destinationHub.stop',
             'events.hub.stop',
             'incidents',
             'assignments.departure',

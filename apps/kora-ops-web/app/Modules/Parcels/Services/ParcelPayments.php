@@ -60,7 +60,7 @@ class ParcelPayments
     {
         $payment = DB::transaction(function () use ($parcel, $actor, $input, $counter): Payment {
             $parcel = Parcel::query()->lockForUpdate()->findOrFail($parcel->id);
-            $hub = $parcel->corridor->originHub;
+            $hub = $parcel->depositHub;
             if ($counter) {
                 $this->access->atHub($actor, $hub, 'parcels.intake');
             } else {
@@ -95,7 +95,7 @@ class ParcelPayments
             $method = PaymentMethod::from($input['method']);
             $walletAmount = (int) ($input['wallet_amount'] ?? 0);
             $points = (int) ($input['points_amount'] ?? 0);
-            abort_if($walletAmount > 0 && ! $parcel->corridor->wallet_cash_enabled, 422, __('parcels.wallet_disabled'));
+            abort_if($walletAmount > 0 && ! app(OperationsSettings::class)->parcelWalletCashEnabled, 422, __('parcels.wallet_disabled'));
             $funding = WalletPurchaseFunding::purchase((int) $charge->total, $walletAmount, $points, $this->walletSettings->pointValueFcfa);
             $provider = $input['provider'] ?? '';
             $network = MobileMoneyNetwork::tryFrom($input['mobile_money_network'] ?? '');
@@ -325,10 +325,9 @@ class ParcelPayments
 
     private function isPayable(Parcel $parcel, ParcelCharge $charge): bool
     {
-        $corridor = $parcel->corridor;
-        $intakeOpen = $corridor?->enabled && $corridor->originHub?->enabled && $corridor->destinationHub?->enabled
-            && $corridor->originHub->agency?->status === AgencyStatus::Active
-            && $corridor->destinationHub->agency?->status === AgencyStatus::Active;
+        $intakeOpen = $parcel->depositHub?->isActive() && $parcel->destinationHub?->isActive()
+            && $parcel->depositHub->agency?->status === AgencyStatus::Active
+            && $parcel->destinationHub->agency?->status === AgencyStatus::Active;
 
         return $charge->superseded_at === null && $charge->settled_payment_id === null
             && ! $parcel->incidents()->where('blocking', true)->whereNull('resolved_at')->exists()
@@ -364,7 +363,7 @@ class ParcelPayments
             $this->capture->handle($hold, $payment);
         }
         $charge->update(['settled_payment_id' => $payment->id]);
-        $hub = $parcel->corridor->originHub;
+        $hub = $parcel->depositHub;
         if (! $charge->return_leg) {
             $this->register($parcel, (int) $hub?->id);
             if ($parcel->sender_user_id !== null && $this->walletSettings->walletPointsEnabled) {

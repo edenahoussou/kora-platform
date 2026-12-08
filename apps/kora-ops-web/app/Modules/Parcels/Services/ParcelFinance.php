@@ -164,7 +164,7 @@ class ParcelFinance
     {
         $ledger = CashLedger::query()->where('uuid', $ledgerUuid)->where('kind', CashLedgerKind::Cash)->firstOrFail();
         $session = CashSession::query()->whereKey($ledger->cash_session_id)
-            ->where('agency_id', $parcel->corridor?->originHub?->agency_id)
+            ->where('agency_id', $parcel->depositHub?->agency_id)
             ->where('status', CashSessionStatus::Open)->lockForUpdate()->firstOrFail();
         $ledger = CashLedger::query()->whereKey($ledger->id)->where('status', CashLedgerStatus::Open)->lockForUpdate()->firstOrFail();
         abort_if($ledger->expected_balance < $amount, 409, __('parcels.cash_balance_insufficient'));

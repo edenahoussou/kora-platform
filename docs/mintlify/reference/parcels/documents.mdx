@@ -76,8 +76,7 @@ final response = await dio.get('/api/v1/parcels/$uuid/documents', queryParameter
     },
     "route": {
       "origin": "Cotonou",
-      "destination": "Porto-Novo",
-      "corridor_uuid": "00000000-0000-4000-8000-000000000001"
+      "destination": "Porto-Novo"
     },
     "parcel": {
       "weight_grams": 5000,
@@ -93,7 +92,8 @@ final response = await dio.get('/api/v1/parcels/$uuid/documents', queryParameter
       "fiscal_group": "A",
       "tariff_uuid": "00000000-0000-4000-8000-000000000101",
       "tariff_version": 2,
-      "deposit_kind": "agency"
+      "deposit_kind": "agency",
+      "components": { "transport": 1500, "value_surcharge": 0, "customs_provision": 0 }
     },
     "payment": {
       "uuid": "00000000-0000-4000-8000-000000000030",

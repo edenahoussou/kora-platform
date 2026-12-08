@@ -15,9 +15,9 @@ class ParcelReceipts
     {
         abort_unless(in_array($kind, ['receipt', 'return_receipt'], true), 422);
         abort_if($parcel->reference === null, 409, __('parcels.parcel_no_reference'));
-        $parcel->loadMissing(['corridor.originHub.stop', 'corridor.destinationHub.stop']);
+        $parcel->loadMissing(['depositHub.stop', 'destinationHub.stop']);
         $returnLeg = $kind === 'return_receipt';
-        $charge = $parcel->charges()->with('tariff')->where('return_leg', $returnLeg)
+        $charge = $parcel->charges()->with('tariffVersion')->where('return_leg', $returnLeg)
             ->whereNotNull('settled_payment_id')->latest('id')->firstOrFail();
         $payment = $charge->settledPayment()->firstOrFail();
         $invoice = FiscalInvoice::query()->where('parcel_charge_id', $charge->id)
@@ -43,9 +43,8 @@ class ParcelReceipts
                 'recipient_phone' => $parcel->recipient_phone,
             ],
             'route' => [
-                'origin' => $parcel->corridor?->originHub?->stop?->city,
-                'destination' => $parcel->corridor?->destinationHub?->stop?->city,
-                'corridor_uuid' => $parcel->corridor?->uuid,
+                'origin' => $parcel->depositHub?->stop?->city,
+                'destination' => $parcel->destinationHub?->stop?->city,
             ],
             'parcel' => [
                 'weight_grams' => $parcel->weight_grams,
@@ -59,9 +58,10 @@ class ParcelReceipts
                 'tax_code' => $charge->tax_code,
                 'tax_rate' => $charge->tax_rate,
                 'fiscal_group' => $charge->fiscal_group,
-                'tariff_uuid' => $charge->tariff?->uuid,
-                'tariff_version' => $charge->tariff?->version,
-                'deposit_kind' => $charge->tariff?->deposit_kind,
+                'tariff_uuid' => $charge->tariffVersion?->uuid,
+                'tariff_version' => $charge->tariffVersion?->version_number,
+                'deposit_kind' => $parcel->depositHub?->kind,
+                'components' => $charge->pricing_snapshot['components'] ?? null,
             ],
             'payment' => [
                 'uuid' => $payment->uuid,

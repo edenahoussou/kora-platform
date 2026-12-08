@@ -10,7 +10,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('parcels', function (Blueprint $table): void {
-            $table->unsignedBigInteger('deposit_hub_id')->nullable()->after('corridor_id');
+            $table->unsignedBigInteger('deposit_hub_id')->nullable();
             $table->unsignedBigInteger('selling_agency_id')->nullable()->after('deposit_hub_id');
             $table->index('deposit_hub_id');
             $table->index('selling_agency_id');

@@ -48,14 +48,14 @@ class ParcelLabelDocument
         abort_if($parcel->reference === null || $parcel->reference === '', 409, __('parcels.parcel_no_reference'));
         abort_unless(self::statusAllowsPrinting($parcel->status), 409, __('parcels.label_status_forbidden'));
         $parcel->loadMissing([
-            'corridor.originHub.stop',
-            'corridor.destinationHub.stop',
+            'depositHub.stop',
+            'destinationHub.stop',
             'depositHub.stop',
             'custodyHub.stop',
         ]);
 
-        $originHub = $parcel->corridor?->originHub;
-        $destinationHub = $parcel->corridor?->destinationHub;
+        $originHub = $parcel->depositHub;
+        $destinationHub = $parcel->destinationHub;
         $trackingUrl = route('api.v1.parcels.tracking', ['reference' => $parcel->reference]);
         $brand = trim((string) app(GeneralSettings::class)->displayName);
         if ($brand === '') {

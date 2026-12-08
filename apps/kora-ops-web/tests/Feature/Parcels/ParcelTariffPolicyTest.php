@@ -2,11 +2,12 @@
 
 use App\Models\User;
 use App\Modules\IdentityAccess\Models\Agency;
+use App\Modules\Parcels\Models\ParcelGoodsCategoryRecord;
 use App\Modules\Parcels\Models\ParcelTariffRule;
-use App\Modules\Parcels\Services\ParcelTariffPolicy;
-use App\Modules\Parcels\Settings\ParcelTariffSettings;
+use App\Modules\Parcels\Models\ParcelTariffVersion;
+use App\Modules\Parcels\Services\ParcelTariffVersionManager;
 use Database\Seeders\KoraBusRolePermissionSeeder;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
@@ -20,40 +21,41 @@ function tariffPolicyUser(string $role, ?Agency $agency = null): User
 /** @return array<string, mixed> */
 function tariffPolicyPayload(array $overrides = []): array
 {
+    $draft = app(ParcelTariffVersionManager::class)->describe()['selected_version'];
+    ParcelGoodsCategoryRecord::query()->firstOrCreate(['code' => 'staple_food'], ['label' => 'Denrées', 'active' => true]);
+
     return array_merge([
-        'engine_enabled' => false,
-        'out_of_gauge_mode' => 'undecided',
-        'arbitration_note' => null,
+        'version_uuid' => $draft['uuid'],
+        'high_value_threshold_fcfa' => 300000,
         'rules' => [],
     ], $overrides);
 }
 
-test('a freshly installed policy holds no figure and reports every pending arbitration', function (): void {
-    $policy = app(ParcelTariffPolicy::class);
-    $pending = collect($policy->pending())->pluck('key')->all();
+test('a freshly installed draft is incomplete and has no effective price', function (): void {
+    $policy = app(ParcelTariffVersionManager::class)->describe();
 
-    expect(ParcelTariffRule::query()->count())->toBe(0);
-    expect(app(ParcelTariffSettings::class)->engineEnabled)->toBeFalse();
-    expect($pending)->toContain('weight_tiers');
-    expect($pending)->toContain('zone_multipliers');
-    expect($pending)->toContain('value_surcharge');
-    expect($pending)->toContain('customs_provision');
-    expect($pending)->toContain('out_of_gauge_mode');
-    expect($policy->ready())->toBeFalse();
+    expect(ParcelTariffRule::query()->count())->toBe(0)
+        ->and(ParcelTariffVersion::effective())->toBeNull()
+        ->and($policy['selected_version']['status'])->toBe('draft')
+        ->and($policy['pending'])->not->toBeEmpty()
+        ->and($policy['ready'])->toBeFalse();
 });
 
-test('a partly arbitrated policy still reports what is missing', function (): void {
-    ParcelTariffRule::query()->create(['kind' => 'zone_multiplier', 'scope' => 'A', 'multiplier' => 1.1]);
-    ParcelTariffRule::query()->create(['kind' => 'zone_multiplier', 'scope' => 'B', 'multiplier' => 1.2]);
+test('a partly completed draft still reports missing weight tiers', function (): void {
+    $payload = tariffPolicyPayload(['rules' => [['kind' => 'zone_multiplier', 'scope' => 'A', 'multiplier' => 1.1]]]);
+    $manager = app(ParcelTariffVersionManager::class);
+    $draft = $manager->saveDraft($payload, tariffPolicyUser('system_admin'));
 
-    $pending = collect(app(ParcelTariffPolicy::class)->pending())->pluck('key')->all();
-
-    expect($pending)->toContain('weight_tiers');
+    expect($manager->pending($draft)[0])->toStartWith('Poids');
 });
 
-test('the policy refuses to be operational while a decision is missing', function (): void {
-    app(ParcelTariffPolicy::class)->assertOperational();
-})->throws(HttpException::class);
+test('an incomplete draft cannot become the effective grid', function (): void {
+    $draft = tariffPolicyPayload()['version_uuid'];
+
+    expect(fn () => app(ParcelTariffVersionManager::class)->publish($draft, null, tariffPolicyUser('system_admin')))
+        ->toThrow(ValidationException::class);
+    expect(ParcelTariffVersion::effective())->toBeNull();
+});
 
 test('the administration screen exposes the policy, its catalogue and its pending decisions', function (): void {
     $admin = tariffPolicyUser('system_admin');
@@ -61,11 +63,10 @@ test('the administration screen exposes the policy, its catalogue and its pendin
     $this->actingAs($admin, 'web')
         ->getJson('/parcels/data/tariff-policy')
         ->assertSuccessful()
-        ->assertJsonPath('data.values.engine_enabled', false)
+        ->assertJsonPath('data.values.selected_version.status', 'draft')
         ->assertJsonPath('data.values.ready', false)
-        ->assertJsonPath('data.values.out_of_gauge_mode', 'undecided')
         ->assertJsonPath('data.permissions.canManage', true)
-        ->assertJsonPath('data.values.catalogue.zones', ['A', 'B', 'C'])
+        ->assertJsonPath('data.values.catalogue.zones', ['national', 'A', 'B', 'C'])
         ->assertJsonStructure(['data' => ['values' => ['rules' => ['weight_tier', 'zone_multiplier', 'value_surcharge', 'customs_provision', 'out_of_gauge']]]]);
 });
 
@@ -95,12 +96,14 @@ test('saving the policy stores only the arbitrated figures', function (): void {
     expect(ParcelTariffRule::query()->count())->toBe(4);
     expect(ParcelTariffRule::query()->where('kind', 'weight_tier')->orderBy('from_grams')->pluck('amount_fcfa')->all())
         ->toBe([1500, 3000]);
-    expect(app(ParcelTariffSettings::class)->engineEnabled)->toBeFalse();
+    expect(ParcelTariffVersion::effective())->toBeNull();
 });
 
 test('saving again replaces the previous figures instead of piling them up', function (): void {
     $admin = tariffPolicyUser('system_admin');
-    ParcelTariffRule::query()->create(['kind' => 'weight_tier', 'from_grams' => 1, 'to_grams' => 5000, 'amount_fcfa' => 1500]);
+    app(ParcelTariffVersionManager::class)->saveDraft(tariffPolicyPayload([
+        'rules' => [['kind' => 'weight_tier', 'from_grams' => 1, 'to_grams' => 5000, 'amount_fcfa' => 1500]],
+    ]), $admin);
 
     $this->actingAs($admin, 'web')
         ->putJson('/parcels/data/tariff-policy', tariffPolicyPayload([
@@ -115,18 +118,12 @@ test('saving again replaces the previous figures instead of piling them up', fun
 test('the engine cannot be switched on while a decision is missing', function (): void {
     $admin = tariffPolicyUser('system_admin');
 
+    $payload = tariffPolicyPayload();
     $this->actingAs($admin, 'web')
-        ->putJson('/parcels/data/tariff-policy', tariffPolicyPayload([
-            'engine_enabled' => true,
-            'rules' => [
-                ['kind' => 'weight_tier', 'from_grams' => 1, 'to_grams' => 5000, 'amount_fcfa' => 1500],
-                ['kind' => 'zone_multiplier', 'scope' => 'A', 'multiplier' => 1.1],
-            ],
-        ]))
-        ->assertStatus(422)
-        ->assertJsonValidationErrors('engine_enabled');
+        ->postJson('/parcels/data/tariff-policy/publish', ['version_uuid' => $payload['version_uuid']])
+        ->assertUnprocessable()->assertJsonValidationErrors('version_uuid');
 
-    expect(app(ParcelTariffSettings::class)->engineEnabled)->toBeFalse();
+    expect(ParcelTariffVersion::effective())->toBeNull();
 });
 
 test('overlapping weight tiers are rejected', function (): void {
@@ -140,7 +137,7 @@ test('overlapping weight tiers are rejected', function (): void {
             ],
         ]))
         ->assertStatus(422)
-        ->assertJsonValidationErrors('rules');
+        ->assertJsonValidationErrors('rules.1.from_grams');
 });
 
 test('a basis-point rate above one hundred percent is rejected', function (): void {

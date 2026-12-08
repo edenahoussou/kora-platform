@@ -119,6 +119,16 @@ final class OperationsSettings extends Settings
 
     public bool $parcelIdentityOverrideEnabled = true;
 
+    public bool $parcelWalletCashEnabled = false;
+
+    public int $parcelCapacityPersonWeightGrams = 80_000;
+
+    public int $parcelCapacitySafetyMarginGrams = 200_000;
+
+    public int $parcelPassengerBaggageAllowanceGrams = 25_000;
+
+    public int $parcelPassengerBaggageExcessPerKgFcfa = 150;
+
     public static function group(): string
     {
         return 'operations';

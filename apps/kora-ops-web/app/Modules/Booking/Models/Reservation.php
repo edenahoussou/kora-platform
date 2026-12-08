@@ -20,6 +20,7 @@ use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Models\PaymentRefund;
+use App\Modules\Settings\Settings\OperationsSettings;
 use App\Modules\Support\Models\KoraModel;
 use App\Modules\Ticketing\Data\TicketIssuanceStatus;
 use App\Modules\Ticketing\Models\Ticket;
@@ -78,6 +79,8 @@ class Reservation extends KoraModel
         'expires_at',
         'total_snapshot',
         'draft_data',
+        'baggage_allowance_grams',
+        'baggage_excess_per_kg_fcfa',
     ];
 
     protected static function booted(): void
@@ -99,6 +102,12 @@ class Reservation extends KoraModel
         });
 
         static::updating(function (Reservation $reservation): void {
+            if ($reservation->isDirty('status') && $reservation->status === ReservationStatus::Paid) {
+                $settings = app(OperationsSettings::class);
+                $reservation->baggage_allowance_grams = $settings->parcelPassengerBaggageAllowanceGrams;
+                $reservation->baggage_excess_per_kg_fcfa = $settings->parcelPassengerBaggageExcessPerKgFcfa;
+            }
+
             if ($reservation->isDirty('origin_kora_point_id') && $reservation->getOriginal('origin_kora_point_id') !== null) {
                 throw new \LogicException('Le Point d’origine de la réservation est immuable.');
             }
@@ -218,7 +227,8 @@ class Reservation extends KoraModel
     protected function casts(): array
     {
         return [
-            'status' => ReservationStatus::class,
+            'baggage_allowance_grams' => 'integer',
+            'baggage_excess_per_kg_fcfa' => 'integer',            'status' => ReservationStatus::class,
             'ticket_issuance_status' => TicketIssuanceStatus::class,
             'channel' => ReservationChannel::class,
             'payer_type' => PayerType::class,

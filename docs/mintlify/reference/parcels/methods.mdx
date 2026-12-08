@@ -1,10 +1,10 @@
 ---
 title: Lister les moyens de paiement du colis
-description: "GET /api/v1/parcels/{parcel_uuid}/payment-methods retourne les moyens autorisés pour le corridor, sans cash côté client."
+description: "GET /api/v1/parcels/{parcel_uuid}/payment-methods retourne les moyens autorisés pour le trajet, sans cash côté client."
 api: GET /api/v1/parcels/{parcel_uuid}/payment-methods
 ---
 
-Retourne le pays, la devise et les moyens autorisés pour le corridor. Les prestataires sont filtrés par pays et les capacités Wallet par corridor. L’application cliente ne propose pas `cash`.
+Retourne le pays, la devise et les moyens autorisés pour le trajet. Les prestataires sont filtrés par pays et les capacités Wallet par configuration Colis. L’application cliente ne propose pas `cash`.
 
 ## Paramètres
 
@@ -80,8 +80,8 @@ final methods = response.data['data']['methods'] as List;
 
 - `cash` n’est pas un moyen client : il reste réservé au guichet OPS.
 - Un moyen `enabled=false` ne doit pas être proposé, même s’il apparaît dans le catalogue filtré.
-- `wallet` peut être `availability: points_only` selon le corridor et `point_value_fcfa`.
-- Les prestataires absents du pays du corridor sont retirés de `providers`.
+- `wallet` peut être `availability: points_only` selon la configuration Wallet Colis.
+- Les prestataires absents du pays du trajet sont retirés de `providers`.
 
 ## Codes de réponse
 

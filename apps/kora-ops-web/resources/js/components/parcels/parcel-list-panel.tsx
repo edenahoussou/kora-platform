@@ -43,9 +43,7 @@ import {
     parcelStatusTone,
 } from '@/components/parcels/status';
 import type {
-    DepositHub,
     LaravelValidationErrors,
-    ParcelCorridor,
     ParcelIndicatorsResponse,
     ParcelListItem,
     ParcelListKpis,
@@ -60,8 +58,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 
 type Props = {
-    hubs: DepositHub[];
-    corridors: ParcelCorridor[];
     canIntake: boolean;
     onCreate: () => void;
     refreshKey?: number;
@@ -130,25 +126,7 @@ function formatDate(value: string | null): string {
     }).format(new Date(value));
 }
 
-function corridorLabel(
-    corridor: ParcelCorridor,
-    hubsByUuid: Map<string, DepositHub>,
-): string {
-    const origin =
-        corridor.origin_hub_uuid === null
-            ? '—'
-            : (hubsByUuid.get(corridor.origin_hub_uuid)?.name ?? '—');
-    const destination =
-        corridor.destination_hub_uuid === null
-            ? '—'
-            : (hubsByUuid.get(corridor.destination_hub_uuid)?.name ?? '—');
-
-    return `${origin} → ${destination}`;
-}
-
 export function ParcelListPanel({
-    hubs,
-    corridors,
     canIntake,
     onCreate,
     refreshKey = 0,
@@ -167,11 +145,9 @@ export function ParcelListPanel({
     });
     const [status, setStatus] = useState('');
     const [reference, setReference] = useState(initialReference);
-    const [corridorUuid, setCorridorUuid] = useState('');
     const [applied, setApplied] = useState({
         status: '',
         reference: initialReference,
-        corridor: '',
     });
     const [page, setPage] = useState(1);
     const [parcels, setParcels] = useState<ParcelListItem[]>([]);
@@ -193,12 +169,10 @@ export function ParcelListPanel({
         null,
     );
 
-    const hubsByUuid = new Map(hubs.map((hub) => [hub.uuid, hub]));
-
     const load = useCallback(
         async (
             targetPage: number,
-            filters: { status: string; reference: string; corridor: string },
+            filters: { status: string; reference: string },
         ) => {
             setLoading(true);
             setError(null);
@@ -211,10 +185,6 @@ export function ParcelListPanel({
 
             if (filters.reference !== '') {
                 params.set('reference', filters.reference);
-            }
-
-            if (filters.corridor !== '') {
-                params.set('corridor_uuid', filters.corridor);
             }
 
             if (targetPage > 1) {
@@ -294,16 +264,14 @@ export function ParcelListPanel({
         setApplied({
             status,
             reference: reference.trim().toUpperCase(),
-            corridor: corridorUuid,
         });
     };
 
     const resetFilters = () => {
         setStatus('');
         setReference('');
-        setCorridorUuid('');
         setPage(1);
-        setApplied({ status: '', reference: '', corridor: '' });
+        setApplied({ status: '', reference: '' });
     };
 
     const goToPage = (target: number) => {
@@ -907,27 +875,6 @@ export function ParcelListPanel({
                         strokeWidth={1.7}
                     />
                 </label>
-                <label className="cash-filter-field relative block">
-                    <span className="sr-only">Corridor</span>
-                    <select
-                        value={corridorUuid}
-                        onChange={(event) =>
-                            setCorridorUuid(event.target.value)
-                        }
-                        className="cash-filter-select h-11 w-full appearance-none rounded-xl bg-muted/55 px-3 pr-8 text-xs font-bold text-foreground ring-1 ring-black/[0.045] outline-none focus:bg-card focus:ring-2 focus:ring-gold/35"
-                    >
-                        <option value="">Tous les corridors</option>
-                        {corridors.map((corridor) => (
-                            <option key={corridor.uuid} value={corridor.uuid}>
-                                {corridorLabel(corridor, hubsByUuid)}
-                            </option>
-                        ))}
-                    </select>
-                    <ChevronRight
-                        className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 rotate-90 text-muted-foreground"
-                        strokeWidth={1.7}
-                    />
-                </label>
                 <button
                     type="button"
                     className="btn btn-navy cash-filter-submit"
@@ -973,7 +920,7 @@ export function ParcelListPanel({
                     data={parcels}
                     rowKey={(parcel) => parcel.uuid}
                     emptyTitle="Aucun colis dans ce périmètre"
-                    emptyMessage="Ajustez la référence, le statut ou le corridor."
+                    emptyMessage="Ajustez la référence ou le statut."
                     emptyIcon={Package}
                     actions={
                         <div className="flex flex-wrap items-center gap-2">

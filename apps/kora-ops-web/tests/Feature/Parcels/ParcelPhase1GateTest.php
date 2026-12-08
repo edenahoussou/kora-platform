@@ -13,7 +13,6 @@ use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\IdentityAccess\Models\TerminalP501;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelIncident;
 use App\Modules\Parcels\Models\ParcelOutbox;
@@ -51,11 +50,6 @@ function phase1Fixture(): array
         'stop_id' => $destinationStop->id,
         'enabled' => true,
     ]);
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id,
-        'destination_hub_id' => $destination->id,
-        'enabled' => true,
-    ]);
 
     $ops = User::factory()->create()->assignRole('operations_director');
     $agent = User::factory()->create(['agency_id' => $originAgency->id])->assignRole('agency_agent');
@@ -64,11 +58,7 @@ function phase1Fixture(): array
     $viewer = User::factory()->create()->assignRole('general_management');
     $conductor = User::factory()->create()->assignRole('conductor');
 
-    $corridor->tariffs()->create([
-        'base_amount' => 1500,
-        'return_amount' => 600,
-        'created_by' => $ops->id,
-    ]);
+    activeParcelTariffForTest();
     TaxRule::query()->create([
         'service_type' => 'parcel',
         'scope' => 'BJ',
@@ -112,7 +102,7 @@ function phase1Fixture(): array
 
     return compact(
         'line', 'originStop', 'destinationStop', 'originAgency', 'destinationAgency',
-        'origin', 'destination', 'corridor', 'ops', 'agent', 'receiver', 'manager',
+        'origin', 'destination', 'ops', 'agent', 'receiver', 'manager',
         'viewer', 'conductor', 'departure', 'session', 'terminal', 'conductorToken',
     );
 }
@@ -206,6 +196,8 @@ it('runs the complete direct-deposit lifecycle with audits and public status', f
 
     $this->actingAs($fixture['ops'], 'web')
         ->putJson('/parcels/data/departures/'.$fixture['departure']->uuid.'/capacity', [
+            'authorized_weight_grams' => 8_000_000,
+            'empty_weight_grams' => 6_000_000,
             'capacity_grams' => 5000,
         ])
         ->assertOk();
@@ -519,34 +511,7 @@ it('keeps sensitive configuration, assignment, override and finance behind the r
         ->assertForbidden();
 });
 
-it('exports supervised aggregates and publishes an OpenAPI contract without PII', function (): void {
-    $fixture = phase1Fixture();
-    $parcel = phase1CreateParcel($fixture, (string) Str::uuid());
-    $parcel->update(['handoff_hash' => bcrypt('654321')]);
-    $parcel->incidents()->create([
-        'kind' => 'damage',
-        'description' => 'Description privée à ne jamais exporter',
-        'blocking' => true,
-    ]);
-
-    $this->actingAs($fixture['ops'], 'web')
-        ->get('/parcels/data/supervision/export')
-        ->assertOk()
-        ->assertHeader('content-type', 'text/csv; charset=UTF-8');
-
-    $response = $this->actingAs($fixture['ops'], 'web')
-        ->get('/parcels/data/supervision/export');
-    $content = $response->streamedContent();
-    expect($content)->toContain('Section,Type,Libellé,Valeur,Montant');
-
-    expect($content)
-        ->not->toContain($parcel->sender_phone)
-        ->not->toContain($parcel->recipient_phone)
-        ->not->toContain($parcel->sender_name)
-        ->not->toContain($parcel->recipient_name)
-        ->not->toContain('654321')
-        ->not->toContain('Description privée');
-
+it('publishes a public tracking OpenAPI contract without personal data', function (): void {
     $openApi = Yaml::parseFile(base_path('../../docs/mintlify/api/openapi.yaml'));
     $trackingMedia = $openApi['paths']['/api/v1/parcels/tracking/{reference}']['get']['responses'][200]['content']['application/json'];
     $public = ($trackingMedia['example'] ?? $trackingMedia['schema']['example'])['data'];

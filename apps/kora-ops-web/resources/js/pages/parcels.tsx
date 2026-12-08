@@ -85,7 +85,7 @@ export default function ParcelsPage() {
                 setLoadError(
                     responseMessage(
                         payload,
-                        'Impossible de charger les lieux et corridors utiles au guichet.',
+                        'Impossible de charger les lieux et départs utiles au guichet.',
                     ),
                 );
 
@@ -197,7 +197,7 @@ export default function ParcelsPage() {
     };
 
     const hubs = configuration?.hubs ?? [];
-    const corridors = configuration?.corridors ?? [];
+    const routes = configuration?.routes ?? [];
     const stops = configuration?.options.stops ?? [];
     const canIntake = configuration?.permissions.canIntake === true;
 
@@ -263,8 +263,6 @@ export default function ParcelsPage() {
                     </div>
                 ) : (
                     <ParcelListPanel
-                        hubs={hubs}
-                        corridors={corridors}
                         canIntake={canIntake}
                         refreshKey={parcelListRefresh}
                         onCreate={openIntake}
@@ -285,7 +283,7 @@ export default function ParcelsPage() {
                     }
                 }}
                 hubs={hubs}
-                corridors={corridors}
+                routes={routes}
                 stops={stops}
                 busy={creatingParcel}
                 generalError={intakeError}

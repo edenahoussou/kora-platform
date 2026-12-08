@@ -70,8 +70,8 @@ class ParcelLabelController extends Controller
     {
         $scoped = $this->access->operations($request->user())
             ->with([
-                'corridor.originHub.stop',
-                'corridor.destinationHub.stop',
+                'depositHub.stop',
+                'destinationHub.stop',
                 'depositHub.stop',
                 'custodyHub.stop',
             ])
@@ -83,7 +83,7 @@ class ParcelLabelController extends Controller
             'Le statut du colis ne permet pas le bordereau.',
         );
 
-        $hub = $scoped->custodyHub ?? $scoped->depositHub ?? $scoped->corridor?->originHub;
+        $hub = $scoped->custodyHub ?? $scoped->depositHub ?? $scoped->depositHub;
         abort_if($hub === null, 409, 'Le hub d’impression est indisponible.');
 
         $this->access->atHub($request->user(), $hub, 'parcels.intake');

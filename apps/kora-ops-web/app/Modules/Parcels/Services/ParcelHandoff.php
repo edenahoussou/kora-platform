@@ -136,11 +136,11 @@ class ParcelHandoff
     {
         DB::transaction(function () use ($parcel, $actor): void {
             $parcel = $this->transport->lock($parcel);
-            $hub = $parcel->corridor->originHub;
+            $hub = $parcel->depositHub;
             $this->access->atHub($actor, $hub, 'parcels.intake');
             abort_unless($parcel->status === 'returned' && $this->awaitsHandoff($parcel), 409);
             if (! $parcel->charges()->where('return_leg', true)->exists()) {
-                $parcel->charges()->create($this->pricing->calculate($parcel->corridor, $parcel->weight_grams, true) + ['return_leg' => true]);
+                $parcel->charges()->create($this->pricing->calculate($hub, $parcel->destinationHub, $parcel->weight_grams, return: true, actor: $actor) + ['return_leg' => true]);
                 $parcel->record('return_charge_created', $actor, $hub);
             }
         });
