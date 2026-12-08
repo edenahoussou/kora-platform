@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Booking\Models\GroupBookingSetting;
 use App\Modules\IdentityAccess\Data\UserStatus;
 use App\Modules\Settings\Contracts\SettingsCoordinator;
 use App\Modules\Settings\Data\SettingsGroup;
@@ -124,6 +125,31 @@ it('does not ask for an impact confirmation when only alert delivery changes', f
             'values' => ['notificationsMailEnabled' => false],
         ])
         ->assertRedirect(route('administration.settings.operations', absolute: false));
+});
+
+it('exposes and persists the maximum group booking capacity in operations settings', function (): void {
+    $admin = settingsAdministrator();
+    GroupBookingSetting::query()->create([
+        'minimum_passengers' => 5,
+        'maximum_passengers' => 53,
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('administration.settings.operations'))
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('snapshot.values.groupBookingMaximumPassengers', 53),
+        );
+
+    $this->actingAs($admin)
+        ->patch(route('administration.settings.operations.update'), [
+            'values' => ['groupBookingMaximumPassengers' => 20],
+        ])
+        ->assertRedirect(route('administration.settings.operations', absolute: false));
+
+    expect(app(OperationsSettings::class)->groupBookingMaximumPassengers)
+        ->toBe(20)
+        ->and(GroupBookingSetting::current()->maximum_passengers)->toBe(20);
 });
 
 it('exposes and persists the parcel routing horizon', function (): void {
