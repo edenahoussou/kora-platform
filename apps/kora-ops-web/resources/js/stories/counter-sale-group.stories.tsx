@@ -79,7 +79,10 @@ const quote = (
     dynamicAdjustmentAmount: 0,
     groupDiscount: {
         applied: discountAmount > 0,
-        threshold: discountAmount > 0 ? groupDiscountSettings.passengerThreshold : null,
+        threshold:
+            discountAmount > 0
+                ? groupDiscountSettings.passengerThreshold
+                : null,
         percentage: discountAmount > 0 ? groupDiscountSettings.percentage : 0,
         amount: discountAmount,
     },
