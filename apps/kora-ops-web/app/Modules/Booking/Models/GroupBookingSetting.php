@@ -8,6 +8,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class GroupBookingSetting extends Model
 {
+    public const DEFAULT_MINIMUM_PASSENGERS = 5;
+
+    public const DEFAULT_MAXIMUM_PASSENGERS = 53;
+
+    public const MAXIMUM_ALLOWED_PASSENGERS = 53;
+
     protected $table = 'group_booking_settings';
 
     protected $fillable = [
@@ -30,8 +36,8 @@ class GroupBookingSetting extends Model
     public static function current(): self
     {
         return static::query()->firstOrCreate([], [
-            'minimum_passengers' => 5,
-            'maximum_passengers' => 10,
+            'minimum_passengers' => self::DEFAULT_MINIMUM_PASSENGERS,
+            'maximum_passengers' => self::DEFAULT_MAXIMUM_PASSENGERS,
         ]);
     }
 }

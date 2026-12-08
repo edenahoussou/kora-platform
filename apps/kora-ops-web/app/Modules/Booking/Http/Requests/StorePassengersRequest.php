@@ -3,6 +3,7 @@
 namespace App\Modules\Booking\Http\Requests;
 
 use App\Http\Requests\JsonValidationRequest;
+use App\Modules\Booking\Models\GroupBookingSetting;
 
 class StorePassengersRequest extends JsonValidationRequest
 {
@@ -16,8 +17,10 @@ class StorePassengersRequest extends JsonValidationRequest
      */
     public function rules(): array
     {
+        $maximumPassengers = GroupBookingSetting::current()->maximum_passengers;
+
         return [
-            'passengers' => ['required', 'array', 'min:1'],
+            'passengers' => ['required', 'array', 'min:1', 'max:'.$maximumPassengers],
             'passengers.*.first_name' => ['required', 'string', 'max:120'],
             'passengers.*.last_name' => ['required', 'string', 'max:120'],
             'passengers.*.phone' => ['nullable', 'string', 'max:32'],
@@ -26,7 +29,7 @@ class StorePassengersRequest extends JsonValidationRequest
             'passengers.*.document_type' => ['nullable', 'required_with:passengers.*.document_number', 'string', 'in:national_id,biometric_card,passport,consular_card'],
             'passengers.*.nationality' => ['nullable', 'string', 'size:2'],
             'passengers.*.birth_date' => ['nullable', 'date_format:Y-m-d'],
-            'passengers.*.passenger_index' => ['nullable', 'integer', 'min:0', 'max:9', 'distinct'],
+            'passengers.*.passenger_index' => ['nullable', 'integer', 'min:0', 'max:'.($maximumPassengers - 1), 'distinct'],
             'passengers.*.seat_uuid' => ['nullable', 'uuid'],
             'passengers.*.yellow_fever_vaccinated' => ['nullable', 'boolean'],
         ];
