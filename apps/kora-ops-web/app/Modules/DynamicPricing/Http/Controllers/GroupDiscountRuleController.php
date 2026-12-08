@@ -154,7 +154,7 @@ class GroupDiscountRuleController extends Controller
      * @response 200 scenario="Group booking settings" {
      *   "data": {
      *     "minimum_passengers": 5,
-     *     "maximum_passengers": 10
+     *     "maximum_passengers": 53
      *   }
      * }
      * @response 401 scenario="Unauthenticated" {
@@ -180,7 +180,7 @@ class GroupDiscountRuleController extends Controller
      * @response 200 scenario="Settings updated" {
      *   "data": {
      *     "minimum_passengers": 3,
-     *     "maximum_passengers": 15
+     *     "maximum_passengers": 53
      *   }
      * }
      * @response 401 scenario="Unauthenticated" {

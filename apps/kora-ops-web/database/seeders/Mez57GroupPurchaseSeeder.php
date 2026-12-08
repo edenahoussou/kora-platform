@@ -13,8 +13,8 @@ class Mez57GroupPurchaseSeeder extends Seeder
     public function run(): void
     {
         GroupBookingSetting::query()->firstOrCreate([], [
-            'minimum_passengers' => 5,
-            'maximum_passengers' => 10,
+            'minimum_passengers' => GroupBookingSetting::DEFAULT_MINIMUM_PASSENGERS,
+            'maximum_passengers' => GroupBookingSetting::DEFAULT_MAXIMUM_PASSENGERS,
         ]);
 
         // Kept for API compatibility; pricing reads the Operations settings.

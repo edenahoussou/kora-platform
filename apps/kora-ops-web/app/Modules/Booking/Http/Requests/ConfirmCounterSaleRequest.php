@@ -20,6 +20,8 @@ class ConfirmCounterSaleRequest extends JsonValidationRequest
      */
     public function rules(): array
     {
+        $maximumPassengers = GroupBookingSetting::current()->maximum_passengers;
+
         return [
             'outbound_legs' => ['required', 'array', 'min:1', 'max:3'],
             'outbound_legs.*.departure_uuid' => ['required', 'uuid', 'exists:departures,uuid'],
@@ -30,8 +32,8 @@ class ConfirmCounterSaleRequest extends JsonValidationRequest
             'inbound_legs.*.origin_stop_uuid' => ['required', 'uuid', 'exists:stops,uuid'],
             'inbound_legs.*.destination_stop_uuid' => ['required', 'uuid', 'exists:stops,uuid'],
             'passenger_count' => ['required', 'integer', 'min:1', 'max:'.GroupBookingSetting::current()->maximum_passengers],
-            'passengers' => ['required', 'array', 'min:1', 'max:10'],
-            'passengers.*.passenger_index' => ['required', 'integer', 'min:0', 'max:9', 'distinct'],
+            'passengers' => ['required', 'array', 'min:1', 'max:'.$maximumPassengers],
+            'passengers.*.passenger_index' => ['required', 'integer', 'min:0', 'max:'.($maximumPassengers - 1), 'distinct'],
             'passengers.*.seat_assignments' => ['required', 'array', 'min:1', 'max:6'],
             'passengers.*.seat_assignments.*.leg_order' => ['required', 'integer', 'min:1', 'max:6'],
             'passengers.*.seat_assignments.*.direction' => ['nullable', 'in:outbound,inbound'],

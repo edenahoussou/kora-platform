@@ -60,7 +60,7 @@ class CalculateItineraryQuoteAction
 
         if ($passengerCount < 1 || $passengerCount > GroupBookingSetting::current()->maximum_passengers) {
             throw ValidationException::withMessages([
-                'passenger_count' => 'Le nombre de passagers doit être compris entre 1 et 10.',
+                'passenger_count' => 'Le nombre de passagers doit être compris entre 1 et '.GroupBookingSetting::current()->maximum_passengers.'.',
             ]);
         }
 

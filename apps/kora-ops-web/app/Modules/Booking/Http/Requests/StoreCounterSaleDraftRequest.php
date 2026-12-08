@@ -3,6 +3,7 @@
 namespace App\Modules\Booking\Http\Requests;
 
 use App\Models\User;
+use App\Modules\Booking\Models\GroupBookingSetting;
 use App\Modules\Booking\Models\Reservation;
 
 class StoreCounterSaleDraftRequest extends StorePassengersRequest
@@ -22,8 +23,10 @@ class StoreCounterSaleDraftRequest extends StorePassengersRequest
      */
     public function rules(): array
     {
+        $maximumPassengers = GroupBookingSetting::current()->maximum_passengers;
+
         return [
-            'passengers' => ['required', 'array', 'min:1'],
+            'passengers' => ['required', 'array', 'min:1', 'max:'.$maximumPassengers],
             'passengers.*.first_name' => ['nullable', 'string', 'max:120'],
             'passengers.*.last_name' => ['nullable', 'string', 'max:120'],
             'passengers.*.phone' => ['nullable', 'string', 'max:32'],
@@ -32,7 +35,7 @@ class StoreCounterSaleDraftRequest extends StorePassengersRequest
             'passengers.*.document_number' => ['nullable', 'string', 'max:64'],
             'passengers.*.nationality' => ['nullable', 'string', 'size:2'],
             'passengers.*.birth_date' => ['nullable', 'date_format:Y-m-d'],
-            'passengers.*.passenger_index' => ['nullable', 'integer', 'min:0', 'max:9', 'distinct'],
+            'passengers.*.passenger_index' => ['nullable', 'integer', 'min:0', 'max:'.($maximumPassengers - 1), 'distinct'],
             'passengers.*.seat_uuid' => ['nullable', 'uuid'],
             'passengers.*.yellow_fever_vaccinated' => ['nullable', 'boolean'],
         ];
