@@ -132,19 +132,22 @@ void main() {
     expect(result, 5);
   });
 
-  testWidgets('le compte entreprise renvoie au moment du paiement', (
+  testWidgets('le compte entreprise ne figure plus sur cet écran', (
     tester,
   ) async {
-    // Le compte entreprise désigne un payeur, pas un nombre de sièges : il
-    // n'a rien à faire sur cet écran-ci.
+    // Le compte entreprise désigne un **payeur**, pas un nombre de
+    // sièges : il se choisit à l'écran de paiement. L'écran portait un
+    // bouton éteint et une phrase pour l'expliquer — deux façons
+    // d'annoncer un choix qui ne se fait pas ici.
     await pumpPicker(tester);
 
-    await tester.tap(find.text('Compte entreprise'));
-    await tester.pumpAndSettle();
-
+    expect(find.text('Compte entreprise'), findsNothing);
     expect(
       find.text('Le compte entreprise se choisit au moment du paiement.'),
-      findsOneWidget,
+      findsNothing,
     );
+
+    // Ce que la carte garde : ce que chaque passager recevra.
+    expect(find.textContaining('Chaque passager'), findsOneWidget);
   });
 }

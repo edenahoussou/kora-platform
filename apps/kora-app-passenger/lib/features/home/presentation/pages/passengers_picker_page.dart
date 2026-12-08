@@ -108,48 +108,25 @@ class _PassengersPickerPageState extends State<PassengersPickerPage> {
                             context.l10n.homePassengersNotice,
                             style: AppTextStyles.body(koraColors.textMuted),
                           ),
-                          const SizedBox(height: 6),
-                          // Ce que disait le toast du bouton d'à côté. Un
-                          // message qui s'efface au bout de deux secondes
-                          // ne se lit pas forcément ; cette phrase-ci
-                          // reste sous les yeux, au-dessus du bouton
-                          // qu'elle explique.
-                          Text(
-                            context.l10n.homePassengersBusinessPayer,
-                            style: AppTextStyles.body(koraColors.textMuted),
-                          ),
                         ],
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    // Le raccourci groupe amène au seuil de la remise ; le
-                    // compte entreprise, lui, désigne un **payeur** et se
-                    // choisit au paiement, pas ici.
-                    Row(
-                      children: [
-                        Expanded(
-                          child: KoraButton(
-                            label: context.l10n.homePassengersGroup(
-                              kGroupMinimumPassengers,
-                              kGroupMaximumPassengers,
-                            ),
-                            variant: KoraButtonVariant.secondary,
-                            onPressed: _chooseGroup,
-                          ),
-                        ),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: KoraButton(
-                            label: context.l10n.homePassengersBusiness,
-                            variant: KoraButtonVariant.secondary,
-                            // Rien à choisir ici : le payeur se désigne au
-                            // paiement, et la note ci-dessus le dit. Le
-                            // bouton reste, éteint, pour que le compte
-                            // entreprise ne semble pas absent de l'offre.
-                            onPressed: null,
-                          ),
-                        ),
-                      ],
+                    // Un seul raccourci ici : le seuil de la remise
+                    // groupe.
+                    //
+                    // Le compte entreprise désigne un **payeur**, et il
+                    // se choisit à l'écran de paiement. Un bouton éteint
+                    // à cet endroit, et la phrase qui l'accompagnait, ne
+                    // faisaient qu'annoncer un choix que cet écran n'a
+                    // pas à offrir.
+                    KoraButton(
+                      label: context.l10n.homePassengersGroup(
+                        kGroupMinimumPassengers,
+                        kGroupMaximumPassengers,
+                      ),
+                      variant: KoraButtonVariant.secondary,
+                      onPressed: _chooseGroup,
                     ),
                     const SizedBox(height: AppSpacing.lg),
                   ],
