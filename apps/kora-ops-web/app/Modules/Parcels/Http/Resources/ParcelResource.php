@@ -251,19 +251,25 @@ class ParcelResource extends JsonResource
     }
 
     /**
-     * Relations du détail : la timeline est chargée uniquement là où elle est
-     * attendue. La liste reste légère, sans eager-load des jalons.
+     * Relations du détail : ajoute les paiements de charge au socle commun,
+     * qui porte déjà les jalons publics et la dernière ville observée.
      *
      * @return list<string>
      */
     public static function detailRelations(): array
     {
-        return [...self::relations(), 'events.hub.stop', 'charges.payments'];
+        return [...self::relations(), 'charges.payments'];
     }
 
-    /** @return list<string> */
+    /**
+     * Relations communes à la liste et au détail. Les jalons publics sont
+     * chargés dans les deux cas : la liste sert timeline et last_seen_city,
+     * et le tableau de bord client n'a plus à relire chaque colis.
+     *
+     * @return list<string>
+     */
     public static function relations(): array
     {
-        return ['corridor.originHub.stop', 'corridor.destinationHub.stop', 'custodyHub.stop', 'depositHub.stop', 'depositHub.koraPoint', 'corridor.destinationHub.koraPoint', 'inspectionHub.stop', 'sellingAgency', 'charges.tariff', 'assignments.departure.line', 'assignments.departure.latestTrackingSession', 'incidents', 'latestCustodyEvent.actor', 'latestCustodyEvent.hub.stop'];
+        return ['corridor.originHub.stop', 'corridor.destinationHub.stop', 'custodyHub.stop', 'depositHub.stop', 'depositHub.koraPoint', 'corridor.destinationHub.koraPoint', 'inspectionHub.stop', 'sellingAgency', 'charges.tariff', 'assignments.departure.line', 'assignments.departure.latestTrackingSession', 'incidents', 'latestCustodyEvent.actor', 'latestCustodyEvent.hub.stop', 'events.hub.stop'];
     }
 }
