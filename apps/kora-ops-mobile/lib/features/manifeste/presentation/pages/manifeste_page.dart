@@ -25,6 +25,7 @@ import '../../../seat_release/domain/entities/seat_release_outcome.dart';
 import '../../../seat_release/domain/entities/seat_release_outcome_status.dart';
 import '../../../seat_release/domain/repositories/seat_release_repository.dart';
 import '../../../synchro/presentation/widgets/sync_status_banner.dart';
+import '../../../vente_bord/presentation/vente_bord_access.dart';
 import '../cubit/manifeste_cubit.dart';
 import '../manifest_pdf_download.dart';
 
@@ -168,6 +169,9 @@ class ManifestePage extends StatelessWidget {
         authState.user.can('incidents.report');
     final bool canTripLog =
         authState is AuthAuthenticated && authState.user.canRecordTripLog;
+    final bool canSellOnboard = peutVendreABord(
+      authState is AuthAuthenticated ? authState.user : null,
+    );
     final ManifesteState state = context.watch<ManifesteCubit>().state;
 
     // Actions du Speed Dial (refonte UI/UX du 21/09/2026) : Scan et
@@ -206,6 +210,16 @@ class ManifestePage extends StatelessWidget {
           icon: progressStep.icon,
           label: progressStep.label,
           onPressed: () => progressDeparture(context, depart, progressStep),
+        ));
+      }
+      // Vente à bord : le départ géré est déjà connu, le convoyeur ne
+      // le recherche pas une seconde fois. Le serveur reste seul juge de
+      // ce qui est vendable (affectation, statut du départ, segment).
+      if (canSellOnboard) {
+        speedDialActions.add(SpeedDialAction(
+          icon: Icons.confirmation_number_outlined,
+          label: 'Vendre un billet',
+          onPressed: () => context.push(AppRoutes.venteBord, extra: depart),
         ));
       }
       // Carnet de bord (chauffeur et convoyeur) : kilométrage départ /

@@ -64,6 +64,14 @@ class AuthUser extends Equatable {
   /// taxes frontières) — chauffeur et convoyeur.
   bool get canRecordTripLog => can('trip-logs.create');
 
+  /// Peut vendre un billet à bord pendant le trajet.
+  ///
+  /// L'affichage de l'action ne vaut jamais autorisation : le serveur
+  /// revérifie l'affectation au départ à chaque appel. Cette permission
+  /// ne sert qu'à ne pas montrer au convoyeur un bouton qui finirait en
+  /// 403.
+  bool get canSellOnboard => can('onboard-sales.create');
+
   /// Vrai si le compte a au moins une des permissions données — pratique
   /// pour gater un onglet qui a plusieurs points d'entrée possibles.
   bool canAny(Iterable<String> anyOf) => anyOf.any(permissions.contains);

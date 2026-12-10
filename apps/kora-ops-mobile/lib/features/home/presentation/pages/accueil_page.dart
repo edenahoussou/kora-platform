@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../app/config/app_config.dart';
 import '../../../../app/router/app_routes.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
@@ -21,6 +22,9 @@ import '../../../ops/presentation/depart_progress.dart';
 import '../../../tracking/domain/entities/tracking_availability.dart';
 import '../../../tracking/presentation/cubit/tracking_cubit.dart';
 import '../../../trip_log/presentation/trip_log_actions.dart';
+import '../../../vente_bord/presentation/vente_bord_access.dart';
+import '../../../vente_bord/presentation/widgets/vente_bord_banner.dart';
+import '../../../vente_guichet/presentation/widgets/guichet_composer_card.dart';
 
 /// Onglet Accueil — reproduit trait pour trait la mise en page de l'accueil
 /// `kora-passager` (voir document.md § Design System / Accueil) : en-tête
@@ -61,6 +65,25 @@ class AccueilPage extends StatelessWidget {
     // péages et taxes frontières.
     final bool canTripLog =
         authState is AuthAuthenticated && authState.user.canRecordTripLog;
+    // Vente à bord : le droit vient du serveur, le départ de la tournée
+    // en cours. Le bandeau reste affiché dans les deux cas — grisé, il
+    // dit pourquoi ; absent, il laisserait croire que la vente à bord
+    // n'existe pas.
+    final bool canSellOnboard = peutVendreABord(
+      authState is AuthAuthenticated ? authState.user : null,
+    );
+    final String? venteBordBlocage = !canSellOnboard
+        ? 'Votre compte ne vend pas de billets à bord.'
+        : depart == null
+            ? 'Choisissez d’abord le départ que vous accompagnez.'
+            : null;
+
+    // Vente guichet : quand le parcours guichet est actif (drapeau démo
+    // tant que le backend n'est pas publié), la card d'accueil devient le
+    // compositeur de vente (villes/date/voyageurs) et l'embarquement passe
+    // par les accès rapides / le manifeste. Sinon, l'accueil opérationnel
+    // habituel reste inchangé.
+    final bool guichet = AppConfig.instance.venteGuichetDemo;
 
     return Scaffold(
       backgroundColor: context.koraColors.background,
@@ -78,68 +101,81 @@ class AccueilPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Stack(
-                clipBehavior: Clip.none,
-                children: <Widget>[
-                  _NavyHeader(prenom: prenom),
-                  Positioned(
-                    left: AppSpacing.md,
-                    right: AppSpacing
-                        .md, // ✅ CORRIGÉ : Marge droite identique à la gauche pour un centrage parfait
-                    bottom:
-                        -140, // ✅ CORRIGÉ : La carte descend un peu plus (était à -126)
-                    child: _DepartCard(
-                        depart: depart,
-                        embarques: embarques,
-                        totalPassagers: totalPassagers),
+              if (guichet) ...<Widget>[
+                // La card d'accueil devient le compositeur de vente, calé
+                // exactement comme la carte de recherche de l'accueil
+                // passager : en-tête navy compact, puis la carte qui
+                // chevauche le bas de l'en-tête (`Transform.translate`, même
+                // décalage que `.floating-search { margin-top: -49px }`).
+                _NavyHeader(prenom: prenom, bottomSpace: 80),
+                Transform.translate(
+                  // Léger chevauchement seulement : la carte reste nettement
+                  // sous le titre « Votre départ à gérer vous attend. ».
+                  offset: const Offset(0, -34),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: GuichetComposerCard(managedRoute: depart?.route),
                   ),
-                ],
-              ),
-              const SizedBox(
-                  height:
-                      160), // Ajusté pour compenser le nouveau bottom (-140)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                child: depart == null
-                    ? KoraButton(
-                        label: 'Choisir une course',
-                        onPressed: () => context.go(AppRoutes.tournee),
-                      )
-                    // Course choisie : le bouton principal fait exactement
-                    // comme la 2ᵉ tuile des Accès rapides (étape de
-                    // progression du départ, sinon Scan) — libellé tronqué
-                    // pour ne jamais déborder — et un petit œil mène au
-                    // détail du manifeste.
-                    : Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: progressStep != null
-                                ? KoraButton(
-                                    label: progressStep.label,
-                                    icon: progressStep.icon,
-                                    onPressed: () => progressDeparture(
-                                        context, depart, progressStep),
-                                  )
-                                : KoraButton(
-                                    label: 'Scan',
-                                    icon: Icons.qr_code_scanner_rounded,
-                                    onPressed: () =>
-                                        context.go(AppRoutes.scanBoarding),
-                                  ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Tooltip(
-                            message: 'Voir le manifeste',
-                            child: KoraIconButton(
-                              icon: Icons.arrow_right_alt_rounded,
-                              size: 48,
-                              onTap: () => context.push(AppRoutes.manifeste),
+                ),
+              ] else ...<Widget>[
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    _NavyHeader(prenom: prenom),
+                    Positioned(
+                      left: AppSpacing.md,
+                      right: AppSpacing.md,
+                      bottom: -140,
+                      child: _DepartCard(
+                          depart: depart,
+                          embarques: embarques,
+                          totalPassagers: totalPassagers),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 160),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                  child: depart == null
+                      ? KoraButton(
+                          label: 'Choisir une course',
+                          onPressed: () => context.go(AppRoutes.tournee),
+                        )
+                      : Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: progressStep != null
+                                  ? KoraButton(
+                                      label: progressStep.label,
+                                      icon: progressStep.icon,
+                                      onPressed: () => progressDeparture(
+                                          context, depart, progressStep),
+                                    )
+                                  : KoraButton(
+                                      label: 'Scan',
+                                      icon: Icons.qr_code_scanner_rounded,
+                                      onPressed: () =>
+                                          context.go(AppRoutes.scanBoarding),
+                                    ),
                             ),
-                          ),
-                        ],
-                      ),
-              ),
-              const SizedBox(height: AppSpacing.md),
+                            const SizedBox(width: AppSpacing.sm),
+                            Tooltip(
+                              message: 'Voir le manifeste',
+                              child: KoraIconButton(
+                                icon: Icons.arrow_right_alt_rounded,
+                                size: 48,
+                                onTap: () =>
+                                    context.push(AppRoutes.manifeste),
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ],
+              // En mode guichet, la carte remonte de 49px (chevauchement) :
+              // on ne rajoute pas d'espace avant « Accès rapides ».
+              SizedBox(height: guichet ? 0 : AppSpacing.md),
               // Accès rapide à la progression du départ / signalement
               // d'incident : sortis de l'empilement sous la carte,
               // intégrés directement à la rangée "Accès rapides" — à la
@@ -232,7 +268,30 @@ class AccueilPage extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.lg),
+              // Bandeau « Vendre un billet à bord » : retiré de l'accueil
+              // quand le compositeur guichet est actif (la vente se lance
+              // désormais depuis la card d'accueil).
+              if (!guichet) ...<Widget>[
+                const SizedBox(height: AppSpacing.lg),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                  child: VenteBordBanner(
+                    disabledReason: venteBordBlocage,
+                    onTap: venteBordBlocage != null || depart == null
+                        ? null
+                        : () => context.push(
+                              AppRoutes.venteBord,
+                              extra: depart,
+                            ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              // En mode guichet, la bannière vente à bord (et son espace) est
+              // retirée : on redonne de l'air avant la carte de suivi pour
+              // qu'elle ne colle pas aux accès rapides.
+              SizedBox(height: guichet ? AppSpacing.lg : 0),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
                 child: _TrackingStatusCard(),
@@ -266,9 +325,15 @@ Future<void> _promptSelectDepart(BuildContext context) async {
 /// droite (avec pastille dorée si des opérations de synchro sont en
 /// attente), salutation et accroche sur deux lignes.
 class _NavyHeader extends StatelessWidget {
-  const _NavyHeader({required this.prenom});
+  const _NavyHeader({required this.prenom, this.bottomSpace = 140});
 
   final String prenom;
+
+  /// Espace navy sous le titre. Large (140) en mode opérationnel pour
+  /// accueillir la card « Départ géré » qui chevauche ; compact en mode
+  /// guichet, où la carte de recherche remonte juste sous l'en-tête
+  /// (comme l'accueil passager).
+  final double bottomSpace;
 
   @override
   Widget build(BuildContext context) {
@@ -279,8 +344,8 @@ class _NavyHeader extends StatelessWidget {
       ),
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md, AppSpacing.md, AppSpacing.md, 140),
+        padding: EdgeInsets.fromLTRB(
+            AppSpacing.md, AppSpacing.md, AppSpacing.md, bottomSpace),
         decoration: const BoxDecoration(color: AppColors.kora),
         child: Stack(
           clipBehavior: Clip.none,

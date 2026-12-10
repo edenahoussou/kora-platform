@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:phone_form_field/phone_form_field.dart';
+import '../core/widgets/phone_country_picker.dart';
 import '../features/app_update/presentation/cubit/app_update_cubit.dart';
 import '../features/app_update/presentation/widgets/app_update_gate.dart';
 import '../features/auth/presentation/cubit/auth_cubit.dart';
@@ -144,6 +145,9 @@ class _AppRouterHost extends StatelessWidget {
                 GlobalWidgetsLocalizations.delegate,
                 GlobalCupertinoLocalizations.delegate,
                 ...PhoneFieldLocalization.delegates,
+                // Noms de pays traduits pour le sélecteur d'indicatif /
+                // nationalité du formulaire voyageur (paquet country_picker).
+                SyncCountryLocalizationsDelegate(),
               ],
               supportedLocales: const <Locale>[
                 Locale('fr'),

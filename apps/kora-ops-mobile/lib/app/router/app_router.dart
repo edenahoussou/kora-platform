@@ -30,6 +30,7 @@ import '../../features/notifications/presentation/pages/notifications_page.dart'
 import '../../features/notifications/presentation/pages/sent_notifications_page.dart';
 import '../../features/onboarding/data/onboarding_store.dart';
 import '../../features/onboarding/presentation/pages/onboarding_page.dart';
+import '../../features/ops/domain/entities/depart.dart';
 import '../../features/printing/presentation/cubit/printing_cubit.dart';
 import '../../features/printing/presentation/pages/boarding_pdf_preview_page.dart';
 import '../../features/printing/presentation/pages/printer_test_page.dart';
@@ -47,6 +48,12 @@ import '../../features/terminal/presentation/pages/terminal_setup_page.dart';
 import '../../features/tournee/presentation/pages/tournee_page.dart';
 import '../../features/trip_log/presentation/pages/trip_expense_form_page.dart';
 import '../../features/trip_log/presentation/pages/trip_log_page.dart';
+import '../../features/vente_bord/domain/repositories/onboard_sale_repository.dart';
+import '../../features/vente_bord/presentation/cubit/onboard_sale_cubit.dart';
+import '../../features/vente_bord/presentation/pages/vente_bord_page.dart';
+import '../../features/vente_guichet/domain/repositories/guichet_sale_repository.dart';
+import '../../features/vente_guichet/presentation/cubit/guichet_sale_cubit.dart';
+import '../../features/vente_guichet/presentation/pages/vente_guichet_page.dart';
 import '../../injection/injection.dart';
 import 'app_routes.dart';
 import 'auth_guard.dart';
@@ -178,6 +185,41 @@ class AppRouter {
       GoRoute(
         path: AppRoutes.tripLog,
         builder: (context, state) => const TripLogPage(),
+      ),
+      // Vente à bord : le départ vient en `extra` depuis le Manifeste,
+      // et le Cubit est créé ici pour qu'il porte l'UUID du départ dès sa
+      // construction — un cubit de vente sans départ n'a aucun sens.
+      GoRoute(
+        path: AppRoutes.venteBord,
+        builder: (context, state) {
+          final Depart depart = state.extra! as Depart;
+
+          return BlocProvider<OnboardSaleCubit>(
+            create: (_) => OnboardSaleCubit(
+              getIt<OnboardSaleRepository>(),
+              departureUuid: depart.id,
+            ),
+            child: VenteBordPage(depart: depart),
+          );
+        },
+      ),
+      // Vente guichet : aucun départ en `extra` — le convoyeur compose le
+      // trajet dans l'écran. Le Cubit naît avec la route et porte le dépôt
+      // (démo tant que le backend guichet n'est pas publié).
+      GoRoute(
+        path: AppRoutes.venteGuichet,
+        builder: (context, state) {
+          final GuichetSaleArgs args = state.extra! as GuichetSaleArgs;
+
+          return BlocProvider<GuichetSaleCubit>(
+            create: (_) => GuichetSaleCubit(
+              getIt<GuichetSaleRepository>(),
+              criteria: args.criteria,
+              seatCount: args.seatCount,
+            ),
+            child: const VenteGuichetPage(),
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.tripExpenseForm,

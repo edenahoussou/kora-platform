@@ -57,6 +57,52 @@ abstract final class ApiConstants {
   static String opsDepartureTripExpenses(String departureUuid) =>
       '$_v1/ops/departures/$departureUuid/trip-expenses';
 
+  /// Vente de billets à bord, pendant le trajet (app Convoyeur).
+  ///
+  /// Namespace propre au convoyeur, et non les URL du parcours voyageur :
+  /// les garde-fous (convoyeur affecté, départ en cours, segment encore
+  /// valide) ont besoin du contexte du départ et de la session terrain.
+  /// Le serveur délègue en interne aux actions déjà écrites pour le
+  /// voyageur — voir docs/api/plan-api-vente-a-bord-convoyeur.md.
+  static String _onboardSale(String departureUuid) =>
+      '$_v1/ops/departures/$departureUuid/onboard-sale';
+
+  /// Arrêts encore vendables, et si la vente est seulement ouverte.
+  static String opsOnboardSaleSegments(String departureUuid) =>
+      '${_onboardSale(departureUuid)}/segments';
+
+  /// Sièges vendables sur le segment demandé (la disponibilité se calcule
+  /// par segment : un siège occupé Cotonou–Bohicon est libre ensuite).
+  static String opsOnboardSaleSeats(String departureUuid) =>
+      '${_onboardSale(departureUuid)}/seats';
+
+  /// Prix figé du segment.
+  static String opsOnboardSaleQuotes(String departureUuid) =>
+      '${_onboardSale(departureUuid)}/quotes';
+
+  /// Retenir le siège — clé d’idempotence obligatoire côté serveur.
+  static String opsOnboardSaleHolds(String departureUuid) =>
+      '${_onboardSale(departureUuid)}/holds';
+
+  /// Modes d’encaissement acceptés pour cette vente. Lus, jamais codés en
+  /// dur : le mode retenu pour la vente à bord est une décision serveur.
+  static String opsOnboardSalePaymentMethods(String departureUuid) =>
+      '${_onboardSale(departureUuid)}/payment-methods';
+
+  /// Demander l'encaissement.
+  static String opsOnboardSaleSettle(String departureUuid) =>
+      '${_onboardSale(departureUuid)}/settle';
+
+  /// Où en est l’encaissement, selon le serveur.
+  static String opsOnboardSaleSettlement(
+          String departureUuid, String paymentUuid) =>
+      '${_onboardSale(departureUuid)}/settlements/$paymentUuid';
+
+  /// Billets émis pour la réservation.
+  static String opsOnboardSaleTickets(
+          String departureUuid, String reservationUuid) =>
+      '${_onboardSale(departureUuid)}/reservations/$reservationUuid/tickets';
+
   /// Signalement d'incident par le convoyeur (MEZ-98).
   static const String opsIncidents = '$_v1/ops/incidents';
 

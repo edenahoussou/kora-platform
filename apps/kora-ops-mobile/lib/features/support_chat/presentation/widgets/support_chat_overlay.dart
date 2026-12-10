@@ -47,6 +47,11 @@ class SupportChatOverlay extends StatelessWidget {
     AppRoutes.loginOtpInvalid,
     AppRoutes.loginNewPin,
     AppRoutes.supportChat,
+    // Parcours de vente : le bouton d'aide recouvrirait les boutons de bas
+    // d'écran (et la case à cocher du formulaire voyageur). On le masque le
+    // temps de la vente guichet / à bord.
+    AppRoutes.venteGuichet,
+    AppRoutes.venteBord,
   };
 
   /// Onglets de la barre de navigation flottante : le bouton se place
