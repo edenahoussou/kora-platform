@@ -14,7 +14,10 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useMemo, useState } from 'react';
-import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
+import PhoneInput, {
+    isSupportedCountry,
+    isValidPhoneNumber,
+} from 'react-phone-number-input';
 import phoneLabels from 'react-phone-number-input/locale/fr.json';
 import {
     ParcelFieldLabel,
@@ -42,6 +45,8 @@ import {
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    depositHub: DepositHub | undefined;
+    ambiguousDeposit: boolean;
     hubs: DepositHub[];
     routes: ParcelRoute[];
     stops: StopOption[];
@@ -55,7 +60,7 @@ type Props = {
         deposit_hub_uuid: string;
         destination_hub_uuid: string;
         weight_grams: number;
-    }) => Promise<ParcelQuote | null>;
+    }) => Promise<{ quote: ParcelQuote | null; error: string | null }>;
 };
 
 function firstError(
@@ -92,6 +97,8 @@ function fieldError(
 export function ParcelIntakeDialog({
     open,
     onOpenChange,
+    depositHub,
+    ambiguousDeposit,
     hubs,
     routes,
     stops,
@@ -101,7 +108,7 @@ export function ParcelIntakeDialog({
     onCreate,
     onQuote,
 }: Props) {
-    const [depositHubUuid, setDepositHubUuid] = useState('');
+    const depositHubUuid = depositHub?.uuid ?? '';
     const [destinationHubUuid, setDestinationHubUuid] = useState('');
     const [senderName, setSenderName] = useState('');
     const [senderPhone, setSenderPhone] = useState('');
@@ -112,7 +119,7 @@ export function ParcelIntakeDialog({
     const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
     const [created, setCreated] = useState<ParcelIntakeResult | null>(null);
     const [quote, setQuote] = useState<ParcelQuote | null>(null);
-    const [quoteUnavailable, setQuoteUnavailable] = useState(false);
+    const [quoteError, setQuoteError] = useState<string | null>(null);
 
     const stopsByUuid = useMemo(
         () => new Map(stops.map((stop) => [stop.uuid, stop])),
@@ -141,18 +148,6 @@ export function ParcelIntakeDialog({
         [routes, hubsByUuid],
     );
 
-    const depositHubs = useMemo(() => {
-        const uuids = new Set(
-            openRoutes
-                .map((route) => route.origin_hub_uuid)
-                .filter((uuid): uuid is string => uuid !== null),
-        );
-
-        return activeHubs.filter(
-            (hub) => hub.deposit_allowed && uuids.has(hub.uuid),
-        );
-    }, [activeHubs, openRoutes]);
-
     const destinationRoutes = useMemo(
         () =>
             openRoutes.filter(
@@ -179,10 +174,6 @@ export function ParcelIntakeDialog({
         ? hubsByUuid.get(destinationHubUuid)
         : undefined;
 
-    const selectedDeposit = depositHubUuid
-        ? hubsByUuid.get(depositHubUuid)
-        : undefined;
-
     const maximumWeight = 1_000_000;
     const weightValue = /^\d+$/.test(weight.trim()) ? Number(weight) : null;
     const senderPhoneValid = isValidPhoneNumber(senderPhone);
@@ -191,7 +182,7 @@ export function ParcelIntakeDialog({
     const canSubmit =
         !busy &&
         depositHubUuid !== '' &&
-        destinationHubUuid !== '' &&
+        selectedRoute !== undefined &&
         senderName.trim() !== '' &&
         senderPhoneValid &&
         recipientName.trim() !== '' &&
@@ -202,7 +193,6 @@ export function ParcelIntakeDialog({
         weightValue <= maximumWeight;
 
     const reset = () => {
-        setDepositHubUuid('');
         setDestinationHubUuid('');
         setSenderName('');
         setSenderPhone('');
@@ -213,7 +203,7 @@ export function ParcelIntakeDialog({
         setIdempotencyKey(newIdempotencyKey());
         setCreated(null);
         setQuote(null);
-        setQuoteUnavailable(false);
+        setQuoteError(null);
     };
 
     useEffect(() => {
@@ -237,7 +227,7 @@ export function ParcelIntakeDialog({
         ) {
             // eslint-disable-next-line react-hooks/set-state-in-effect
             setQuote(null);
-            setQuoteUnavailable(false);
+            setQuoteError(null);
 
             return;
         }
@@ -253,8 +243,8 @@ export function ParcelIntakeDialog({
                     return;
                 }
 
-                setQuote(result);
-                setQuoteUnavailable(result === null);
+                setQuote(result.quote);
+                setQuoteError(result.error);
             });
         }, 450);
 
@@ -300,7 +290,7 @@ export function ParcelIntakeDialog({
                 <DialogHeader>
                     <DialogTitle>
                         {created === null
-                            ? 'Créer un colis au guichet'
+                            ? 'Enregistrer un nouveau colis'
                             : 'Colis enregistré'}
                     </DialogTitle>
                     <DialogDescription>
@@ -314,56 +304,31 @@ export function ParcelIntakeDialog({
                 {created === null ? (
                     <>
                         <div className="grid gap-4">
-                            <div className="field">
-                                <ParcelFieldLabel
-                                    htmlFor="parcel-deposit"
-                                    icon={MapPin}
-                                    required
-                                    hint="Agence ou point partenaire desservi par un départ."
-                                    hintId="parcel-deposit-hint"
-                                >
+                            <div className="rounded-xl border border-border bg-muted/25 px-4 py-3">
+                                <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+                                    <MapPin className="size-4" />
                                     Lieu de dépôt
-                                </ParcelFieldLabel>
-                                <select
-                                    id="parcel-deposit"
-                                    value={depositHubUuid}
-                                    onChange={(event) => {
-                                        setDepositHubUuid(event.target.value);
-                                        setDestinationHubUuid('');
-                                    }}
-                                    className="control"
-                                    disabled={depositHubs.length === 0}
-                                    aria-required="true"
-                                    aria-describedby="parcel-deposit-hint"
-                                    aria-invalid={Boolean(
-                                        fieldError(
-                                            validationErrors,
-                                            'deposit_hub_uuid',
-                                        ),
-                                    )}
-                                >
-                                    <option value="">
-                                        Sélectionner un lieu de dépôt
-                                    </option>
-                                    {depositHubs.map((hub) => {
-                                        const stop = hub.stop_uuid
-                                            ? stopsByUuid.get(hub.stop_uuid)
-                                            : undefined;
-
-                                        return (
-                                            <option
-                                                key={hub.uuid}
-                                                value={hub.uuid}
-                                            >
-                                                {hub.name ?? 'Lieu sans nom'} ·{' '}
-                                                {hub.city ?? '—'}
-                                                {stop?.line_code
-                                                    ? ` · ${stop.line_code}`
-                                                    : ''}
-                                            </option>
-                                        );
-                                    })}
-                                </select>
+                                </div>
+                                {depositHub ? (
+                                    <p className="mt-1 text-sm font-semibold text-foreground">
+                                        {[
+                                            depositHub.name,
+                                            depositHub.city,
+                                            depositHub.country,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                    </p>
+                                ) : (
+                                    <p
+                                        role="alert"
+                                        className="mt-1 text-sm text-destructive"
+                                    >
+                                        {ambiguousDeposit
+                                            ? 'Plusieurs lieux de dépôt sont actifs pour votre guichet. Faites vérifier le rattachement par l’administration.'
+                                            : 'Aucun lieu de dépôt Colis actif n’est rattaché à votre guichet. Faites-le configurer dans Administration des colis.'}
+                                    </p>
+                                )}
                                 {fieldError(
                                     validationErrors,
                                     'deposit_hub_uuid',
@@ -441,9 +406,13 @@ export function ParcelIntakeDialog({
                                         )}
                                     </p>
                                 )}
-                                {depositHubs.length === 0 && (
-                                    <p className="text-xs text-amber-700">
-                                        Aucun départ ne relie les lieux actifs.
+                                {depositHub && destinationHubs.length === 0 && (
+                                    <p className="text-xs text-muted-foreground">
+                                        Aucun départ à venir ne dessert un autre
+                                        lieu Colis actif depuis ce guichet.
+                                        Vérifiez le lieu de destination dans
+                                        Administration des colis et la desserte
+                                        dans Programmation.
                                     </p>
                                 )}
                             </div>
@@ -499,7 +468,14 @@ export function ParcelIntakeDialog({
                                                 ? 'phone-field-control-invalid'
                                                 : ''
                                         }`}
-                                        defaultCountry="BJ"
+                                        defaultCountry={
+                                            depositHub?.country &&
+                                            isSupportedCountry(
+                                                depositHub.country,
+                                            )
+                                                ? depositHub.country
+                                                : undefined
+                                        }
                                         international
                                         labels={phoneLabels}
                                         value={senderPhone || undefined}
@@ -584,7 +560,14 @@ export function ParcelIntakeDialog({
                                                 ? 'phone-field-control-invalid'
                                                 : ''
                                         }`}
-                                        defaultCountry="BJ"
+                                        defaultCountry={
+                                            selectedDestination?.country &&
+                                            isSupportedCountry(
+                                                selectedDestination.country,
+                                            )
+                                                ? selectedDestination.country
+                                                : undefined
+                                        }
                                         international
                                         labels={phoneLabels}
                                         value={recipientPhone || undefined}
@@ -759,12 +742,12 @@ export function ParcelIntakeDialog({
                                 </div>
                             ) : (
                                 selectedRoute &&
-                                selectedDeposit &&
+                                depositHub &&
                                 selectedDestination && (
                                     <div className="flex items-start gap-3 rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-xs leading-5 text-foreground/75">
                                         <Package className="mt-0.5 size-4 shrink-0 text-gold" />
                                         <p>
-                                            {selectedDeposit.name ?? 'Lieu'} →{' '}
+                                            {depositHub.name ?? 'Lieu'} →{' '}
                                             {selectedDestination.name ??
                                                 'Destination'}
                                             {'. '}
@@ -773,9 +756,8 @@ export function ParcelIntakeDialog({
                                                 'fr-FR',
                                             ).format(maximumWeight)}{' '}
                                             g.{' '}
-                                            {quoteUnavailable
-                                                ? 'Aucune grille active pour ce type de lieu de dépôt : devis indisponible.'
-                                                : 'Saisissez un poids valide pour afficher le détail du devis.'}
+                                            {quoteError ??
+                                                'Saisissez un poids valide pour afficher le détail du devis.'}
                                         </p>
                                     </div>
                                 )
@@ -807,12 +789,12 @@ export function ParcelIntakeDialog({
                                 {busy ? (
                                     <>
                                         <Loader2 className="size-4 animate-spin" />
-                                        Création…
+                                        Enregistrement…
                                     </>
                                 ) : (
                                     <>
                                         <Package className="size-4" />
-                                        Créer le colis
+                                        Enregistrer le colis
                                     </>
                                 )}
                             </ParcelButton>

@@ -82,6 +82,117 @@
     --color-mist: var(--mist);
     --color-graphite: var(--graphite);
     --shadow-kora: var(--shadow-kora);
+
+    /* Guichet Colis — palette Stitch du parcours mock /record/parcel/mock. */
+    --color-pg-ink: #667085;
+    --color-pg-line: rgba(0, 29, 78, 0.11);
+    --color-pg-bright: #f8f9fb;
+    --color-pg-low: #f2f4f6;
+    --color-pg-mid: #eceef0;
+    --color-pg-high: #e6e8ea;
+    --color-pg-highest: #e0e3e5;
+    --color-pg-ok: #18794e;
+    --color-pg-warn: #a15c00;
+    --color-pg-error: #b42318;
+    --color-pg-bluefix: #d9e2ff;
+    --color-pg-bluefix-dim: #b0c6ff;
+    --color-pg-goldsoft: #ffdea9;
+    --color-pg-golddim: #ffba29;
+    --color-pg-golddeep: #feb711;
+    --color-pg-goldink: #5f4100;
+}
+
+/* Guichet Colis mock — chiffres tabulaires et éléments QR. */
+.font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+@keyframes parcel-mock-stage-enter {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes parcel-mock-step-current {
+    from {
+        box-shadow: 0 0 0 0 rgba(246, 176, 0, 0);
+        transform: scale(0.99);
+    }
+
+    55% {
+        box-shadow: 0 0 0 4px rgba(246, 176, 0, 0.12);
+    }
+
+    to {
+        box-shadow: 0 0 0 0 rgba(246, 176, 0, 0);
+        transform: scale(1);
+    }
+}
+
+@keyframes parcel-mock-check-in {
+    from {
+        opacity: 0;
+        transform: scale(0.65);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.parcel-mock-stage-enter {
+    animation: parcel-mock-stage-enter 240ms cubic-bezier(0.2, 0.7, 0.2, 1)
+        both;
+}
+
+.parcel-mock-step-current {
+    animation: parcel-mock-step-current 320ms cubic-bezier(0.2, 0.7, 0.2, 1)
+        both;
+}
+
+.parcel-mock-check-in {
+    animation: parcel-mock-check-in 180ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.parcel-mock-stage-enter button,
+.parcel-mock-stage-enter a {
+    transition:
+        color 150ms ease,
+        background-color 150ms ease,
+        border-color 150ms ease,
+        box-shadow 150ms ease,
+        transform 150ms ease;
+}
+
+.qr-matrix {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 2px;
+}
+
+.qr-cell {
+    aspect-ratio: 1 / 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .parcel-mock-stage-enter,
+    .parcel-mock-step-current,
+    .parcel-mock-check-in {
+        animation: none;
+    }
+
+    .parcel-mock-stage-enter button,
+    .parcel-mock-stage-enter a {
+        transition: none;
+    }
 }
 
 /* Confirmation de vente — composition alignée sur la maquette KORA OPS. */

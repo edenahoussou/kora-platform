@@ -110,6 +110,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('sale/parcels', fn () => redirect()->route('sale.parcels', request()->query()))->middleware('can:parcels.view');
     Route::inertia('record/parcel/new', 'sale-parcels')->middleware('can:parcels.intake')->name('sale.parcels.new');
     Route::get('sale/parcels/new', fn () => redirect()->route('sale.parcels.new', request()->query()))->middleware('can:parcels.intake');
+    Route::inertia('record/parcel/mock', 'parcel-guichet-mock')->middleware('can:parcels.view')->name('sale.parcels.mock');
     Route::get('sale/{any}', function () {
         session()->reflash();
 
