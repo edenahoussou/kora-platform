@@ -40,6 +40,9 @@ export type OperationsSettingsValues = {
     profitabilityGpsMaxGapMinutes: number;
     profitabilityGpsMaxSpeedKmh: number;
     parcelRoutingHorizonDays: number;
+    parcelRoutingMaxLegs: number;
+    parcelRoutingConnectionMarginMinutes: number;
+    parcelRoutingMaxWaitHours: number;
     parcelIdentityOverrideEnabled: boolean;
     parcelCapacityPersonWeightGrams: number;
     parcelCapacitySafetyMarginGrams: number;

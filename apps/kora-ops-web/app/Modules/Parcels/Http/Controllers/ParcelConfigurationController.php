@@ -4,7 +4,6 @@ namespace App\Modules\Parcels\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use App\Modules\Booking\Services\DepartureStopTimeResolver;
 use App\Modules\BusNetwork\Data\LineStatus;
 use App\Modules\BusNetwork\Data\StopStatus;
 use App\Modules\BusNetwork\Models\Stop;
@@ -66,11 +65,21 @@ class ParcelConfigurationController extends Controller
             $linkedIds = $routes->flatMap(fn (array $route): array => [$route['origin']->id, $route['destination']->id]);
             $hubModels = $hubModels->filter(fn (ParcelHub $hub): bool => $hub->agency_id === $actor->agency_id || $linkedIds->contains($hub->id))->values();
         }
+        $isPartner = $actor->isKoraPointUser();
+        $counterHubs = $hubModels->filter(fn (ParcelHub $hub): bool => $actor->agency_id !== null
+            && $hub->agency_id === $actor->agency_id
+            && $hub->agency?->status === AgencyStatus::Active
+            && $hub->isActive()
+            && $hub->stop !== null
+            && ($isPartner
+                ? $hub->kind === ParcelHub::KIND_PARTNER_POINT && $hub->koraPoint?->status === 'active'
+                : $hub->kind === ParcelHub::KIND_AGENCY));
+        $counterHub = $counterHubs->count() === 1 ? $counterHubs->first() : null;
         $visibleStopIds = $hubModels->pluck('stop_id')->filter()->unique()->values();
         $hubs = $hubModels->map(fn (ParcelHub $hub): array => [
             'uuid' => $hub->uuid, 'enabled' => $hub->enabled, 'supports_weighing' => $hub->supports_weighing, 'kind' => $hub->kind,
             'agency_uuid' => $hub->agency?->uuid, 'kora_point_uuid' => $hub->koraPoint?->uuid, 'stop_uuid' => $hub->stop?->uuid,
-            'name' => $hub->agency?->name, 'city' => $hub->stop?->city, 'country' => $hub->stop?->country,
+            'name' => $hub->counter_label ?: ($hub->agency->name ?? $hub->displayName()), 'city' => $hub->stop?->city, 'country' => $hub->stop?->country,
             'address' => $hub->stop?->name,
             'archived_at' => $hub->archived_at?->toIso8601String(),
             'deposit_allowed' => $actor->can('parcels.intake') && $this->access->canViewHub($actor, $hub),
@@ -139,8 +148,9 @@ class ParcelConfigurationController extends Controller
             'counter' => [
                 'agency_uuid' => $actor->agency?->uuid,
                 'agency_name' => $actor->agency?->name,
-                'is_partner' => $actor->isKoraPointUser(),
-                'hub_uuid' => $hubModels->firstWhere('agency_id', $actor->agency_id)?->uuid,
+                'is_partner' => $isPartner,
+                'hub_uuid' => $counterHub?->uuid,
+                'ambiguous' => $counterHubs->count() > 1,
             ],
             'permissions' => [
                 'canConfigure' => $canConfigure,
@@ -351,6 +361,9 @@ class ParcelConfigurationController extends Controller
             'parcelHandoffMaxAttempts' => $settings->parcelHandoffMaxAttempts,
             'parcelFiscalAlertHours' => $settings->parcelFiscalAlertHours,
             'parcelRoutingHorizonDays' => $settings->parcelRoutingHorizonDays,
+            'parcelRoutingMaxLegs' => $settings->parcelRoutingMaxLegs,
+            'parcelRoutingConnectionMarginMinutes' => $settings->parcelRoutingConnectionMarginMinutes,
+            'parcelRoutingMaxWaitHours' => $settings->parcelRoutingMaxWaitHours,
             'parcelIdentityOverrideEnabled' => $settings->parcelIdentityOverrideEnabled,
             'parcelWalletCashEnabled' => $settings->parcelWalletCashEnabled,
             'parcelCapacityPersonWeightGrams' => $settings->parcelCapacityPersonWeightGrams,
@@ -475,7 +488,7 @@ class ParcelConfigurationController extends Controller
     }
 
     /**
-     * List the departures that can actually carry a parcel from one hub to another.
+     * Search time-feasible direct and connecting parcel itineraries.
      *
      * @authenticated
      *
@@ -483,7 +496,7 @@ class ParcelConfigurationController extends Controller
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
      * @response 409 {"message":"Corridor is not configured or enabled."}
      */
-    public function routing(ParcelConfigurationRequest $request, ParcelRouting $routing, DepartureStopTimeResolver $stopTimes): JsonResponse
+    public function routing(ParcelConfigurationRequest $request, ParcelRouting $routing): JsonResponse
     {
         $this->access->require($request->user(), 'parcels.view');
         $origin = ParcelHub::query()->where('uuid', $request->validated('origin_hub_uuid'))->with(['agency', 'stop'])->firstOrFail();
@@ -491,63 +504,42 @@ class ParcelConfigurationController extends Controller
         abort_unless($this->access->canViewHub($request->user(), $origin) || $this->access->canViewHub($request->user(), $destination), 403);
 
         $routing->assertStructurallyRoutable($origin, $destination);
-
-        $availability = $routing->availability($origin, $destination);
-        $originStop = $origin->stop;
-        $destinationStop = $destination->stop;
+        $itineraries = $routing->search($origin, $destination, $request->integer('weight_grams'));
 
         return response()->json(['data' => [
             'origin_hub_uuid' => $origin->uuid,
             'destination_hub_uuid' => $destination->uuid,
             'horizon_days' => $routing->horizonDays(),
-            'departures' => $availability->map(fn (array $row): array => [
-                'uuid' => $row['departure']->uuid,
-                'line_code' => $row['departure']->line?->code,
-                'line_name' => $row['departure']->line?->name,
-                'departure_at' => $row['departure']->scheduledDepartureAt()->toIso8601String(),
-                'status' => $row['departure']->status,
-                'capacity_grams' => $row['capacity_grams'],
-                'reserved_grams' => $row['reserved_grams'],
-                'available_grams' => $row['capacity_grams'] === null ? null : max(0, $row['capacity_grams'] - $row['reserved_grams']),
-                'stops' => $this->departureStops($row['departure'], $originStop, $destinationStop, $stopTimes),
+            'itineraries' => $itineraries->map(fn (array $itinerary): array => [
+                'uuid' => $itinerary['uuid'],
+                'departure_at' => $itinerary['departure_at']->toIso8601String(),
+                'arrival_at' => $itinerary['arrival_at']?->toIso8601String(),
+                'connections_count' => $itinerary['connections_count'],
+                'capacity_status' => $itinerary['capacity_status'],
+                'assignable' => $itinerary['assignable'],
+                'transfer_wait_minutes' => $itinerary['transfer_wait_minutes'],
+                'legs' => array_map(fn (array $leg): array => [
+                    'departure_uuid' => $leg['departure']->uuid,
+                    'line_code' => $leg['departure']->line?->code,
+                    'line_name' => $leg['departure']->line?->name,
+                    'bus_registration' => $leg['departure']->bus?->registration_number,
+                    'departure_at' => $leg['departure_at']->toIso8601String(),
+                    'arrival_at' => $leg['arrival_at']?->toIso8601String(),
+                    'origin_stop_uuid' => $leg['origin_stop']->uuid,
+                    'origin_physical_stop_uuid' => $leg['origin_stop']->physicalStop?->uuid,
+                    'origin_name' => $leg['origin_stop']->name,
+                    'origin_city' => $leg['origin_stop']->city,
+                    'destination_stop_uuid' => $leg['destination_stop']->uuid,
+                    'destination_physical_stop_uuid' => $leg['destination_stop']->physicalStop?->uuid,
+                    'destination_name' => $leg['destination_stop']->name,
+                    'destination_city' => $leg['destination_stop']->city,
+                    'capacity_grams' => $leg['capacity_grams'],
+                    'reserved_grams' => $leg['reserved_grams'],
+                    'available_grams' => $leg['available_grams'],
+                    'capacity_status' => $leg['capacity_status'],
+                ], $itinerary['legs']),
             ]),
         ]]);
-    }
-
-    /**
-     * The ordered stops actually served by this departure, with local hours.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function departureStops(Departure $departure, ?Stop $origin, ?Stop $destination, DepartureStopTimeResolver $stopTimes): array
-    {
-        $stops = $departure->tripStops()->values();
-        $originIndex = $origin === null ? null : $stops->search(fn (Stop $stop): bool => $stop->is($origin));
-        $destinationIndex = $destination === null ? null : $stops->search(fn (Stop $stop): bool => $stop->is($destination));
-
-        if ($originIndex !== false && $originIndex !== null && $destinationIndex !== false && $destinationIndex !== null && $destinationIndex >= $originIndex) {
-            $stops = $stops->slice($originIndex, $destinationIndex - $originIndex + 1)->values();
-        }
-
-        return array_values($stops->map(function (Stop $stop, int $index) use ($departure, $origin, $destination, $stopTimes): array {
-            $arrival = $stopTimes->arrivalAt($departure, $stop);
-            $departureAt = $stopTimes->departureAt($departure, $stop);
-            $timezone = $stopTimes->timezoneFor($departure, $stop);
-
-            return [
-                'uuid' => $stop->uuid,
-                'name' => $stop->name,
-                'city' => $stop->city,
-                'country' => $stop->country,
-                'stop_order' => $stop->stop_order,
-                'position' => $index + 1,
-                'arrival_at' => $arrival?->setTimezone($timezone)->toIso8601String(),
-                'departure_at' => $departureAt?->setTimezone($timezone)->toIso8601String(),
-                'timezone' => $timezone,
-                'is_origin' => $origin !== null && $stop->is($origin),
-                'is_destination' => $destination !== null && $stop->is($destination),
-            ];
-        })->all());
     }
 
     /**

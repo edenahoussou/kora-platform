@@ -1,6 +1,8 @@
 # KORA Parcels intercity delivery and shared payments
 
-The post-MVP delivery covers parcels between KORA hubs on a direct Bus departure. Pickup and home delivery depend on the ride-hailing phase. Direct deposit at a partner point is in scope; collection by a third party is not.
+**Partially superseded by ADR 0030.** The decisions below about tariffing, deposit locations, payment, and custody remain applicable. The direct-departure-only restriction and the no-transfer rule in “Routing rule” are superseded by [ADR 0030](0030-colis-itineraires-avec-correspondances.md).
+
+The post-MVP delivery covers parcels between KORA hubs on scheduled Bus departures. Pickup and home delivery depend on the ride-hailing phase. Direct deposit at a partner point is in scope; collection by a third party is not.
 
 The Parcels module owns intake requests, custody and assignment history. The departure remains an object of the Bus module. A return leg reuses the transport operations with its own assignment.
 
@@ -10,7 +12,7 @@ A deposit location is a `parcel_hub`: one commercial entity bound to one loading
 
 Deposit locations are archived with `archived_at`, never deleted. Foreign keys stay restrictive so existing parcels keep their history.
 
-## Routing rule
+## Routing rule (superseded by ADR 0030)
 
 Structural reachability is evaluated at configuration time: both stops must belong to the same line and the origin stop must precede the destination stop in line order. Operational availability is a separate, non-persisted calculation over `scheduled` departures inside `operations.parcelRoutingHorizonDays`.
 

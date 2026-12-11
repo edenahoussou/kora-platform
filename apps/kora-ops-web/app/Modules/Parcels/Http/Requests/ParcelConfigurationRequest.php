@@ -33,6 +33,7 @@ class ParcelConfigurationRequest extends FormRequest
             'routing' => [
                 'origin_hub_uuid' => ['required', 'uuid'],
                 'destination_hub_uuid' => ['required', 'uuid', 'different:origin_hub_uuid'],
+                'weight_grams' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
             ],
             'quote' => [
                 'deposit_hub_uuid' => ['required', 'uuid'],

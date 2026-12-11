@@ -3,6 +3,7 @@
 namespace App\Modules\Parcels\Models;
 
 use App\Models\User;
+use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\IdentityAccess\Models\TerminalP501;
 use App\Modules\Parcels\Data\ParcelEventKind;
@@ -30,7 +31,7 @@ use InvalidArgumentException;
  */
 class Parcel extends KoraModel
 {
-    protected $fillable = ['reference', 'deposit_hub_id', 'destination_hub_id', 'selling_agency_id', 'idempotency_key', 'intake_fingerprint', 'sender_user_id', 'custody_hub_id', 'status', 'sender_name', 'sender_phone', 'recipient_name', 'recipient_phone', 'recipient_phone_hash', 'contents', 'declared_grams', 'declared_value', 'goods_category', 'pricing_zone', 'is_out_of_gauge', 'out_of_gauge_item', 'weight_grams', 'inspection_category', 'inspection_refusal_reason', 'inspected_at', 'inspection_hub_id', 'expires_at', 'available_at', 'return_due_at', 'return_handed_over_at', 'handoff_hash', 'handoff_attempts', 'share_hash'];
+    protected $fillable = ['reference', 'deposit_hub_id', 'destination_hub_id', 'selling_agency_id', 'idempotency_key', 'intake_fingerprint', 'sender_user_id', 'custody_hub_id', 'custody_physical_stop_id', 'status', 'sender_name', 'sender_phone', 'recipient_name', 'recipient_phone', 'recipient_phone_hash', 'contents', 'declared_grams', 'declared_value', 'goods_category', 'pricing_zone', 'is_out_of_gauge', 'out_of_gauge_item', 'weight_grams', 'inspection_category', 'inspection_refusal_reason', 'inspected_at', 'inspection_hub_id', 'expires_at', 'available_at', 'return_due_at', 'return_handed_over_at', 'handoff_hash', 'handoff_attempts', 'share_hash'];
 
     protected $hidden = ['id', 'sender_name', 'sender_phone', 'recipient_name', 'recipient_phone', 'recipient_phone_hash', 'contents', 'handoff_hash', 'share_hash'];
 
@@ -66,6 +67,12 @@ class Parcel extends KoraModel
         return $this->belongsTo(ParcelHub::class);
     }
 
+    /** @return BelongsTo<PhysicalStop, $this> */
+    public function custodyPhysicalStop(): BelongsTo
+    {
+        return $this->belongsTo(PhysicalStop::class);
+    }
+
     /** @return BelongsTo<ParcelHub, $this> */
     public function depositHub(): BelongsTo
     {
@@ -88,6 +95,12 @@ class Parcel extends KoraModel
     public function assignments(): HasMany
     {
         return $this->hasMany(ParcelAssignment::class);
+    }
+
+    /** @return HasMany<ParcelItinerary, $this> */
+    public function itineraries(): HasMany
+    {
+        return $this->hasMany(ParcelItinerary::class)->orderByDesc('revision');
     }
 
     /** @return HasMany<ParcelCharge, $this> */
@@ -137,6 +150,7 @@ class Parcel extends KoraModel
         ?CarbonInterface $observedAt = null,
         array $details = [],
         string $channel = 'ops',
+        ?PhysicalStop $physicalStop = null,
     ): ParcelEvent {
         if (! ParcelEventKind::isKnown($kind)) {
             throw new InvalidArgumentException("Unknown parcel event kind [{$kind}].");
@@ -147,6 +161,7 @@ class Parcel extends KoraModel
             'operation_uuid' => $details['operation_uuid'] ?? null,
             'actor_id' => $actor?->id,
             'hub_id' => $hub?->id,
+            'physical_stop_id' => $physicalStop?->id,
             'assignment_id' => $assignment?->id,
             'terminal_id' => $terminal?->id,
             'observed_at' => $observedAt ?? now(),

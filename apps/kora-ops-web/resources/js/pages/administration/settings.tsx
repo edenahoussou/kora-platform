@@ -2330,6 +2330,42 @@ export default function SettingsPage({
                             }
                         />
                         <SettingsField
+                            label="Départs maximum par parcours"
+                            hint="Nombre de cars successifs autorisés pour acheminer un colis."
+                            value={value('parcelRoutingMaxLegs') as number}
+                            type="number"
+                            suffix="départs"
+                            disabled={!permissions.canManage}
+                            error={error('parcelRoutingMaxLegs')}
+                            onChange={(nextValue) =>
+                                setNumber('parcelRoutingMaxLegs', nextValue)
+                            }
+                        />
+                        <SettingsField
+                            label="Délai minimal de transfert"
+                            hint="Temps minimum prévu entre l’arrivée d’un car et le départ suivant."
+                            value={value('parcelRoutingConnectionMarginMinutes') as number}
+                            type="number"
+                            suffix="min"
+                            disabled={!permissions.canManage}
+                            error={error('parcelRoutingConnectionMarginMinutes')}
+                            onChange={(nextValue) =>
+                                setNumber('parcelRoutingConnectionMarginMinutes', nextValue)
+                            }
+                        />
+                        <SettingsField
+                            label="Attente maximale au transfert"
+                            hint="Durée maximale entre deux cars successifs d’un même parcours colis."
+                            value={value('parcelRoutingMaxWaitHours') as number}
+                            type="number"
+                            suffix="h"
+                            disabled={!permissions.canManage}
+                            error={error('parcelRoutingMaxWaitHours')}
+                            onChange={(nextValue) =>
+                                setNumber('parcelRoutingMaxWaitHours', nextValue)
+                            }
+                        />
+                        <SettingsField
                             label="Poids minimum de pesée"
                             hint="Poids minimal accepté lors de l’inspection d’un colis."
                             value={value('parcelMinimumWeightGrams') as number}

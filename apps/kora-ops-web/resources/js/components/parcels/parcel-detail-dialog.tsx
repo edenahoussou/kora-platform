@@ -188,6 +188,33 @@ export function ParcelDetailDialog({ parcel, onOpenChange }: Props) {
                                             : 'non affecté'}{' '}
                                         · ETA {formatDateTime(parcel.eta)}
                                     </p>
+                                    {(parcel.assigned_departures?.length ?? 0) >
+                                        0 && (
+                                        <ol className="mt-3 space-y-1 border-l-2 border-gold/30 pl-3 text-xs text-muted-foreground">
+                                            {parcel.assigned_departures?.map(
+                                                (leg, index) => (
+                                                    <li
+                                                        key={
+                                                            leg.departure_uuid ??
+                                                            index
+                                                        }
+                                                    >
+                                                        <strong className="text-foreground">
+                                                            Étape {index + 1}
+                                                        </strong>{' '}
+                                                        {leg.origin_city ??
+                                                            'Arrêt'}{' '}
+                                                        →{' '}
+                                                        {leg.destination_city ??
+                                                            'Arrêt'}
+                                                        {leg.line_code
+                                                            ? ` · ${leg.line_code}`
+                                                            : ''}
+                                                    </li>
+                                                ),
+                                            )}
+                                        </ol>
+                                    )}
                                 </div>
 
                                 <div className="grid gap-3 rounded-2xl border border-border bg-card p-4">

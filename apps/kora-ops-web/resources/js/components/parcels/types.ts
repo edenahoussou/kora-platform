@@ -10,6 +10,7 @@ export type DepositHub = {
     stop_uuid: string | null;
     name: string | null;
     city: string | null;
+    country: string | null;
     archived_at: string | null;
     deposit_allowed: boolean;
 };
@@ -50,6 +51,10 @@ export type ParcelConfiguration = {
     currency: string;
     hubs: DepositHub[];
     routes: ParcelRoute[];
+    counter: {
+        hub_uuid: string | null;
+        ambiguous: boolean;
+    };
     options: {
         internal_agencies: InternalAgencyOption[];
         partner_points: PartnerPointOption[];
@@ -242,6 +247,12 @@ export type ParcelListItem = {
     expires_at: string;
     updated_at: string | null;
     departure_uuid: string | null;
+    assigned_departures?: {
+        departure_uuid: string | null;
+        line_code: string | null;
+        origin_city: string | null;
+        destination_city: string | null;
+    }[];
     eta: string | null;
     tracking_updated_at: string | null;
     incident_open: boolean;
@@ -376,23 +387,29 @@ export type ParcelReceiptResponse = {
     data: ParcelReceipt;
 };
 
-export type ParcelAssignmentDeparture = {
-    departure_uuid: string;
-    line_code: string | null;
-    line_name: string | null;
-    bus_registration: string | null;
-    departure_date: string;
-    departure_time: string;
-    status: string;
-    origin_stop: string | null;
-    destination_stop: string | null;
-    capacity_grams: number | null;
-    reserved_grams: number;
-    remaining_grams: number | null;
-    required_grams: number;
+export type ParcelAssignmentItinerary = {
+    itinerary_uuid: string;
+    departure_uuids: string[];
+    departure_at: string;
+    arrival_at: string | null;
+    connections_count: number;
+    transfer_wait_minutes: number[];
+    capacity_status: 'available' | 'unknown' | 'insufficient';
     eligible: boolean;
-    reason: string | null;
-    is_current: boolean;
+    legs: {
+        departure_uuid: string;
+        line_code: string | null;
+        line_name: string | null;
+        bus_registration: string | null;
+        origin_stop: { name: string; city: string };
+        destination_stop: { name: string; city: string };
+        departure_at: string;
+        arrival_at: string | null;
+        capacity_grams: number | null;
+        reserved_grams: number;
+        available_grams: number | null;
+        capacity_status: 'available' | 'unknown' | 'insufficient';
+    }[];
 };
 
 export type ParcelAssignmentOptions = {
@@ -400,8 +417,8 @@ export type ParcelAssignmentOptions = {
     status: string;
     return_leg: boolean;
     required_grams: number;
-    current_departure_uuid: string | null;
-    departures: ParcelAssignmentDeparture[];
+    current_itinerary_uuid: string | null;
+    itineraries: ParcelAssignmentItinerary[];
 };
 
 export type ParcelAssignmentOptionsResponse = {
@@ -419,6 +436,9 @@ export type ParcelRuntimeSettings = {
     parcelHandoffMaxAttempts: number;
     parcelFiscalAlertHours: number;
     parcelRoutingHorizonDays: number;
+    parcelRoutingMaxLegs: number;
+    parcelRoutingConnectionMarginMinutes: number;
+    parcelRoutingMaxWaitHours: number;
     parcelIdentityOverrideEnabled: boolean;
     parcelCapacityPersonWeightGrams: number;
     parcelCapacitySafetyMarginGrams: number;

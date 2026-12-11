@@ -2,6 +2,9 @@
 
 use App\Models\User;
 use App\Modules\BusNetwork\Models\Bus;
+use App\Modules\BusNetwork\Models\Line;
+use App\Modules\BusNetwork\Models\PhysicalStop;
+use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Cash\Models\CashLedger;
 use App\Modules\Cash\Models\CashSession;
 use App\Modules\Departures\Data\DepartureStatus;
@@ -55,21 +58,30 @@ function assignmentFixture(): array
     ]);
     $departure = Departure::query()->create([
         'line_id' => $line->id, 'bus_id' => $bus->id, 'conductor_id' => $conductor->id,
-        'departure_date' => now()->toDateString(), 'departure_time' => '12:00',
+        'departure_date' => now()->addDay()->toDateString(), 'departure_time' => '12:00',
         'status' => DepartureStatus::Boarding,
-        'stop_times' => [['stop_uuid' => $originStop->uuid], ['stop_uuid' => $destinationStop->uuid]],
+        'stop_times' => [
+            ['stop_uuid' => $originStop->uuid, 'departure_minutes' => 0, 'arrival_minutes' => null],
+            ['stop_uuid' => $destinationStop->uuid, 'departure_minutes' => null, 'arrival_minutes' => 240],
+        ],
     ]);
     $second = Departure::query()->create([
         'line_id' => $line->id, 'bus_id' => $bus->id, 'conductor_id' => $conductor->id,
-        'departure_date' => now()->addDay()->toDateString(), 'departure_time' => '08:00',
+        'departure_date' => now()->addDays(2)->toDateString(), 'departure_time' => '08:00',
         'status' => DepartureStatus::Scheduled,
-        'stop_times' => [['stop_uuid' => $originStop->uuid], ['stop_uuid' => $destinationStop->uuid]],
+        'stop_times' => [
+            ['stop_uuid' => $originStop->uuid, 'departure_minutes' => 0, 'arrival_minutes' => null],
+            ['stop_uuid' => $destinationStop->uuid, 'departure_minutes' => null, 'arrival_minutes' => 240],
+        ],
     ]);
     $reverse = Departure::query()->create([
         'line_id' => $line->id, 'bus_id' => $bus->id, 'conductor_id' => $conductor->id,
-        'departure_date' => now()->toDateString(), 'departure_time' => '14:00',
+        'departure_date' => now()->addDay()->toDateString(), 'departure_time' => '14:00',
         'status' => DepartureStatus::Scheduled,
-        'stop_times' => [['stop_uuid' => $destinationStop->uuid], ['stop_uuid' => $originStop->uuid]],
+        'stop_times' => [
+            ['stop_uuid' => $destinationStop->uuid, 'departure_minutes' => 0, 'arrival_minutes' => null],
+            ['stop_uuid' => $originStop->uuid, 'departure_minutes' => null, 'arrival_minutes' => 240],
+        ],
     ]);
     $session = CashSession::factory()->create(['agent_id' => $agent->id, 'agency_id' => $originAgency->id]);
     $ledger = CashLedger::factory()->create(['cash_session_id' => $session->id]);
@@ -220,9 +232,60 @@ it('exposes only compatible departures and server-derived hold capacity', functi
     $this->getJson('/parcels/data/'.$parcel->uuid.'/assignment-options')
         ->assertOk()
         ->assertJsonPath('data.required_grams', 5000)
-        ->assertJsonPath('data.departures.0.departure_uuid', $fixture['departure']->uuid)
-        ->assertJsonPath('data.departures.0.eligible', true)
-        ->assertJsonPath('data.departures.0.remaining_grams', 5000);
+        ->assertJsonPath('data.itineraries.0.departure_uuids.0', $fixture['departure']->uuid)
+        ->assertJsonPath('data.itineraries.0.eligible', true)
+        ->assertJsonPath('data.itineraries.0.legs.0.available_grams', 5000);
+});
+
+it('reserves every leg of a connected itinerary atomically', function (): void {
+    $fixture = assignmentFixture();
+    $parcel = assignmentParcel($fixture);
+    payAndReady($this, $fixture, $parcel);
+
+    $transfer = PhysicalStop::query()->create([
+        'uuid' => Str::uuid()->toString(), 'name' => 'Bohicon', 'city' => 'Bohicon', 'country' => 'BJ', 'status' => 'active',
+    ]);
+    $fixture['destinationStop']->update(['stop_order' => 3]);
+    $firstTransferStop = Stop::query()->create([
+        'uuid' => Str::uuid()->toString(), 'line_id' => $fixture['line']->id, 'physical_stop_id' => $transfer->id,
+        'name' => 'Bohicon 1', 'city' => 'Bohicon', 'country' => 'BJ', 'stop_order' => 2, 'km_from_origin' => 100, 'status' => 'active',
+    ]);
+    $fixture['departure']->update(['stop_times' => [
+        ['stop_uuid' => $fixture['originStop']->uuid, 'departure_minutes' => 0, 'arrival_minutes' => null],
+        ['stop_uuid' => $firstTransferStop->uuid, 'departure_minutes' => null, 'arrival_minutes' => 180],
+    ]]);
+
+    $line = Line::query()->create([
+        'uuid' => Str::uuid()->toString(), 'code' => 'L'.Str::random(6), 'name' => 'Bohicon - Parakou', 'type' => 'nationale', 'status' => 'active',
+    ]);
+    $transferStop = Stop::query()->create([
+        'uuid' => Str::uuid()->toString(), 'line_id' => $line->id, 'physical_stop_id' => $transfer->id,
+        'name' => 'Bohicon 2', 'city' => 'Bohicon', 'country' => 'BJ', 'stop_order' => 1, 'km_from_origin' => 0, 'status' => 'active',
+    ]);
+    $destinationStop = Stop::query()->create([
+        'uuid' => Str::uuid()->toString(), 'line_id' => $line->id, 'physical_stop_id' => $fixture['destinationStop']->physical_stop_id,
+        'name' => 'Parakou 2', 'city' => 'Parakou', 'country' => 'BJ', 'stop_order' => 2, 'km_from_origin' => 320, 'status' => 'active',
+    ]);
+    $secondLeg = Departure::query()->create([
+        'line_id' => $line->id, 'bus_id' => $fixture['bus']->id, 'conductor_id' => $fixture['conductor']->id,
+        'departure_date' => now()->addDay()->toDateString(), 'departure_time' => '17:00', 'status' => DepartureStatus::Scheduled,
+        'stop_times' => [
+            ['stop_uuid' => $transferStop->uuid, 'departure_minutes' => 0, 'arrival_minutes' => null],
+            ['stop_uuid' => $destinationStop->uuid, 'departure_minutes' => null, 'arrival_minutes' => 240],
+        ],
+    ]);
+    approveCapacity($this, $fixture, $fixture['departure'], 5000);
+    approveCapacity($this, $fixture, $secondLeg, 0);
+    $this->actingAs($fixture['ops'], 'web');
+    $body = ['departure_uuids' => [$fixture['departure']->uuid, $secondLeg->uuid]];
+
+    $this->postJson('/parcels/data/'.$parcel->uuid.'/assign', $body)->assertConflict();
+    expect($parcel->assignments()->count())->toBe(0);
+
+    approveCapacity($this, $fixture, $secondLeg, 5000);
+    $this->postJson('/parcels/data/'.$parcel->uuid.'/assign', $body)->assertOk();
+    expect($parcel->assignments()->whereNull('released_at')->count())->toBe(2)
+        ->and($parcel->itineraries()->where('status', 'confirmed')->firstOrFail()->legs()->count())->toBe(2);
 });
 
 it('moves an assigned parcel to loaded then in transit on departure', function (): void {

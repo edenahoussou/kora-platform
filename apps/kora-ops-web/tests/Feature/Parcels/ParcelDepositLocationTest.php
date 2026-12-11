@@ -150,9 +150,12 @@ test('parcel configuration page renders for an operator with network permission'
     ['ops' => $ops] = depositLocationFixtures();
 
     $this->actingAs($ops, 'web')
-        ->get('/sale/parcels')
+        ->get('/record/parcel')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('parcels'));
+
+    $this->get('/sale/parcels?reference=COLIS-TEST')
+        ->assertRedirect('/record/parcel?reference=COLIS-TEST');
 });
 
 test('configuration exposes eligible deposit options without exposing numeric identifiers', function (): void {

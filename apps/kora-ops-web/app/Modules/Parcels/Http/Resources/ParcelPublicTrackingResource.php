@@ -23,6 +23,7 @@ class ParcelPublicTrackingResource extends JsonResource
             ->sortByDesc('id')
             ->first(fn ($assignment): bool => $assignment->released_at === null || $assignment->transported_at !== null);
         $departure = $assignment?->departure;
+        $itinerary = $parcel->itineraries->first(fn ($candidate): bool => $candidate->status === 'confirmed');
         $eta = $assignment?->unloaded_at?->toIso8601String()
             ?? $departure?->estimated_arrival_at?->copy()->addMinutes((int) ($departure->delay_minutes ?? 0))->toIso8601String();
 
@@ -36,6 +37,13 @@ class ParcelPublicTrackingResource extends JsonResource
             'weight_grams' => $parcel->weight_grams ?? $parcel->declared_grams,
             'withdraw_by' => $parcel->return_due_at?->toIso8601String(),
             'eta' => $eta,
+            ...($itinerary === null ? [] : ['planned_route' => $itinerary->legs->map(fn ($leg): array => [
+                'origin' => $leg->originStop?->city,
+                'destination' => $leg->destinationStop?->city,
+                'departure_at' => $leg->planned_departure_at?->toIso8601String(),
+                'arrival_at' => $leg->planned_arrival_at?->toIso8601String(),
+                'has_connection_after' => $leg->leg_order < $itinerary->legs->count(),
+            ])->values()]),
             'last_event_at' => $events->last()?->observed_at?->toIso8601String(),
             'timeline' => $events->map(fn (ParcelEvent $event): array => [
                 'kind' => $event->kind,
@@ -54,6 +62,8 @@ class ParcelPublicTrackingResource extends JsonResource
             'events.hub.stop',
             'incidents',
             'assignments.departure',
+            'itineraries.legs.originStop',
+            'itineraries.legs.destinationStop',
         ];
     }
 }

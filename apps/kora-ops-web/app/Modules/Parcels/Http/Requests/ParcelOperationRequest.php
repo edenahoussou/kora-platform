@@ -60,7 +60,9 @@ class ParcelOperationRequest extends FormRequest
 
         return match ($method) {
             'assign' => [
-                'departure_uuid' => ['required', 'uuid'],
+                'departure_uuids' => ['required_without:departure_uuid', 'array', 'min:1', 'max:10'],
+                'departure_uuids.*' => ['required', 'uuid', 'distinct', 'exists:departures,uuid'],
+                'departure_uuid' => ['required_without:departure_uuids', 'nullable', 'uuid', 'exists:departures,uuid'],
             ],
             'scan' => [
                 'reference' => ['required', 'regex:/^KC-[0-9]{8}-[0-9]{5}$/'],

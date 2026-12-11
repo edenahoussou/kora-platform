@@ -157,13 +157,17 @@ test('a deposit location without a scheduled departure is refused', function ():
     ))->toThrow(HttpException::class);
 });
 
-test('a departure without enough soute capacity is refused', function (): void {
+test('a parcel can be registered when a scheduled departure has insufficient capacity', function (): void {
     $fixture = counterIntakeFixture(withDeparture: false);
     counterDeparture($fixture['line']->id, $fixture['originStop']->uuid, $fixture['destinationStop']->uuid, 1000);
 
-    expect(fn (): Parcel => app(ParcelIntake::class)->createForDeposit(
+    $parcel = app(ParcelIntake::class)->createForDeposit(
         $fixture['origin'], $fixture['destination'], $fixture['agent'], counterIntakePayload(), true,
-    ))->toThrow(HttpException::class);
+    );
+
+    expect($parcel->status)->toBe('preregistered')
+        ->and($parcel->itineraries()->firstOrFail()->status)->toBe('proposed')
+        ->and($parcel->itineraries()->firstOrFail()->legs()->firstOrFail()->capacity_status)->toBe('insufficient');
 });
 
 test('replaying the same idempotency key returns the existing parcel', function (): void {

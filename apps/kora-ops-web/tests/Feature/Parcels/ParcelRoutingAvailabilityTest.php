@@ -4,6 +4,9 @@ use App\Models\User;
 use App\Modules\Booking\Data\ReservationSegmentStatus;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\BusNetwork\Models\Bus;
+use App\Modules\BusNetwork\Models\Line;
+use App\Modules\BusNetwork\Models\PhysicalStop;
+use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\TaxRule;
@@ -54,8 +57,14 @@ function routingDeparture(array $fixture, string $date, DepartureStatus $status,
         'departure_time' => '08:00',
         'status' => $status,
         'stop_times' => $reverse
-            ? [['stop_uuid' => $fixture['destinationStop']->uuid], ['stop_uuid' => $fixture['originStop']->uuid]]
-            : [['stop_uuid' => $fixture['originStop']->uuid], ['stop_uuid' => $fixture['destinationStop']->uuid]],
+            ? [
+                ['stop_uuid' => $fixture['destinationStop']->uuid, 'departure_minutes' => 0, 'arrival_minutes' => null],
+                ['stop_uuid' => $fixture['originStop']->uuid, 'departure_minutes' => null, 'arrival_minutes' => 240],
+            ]
+            : [
+                ['stop_uuid' => $fixture['originStop']->uuid, 'departure_minutes' => 0, 'arrival_minutes' => null],
+                ['stop_uuid' => $fixture['destinationStop']->uuid, 'departure_minutes' => null, 'arrival_minutes' => 240],
+            ],
     ]);
 }
 
@@ -78,12 +87,14 @@ test('a hub pair without an eligible departure is not proposed publicly', functi
     routingDeparture($fixture, now()->addDay()->toDateString(), DepartureStatus::Scheduled, reverse: true);
 
     $this->getJson('/api/v1/parcels/routes')->assertSuccessful()
-        ->assertJsonCount(0, 'data');
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.origin.uuid', $fixture['destination']->uuid)
+        ->assertJsonPath('data.0.destination.uuid', $fixture['origin']->uuid);
 
     $this->actingAs($fixture['ops'], 'web')
         ->getJson('/parcels/data/routing/departures?origin_hub_uuid='.$fixture['origin']->uuid.'&destination_hub_uuid='.$fixture['destination']->uuid)
         ->assertSuccessful()
-        ->assertJsonCount(0, 'data.departures')
+        ->assertJsonCount(0, 'data.itineraries')
         ->assertJsonPath('data.horizon_days', 30);
 });
 
@@ -95,11 +106,69 @@ test('routing availability endpoint exposes eligible departures and soute capaci
     $this->actingAs($fixture['ops'], 'web')
         ->getJson('/parcels/data/routing/departures?origin_hub_uuid='.$fixture['origin']->uuid.'&destination_hub_uuid='.$fixture['destination']->uuid)
         ->assertSuccessful()
-        ->assertJsonCount(1, 'data.departures')
-        ->assertJsonPath('data.departures.0.uuid', $departure->uuid)
-        ->assertJsonPath('data.departures.0.capacity_grams', 30000)
-        ->assertJsonPath('data.departures.0.reserved_grams', 0)
-        ->assertJsonPath('data.departures.0.available_grams', 30000);
+        ->assertJsonCount(1, 'data.itineraries')
+        ->assertJsonPath('data.itineraries.0.legs.0.departure_uuid', $departure->uuid)
+        ->assertJsonPath('data.itineraries.0.legs.0.capacity_grams', 30000)
+        ->assertJsonPath('data.itineraries.0.legs.0.reserved_grams', 0)
+        ->assertJsonPath('data.itineraries.0.legs.0.available_grams', 30000);
+});
+
+test('routing finds a connection at a shared physical stop without a parcel hub', function (): void {
+    $fixture = routingHubPair();
+    $transfer = PhysicalStop::query()->create([
+        'uuid' => Str::uuid()->toString(), 'name' => 'Gare de Bohicon', 'city' => 'Bohicon', 'country' => 'BJ', 'status' => 'active',
+    ]);
+    $fixture['destinationStop']->update(['stop_order' => 3]);
+    $firstTransferStop = Stop::query()->create([
+        'uuid' => Str::uuid()->toString(), 'line_id' => $fixture['line']->id, 'physical_stop_id' => $transfer->id,
+        'name' => 'Bohicon ligne 1', 'city' => 'Bohicon', 'country' => 'BJ', 'stop_order' => 2,
+        'km_from_origin' => 100, 'status' => 'active',
+    ]);
+    $secondLine = Line::query()->create([
+        'uuid' => Str::uuid()->toString(), 'code' => 'L'.Str::random(6), 'name' => 'Bohicon - Parakou',
+        'type' => 'nationale', 'status' => 'active',
+    ]);
+    $secondTransferStop = Stop::query()->create([
+        'uuid' => Str::uuid()->toString(), 'line_id' => $secondLine->id, 'physical_stop_id' => $transfer->id,
+        'name' => 'Bohicon ligne 2', 'city' => 'Bohicon', 'country' => 'BJ', 'stop_order' => 1,
+        'km_from_origin' => 0, 'status' => 'active',
+    ]);
+    $secondDestinationStop = Stop::query()->create([
+        'uuid' => Str::uuid()->toString(), 'line_id' => $secondLine->id,
+        'physical_stop_id' => $fixture['destinationStop']->physical_stop_id,
+        'name' => 'Parakou ligne 2', 'city' => 'Parakou', 'country' => 'BJ', 'stop_order' => 2,
+        'km_from_origin' => 320, 'status' => 'active',
+    ]);
+
+    $firstDeparture = routingDeparture($fixture, now()->addDay()->toDateString(), DepartureStatus::Scheduled);
+    $firstDeparture->update(['stop_times' => [
+        ['stop_uuid' => $fixture['originStop']->uuid, 'departure_minutes' => 0, 'arrival_minutes' => null],
+        ['stop_uuid' => $firstTransferStop->uuid, 'departure_minutes' => null, 'arrival_minutes' => 180],
+    ]]);
+    $bus = Bus::query()->create([
+        'registration_number' => 'RT-'.Str::random(8), 'brand' => 'KORA', 'model' => 'Coach', 'seat_count' => 50, 'status' => 'active',
+    ]);
+    $conductor = User::factory()->create()->assignRole('conductor');
+    $secondDeparture = Departure::query()->create([
+        'line_id' => $secondLine->id, 'bus_id' => $bus->id, 'conductor_id' => $conductor->id,
+        'departure_date' => now()->addDay()->toDateString(), 'departure_time' => '14:00', 'status' => DepartureStatus::Scheduled,
+        'stop_times' => [
+            ['stop_uuid' => $secondTransferStop->uuid, 'departure_minutes' => 0, 'arrival_minutes' => null],
+            ['stop_uuid' => $secondDestinationStop->uuid, 'departure_minutes' => null, 'arrival_minutes' => 180],
+        ],
+    ]);
+
+    $response = $this->actingAs($fixture['ops'], 'web')->getJson(
+        '/parcels/data/routing/departures?origin_hub_uuid='.$fixture['origin']->uuid.'&destination_hub_uuid='.$fixture['destination']->uuid,
+    )->assertSuccessful()->assertJsonCount(1, 'data.itineraries')
+        ->assertJsonPath('data.itineraries.0.connections_count', 1)
+        ->assertJsonPath('data.itineraries.0.legs.0.departure_uuid', $firstDeparture->uuid)
+        ->assertJsonPath('data.itineraries.0.legs.1.departure_uuid', $secondDeparture->uuid)
+        ->assertJsonPath('data.itineraries.0.legs.0.destination_city', 'Bohicon')
+        ->assertJsonPath('data.itineraries.0.legs.1.origin_city', 'Bohicon');
+
+    expect($response->json('data.itineraries.0.transfer_wait_minutes.0'))->toBe(180)
+        ->and(ParcelHub::query()->whereRelation('stop', 'physical_stop_id', $transfer->id)->exists())->toBeFalse();
 });
 
 test('public route listing hides archived deposit locations', function (): void {
@@ -117,7 +186,7 @@ test('routing rejects an unsupported order of stops', function (): void {
     $fixture = routingHubPair();
     $this->actingAs($fixture['ops'], 'web')
         ->getJson('/parcels/data/routing/departures?origin_hub_uuid='.$fixture['destination']->uuid.'&destination_hub_uuid='.$fixture['origin']->uuid)
-        ->assertConflict();
+        ->assertSuccessful()->assertJsonCount(0, 'data.itineraries');
 });
 
 test('the versioned quote respects the country covered by the fiscal provider', function (): void {
@@ -259,4 +328,21 @@ test('counter quotes and weighing use the effective version', function (): void 
     expect($stored->deposit_hub_id)->toBe($fixture['origin']->id)
         ->and($stored->destination_hub_id)->toBe($fixture['destination']->id)
         ->and($stored->charges()->sole()->tariff_version_id)->toBe($version->id);
+});
+
+test('the counter deposit stays identified when no destinations are available', function (): void {
+    $fixture = routingHubPair();
+    $fixture['origin']->update(['enabled' => false]);
+    $counter = ParcelHub::query()->create([
+        'agency_id' => $fixture['originAgency']->id,
+        'stop_id' => $fixture['destinationStop']->id,
+        'enabled' => true,
+    ]);
+    $agent = User::factory()->create(['agency_id' => $fixture['originAgency']->id])->assignRole('agency_agent');
+
+    $this->actingAs($agent, 'web')
+        ->getJson('/parcels/data/configuration')
+        ->assertOk()
+        ->assertJsonPath('data.counter.hub_uuid', $counter->uuid)
+        ->assertJsonCount(0, 'data.routes');
 });

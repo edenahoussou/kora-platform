@@ -2,28 +2,37 @@
 
 namespace App\Modules\Parcels\Services;
 
+use App\Models\User;
+use App\Modules\Booking\Services\DepartureStopTimeResolver;
+use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
+use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelAssignment;
 use App\Modules\Parcels\Models\ParcelHub;
+use App\Modules\Parcels\Models\ParcelItinerary;
 use App\Modules\Parcels\Models\ParcelSouteBudget;
 use App\Modules\Settings\Settings\OperationsSettings;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Computes whether a parcel deposit location can reach a destination hub.
+ * Searches scheduled Bus departures for a time-feasible parcel journey.
  *
- * Structural reachability is a configuration-time invariant: both stops must
- * belong to the same line and the origin stop must precede the destination
- * stop in the line order. Operational availability is a separate, never
- * persisted calculation over scheduled departures inside the routing horizon.
+ * The public interface is parcel-specific. It uses the Bus network's physical
+ * stops and published stop times, while cargo capacity is evaluated per leg.
+ *
+ * @phpstan-type ParcelRouteLeg array{departure: Departure, origin_stop: Stop, destination_stop: Stop, departure_at: CarbonImmutable, arrival_at: CarbonImmutable|null, capacity_grams: int|null, reserved_grams: int, available_grams: int|null, capacity_status: string}
+ * @phpstan-type ParcelRouteCandidate array{uuid: string, legs: list<ParcelRouteLeg>, departure_at: CarbonImmutable, arrival_at: CarbonImmutable|null, connections_count: int, capacity_status: string, assignable: bool, transfer_wait_minutes: list<int>}
  */
 class ParcelRouting
 {
     public function __construct(
         private OperationsSettings $settings,
         private ParcelDepartureCapacity $departureCapacity,
+        private DepartureStopTimeResolver $stopTimes,
     ) {}
 
     public function horizonDays(): int
@@ -38,12 +47,9 @@ class ParcelRouting
 
     public function isStructurallyRoutable(ParcelHub $origin, ParcelHub $destination): bool
     {
-        $originStop = $origin->stop;
-        $destinationStop = $destination->stop;
-
-        return $originStop !== null && $destinationStop !== null
-            && $originStop->line_id === $destinationStop->line_id
-            && (int) $originStop->stop_order < (int) $destinationStop->stop_order;
+        return $origin->stop?->physical_stop_id !== null
+            && $destination->stop?->physical_stop_id !== null
+            && $origin->stop->physical_stop_id !== $destination->stop->physical_stop_id;
     }
 
     public function assertStructurallyRoutable(ParcelHub $origin, ParcelHub $destination): void
@@ -52,65 +58,137 @@ class ParcelRouting
         abort_unless($this->isStructurallyRoutable($origin, $destination), 409, __('parcels.route_no_line_both_stops'));
     }
 
+    /**
+     * A scheduled path is enough to accept an intake. Capacity is surfaced per
+     * leg and reserved later, after inspection and payment.
+     */
     public function assertOperationallyAvailable(ParcelHub $origin, ParcelHub $destination, int $grams = 0): void
     {
         $this->assertStructurallyRoutable($origin, $destination);
-        $availability = $this->availability($origin, $destination);
-        abort_if($availability->isEmpty(), 409, __('parcels.no_departure_in_horizon'));
+        abort_if($this->search($origin, $destination, $grams)->isEmpty(), 409, __('parcels.no_departure_in_horizon'));
+    }
 
-        $hasCapacity = $availability->contains(function (array $row) use ($grams): bool {
-            $capacity = $row['capacity_grams'];
+    /**
+     * @return Collection<int, array{
+     *     uuid: string,
+     *     legs: list<array{departure: Departure, origin_stop: Stop, destination_stop: Stop, departure_at: CarbonImmutable, arrival_at: CarbonImmutable|null, capacity_grams: int|null, reserved_grams: int, available_grams: int|null, capacity_status: string}>,
+     *     departure_at: CarbonImmutable,
+     *     arrival_at: CarbonImmutable|null,
+     *     connections_count: int,
+     *     capacity_status: string,
+     *     assignable: bool,
+     *     transfer_wait_minutes: list<int>
+     * }>
+     */
+    public function search(ParcelHub $origin, ParcelHub $destination, int $grams = 0, ?CarbonInterface $from = null): Collection
+    {
+        if (! $this->isStructurallyRoutable($origin, $destination)) {
+            return collect();
+        }
 
-            return $capacity === null || ((int) $capacity - (int) $row['reserved_grams']) >= $grams;
-        });
-        abort_unless($hasCapacity, 409, __('parcels.no_departure_capacity'));
+        $from = $from === null ? CarbonImmutable::now() : CarbonImmutable::instance($from);
+        $departures = $this->scheduledDepartures($from);
+        if ($departures->isEmpty()) {
+            return collect();
+        }
+
+        $capacity = $this->capacityForDepartures($departures)->keyBy(fn (array $row): int => $row['departure']->id);
+
+        return $this->searchInDepartures($origin, $destination, $grams, $from, $departures, $capacity);
     }
 
     /** @return Collection<int, Departure> */
     public function departures(ParcelHub $origin, ParcelHub $destination, ?CarbonInterface $from = null): Collection
     {
-        $originStop = $origin->stop;
-        $destinationStop = $destination->stop;
-
-        if ($originStop === null || $destinationStop === null) {
-            return collect();
-        }
-
-        $from ??= now();
-        $windowEnd = $from->copy()->addDays($this->horizonDays());
-
-        return $this->query($originStop->line_id, $from, $windowEnd)
-            ->filter(fn (Departure $departure): bool => $this->departureServes($departure, (int) $originStop->id, (int) $destinationStop->id, $from))
-            ->sortBy(fn (Departure $departure): int => $departure->scheduledDepartureAt()->getTimestamp())
+        return $this->search($origin, $destination, 0, $from)
+            ->flatMap(fn (array $itinerary): array => array_column($itinerary['legs'], 'departure'))
+            ->unique('id')
             ->values();
     }
 
     /**
      * @param  Collection<int, ParcelHub>  $hubs
-     * @return Collection<int, array{origin: ParcelHub, destination: ParcelHub}>
+     * @return Collection<int, array{origin: ParcelHub, destination: ParcelHub, itinerary: ParcelRouteCandidate}>
      */
     public function activeRoutes(Collection $hubs): Collection
     {
-        $hubs = $hubs->filter(fn (ParcelHub $hub): bool => $this->isActiveHub($hub) && $hub->stop !== null);
+        $hubs = $hubs->filter(fn (ParcelHub $hub): bool => $this->isActiveHub($hub) && $hub->stop?->physical_stop_id !== null)->values();
         if ($hubs->isEmpty()) {
             return collect();
         }
 
-        $from = now();
-        $departures = $this->query($hubs->pluck('stop.line_id')->unique()->all(), $from, $from->copy()->addDays($this->horizonDays()))
-            ->filter(fn (Departure $departure): bool => $departure->scheduledDepartureAt()->gte($from))
-            ->groupBy('line_id');
+        $from = CarbonImmutable::now();
+        $departures = $this->scheduledDepartures($from);
+        if ($departures->isEmpty()) {
+            return collect();
+        }
+        $capacity = $this->capacityForDepartures($departures)->keyBy(fn (array $row): int => $row['departure']->id);
 
-        return $hubs->flatMap(fn (ParcelHub $origin) => $hubs->filter(fn (ParcelHub $destination): bool => $this->isStructurallyRoutable($origin, $destination)
-            && ($departures->get($origin->stop->line_id) ?? collect())->contains(
-                fn (Departure $departure): bool => $this->departureServes($departure, $origin->stop_id, $destination->stop_id, $from)
-            )
-        )->map(fn (ParcelHub $destination): array => ['origin' => $origin, 'destination' => $destination])->values())->values();
+        /** @var Collection<int, array{origin: ParcelHub, destination: ParcelHub, itinerary: ParcelRouteCandidate}> $routes */
+        $routes = collect();
+        foreach ($hubs as $origin) {
+            foreach ($hubs as $destination) {
+                if ($destination->id === $origin->id || ! $this->isStructurallyRoutable($origin, $destination)) {
+                    continue;
+                }
+
+                foreach ($this->searchInDepartures($origin, $destination, 0, $from, $departures, $capacity) as $itinerary) {
+                    $routes->push(['origin' => $origin, 'destination' => $destination, 'itinerary' => $itinerary]);
+                }
+            }
+        }
+
+        return $routes->unique(fn (array $route): string => $route['origin']->id.':'.$route['destination']->id)->values();
     }
 
     /**
-     * @return Collection<int, array{departure: Departure, budget: ParcelSouteBudget|null, capacity_grams: int|null, reserved_grams: int}>
+     * Persist a proposed path against a newly created parcel. Older revisions
+     * remain available for audit.
+     *
+     * @param  list<string>|null  $departureUuids
      */
+    public function recordProposal(Parcel $parcel, ParcelHub $origin, ParcelHub $destination, int $grams, ?User $actor, ?array $departureUuids = null): ParcelItinerary
+    {
+        $candidates = $this->search($origin, $destination, $grams);
+        $selected = $departureUuids === null
+            ? $candidates->first()
+            : $candidates->first(fn (array $candidate): bool => array_map(
+                fn (array $leg): string => $leg['departure']->uuid,
+                $candidate['legs'],
+            ) === $departureUuids);
+
+        if ($selected === null) {
+            throw ValidationException::withMessages([
+                'itinerary_departure_uuids' => 'Le parcours sélectionné n’est plus disponible. Actualisez les itinéraires et réessayez.',
+            ]);
+        }
+
+        $revision = ((int) $parcel->itineraries()->max('revision')) + 1;
+        $itinerary = $parcel->itineraries()->create([
+            'revision' => $revision,
+            'status' => 'proposed',
+            'created_by' => $actor?->id,
+        ]);
+
+        foreach ($selected['legs'] as $index => $leg) {
+            $itinerary->legs()->create([
+                'leg_order' => $index + 1,
+                'departure_id' => $leg['departure']->id,
+                'origin_stop_id' => $leg['origin_stop']->id,
+                'destination_stop_id' => $leg['destination_stop']->id,
+                'planned_departure_at' => $leg['departure_at'],
+                'planned_arrival_at' => $leg['arrival_at'],
+                'capacity_grams' => $leg['capacity_grams'],
+                'reserved_grams' => $leg['reserved_grams'],
+                'available_grams' => $leg['available_grams'],
+                'capacity_status' => $leg['capacity_status'],
+            ]);
+        }
+
+        return $itinerary->load('legs.departure.line', 'legs.originStop.physicalStop', 'legs.destinationStop.physicalStop');
+    }
+
+    /** @return Collection<int, array{departure: Departure, budget: ParcelSouteBudget|null, capacity_grams: int|null, reserved_grams: int}> */
     public function availability(ParcelHub $origin, ParcelHub $destination, ?CarbonInterface $from = null): Collection
     {
         return $this->capacityForDepartures($this->departures($origin, $destination, $from));
@@ -140,12 +218,201 @@ class ParcelRouting
 
     /**
      * @param  Collection<int, Departure>  $departures
+     * @param  Collection<int, array{departure: Departure, budget: ParcelSouteBudget|null, capacity_grams: int|null, reserved_grams: int}>  $capacity
+     * @return Collection<int, ParcelRouteCandidate>
+     */
+    private function searchInDepartures(
+        ParcelHub $origin,
+        ParcelHub $destination,
+        int $grams,
+        CarbonImmutable $from,
+        Collection $departures,
+        Collection $capacity,
+    ): Collection {
+        $paths = [];
+        $originPhysicalId = (int) $origin->stop->physical_stop_id;
+        $destinationPhysicalId = (int) $destination->stop->physical_stop_id;
+        $this->explore($originPhysicalId, $destinationPhysicalId, $from, null, [], [], [], [], $grams, $departures, $capacity, $paths);
+
+        return collect($paths)->sort(function (array $left, array $right): int {
+            $ready = ($right['assignable'] <=> $left['assignable']);
+            if ($ready !== 0) {
+                return $ready;
+            }
+
+            $arrival = match (true) {
+                $left['arrival_at'] === null && $right['arrival_at'] === null => 0,
+                $left['arrival_at'] === null => 1,
+                $right['arrival_at'] === null => -1,
+                default => $left['arrival_at']->getTimestamp() <=> $right['arrival_at']->getTimestamp(),
+            };
+            if ($arrival !== 0) {
+                return $arrival;
+            }
+
+            $legs = count($left['legs']) <=> count($right['legs']);
+
+            return $legs !== 0 ? $legs : ($left['departure_at']->getTimestamp() <=> $right['departure_at']->getTimestamp());
+        })->values();
+    }
+
+    /**
+     * @param  list<array{departure: Departure, origin_stop: Stop, destination_stop: Stop, departure_at: CarbonImmutable, arrival_at: CarbonImmutable|null, capacity_grams: int|null, reserved_grams: int, available_grams: int|null, capacity_status: string}>  $legs
+     * @param  array<int, true>  $visitedPhysicalIds
+     * @param  list<int>  $usedLineIds
+     * @param  list<int>  $waits
+     * @param  Collection<int, Departure>  $departures
+     * @param  Collection<int, array{departure: Departure, budget: ParcelSouteBudget|null, capacity_grams: int|null, reserved_grams: int}>  $capacity
+     * @param  list<ParcelRouteCandidate>  $results
+     */
+    private function explore(
+        int $currentPhysicalId,
+        int $destinationPhysicalId,
+        CarbonImmutable $earliest,
+        ?CarbonImmutable $latest,
+        array $legs,
+        array $visitedPhysicalIds,
+        array $usedLineIds,
+        array $waits,
+        int $grams,
+        Collection $departures,
+        Collection $capacity,
+        array &$results,
+    ): void {
+        if (count($legs) >= max(1, (int) $this->settings->parcelRoutingMaxLegs) || count($results) >= 100) {
+            return;
+        }
+
+        $visitedPhysicalIds[$currentPhysicalId] = true;
+        foreach ($departures as $departure) {
+            if (in_array($departure->line_id, $usedLineIds, true)) {
+                continue;
+            }
+
+            $stops = $departure->tripStops()->values();
+            $fromIndex = $stops->search(fn (Stop $stop): bool => (int) $stop->physical_stop_id === $currentPhysicalId);
+            if ($fromIndex === false) {
+                continue;
+            }
+
+            $originStop = $stops->get($fromIndex);
+            if (! $originStop instanceof Stop) {
+                continue;
+            }
+            $departureAt = $this->stopTimes->departureAt($departure, $originStop);
+            if ($departureAt === null || $departureAt->lt($earliest) || ($latest !== null && $departureAt->gt($latest))) {
+                continue;
+            }
+            $previousArrivalAt = $legs === [] ? null : $legs[array_key_last($legs)]['arrival_at'];
+            if ($legs !== [] && $previousArrivalAt === null) {
+                continue;
+            }
+            $legWaits = $legs === [] ? $waits : [...$waits, max(
+                0,
+                (int) (($departureAt->getTimestamp() - $previousArrivalAt->getTimestamp()) / 60),
+            )];
+
+            foreach ($stops->slice($fromIndex + 1)->values() as $destinationStop) {
+                $physicalId = (int) $destinationStop->physical_stop_id;
+                if (isset($visitedPhysicalIds[$physicalId])) {
+                    continue;
+                }
+                $arrivalAt = $this->stopTimes->arrivalAt($departure, $destinationStop);
+                if (($arrivalAt === null && $physicalId !== $destinationPhysicalId)
+                    || ($arrivalAt !== null && $arrivalAt->lte($departureAt))) {
+                    continue;
+                }
+
+                $capacityRow = $capacity->get($departure->id);
+                $capacityGrams = $capacityRow['capacity_grams'] ?? null;
+                $reservedGrams = (int) ($capacityRow['reserved_grams'] ?? 0);
+                $availableGrams = $capacityGrams === null ? null : max(0, (int) $capacityGrams - $reservedGrams);
+                $capacityStatus = $availableGrams === null
+                    ? 'unknown'
+                    : ($availableGrams >= $grams ? 'available' : 'insufficient');
+                $leg = [
+                    'departure' => $departure,
+                    'origin_stop' => $originStop,
+                    'destination_stop' => $destinationStop,
+                    'departure_at' => $departureAt,
+                    'arrival_at' => $arrivalAt,
+                    'capacity_grams' => $capacityGrams,
+                    'reserved_grams' => $reservedGrams,
+                    'available_grams' => $availableGrams,
+                    'capacity_status' => $capacityStatus,
+                ];
+                $nextLegs = [...$legs, $leg];
+
+                if ($physicalId === $destinationPhysicalId) {
+                    $statuses = array_column($nextLegs, 'capacity_status');
+                    $assignable = ! in_array('unknown', $statuses, true) && ! in_array('insufficient', $statuses, true);
+                    $results[] = [
+                        'uuid' => hash('sha256', implode(':', array_map(fn (array $item): string => $item['departure']->uuid, $nextLegs))),
+                        'legs' => $nextLegs,
+                        'departure_at' => $nextLegs[0]['departure_at'],
+                        'arrival_at' => $arrivalAt,
+                        'connections_count' => count($nextLegs) - 1,
+                        'capacity_status' => $assignable ? 'available' : (in_array('unknown', $statuses, true) ? 'unknown' : 'insufficient'),
+                        'assignable' => $assignable,
+                        'transfer_wait_minutes' => $legWaits,
+                    ];
+
+                    continue;
+                }
+
+                if (count($nextLegs) >= max(1, (int) $this->settings->parcelRoutingMaxLegs)) {
+                    continue;
+                }
+
+                $margin = max(0, (int) $this->settings->parcelRoutingConnectionMarginMinutes);
+                $maxWait = max(0, (int) $this->settings->parcelRoutingMaxWaitHours);
+                $nextEarliest = $arrivalAt->addMinutes($margin);
+                $nextLatest = $arrivalAt->addHours($maxWait);
+                if ($nextEarliest->gt($nextLatest)) {
+                    continue;
+                }
+                $this->explore(
+                    $physicalId,
+                    $destinationPhysicalId,
+                    $nextEarliest,
+                    $nextLatest,
+                    $nextLegs,
+                    $visitedPhysicalIds,
+                    [...$usedLineIds, $departure->line_id],
+                    $legWaits,
+                    $grams,
+                    $departures,
+                    $capacity,
+                    $results,
+                );
+            }
+        }
+    }
+
+    /** @return Collection<int, Departure> */
+    private function scheduledDepartures(CarbonImmutable $from): Collection
+    {
+        $until = $from->copy()->addDays($this->horizonDays());
+
+        return Departure::query()
+            ->whereIn('status', [DepartureStatus::Scheduled, DepartureStatus::Boarding])
+            ->whereDate('departure_date', '>=', $from->toDateString())
+            ->whereDate('departure_date', '<=', $until->toDateString())
+            ->whereHas('line', fn ($query) => $query->where('status', 'active'))
+            ->with(['line.stops.physicalStop', 'bus'])
+            ->get()
+            ->filter(fn (Departure $departure): bool => $departure->scheduledDepartureAt()->lte($until)
+                && $departure->tripStops()->isNotEmpty())
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, Departure>  $departures
      * @return Collection<int, array{departure: Departure, budget: ParcelSouteBudget|null, capacity_grams: int|null, reserved_grams: int}>
      */
     private function capacityForDepartures(Collection $departures): Collection
     {
         $departureIds = $departures->pluck('id')->all();
-
         if ($departureIds === []) {
             return collect();
         }
@@ -171,31 +438,5 @@ class ParcelRouting
                 'reserved_grams' => (int) ($reserved[$departure->id] ?? 0),
             ];
         });
-    }
-
-    /**
-     * @param  int|array<int, int>  $lineIds
-     * @return Collection<int, Departure>
-     */
-    private function query(int|array $lineIds, CarbonInterface $from, CarbonInterface $until): Collection
-    {
-        return Departure::query()
-            ->whereIn('line_id', (array) $lineIds)
-            ->where('status', DepartureStatus::Scheduled)
-            ->whereDate('departure_date', '>=', $from->toDateString())
-            ->whereDate('departure_date', '<=', $until->toDateString())
-            ->with(['line.stops'])
-            ->get();
-    }
-
-    private function departureServes(Departure $departure, int $originStopId, int $destinationStopId, CarbonInterface $from): bool
-    {
-        $tripStopIds = $departure->tripStops()->pluck('id');
-        $originIndex = $tripStopIds->search($originStopId, true);
-        $destinationIndex = $tripStopIds->search($destinationStopId, true);
-
-        return $originIndex !== false && $destinationIndex !== false
-            && $originIndex < $destinationIndex
-            && $departure->scheduledDepartureAt()->greaterThanOrEqualTo($from);
     }
 }

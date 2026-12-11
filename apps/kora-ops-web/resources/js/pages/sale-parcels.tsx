@@ -29,7 +29,6 @@ import {
     quoteToBreakdown,
 } from '@/components/sale-parcels/api';
 import type {
-    ApiDeparture,
     ParcelConfiguration,
     ParcelPaymentOptions,
 } from '@/components/sale-parcels/api';
@@ -174,22 +173,17 @@ export default function SaleParcelsPage() {
                     return;
                 }
 
-                const hubFromCounter =
-                    config.hubs.find(
-                        (hub) =>
-                            hub.uuid === config.counter.hub_uuid &&
-                            hub.deposit_allowed,
-                    ) ??
-                    config.hubs.find(
-                        (hub) =>
-                            hub.deposit_allowed &&
-                            hub.agency_uuid === config.counter.agency_uuid,
-                    ) ??
-                    config.hubs.find((hub) => hub.deposit_allowed);
+                const hubFromCounter = config.hubs.find(
+                    (hub) =>
+                        hub.uuid === config.counter.hub_uuid &&
+                        hub.deposit_allowed,
+                );
 
                 if (!hubFromCounter) {
                     setFlowError(
-                        'Aucun guichet Colis actif n’est rattaché à votre agence.',
+                        config.counter.ambiguous
+                            ? 'Plusieurs lieux de dépôt sont actifs pour votre guichet. Contactez l’administration pour vérifier le rattachement.'
+                            : 'Aucun lieu de dépôt Colis actif n’est rattaché à votre guichet.',
                     );
 
                     return;
@@ -338,12 +332,10 @@ export default function SaleParcelsPage() {
 
             try {
                 const departures = await fetchRouting(originHub.uuid, hub.uuid);
-                const mapped = departures.map(
-                    (departure: ApiDeparture, index: number) => ({
-                        ...departureToItinerary(departure, hub.uuid),
-                        isNextDeparture: index === 0,
-                    }),
-                );
+                const mapped = departures.map((departure, index: number) => ({
+                    ...departureToItinerary(departure, hub.uuid),
+                    isNextDeparture: index === 0,
+                }));
                 const today = mapped.filter(
                     (itinerary) => itinerary.dayOffset === 0,
                 );
@@ -439,6 +431,9 @@ export default function SaleParcelsPage() {
                         `${draft.nature} — ${draft.weightKg} kg`,
                     declared_value: Math.round(draft.declaredValueFcfa),
                     goods_category: draft.goodsCategory || null,
+                    itinerary_departure_uuids:
+                        draft.selectedItinerary?.legs.map((leg) => leg.uuid) ??
+                        [],
                     idempotency_key: crypto.randomUUID(),
                 });
                 intakeRef.current = {
@@ -455,6 +450,7 @@ export default function SaleParcelsPage() {
                 intakeRef.current.parcelUuid,
                 weightGrams,
             );
+
             if (inspected.quote?.components) {
                 setQuote(
                     quoteToBreakdown({
@@ -642,7 +638,7 @@ export default function SaleParcelsPage() {
                     <p className="mt-2 leading-relaxed text-foreground">
                         {flowError}
                     </p>
-                    <Link href="/sale/parcels" className="btn btn-ghost mt-4">
+                    <Link href="/record/parcel" className="btn btn-ghost mt-4">
                         <ArrowLeft className="size-4" /> Retour à la liste
                     </Link>
                 </div>
@@ -671,7 +667,7 @@ export default function SaleParcelsPage() {
                         action={
                             <div className="flex flex-wrap items-center gap-2">
                                 <Link
-                                    href="/sale/parcels"
+                                    href="/record/parcel"
                                     className="btn btn-ghost btn-sm"
                                 >
                                     <ArrowLeft className="size-3.5 text-gold" />
@@ -791,8 +787,8 @@ export default function SaleParcelsPage() {
                             <Link
                                 href={
                                     lookupQuery.trim() === ''
-                                        ? '/sale/parcels'
-                                        : `/sale/parcels?reference=${encodeURIComponent(
+                                        ? '/record/parcel'
+                                        : `/record/parcel?reference=${encodeURIComponent(
                                               lookupQuery.trim().toUpperCase(),
                                           )}`
                                 }
@@ -905,7 +901,7 @@ export default function SaleParcelsPage() {
 SaleParcelsPage.layout = {
     breadcrumbs: [
         { title: 'Vente', href: '/sale' },
-        { title: 'Colis', href: '/sale/parcels' },
-        { title: 'Enregistrer un colis', href: '/sale/parcels/new' },
+        { title: 'Colis', href: '/record/parcel' },
+        { title: 'Enregistrer un colis', href: '/record/parcel/new' },
     ] as BreadcrumbItem[],
 };

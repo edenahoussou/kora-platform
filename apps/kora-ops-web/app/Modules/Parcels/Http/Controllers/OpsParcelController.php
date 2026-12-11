@@ -115,7 +115,7 @@ class OpsParcelController extends Controller
      */
     public function show(Request $request, Parcel $parcel): ParcelResource
     {
-        return new ParcelResource($this->access->operations($request->user())->with(ParcelResource::relations())->findOrFail($parcel->id));
+        return new ParcelResource($this->access->operations($request->user())->with(ParcelResource::detailRelations())->findOrFail($parcel->id));
     }
 
     /**
@@ -339,7 +339,7 @@ class OpsParcelController extends Controller
     }
 
     /**
-     * Affecter le colis à un départ Bus direct.
+     * Confirmer l’itinéraire Colis choisi, avec réservation atomique des tronçons.
      *
      * @authenticated
      *
@@ -349,9 +349,9 @@ class OpsParcelController extends Controller
      */
     public function assign(ParcelOperationRequest $request, Parcel $parcel): ParcelResource
     {
-        $departure = Departure::query()->where('uuid', $request->validated('departure_uuid'))->firstOrFail();
+        $departureUuids = $request->validated('departure_uuids') ?? [$request->validated('departure_uuid')];
 
-        return new ParcelResource($this->transport->assign($parcel, $departure, $request->user()));
+        return new ParcelResource($this->transport->assign($parcel, $departureUuids, $request->user()));
     }
 
     /**

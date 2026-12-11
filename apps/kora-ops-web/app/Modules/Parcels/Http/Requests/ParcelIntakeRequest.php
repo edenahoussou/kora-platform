@@ -115,6 +115,8 @@ class ParcelIntakeRequest extends FormRequest
                 'goods_category' => ['nullable', 'string', Rule::exists('parcel_goods_categories', 'code')->where('active', true)],
                 'is_out_of_gauge' => ['nullable', 'boolean'],
                 'out_of_gauge_item' => ['required_if:is_out_of_gauge,1,true', 'nullable', 'string', 'min:2', 'max:80'],
+                'itinerary_departure_uuids' => ['sometimes', 'array', 'min:1', 'max:10'],
+                'itinerary_departure_uuids.*' => ['required', 'uuid', 'distinct', 'exists:departures,uuid'],
             ],
             'inspect' => [
                 'approve_tariff' => ['sometimes', 'boolean'],

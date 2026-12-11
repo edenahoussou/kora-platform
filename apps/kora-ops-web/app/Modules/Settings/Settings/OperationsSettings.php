@@ -117,6 +117,12 @@ final class OperationsSettings extends Settings
 
     public int $parcelRoutingHorizonDays = 30;
 
+    public int $parcelRoutingMaxLegs = 3;
+
+    public int $parcelRoutingConnectionMarginMinutes = 45;
+
+    public int $parcelRoutingMaxWaitHours = 12;
+
     public bool $parcelIdentityOverrideEnabled = true;
 
     public bool $parcelWalletCashEnabled = false;

@@ -111,6 +111,14 @@ class ParcelIntake
 
             $this->reference->assign($parcel);
             $parcel->record('preregistered', $actor, $depositHub, channel: $counter ? 'ops' : 'customer');
+            $this->routing->recordProposal(
+                $parcel,
+                $depositHub,
+                $destinationHub,
+                (int) $input['weight_grams'],
+                $actor,
+                isset($input['itinerary_departure_uuids']) ? array_values($input['itinerary_departure_uuids']) : null,
+            );
 
             return $parcel;
         });

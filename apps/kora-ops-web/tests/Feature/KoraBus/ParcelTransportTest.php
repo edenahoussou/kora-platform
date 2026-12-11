@@ -62,7 +62,7 @@ function parcelScenario(): array
     ]);
     $departure = Departure::query()->create([
         'line_id' => $line->id, 'bus_id' => Bus::query()->create(['registration_number' => 'COLIS-'.Str::random(8), 'brand' => 'KORA', 'model' => 'Coach', 'seat_count' => 50, 'status' => 'active'])->id, 'conductor_id' => $conductor->id,
-        'departure_date' => now()->toDateString(), 'departure_time' => '12:00', 'status' => DepartureStatus::Boarding,
+        'departure_date' => now()->toDateString(), 'departure_time' => '12:00', 'estimated_arrival_at' => now()->setTime(12, 0)->addHours(6), 'status' => DepartureStatus::Boarding,
     ]);
     Departure::query()->create([
         'line_id' => $line->id, 'bus_id' => Bus::query()->create(['registration_number' => 'INTAKE-'.Str::random(8), 'brand' => 'KORA', 'model' => 'Coach', 'seat_count' => 50, 'status' => 'active'])->id, 'conductor_id' => $conductor->id,
@@ -236,8 +236,11 @@ it('releases unloaded cargo on departure cancellation and opens a single overdue
 
     $reverse = Departure::query()->create([
         'line_id' => $departure->line_id, 'bus_id' => $departure->bus_id, 'conductor_id' => $conductor->id,
-        'departure_date' => now()->toDateString(), 'departure_time' => '14:00', 'status' => DepartureStatus::Boarding,
-        'stop_times' => [['stop_uuid' => $destinationStop->uuid], ['stop_uuid' => $originStop->uuid]],
+        'departure_date' => now()->toDateString(), 'departure_time' => '14:00', 'estimated_arrival_at' => now()->setTime(14, 0)->addHours(6), 'status' => DepartureStatus::Boarding,
+        'stop_times' => [
+            ['stop_uuid' => $destinationStop->uuid, 'departure_minutes' => 0],
+            ['stop_uuid' => $originStop->uuid, 'arrival_minutes' => 360],
+        ],
     ]);
     $this->actingAs($ops, 'web')->putJson('/parcels/data/departures/'.$reverse->uuid.'/capacity', [
         'authorized_weight_grams' => 8_000_000,

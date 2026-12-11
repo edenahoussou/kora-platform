@@ -64,8 +64,8 @@ function opsTrackingFixture(): array
         'departure_time' => '08:00',
         'status' => DepartureStatus::Scheduled,
         'stop_times' => [
-            ['stop_uuid' => $originStop->uuid],
-            ['stop_uuid' => $destinationStop->uuid],
+            ['stop_uuid' => $originStop->uuid, 'departure_minutes' => 0, 'arrival_minutes' => null],
+            ['stop_uuid' => $destinationStop->uuid, 'departure_minutes' => null, 'arrival_minutes' => 240],
         ],
     ]);
 

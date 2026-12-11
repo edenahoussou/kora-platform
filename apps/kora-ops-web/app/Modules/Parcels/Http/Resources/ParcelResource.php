@@ -36,6 +36,7 @@ class ParcelResource extends JsonResource
         $canIntake = $user?->can('parcels.intake') === true;
         $canAssign = $user?->can('parcels.assign') === true;
         $canNetwork = $user?->can('parcels.network') === true;
+        $canViewItineraryOperations = $user !== null && ($user->can('parcels.view') || $canAssign || $canNetwork);
         $canManifest = $user?->can('parcels.manifest') === true;
         $userAgencyId = $user?->agency_id;
         $settings = app(OperationsSettings::class);
@@ -70,7 +71,28 @@ class ParcelResource extends JsonResource
         $timelineEvents = $events
             ->filter(fn (ParcelEvent $event): bool => ParcelEventKind::isPublic($event->kind))
             ->values();
-        $lastSeenEvent = $events->filter(fn (ParcelEvent $event): bool => $event->hub?->stop?->city !== null)->last();
+        $itineraries = $canViewItineraryOperations && $parcel->relationLoaded('itineraries')
+            ? $parcel->itineraries->map(fn ($itinerary): array => [
+                'uuid' => $itinerary->uuid,
+                'revision' => $itinerary->revision,
+                'status' => $itinerary->status,
+                'confirmed_at' => $itinerary->confirmed_at?->toIso8601String(),
+                'legs' => $itinerary->legs->map(fn ($leg): array => [
+                    'uuid' => $leg->uuid,
+                    'order' => $leg->leg_order,
+                    'departure_uuid' => $leg->departure?->uuid,
+                    'line_code' => $leg->departure?->line?->code,
+                    'origin_stop' => $leg->originStop?->name,
+                    'origin_city' => $leg->originStop?->city,
+                    'destination_stop' => $leg->destinationStop?->name,
+                    'destination_city' => $leg->destinationStop?->city,
+                    'departure_at' => $leg->planned_departure_at?->toIso8601String(),
+                    'arrival_at' => $leg->planned_arrival_at?->toIso8601String(),
+                    'capacity_status' => $leg->capacity_status,
+                ])->values(),
+            ])->values()
+            : collect();
+        $lastSeenEvent = $events->filter(fn (ParcelEvent $event): bool => ($event->physical_stop_id !== null ? $event->physicalStop->city : $event->hub?->stop?->city) !== null)->last();
 
         return [
             'uuid' => $parcel->uuid,
@@ -142,6 +164,8 @@ class ParcelResource extends JsonResource
             'origin_hub_uuid' => $parcel->depositHub?->uuid,
             'destination_hub_uuid' => $parcel->destinationHub?->uuid,
             'custody_hub_uuid' => $parcel->custodyHub?->uuid,
+            'custody_physical_stop' => $parcel->custodyPhysicalStop?->name,
+            'itineraries' => $itineraries,
             'deposit_hub_uuid' => $parcel->depositHub?->uuid,
             'deposit_hub' => $parcel->depositHub === null ? null : [
                 'uuid' => $parcel->depositHub->uuid,
@@ -183,8 +207,17 @@ class ParcelResource extends JsonResource
             'expires_at' => $parcel->expires_at->toIso8601String(),
             'updated_at' => $parcel->updated_at?->toIso8601String(),
             'departure_uuid' => $departure?->uuid,
+            'assigned_departures' => $canViewItineraryOperations ? $parcel->assignments
+                ->filter(fn ($assigned): bool => $assigned->released_at === null)
+                ->sortBy(fn ($assigned): int => $assigned->itinerary_leg_id !== null ? $assigned->itineraryLeg->leg_order : $assigned->id)
+                ->map(fn ($assigned): array => [
+                    'departure_uuid' => $assigned->departure?->uuid,
+                    'line_code' => $assigned->departure?->line?->code,
+                    'origin_city' => $assigned->originStop?->city,
+                    'destination_city' => $assigned->destinationStop?->city,
+                ])->values() : [],
             'line_name' => $departure?->line?->name,
-            'last_seen_city' => $lastSeenEvent?->hub?->stop?->city,
+            'last_seen_city' => $lastSeenEvent === null ? null : ($lastSeenEvent->physical_stop_id !== null ? $lastSeenEvent->physicalStop->city : $lastSeenEvent->hub?->stop?->city),
             'eta' => $assignment?->unloaded_at?->toIso8601String()
                 ?? $departure?->estimated_arrival_at?->copy()->addMinutes($departure->delay_minutes)->toIso8601String(),
             'tracking_updated_at' => $departure?->latestTrackingSession?->last_position_at?->toIso8601String(),
@@ -214,7 +247,7 @@ class ParcelResource extends JsonResource
                 ? $timelineEvents->map(fn (ParcelEvent $event): array => [
                     'kind' => $event->kind,
                     'observed_at' => $event->observed_at->toIso8601String(),
-                    'city' => $event->hub?->stop?->city,
+                    'city' => $event->physical_stop_id !== null ? $event->physicalStop->city : $event->hub?->stop?->city,
                 ])->all()
                 : [],
         ];
@@ -257,12 +290,12 @@ class ParcelResource extends JsonResource
      */
     public static function detailRelations(): array
     {
-        return [...self::relations(), 'events.hub.stop', 'charges.payments'];
+        return [...self::relations(), 'events.hub.stop', 'events.physicalStop', 'charges.payments', 'itineraries.legs.departure.line', 'itineraries.legs.originStop', 'itineraries.legs.destinationStop'];
     }
 
     /** @return list<string> */
     public static function relations(): array
     {
-        return ['depositHub.stop', 'destinationHub.stop', 'custodyHub.stop', 'depositHub.stop', 'depositHub.koraPoint', 'destinationHub.koraPoint', 'inspectionHub.stop', 'sellingAgency', 'charges.tariffVersion', 'assignments.departure.line', 'assignments.departure.latestTrackingSession', 'incidents', 'latestCustodyEvent.actor', 'latestCustodyEvent.hub.stop'];
+        return ['depositHub.stop', 'destinationHub.stop', 'custodyHub.stop', 'custodyPhysicalStop', 'depositHub.stop', 'depositHub.koraPoint', 'destinationHub.koraPoint', 'inspectionHub.stop', 'sellingAgency', 'charges.tariffVersion', 'assignments.departure.line', 'assignments.departure.latestTrackingSession', 'assignments.originStop', 'assignments.destinationStop', 'assignments.itineraryLeg', 'incidents', 'latestCustodyEvent.actor', 'latestCustodyEvent.hub.stop'];
     }
 }

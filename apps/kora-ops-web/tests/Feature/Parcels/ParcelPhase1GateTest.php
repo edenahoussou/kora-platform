@@ -271,8 +271,11 @@ it('runs the complete direct-deposit lifecycle with audits and public status', f
     $available = $availableTracking->json('data');
     expect(array_keys($available))->toBe([
         'reference', 'status', 'origin', 'destination', 'weight_grams',
-        'withdraw_by', 'eta', 'last_event_at', 'timeline',
+        'withdraw_by', 'eta', 'planned_route', 'last_event_at', 'timeline',
     ]);
+    expect($available['planned_route'])->toHaveCount(1)
+        ->and($available['planned_route'][0]['origin'])->toBe('Cotonou')
+        ->and($available['planned_route'][0]['destination'])->toBe('Parakou');
     foreach ($available['timeline'] as $event) {
         expect(array_keys($event))->toBe(['kind', 'observed_at', 'city']);
     }

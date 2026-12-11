@@ -2,6 +2,7 @@
 
 namespace App\Modules\Parcels\Services;
 
+use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\Parcels\Data\ParcelEventKind;
@@ -28,9 +29,13 @@ class ParcelTrackingMap
             'depositHub.stop',
             'destinationHub.stop',
             'events.hub.stop',
+            'events.physicalStop',
             'assignments.departure.bus',
             'assignments.departure.line.stops',
             'assignments.departure.latestTrackingSession',
+            'itineraries.legs.departure.line',
+            'itineraries.legs.originStop',
+            'itineraries.legs.destinationStop',
             'incidents',
         ]);
 
@@ -43,6 +48,7 @@ class ParcelTrackingMap
         $planned = $this->stopPoints($stops);
         $eventPoints = $this->eventPoints($events);
         $vehicle = $this->vehiclePayload($departure);
+        $activeItinerary = $parcel->itineraries->first(fn ($itinerary): bool => in_array($itinerary->status, ['proposed', 'confirmed', 'needs_replan'], true));
         $current = $this->currentPoint($vehicle, $eventPoints);
         $eventProgress = $this->eventProgress($stops, $events, (string) $parcel->status);
         [$traveled, $progress] = $this->traveledPoints($planned, $eventPoints, $current, $eventProgress);
@@ -58,14 +64,23 @@ class ParcelTrackingMap
             'last_event_at' => $events->last()?->observed_at?->toIso8601String(),
             'incident_open' => $parcel->incidents->contains(fn ($incident): bool => $incident->resolved_at === null),
             'planned' => $planned,
+            'planned_itinerary_status' => $activeItinerary?->status,
+            'planned_itinerary' => $activeItinerary?->legs->map(fn ($leg): array => [
+                'line' => $leg->departure?->line?->code,
+                'origin' => $leg->originStop?->city,
+                'destination' => $leg->destinationStop?->city,
+                'departure_at' => $leg->planned_departure_at->toIso8601String(),
+                'arrival_at' => $leg->planned_arrival_at?->toIso8601String(),
+                'capacity_status' => $leg->capacity_status,
+            ])->values(),
             'traveled' => $traveled,
             'current' => $current,
             'progress_ratio' => $progress,
             'events' => $events->map(fn (ParcelEvent $event): array => [
                 'kind' => $event->kind,
                 'observed_at' => $event->observed_at->toIso8601String(),
-                'city' => $event->hub?->stop?->city,
-                'hub_name' => $event->hub?->stop?->name,
+                'city' => $event->physical_stop_id !== null ? $event->physicalStop->city : $event->hub?->stop?->city,
+                'hub_name' => $event->physical_stop_id !== null ? $event->physicalStop->name : $event->hub?->stop?->name,
                 'public' => ParcelEventKind::isPublic($event->kind),
             ])->all(),
             'vehicle' => $vehicle,
@@ -164,7 +179,7 @@ class ParcelTrackingMap
         $seen = [];
 
         foreach ($events as $event) {
-            $point = $this->stopPoint($event->hub?->stop, 'event', $event->kind, $event->observed_at);
+            $point = $this->stopPoint($event->physicalStop ?? $event->hub?->stop, 'event', $event->kind, $event->observed_at);
 
             if ($point === null) {
                 continue;
@@ -188,7 +203,7 @@ class ParcelTrackingMap
     }
 
     /** @return array<string, mixed>|null */
-    private function stopPoint(?Stop $stop, string $role, ?string $kind = null, ?CarbonInterface $observedAt = null): ?array
+    private function stopPoint(Stop|PhysicalStop|null $stop, string $role, ?string $kind = null, ?CarbonInterface $observedAt = null): ?array
     {
         if ($stop === null) {
             return null;
@@ -232,18 +247,20 @@ class ParcelTrackingMap
         $maxIndex = 0;
 
         foreach ($events as $event) {
-            $hubStop = $event->hub?->stop;
-
-            if ($hubStop === null) {
+            $eventStopId = $event->physical_stop_id ?? $event->hub?->stop?->physical_stop_id;
+            if ($eventStopId === null) {
                 continue;
             }
 
-            $index = $stops->search(fn (Stop $stop): bool => $stop->id === $hubStop->id);
+            $index = $stops->search(fn (Stop $stop): bool => $stop->physical_stop_id === $eventStopId);
 
             if ($index === false) {
-                $index = $stops->search(
-                    fn (Stop $stop): bool => mb_strtolower((string) $stop->city) === mb_strtolower((string) $hubStop->city),
-                );
+                $eventCity = $event->physical_stop_id !== null ? $event->physicalStop->city : $event->hub?->stop?->city;
+                if ($eventCity !== null) {
+                    $index = $stops->search(
+                        fn (Stop $stop): bool => mb_strtolower((string) $stop->city) === mb_strtolower($eventCity),
+                    );
+                }
             }
 
             if ($index !== false) {
