@@ -3137,6 +3137,7 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
                 onOpenChange={(open) => {
                     if (!deletingDraft) {
                         setDeleteDraftOpen(open);
+
                         if (!open) {
                             setDeleteDraftError(null);
                         }

@@ -1,4 +1,4 @@
-import { Head, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import {
     Archive,
     ArrowRight,
@@ -14,7 +14,6 @@ import {
     RefreshCw,
     Store,
     Truck,
-    Wallet,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -47,6 +46,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { parcels as adminParcelsRoute } from '@/routes/administration';
 import { configuration as configurationRoute } from '@/routes/parcels/data';
 import parcelHubs from '@/routes/parcels/data/hubs';
 import type { BreadcrumbItem } from '@/types';
@@ -124,14 +124,6 @@ function formatDate(value: string | null): string {
     }).format(new Date(value));
 }
 
-function formatGrams(value: number | null): string {
-    if (value === null) {
-        return 'Non définie';
-    }
-
-    return `${new Intl.NumberFormat('fr-FR').format(value)} g`;
-}
-
 function formatWeightGrams(value: number | null): string {
     if (value === null) {
         return 'Non renseigné';
@@ -155,11 +147,11 @@ function formatDepartureTime(value: string): string {
 
 export default function AdminParcelsPage() {
     const { url } = usePage();
-    const [activeTab, setActiveTab] = useState<TabKey>(() =>
-        new URLSearchParams(url.split('?')[1] ?? '').get('tab') === 'capacity'
-            ? 'capacity'
-            : 'hubs',
-    );
+    const query = new URL(url, 'https://kora.local').searchParams;
+    const selectedTab =
+        TABS.find((tab) => tab.key === query.get('tab')) ?? TABS[0];
+    const activeTab = selectedTab.key;
+    const pageTitle = `Administration des colis : ${selectedTab.label}`;
     const [configuration, setConfiguration] =
         useState<ParcelConfiguration | null>(null);
     const [loading, setLoading] = useState(true);
@@ -427,7 +419,6 @@ export default function AdminParcelsPage() {
     const canConfigure = configuration?.permissions.canConfigure === true;
     const canPublishTariffs =
         configuration?.permissions.canPublishTariffs === true;
-    const visibleTabs = TABS;
 
     const filterConfigs: FilterConfig[] = [
         {
@@ -953,13 +944,7 @@ export default function AdminParcelsPage() {
 
     return (
         <>
-            <Head
-                title={
-                    activeTab === 'tariff'
-                        ? 'Administration des colis : Tarification'
-                        : 'Administration des colis'
-                }
-            />
+            <Head title={pageTitle} />
 
             <div className="cash-page">
                 <div className="kora-page-head mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -969,28 +954,14 @@ export default function AdminParcelsPage() {
                             <span>/</span>
                             <span>Administration</span>
                             <span>/</span>
-                            <span
-                                className={
-                                    activeTab === 'tariff'
-                                        ? undefined
-                                        : 'font-bold text-foreground'
-                                }
-                            >
-                                Colis
+                            <span>Colis</span>
+                            <span>/</span>
+                            <span className="font-bold text-foreground">
+                                {selectedTab.label}
                             </span>
-                            {activeTab === 'tariff' && (
-                                <>
-                                    <span>/</span>
-                                    <span className="font-bold text-foreground">
-                                        Tarification
-                                    </span>
-                                </>
-                            )}
                         </div>
                         <h1 className="text-[clamp(1.8rem,3vw,2.65rem)] font-extrabold tracking-[-0.055em] text-foreground">
-                            {activeTab === 'tariff'
-                                ? 'Administration des colis : Tarification'
-                                : 'Administration des colis'}
+                            {pageTitle}
                         </h1>
                         {activeTab !== 'tariff' && (
                             <p className="mt-1.5 max-w-2xl text-[0.8125rem] leading-6 text-muted-foreground">
@@ -1090,28 +1061,24 @@ export default function AdminParcelsPage() {
                         )}
 
                         <nav
-                            className={`mb-5 grid gap-2 rounded-[18px] border border-border bg-card p-2 sm:grid-cols-2 ${
-                                visibleTabs.length >= 6
-                                    ? 'lg:grid-cols-6'
-                                    : visibleTabs.length === 5
-                                      ? 'lg:grid-cols-5'
-                                      : visibleTabs.length === 4
-                                        ? 'lg:grid-cols-4'
-                                        : visibleTabs.length === 3
-                                          ? 'lg:grid-cols-3'
-                                          : 'lg:grid-cols-2'
-                            }`}
+                            className="mb-5 grid gap-2 rounded-[18px] border border-border bg-card p-2 sm:grid-cols-2 lg:grid-cols-3"
                             aria-label="Sections Colis"
                         >
-                            {visibleTabs.map((tab) => {
+                            {TABS.map((tab) => {
                                 const Icon = tab.icon;
                                 const active = activeTab === tab.key;
 
                                 return (
-                                    <button
+                                    <Link
                                         key={tab.key}
-                                        type="button"
-                                        onClick={() => setActiveTab(tab.key)}
+                                        href={adminParcelsRoute.url({
+                                            query: { tab: tab.key },
+                                        })}
+                                        aria-current={
+                                            active ? 'page' : undefined
+                                        }
+                                        preserveState
+                                        preserveScroll
                                         className={
                                             active
                                                 ? 'flex items-center gap-3 rounded-[13px] bg-kora px-4 py-3 text-left text-white shadow-sm'
@@ -1141,7 +1108,7 @@ export default function AdminParcelsPage() {
                                                 {tab.description}
                                             </small>
                                         </span>
-                                    </button>
+                                    </Link>
                                 );
                             })}
                         </nav>
