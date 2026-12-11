@@ -939,7 +939,7 @@ export function ParcelListPanel({
                                     onClick={onCreate}
                                 >
                                     <Package className="size-3.5" />
-                                    Créer un colis
+                                    Enregistrer un nouveau colis
                                 </ParcelButton>
                             )}
                         </div>

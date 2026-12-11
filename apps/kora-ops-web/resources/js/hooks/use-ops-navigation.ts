@@ -316,8 +316,8 @@ const navItems: OpsNavEntry[] = [
                 permission: 'counter-sales.create',
             },
             {
-                title: 'Colis',
-                href: '/sale/parcels',
+                title: 'Enregistrer un colis',
+                href: '/record/parcel',
                 permission: 'parcels.view',
             },
             {
