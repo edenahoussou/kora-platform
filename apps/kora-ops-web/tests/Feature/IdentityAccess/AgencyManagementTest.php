@@ -1,12 +1,18 @@
 <?php
 
 use App\Models\User;
+use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\IdentityAccess\Models\Agency;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
+    foreach (['Cotonou' => 'COT', 'Parakou' => 'PAR'] as $city => $code) {
+        PhysicalStop::query()->create([
+            'code' => $code, 'name' => $city, 'city' => $city, 'country' => 'BJ', 'status' => 'active',
+        ]);
+    }
 });
 
 function agencyManager(): User
@@ -72,6 +78,33 @@ it('creates and updates an agency through the web module', function (): void {
 
     expect($agency->refresh()->name)->toBe('Agence Cotonou Centre rénovée')
         ->and($agency->status->value)->toBe('active');
+});
+
+it('offers distinct cities from active stops and rejects a city from another country', function (): void {
+    PhysicalStop::query()->create([
+        'code' => 'COT-2', 'name' => 'Un autre arrêt', 'city' => 'Cotonou', 'country' => 'BJ', 'status' => 'active',
+    ]);
+    PhysicalStop::query()->create([
+        'code' => 'LOM', 'name' => 'Lomé', 'city' => 'Lomé', 'country' => 'TG', 'status' => 'draft',
+    ]);
+
+    $this->actingAs(agencyManager())
+        ->get(route('agencies.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('stopCities', [
+                ['country' => 'BJ', 'city' => 'Cotonou'],
+                ['country' => 'BJ', 'city' => 'Parakou'],
+            ])
+            ->where('stats.countries', 0));
+
+    $this->post(route('agencies.store'), [
+        'name' => 'Agence hors réseau',
+        'city' => 'Parakou',
+        'country' => 'TG',
+        'status' => 'active',
+    ])->assertSessionHasErrors('city');
+
+    $this->assertDatabaseMissing('agencies', ['name' => 'Agence hors réseau']);
 });
 
 it('auto-generates sequential, unique agency codes and ignores any client-supplied code', function (): void {

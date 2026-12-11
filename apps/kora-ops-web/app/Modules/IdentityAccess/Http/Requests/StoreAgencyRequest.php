@@ -2,10 +2,12 @@
 
 namespace App\Modules\IdentityAccess\Http\Requests;
 
+use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\IdentityAccess\Data\AgencyStatus;
 use App\Modules\IdentityAccess\Models\Agency;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class StoreAgencyRequest extends FormRequest
 {
@@ -29,6 +31,28 @@ class StoreAgencyRequest extends FormRequest
             'head_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'status' => ['required', Rule::enum(AgencyStatus::class)],
         ];
+    }
+
+    /** @return list<callable(Validator): void> */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if ($validator->errors()->hasAny(['city', 'country'])) {
+                return;
+            }
+
+            $city = $this->string('city')->trim()->value();
+            $country = strtoupper($this->string('country')->trim()->value());
+            $agency = $this->route('agency');
+
+            if ($agency instanceof Agency && $agency->city === $city && strtoupper($agency->country) === $country) {
+                return;
+            }
+
+            if (! PhysicalStop::query()->active()->where('country', $country)->where('city', $city)->exists()) {
+                $validator->errors()->add('city', 'Choisissez une ville avec un point d’arrêt actif dans ce pays.');
+            }
+        }];
     }
 
     /**

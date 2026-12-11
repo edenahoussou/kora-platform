@@ -4,6 +4,7 @@ namespace App\Modules\BusNetwork\Models;
 
 use App\Modules\BusNetwork\Data\StopStatus;
 use App\Modules\Support\Models\KoraModel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -21,6 +22,12 @@ class PhysicalStop extends KoraModel
         'longitude',
         'status',
     ];
+
+    /** @param Builder<PhysicalStop> $query */
+    public function scopeActive(Builder $query): void
+    {
+        $query->where('status', StopStatus::Active);
+    }
 
     /** Stop label columns are a copy of the physical stop: propagate every change. */
     protected static function booted(): void
