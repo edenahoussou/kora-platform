@@ -88,8 +88,6 @@ function eguardSetThreshold(int $minutes): void
 }
 
 it('refuses a departure declared far too early, without any side effect', function (): void {
-    $this->freezeTime();
-
     $w = eguardWorld();
     $departure = eguardDeparture(['conductor_id' => $w['conductor']->id, 'scheduled_at' => now()->addHours(2)]);
 

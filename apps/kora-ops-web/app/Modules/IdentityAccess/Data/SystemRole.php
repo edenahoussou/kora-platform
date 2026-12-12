@@ -79,7 +79,6 @@ enum SystemRole: string
                 'tickets.view',
                 'tracking.report',
                 'trip-logs.create',
-                'onboard-sales.create',
             ],
             self::AgencyAgent => [
                 'parcels.view', 'parcels.intake', 'parcels.handoff', 'parcels.manifest',
@@ -326,7 +325,6 @@ enum SystemRole: string
             'cash.media.view',
             'cash.adjust',
             'counter-sales.create',
-            'onboard-sales.create',
             'departures.view',
             'departures.manage',
             'departures.cancel',

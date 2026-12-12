@@ -70,7 +70,7 @@ class CalculateItineraryQuoteAction
             ? $this->resolvePromotion->execute($promoCode, $legs, $channel)
             : null;
 
-        return DB::transaction(function () use ($legs, $passengerCount, $user, $resolvedPromotion, $companyAccount, $channel): ItineraryQuoteResult {
+        return DB::transaction(function () use ($legs, $passengerCount, $user, $resolvedPromotion, $companyAccount): ItineraryQuoteResult {
             $legQuotes = [];
             $legSnapshots = [];
             $totalAmount = 0;
@@ -83,10 +83,6 @@ class CalculateItineraryQuoteAction
                     originStop: $leg->originStop,
                     destinationStop: $leg->destinationStop,
                     passengerCount: 1,
-                    // La fenêtre de vente en ligne (scheduled + cutoff) ne
-                    // s'applique pas à la vente à bord : son contexte est
-                    // garanti par OnboardSaleGuard en amont (MEZ-196).
-                    enforceOnlineSaleWindow: $channel !== ReservationChannel::Onboard,
                 );
 
                 $legQuotes[] = $quote;
