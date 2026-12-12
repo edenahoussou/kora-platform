@@ -1,0 +1,119 @@
+---
+title: Encaisser la vente à bord
+description: "POST /api/v1/ops/departures/{uuid}/sale/payment enregistre l'encaissement déclaré (espèces ou Mobile Money) et émet les billets immédiatement."
+api: POST /api/v1/ops/departures/{departure_uuid}/sale/payment
+---
+
+Encaissement **déclaré** d'une vente à bord. Deux modes :
+
+- **Espèces** (`method: cash`) : `cash_received_amount` permet de calculer la monnaie rendue. Les espèces sont tracées comme une créance `cash_due` à reverser par le convoyeur.
+- **Mobile Money déclaré** (`method: mobile_money` + `mobile_money_network` + `provider_reference`) : **aucun checkout PSP** — le convoyeur atteste que le dépôt a été fait. La créance `momo_declared` reste `pending` jusqu'au rapprochement côté direction.
+
+Le montant est **recalculé serveur** et doit correspondre à `amount`. **Idempotent** par `idempotency_key` : rejouer la même requête rend le même paiement, jamais un second encaissement. Le billet est émis immédiatement et reste valide indépendamment du reversement ultérieur des espèces.
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ.
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal enregistré.
+</ParamField>
+
+<ParamField body="reservation_uuid" type="UUID" required>
+  UUID de la réservation (hold `onboard` de ce départ, passagers renseignés, non expirée).
+</ParamField>
+
+<ParamField body="method" type="string" required>
+  `cash` ou `mobile_money`.
+</ParamField>
+
+<ParamField body="amount" type="integer" required>
+  Montant total attendu, vérifié contre le total calculé serveur.
+</ParamField>
+
+<ParamField body="idempotency_key" type="string" required>
+  Clé d'idempotence unique par encaissement.
+</ParamField>
+
+<ParamField body="cash_received_amount" type="integer">
+  Montant remis en espèces (requis si `cash`, supérieur ou égal à `amount`).
+</ParamField>
+
+<ParamField body="mobile_money_network" type="string">
+  Réseau MoMo (requis si `mobile_money`) : `mtn_momo`, `moov_flooz`, etc.
+</ParamField>
+
+<ParamField body="provider_reference" type="string">
+  Référence du dépôt MoMo (requise si `mobile_money`), utilisée pour le rapprochement.
+</ParamField>
+
+<ParamField body="payer_phone" type="string">
+  Téléphone du payeur (requis si `mobile_money`).
+</ParamField>
+
+<ParamField body="payer_name" type="string">
+  Nom du payeur.
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e/sale/payment \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-000123' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "reservation_uuid": "7a1e9c3b-4d5f-4a2b-8c1d-3e5f7a9b1c2d",
+    "method": "cash",
+    "amount": 5000,
+    "cash_received_amount": 5500,
+    "payer_name": "Awa Sanni",
+    "idempotency_key": "6f1c2a44-8f3d-4f0e-9c21-2f2a9a1c7d55"
+  }'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 201
+{
+  "data": {
+    "payment": {
+      "uuid": "…",
+      "status": "confirmed",
+      "method": "cash",
+      "amount": 5000,
+      "currency": "XOF",
+      "cash_received_amount": 5500,
+      "change_amount": 500,
+      "mobile_money_network": null,
+      "provider_reference": null
+    },
+    "tickets": [ { "uuid": "…", "short_code": "KABCDEF1", "status": "issued" } ],
+    "receivable": { "uuid": "…", "kind": "cash_due", "status": "pending", "verification_status": null }
+  }
+}
+```
+
+```json 422
+{ "message": "Le montant du paiement doit correspondre au total calculé par le serveur.", "errors": { "amount": ["…"] } }
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `201` | Encaissement enregistré, billets émis (succès réel, jamais optimiste). |
+| `401` | Token absent ou invalide. |
+| `403` | `not_assigned` — le convoyeur n'est pas affecté à ce départ. |
+| `404` | `feature_disabled` — la vente à bord n'est pas activée, ou réservation d'un autre départ. |
+| `422` | Montant incorrect, espèces insuffisantes, hold expiré, passagers incomplets, clé d'idempotence rejouée avec un contenu différent. |
+
+<Warning>
+  Comme au guichet, le `201` signifie billets **réellement émis** (émission synchrone). Ne jamais afficher un succès au passager sans ce statut.
+</Warning>

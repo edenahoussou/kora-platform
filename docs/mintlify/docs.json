@@ -168,7 +168,18 @@
                   "reference/onboard-sales/segments",
                   "reference/onboard-sales/quote",
                   "reference/onboard-sales/hold",
-                  "reference/onboard-sales/passengers"
+                  "reference/onboard-sales/passengers",
+                  "reference/onboard-sales/payment",
+                  "reference/onboard-sales/sales"
+                ]
+              },
+              {
+                "group": "Créances vente à bord (direction)",
+                "icon": "money-bill-transfer",
+                "pages": [
+                  "reference/onboard-receivables/list",
+                  "reference/onboard-receivables/remit",
+                  "reference/onboard-receivables/verify-momo"
                 ]
               },
               {

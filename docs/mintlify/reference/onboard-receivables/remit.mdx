@@ -1,0 +1,70 @@
+---
+title: Enregistrer un reversement d'espèces
+description: "POST /api/v1/ops/onboard-receivables/remit enregistre une remise d'espèces du convoyeur, affectée FIFO aux créances ouvertes (reversements partiels multiples)."
+api: POST /api/v1/ops/onboard-receivables/remit
+---
+
+Enregistre une remise d'espèces d'un convoyeur à un responsable. Le montant est **affecté automatiquement FIFO** (plus ancienne créance d'abord) aux créances `cash_due` ouvertes du convoyeur :
+
+- **Reversements partiels multiples** : une créance passe `partially_remitted` puis `settled` au fil des remises ; une remise globale peut solder plusieurs ventes.
+- Au MVP, la réception par le responsable **vaut validation** (statut `validated`).
+- Le solde de chaque créance est **dérivé du journal** des affectations validées, jamais stocké.
+
+Le statut du billet vendu est **indépendant** : un passager voyage avec un billet valide même si les espèces ne sont pas encore reversées.
+
+## Paramètres
+
+<ParamField body="conductor_uuid" type="UUID" required>
+  UUID du convoyeur qui remet les espèces.
+</ParamField>
+
+<ParamField body="amount" type="integer" required>
+  Montant remis, en XOF. Doit être positif et inférieur ou égal au solde restant dû du convoyeur.
+</ParamField>
+
+<ParamField body="reference" type="string">
+  Référence interne de la remise (reçu papier, bordereau).
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remit \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'Content-Type: application/json' \
+  -d '{ "conductor_uuid": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e", "amount": 20000, "reference": "RECU-2026-0142" }'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 201
+{
+  "data": {
+    "remittance_uuid": "…",
+    "amount": 20000,
+    "currency": "XOF",
+    "status": "validated",
+    "allocations": [
+      { "receivable_uuid": "…", "amount": 15000, "receivable_status": "settled" },
+      { "receivable_uuid": "…", "amount": 5000, "receivable_status": "partially_remitted" }
+    ]
+  }
+}
+```
+
+```json 422
+{ "message": "Le montant dépasse le solde restant dû par ce convoyeur.", "errors": { "amount": ["…"] } }
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `201` | Remise enregistrée et validée, affectations FIFO détaillées. |
+| `401` | Token absent ou invalide. |
+| `403` | Permission `onboard-receivables.manage` manquante ou convoyeur hors agence de l'appelant. |
+| `422` | Montant négatif/nul, supérieur au restant dû, ou aucune créance ouverte pour ce convoyeur. |

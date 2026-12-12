@@ -30,6 +30,9 @@ tags:
     name: 'OPS Mobile — Vente à bord'
     description: "\nVente de billets par le convoyeur sur SON départ en cours (MEZ-196 /\nMEZ-197). Le départ sert de périmètre : pas de recherche d'itinéraire,\nle convoyeur est déjà dessus. La chaîne réutilise le moteur de vente\nexistant (devis → hold → passagers) avec le canal `onboard` ; la\nfenêtre de vente en ligne ne s'applique pas, les gardes propres au\ncanal sont dans OnboardSaleGuard.\n\nL'encaissement (payment + émission du billet) n'est pas exposé dans ce\nlot : il attend les arbitrages d'exploitation (modes acceptés, circuit\nde caisse, fiscalisation).\n\nAuthentification : auth:sanctum (login existant) + terminal enregistré\net actif. Erreurs fonctionnelles : `{ \"error\": { \"code\", \"message\" } }`,\nle mobile s'appuie sur le code."
   -
+    name: 'OPS — Créances vente à bord'
+    description: ''
+  -
     name: 'Passager — Notifications'
     description: "\nExpose uniquement la configuration Firebase cliente nécessaire à FCM."
   -
@@ -10538,6 +10541,671 @@ paths:
         in: path
         name: reservation
         description: 'UUID public de la réservation.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sale/payment':
+    post:
+      summary: "Encaissement déclaré d'une vente à bord (MEZ-197)."
+      operationId: encaissementDclarDuneVenteBordMEZ197
+      description: "Espèces (`method: cash`, avec `cash_received_amount` pour la monnaie)\nou Mobile Money DÉCLARÉ (`method: mobile_money` + `mobile_money_network`\n+ `provider_reference`, sans checkout PSP : le convoyeur atteste que\nle dépôt a été fait, le rapprochement est un acte distinct côté\ndirection). Le montant est recalculé serveur et doit correspondre à\n`amount`. Idempotent par `idempotency_key` : rejouer la même requête\nrend le même paiement, jamais un second encaissement.\n\nChaque encaissement crée une créance de suivi (`cash_due` ou\n`momo_declared`) : le billet est émis immédiatement, indépendamment\ndu reversement ultérieur des espèces par le convoyeur."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '201':
+          description: 'Encaissement enregistré'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    payment:
+                      uuid: …
+                      status: confirmed
+                      method: cash
+                      amount: 5000
+                      change_amount: 500
+                    tickets:
+                      -
+                        uuid: …
+                        short_code: KABCDEF1
+                    receivable:
+                      uuid: …
+                      kind: cash_due
+                      status: pending
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      payment:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: …
+                          status:
+                            type: string
+                            example: confirmed
+                          method:
+                            type: string
+                            example: cash
+                          amount:
+                            type: integer
+                            example: 5000
+                          change_amount:
+                            type: integer
+                            example: 500
+                      tickets:
+                        type: array
+                        example:
+                          -
+                            uuid: …
+                            short_code: KABCDEF1
+                        items:
+                          type: object
+                          properties:
+                            uuid:
+                              type: string
+                              example: …
+                            short_code:
+                              type: string
+                              example: KABCDEF1
+                      receivable:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: …
+                          kind:
+                            type: string
+                            example: cash_due
+                          status:
+                            type: string
+                            example: pending
+              example:
+                data:
+                  payment:
+                    uuid: …
+                    status: confirmed
+                    method: cash
+                    amount: 5000
+                    change_amount: 500
+                  tickets:
+                    -
+                      uuid: …
+                      short_code: KABCDEF1
+                  receivable:
+                    uuid: …
+                    kind: cash_due
+                    status: pending
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '422':
+          description: 'Montant incorrect'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Le montant du paiement doit correspondre au total calculé par le serveur.'
+                  errors:
+                    amount:
+                      - 'Le montant du paiement doit correspondre au total calculé par le serveur.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Le montant du paiement doit correspondre au total calculé par le serveur.'
+                  errors:
+                    type: object
+                    properties:
+                      amount:
+                        type: array
+                        example:
+                          - 'Le montant du paiement doit correspondre au total calculé par le serveur.'
+                        items:
+                          type: string
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente à bord'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reservation_uuid:
+                  type: string
+                  description: 'UUID public de la réservation (hold `onboard` de ce départ).'
+                  example: 00000000-0000-4000-8000-000000000000
+                method:
+                  type: string
+                  description: '`cash` ou `mobile_money`.'
+                  example: cash
+                amount:
+                  type: integer
+                  description: 'Montant total attendu, recalculé et vérifié côté serveur.'
+                  example: 5000
+                idempotency_key:
+                  type: string
+                  description: "Clé d'idempotence unique par encaissement."
+                  example: 00000000-0000-4000-8000-000000000000
+                payer_name:
+                  type: string
+                  description: 'Nom du payeur.'
+                  example: 'Awa Diallo'
+                  nullable: true
+                payer_phone:
+                  type: string
+                  description: 'Téléphone du payeur (requis si `mobile_money`).'
+                  example: '+22997000000'
+                  nullable: true
+                cash_received_amount:
+                  type: integer
+                  description: 'Montant remis en espèces (requis si `cash`, >= amount).'
+                  example: 5500
+                  nullable: true
+                mobile_money_network:
+                  type: string
+                  description: 'Réseau MoMo (requis si `mobile_money`).'
+                  example: mtn_momo
+                  nullable: true
+                provider_reference:
+                  type: string
+                  description: 'Référence du dépôt MoMo (requise si `mobile_money`).'
+                  example: MM-884512
+                  nullable: true
+              required:
+                - reservation_uuid
+                - method
+                - amount
+                - idempotency_key
+            example:
+              reservation_uuid: 00000000-0000-4000-8000-000000000000
+              method: cash
+              amount: 5000
+              idempotency_key: 00000000-0000-4000-8000-000000000000
+              payer_name: 'Awa Diallo'
+              payer_phone: '+22997000000'
+              cash_received_amount: 5500
+              mobile_money_network: mtn_momo
+              provider_reference: MM-884512
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sales':
+    get:
+      summary: "Récapitulatif des ventes à bord du convoyeur sur ce départ (MEZ-197) :\nnombre de billets, totaux espèces et MoMo déclaré, espèces déjà\nreversées et solde restant à récupérer."
+      operationId: rcapitulatifDesVentesBordDuConvoyeurSurCeDpartMEZ197NombreDeBilletsTotauxEspcesEtMoMoDclarEspcesDjReversesEtSoldeRestantRcuprer
+      description: ''
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Récapitulatif
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    tickets_count: 18
+                    cash_total: 50000
+                    momo_declared_total: 40000
+                    cash_remitted: 30000
+                    cash_outstanding: 20000
+                    momo_pending_verification: 15000
+                    currency: XOF
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      tickets_count:
+                        type: integer
+                        example: 18
+                      cash_total:
+                        type: integer
+                        example: 50000
+                      momo_declared_total:
+                        type: integer
+                        example: 40000
+                      cash_remitted:
+                        type: integer
+                        example: 30000
+                      cash_outstanding:
+                        type: integer
+                        example: 20000
+                      momo_pending_verification:
+                        type: integer
+                        example: 15000
+                      currency:
+                        type: string
+                        example: XOF
+              example:
+                data:
+                  tickets_count: 18
+                  cash_total: 50000
+                  momo_declared_total: 40000
+                  cash_remitted: 30000
+                  cash_outstanding: 20000
+                  momo_pending_verification: 15000
+                  currency: XOF
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente à bord'
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  /api/v1/ops/onboard-receivables:
+    get:
+      summary: 'Liste des créances convoyeur (« à récupérer chez le convoyeur »).'
+      operationId: listeDesCrancesConvoyeurRcuprerChezLeConvoyeur
+      description: ''
+      parameters:
+        -
+          in: query
+          name: conductor_uuid
+          description: 'Filtre par convoyeur.'
+          example: 00000000-0000-4000-8000-000000000000
+          required: false
+          schema:
+            type: string
+            description: 'Filtre par convoyeur.'
+            example: 00000000-0000-4000-8000-000000000000
+        -
+          in: query
+          name: departure_uuid
+          description: 'Filtre par départ.'
+          example: 00000000-0000-4000-8000-000000000000
+          required: false
+          schema:
+            type: string
+            description: 'Filtre par départ.'
+            example: 00000000-0000-4000-8000-000000000000
+        -
+          in: query
+          name: kind
+          description: 'cash_due | momo_declared.'
+          example: cash_due
+          required: false
+          schema:
+            type: string
+            description: 'cash_due | momo_declared.'
+            example: cash_due
+        -
+          in: query
+          name: status
+          description: 'pending | partially_remitted | settled.'
+          example: pending
+          required: false
+          schema:
+            type: string
+            description: 'pending | partially_remitted | settled.'
+            example: pending
+      responses:
+        '200':
+          description: Liste
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    -
+                      uuid: …
+                      kind: cash_due
+                      amount: 50000
+                      remitted_amount: 30000
+                      outstanding_amount: 20000
+                      status: partially_remitted
+                properties:
+                  data:
+                    type: array
+                    example:
+                      -
+                        uuid: …
+                        kind: cash_due
+                        amount: 50000
+                        remitted_amount: 30000
+                        outstanding_amount: 20000
+                        status: partially_remitted
+                    items:
+                      type: object
+                      properties:
+                        uuid:
+                          type: string
+                          example: …
+                        kind:
+                          type: string
+                          example: cash_due
+                        amount:
+                          type: integer
+                          example: 50000
+                        remitted_amount:
+                          type: integer
+                          example: 30000
+                        outstanding_amount:
+                          type: integer
+                          example: 20000
+                        status:
+                          type: string
+                          example: partially_remitted
+              example:
+                data:
+                  -
+                    uuid: …
+                    kind: cash_due
+                    amount: 50000
+                    remitted_amount: 30000
+                    outstanding_amount: 20000
+                    status: partially_remitted
+      tags:
+        - 'OPS — Créances vente à bord'
+  /api/v1/ops/onboard-receivables/remit:
+    post:
+      summary: "Enregistre un reversement d'espèces du convoyeur (partiel ou global)."
+      operationId: enregistreUnReversementDespcesDuConvoyeurpartielOuGlobal
+      description: "Affectation FIFO aux créances espèces ouvertes, dans la même\ntransaction ; un montant supérieur au restant dû est refusé."
+      parameters: []
+      responses:
+        '201':
+          description: 'Reversement enregistré'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    remittance_uuid: …
+                    amount: 50000
+                    allocations:
+                      -
+                        receivable_uuid: …
+                        amount: 50000
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      remittance_uuid:
+                        type: string
+                        example: …
+                      amount:
+                        type: integer
+                        example: 50000
+                      allocations:
+                        type: array
+                        example:
+                          -
+                            receivable_uuid: …
+                            amount: 50000
+                        items:
+                          type: object
+                          properties:
+                            receivable_uuid:
+                              type: string
+                              example: …
+                            amount:
+                              type: integer
+                              example: 50000
+              example:
+                data:
+                  remittance_uuid: …
+                  amount: 50000
+                  allocations:
+                    -
+                      receivable_uuid: …
+                      amount: 50000
+        '422':
+          description: 'Montant supérieur au dû'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Le montant dépasse le total restant à reverser (30000).'
+                  errors:
+                    amount:
+                      - …
+                properties:
+                  message:
+                    type: string
+                    example: 'Le montant dépasse le total restant à reverser (30000).'
+                  errors:
+                    type: object
+                    properties:
+                      amount:
+                        type: array
+                        example:
+                          - …
+                        items:
+                          type: string
+      tags:
+        - 'OPS — Créances vente à bord'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                conductor_uuid:
+                  type: string
+                  description: 'UUID du convoyeur qui reverse.'
+                  example: 00000000-0000-4000-8000-000000000000
+                amount:
+                  type: integer
+                  description: 'Montant reversé (<= total restant dû).'
+                  example: 50000
+                reference:
+                  type: string
+                  description: 'Référence libre de la remise.'
+                  example: REM-2026-12-12-01
+                  nullable: true
+              required:
+                - conductor_uuid
+                - amount
+            example:
+              conductor_uuid: 00000000-0000-4000-8000-000000000000
+              amount: 50000
+              reference: REM-2026-12-12-01
+  '/api/v1/ops/onboard-receivables/{receivable_uuid}/verify-momo':
+    post:
+      summary: "Rapprochement d'une déclaration Mobile Money faite à bord : marque la\ncréance vérifiée (fonds arrivés → soldée) ou rejetée (anomalie)."
+      operationId: rapprochementDuneDclarationMobileMoneyFaiteBordMarqueLaCranceVrifiefondsArrivsSoldeOuRejeteanomalie
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: 'Déclaration rapprochée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: …
+                    verification_status: verified
+                    status: settled
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: …
+                      verification_status:
+                        type: string
+                        example: verified
+                      status:
+                        type: string
+                        example: settled
+              example:
+                data:
+                  uuid: …
+                  verification_status: verified
+                  status: settled
+        '422':
+          description: 'Pas une déclaration MoMo en attente'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Cette créance n’est pas une déclaration Mobile Money en attente.'
+                  errors:
+                    receivable:
+                      - …
+                properties:
+                  message:
+                    type: string
+                    example: 'Cette créance n’est pas une déclaration Mobile Money en attente.'
+                  errors:
+                    type: object
+                    properties:
+                      receivable:
+                        type: array
+                        example:
+                          - …
+                        items:
+                          type: string
+      tags:
+        - 'OPS — Créances vente à bord'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                decision:
+                  type: string
+                  description: 'verified | rejected.'
+                  example: verified
+                note:
+                  type: string
+                  description: 'Note de rapprochement.'
+                  example: 'Vu sur le compte MTN agence le 12/12.'
+                  nullable: true
+              required:
+                - decision
+            example:
+              decision: verified
+              note: 'Vu sur le compte MTN agence le 12/12.'
+    parameters:
+      -
+        in: path
+        name: receivable_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: receivable
+        description: 'UUID de la créance.'
         example: 00000000-0000-4000-8000-000000000000
         required: true
         schema:

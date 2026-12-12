@@ -25,6 +25,8 @@ use Illuminate\Validation\ValidationException;
  *
  * Isolation : `onboard-receivables.view` limite à l'agence de l'appelant,
  * `onboard-receivables.view-network` ouvre la vue réseau.
+ *
+ * @group OPS — Créances vente à bord
  */
 class OpsOnboardReceivableController extends Controller
 {

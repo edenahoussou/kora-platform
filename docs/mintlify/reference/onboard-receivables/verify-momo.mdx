@@ -1,0 +1,58 @@
+---
+title: Rapprocher une déclaration Mobile Money
+description: "POST /api/v1/ops/onboard-receivables/{uuid}/verify-momo marque une déclaration MoMo vérifiée (fonds arrivés, créance soldée) ou rejetée (anomalie à traiter)."
+api: POST /api/v1/ops/onboard-receivables/{receivable_uuid}/verify-momo
+---
+
+Rapprochement d'une déclaration Mobile Money faite à bord, après vérification sur le compte MoMo de l'agence (référence `provider_reference`) :
+
+- `verified` : les fonds sont bien arrivés → la créance est **soldée** (`settled`).
+- `rejected` : anomalie (référence introuvable, montant différent) → la créance **reste ouverte** (`pending`) pour traitement ; une déclaration rejetée ne peut pas être rapprochée une seconde fois sans correction.
+
+Rappel : une déclaration MoMo **n'a jamais confirmé les fonds** — seul ce rapprochement le fait. Le billet du passager reste valide dans tous les cas.
+
+## Paramètres
+
+<ParamField path="receivable_uuid" type="UUID" required>
+  UUID de la créance `momo_declared` en attente.
+</ParamField>
+
+<ParamField body="decision" type="string" required>
+  `verified` ou `rejected`.
+</ParamField>
+
+<ParamField body="note" type="string">
+  Note de rapprochement (relevé, motif du rejet).
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops/onboard-receivables/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e/verify-momo \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'Content-Type: application/json' \
+  -d '{ "decision": "verified", "note": "Vu sur le compte MTN agence le 12/12." }'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{ "data": { "uuid": "…", "kind": "momo_declared", "verification_status": "verified", "status": "settled" } }
+```
+
+```json 422
+{ "message": "Cette créance n'est pas une déclaration Mobile Money en attente.", "errors": { "receivable": ["…"] } }
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `200` | Décision enregistrée (vérifiée → soldée, rejetée → toujours ouverte). |
+| `401` | Token absent ou invalide. |
+| `403` | Permission `onboard-receivables.manage` manquante ou créance hors agence de l'appelant. |
+| `422` | La créance n'est pas une déclaration MoMo en attente de rapprochement. |

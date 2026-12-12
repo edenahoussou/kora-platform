@@ -1,0 +1,57 @@
+---
+title: Récapitulatif des ventes à bord
+description: "GET /api/v1/ops/departures/{uuid}/sales retourne le récapitulatif financier des ventes du convoyeur sur le départ : billets, espèces, MoMo déclaré, soldes à reverser."
+api: GET /api/v1/ops/departures/{departure_uuid}/sales
+---
+
+Récapitulatif temps réel des ventes à bord du convoyeur appelant sur SON départ : nombre de billets émis, totaux espèces et Mobile Money déclaré, espèces déjà reversées et **solde restant à récupérer** (`cash_outstanding`), déclarations MoMo en attente de rapprochement et déjà vérifiées.
+
+Tous les soldes sont **dérivés du journal** des reversements — jamais de compteur stocké qui pourrait diverger.
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ.
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal enregistré.
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e/sales \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-000123'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": {
+    "tickets_count": 18,
+    "cash_total": 50000,
+    "momo_declared_total": 40000,
+    "cash_remitted": 30000,
+    "cash_outstanding": 20000,
+    "momo_pending_verification": 15000,
+    "momo_verified": 25000,
+    "currency": "XOF"
+  }
+}
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `200` | Récapitulatif du convoyeur sur ce départ. |
+| `401` | Token absent ou invalide. |
+| `403` | `not_assigned` — le convoyeur n'est pas affecté à ce départ. |
+| `404` | `feature_disabled` — la vente à bord n'est pas activée. |

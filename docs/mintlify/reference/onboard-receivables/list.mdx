@@ -1,0 +1,74 @@
+---
+title: Lister les créances convoyeur
+description: "GET /api/v1/ops/onboard-receivables liste les créances nées des ventes à bord : espèces à reverser et déclarations Mobile Money à rapprocher."
+api: GET /api/v1/ops/onboard-receivables
+---
+
+Vue direction / OPS des créances nées des ventes à bord (« à récupérer chez le convoyeur ») :
+
+- `cash_due` : espèces encaissées à bord, à reverser par le convoyeur — avec `remitted_amount` et `outstanding_amount` dérivés des reversements validés.
+- `momo_declared` : dépôt Mobile Money déclaré à bord, à rapprocher (`verification_status` : `pending`, `verified`, `rejected`).
+
+Isolation : `onboard-receivables.view` limite la liste à l'agence de l'appelant ; `onboard-receivables.view-network` ouvre la vue réseau. Ces endpoints **restent actifs** même si le feature flag de vente à bord est coupé : désactiver la vente ne doit pas empêcher de solder l'existant.
+
+## Paramètres
+
+<ParamField query="conductor_uuid" type="UUID">
+  Filtre par convoyeur.
+</ParamField>
+
+<ParamField query="departure_uuid" type="UUID">
+  Filtre par départ.
+</ParamField>
+
+<ParamField query="kind" type="string">
+  `cash_due` ou `momo_declared`.
+</ParamField>
+
+<ParamField query="status" type="string">
+  `pending`, `partially_remitted` ou `settled`.
+</ParamField>
+
+<ParamField query="page" type="integer">
+  Pagination (15 par page).
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl 'https://staging.koraexpress.app/api/v1/ops/onboard-receivables?kind=cash_due&status=pending' \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": [
+    {
+      "uuid": "…",
+      "kind": "cash_due",
+      "amount": 50000,
+      "currency": "XOF",
+      "status": "partially_remitted",
+      "remitted_amount": 30000,
+      "outstanding_amount": 20000,
+      "verification_status": null,
+      "conductor": { "uuid": "…", "name": "Basile Ahouansou" }
+    }
+  ],
+  "meta": { "current_page": 1, "last_page": 1, "total": 1 }
+}
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `200` | Liste paginée des créances visibles par l'appelant. |
+| `401` | Token absent ou invalide. |
+| `403` | Permission `onboard-receivables.view` / `.view-network` manquante. |
