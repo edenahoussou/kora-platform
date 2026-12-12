@@ -1,0 +1,81 @@
+---
+title: Devis d'un segment à bord
+description: "POST /api/v1/ops/departures/{uuid}/sale/quote émet un devis immuable canal onboard pour un segment du départ du convoyeur."
+api: POST /api/v1/ops/departures/{departure_uuid}/sale/quote
+---
+
+Émet un devis immuable (`itinerary_quote_uuid`) sur le départ de l'URL, au canal `onboard`. La fenêtre de vente en ligne ne s'applique pas (le départ est déjà en cours), mais le devis expire comme tout devis : le hold doit le consommer avant `expires_at`.
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ.
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal enregistré.
+</ParamField>
+
+<ParamField body="origin_stop_uuid" type="UUID" required>
+  UUID de l'arrêt de montée, parmi les arrêts du trajet.
+</ParamField>
+
+<ParamField body="destination_stop_uuid" type="UUID" required>
+  UUID de l'arrêt de descente, après l'arrêt de montée dans le sens de circulation.
+</ParamField>
+
+<ParamField body="passenger_count" type="integer">
+  Nombre de voyageurs (1 par défaut, plafond = limite de réservation groupée).
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e/sale/quote \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-000123' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "origin_stop_uuid": "a1b2c3d4-0000-4000-8000-000000000001",
+    "destination_stop_uuid": "b2c3d4e5-0000-4000-8000-000000000002",
+    "passenger_count": 2
+  }'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 201
+{
+  "data": {
+    "itinerary_quote_uuid": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb70",
+    "channel": "onboard",
+    "passenger_count": 2,
+    "total_amount": 3000,
+    "currency": "XOF",
+    "expires_at": "2026-10-01T08:15:00+00:00",
+    "leg": {
+      "origin_stop_uuid": "a1b2c3d4-0000-4000-8000-000000000001",
+      "destination_stop_uuid": "b2c3d4e5-0000-4000-8000-000000000002",
+      "base_amount": 1500,
+      "final_amount": 1500
+    }
+  }
+}
+```
+
+```json 422
+{ "error": { "code": "invalid_segment", "message": "Les arrêts demandés ne font pas partie du trajet de ce départ." } }
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `201` | Devis émis. |
+| `401` | Token absent ou invalide. |
+| `403` | `not_assigned` — le convoyeur n'est pas affecté à ce départ. |
+| `422` | `departure_not_sellable` ou `invalid_segment` (arrêts hors trajet ou dans le mauvais ordre). |

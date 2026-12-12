@@ -27,6 +27,9 @@ tags:
     name: 'KORA App Colis'
     description: ''
   -
+    name: 'OPS Mobile — Vente à bord'
+    description: "\nVente de billets par le convoyeur sur SON départ en cours (MEZ-196 /\nMEZ-197). Le départ sert de périmètre : pas de recherche d'itinéraire,\nle convoyeur est déjà dessus. La chaîne réutilise le moteur de vente\nexistant (devis → hold → passagers) avec le canal `onboard` ; la\nfenêtre de vente en ligne ne s'applique pas, les gardes propres au\ncanal sont dans OnboardSaleGuard.\n\nL'encaissement (payment + émission du billet) n'est pas exposé dans ce\nlot : il attend les arbitrages d'exploitation (modes acceptés, circuit\nde caisse, fiscalisation).\n\nAuthentification : auth:sanctum (login existant) + terminal enregistré\net actif. Erreurs fonctionnelles : `{ \"error\": { \"code\", \"message\" } }`,\nle mobile s'appuie sur le code."
+  -
     name: 'Passager — Notifications'
     description: "\nExpose uniquement la configuration Firebase cliente nécessaire à FCM."
   -
@@ -9559,6 +9562,982 @@ paths:
         in: path
         name: payment_uuid
         description: 'UUID public du paiement.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sale/context':
+    get:
+      summary: 'Contexte de vente du départ courant.'
+      operationId: contexteDeVenteDuDpartCourant
+      description: "Départ affecté au convoyeur : ligne, statut, arrêts du trajet dans\nle sens de circulation (avec heures prévues) et résumé des places.\nLe mobile ne cherche jamais un départ : il lit celui auquel le\nconvoyeur est affecté via GET /ops/departures, puis appelle ici."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Contexte de vente'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    departure:
+                      uuid: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+                      status: departed
+                      departure_date: '2026-10-01'
+                      departure_time: '08:00'
+                      line:
+                        uuid: 5f2e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e21
+                        code: COT-PNV
+                        name: 'Cotonou - Porto-Novo'
+                    stops:
+                      -
+                        uuid: a1…
+                        name: 'Cotonou Gare'
+                        city: Cotonou
+                        circulation_index: 0
+                        departure_at: '2026-10-01T07:00:00Z'
+                        arrival_at: null
+                      -
+                        uuid: b2…
+                        name: 'Porto-Novo Gare'
+                        city: Porto-Novo
+                        circulation_index: 1
+                        departure_at: null
+                        arrival_at: '2026-10-01T08:00:00Z'
+                    seat_summary:
+                      sellable: 58
+                      occupied_or_held: 41
+                      available: 17
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      departure:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: 00000000-0000-4000-8000-000000000000
+                          status:
+                            type: string
+                            example: departed
+                          departure_date:
+                            type: string
+                            example: '2026-10-01'
+                          departure_time:
+                            type: string
+                            example: '08:00'
+                          line:
+                            type: object
+                            properties:
+                              uuid:
+                                type: string
+                                example: 00000000-0000-4000-8000-000000000000
+                              code:
+                                type: string
+                                example: COT-PNV
+                              name:
+                                type: string
+                                example: 'Cotonou - Porto-Novo'
+                      stops:
+                        type: array
+                        example:
+                          -
+                            uuid: a1…
+                            name: 'Cotonou Gare'
+                            city: Cotonou
+                            circulation_index: 0
+                            departure_at: '2026-10-01T07:00:00Z'
+                            arrival_at: null
+                          -
+                            uuid: b2…
+                            name: 'Porto-Novo Gare'
+                            city: Porto-Novo
+                            circulation_index: 1
+                            departure_at: null
+                            arrival_at: '2026-10-01T08:00:00Z'
+                        items:
+                          type: object
+                          properties:
+                            uuid:
+                              type: string
+                              example: a1…
+                            name:
+                              type: string
+                              example: 'Cotonou Gare'
+                            city:
+                              type: string
+                              example: Cotonou
+                            circulation_index:
+                              type: integer
+                              example: 0
+                            departure_at:
+                              type: string
+                              example: '2026-01-01T00:00:00+00:00'
+                            arrival_at:
+                              type: string
+                              example: null
+                              nullable: true
+                      seat_summary:
+                        type: object
+                        properties:
+                          sellable:
+                            type: integer
+                            example: 58
+                          occupied_or_held:
+                            type: integer
+                            example: 41
+                          available:
+                            type: integer
+                            example: 17
+              example:
+                data:
+                  departure:
+                    uuid: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+                    status: departed
+                    departure_date: '2026-10-01'
+                    departure_time: '08:00'
+                    line:
+                      uuid: 5f2e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e21
+                      code: COT-PNV
+                      name: 'Cotonou - Porto-Novo'
+                  stops:
+                    -
+                      uuid: a1…
+                      name: 'Cotonou Gare'
+                      city: Cotonou
+                      circulation_index: 0
+                      departure_at: '2026-10-01T07:00:00Z'
+                      arrival_at: null
+                    -
+                      uuid: b2…
+                      name: 'Porto-Novo Gare'
+                      city: Porto-Novo
+                      circulation_index: 1
+                      departure_at: null
+                      arrival_at: '2026-10-01T08:00:00Z'
+                  seat_summary:
+                    sellable: 58
+                    occupied_or_held: 41
+                    available: 17
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '422':
+          description: 'Départ non vendable'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: departure_not_sellable
+                    message: "La vente à bord n'est possible que sur un départ en embarquement ou en route."
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: departure_not_sellable
+                      message:
+                        type: string
+                        example: "La vente à bord n'est possible que sur un départ en embarquement ou en route."
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente à bord'
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sale/segments':
+    get:
+      summary: 'Segments encore vendables avec tarif et places disponibles.'
+      operationId: segmentsEncoreVendablesAvecTarifEtPlacesDisponibles
+      description: "Chaque couple (montée, descente) du trajet, dans le sens de\ncirculation, qui dispose d'un tarif actif. Le montant est le tarif\nde base : le prix exact (règles dynamiques éventuelles) est confirmé\npar POST sale/quote."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Segments vendables'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    -
+                      origin_stop:
+                        uuid: a1…
+                        name: 'Cotonou Gare'
+                        city: Cotonou
+                      destination_stop:
+                        uuid: b2…
+                        name: 'Porto-Novo Gare'
+                        city: Porto-Novo
+                      base_amount: 1500
+                      currency: XOF
+                      available_seats: 17
+                properties:
+                  data:
+                    type: array
+                    example:
+                      -
+                        origin_stop:
+                          uuid: a1…
+                          name: 'Cotonou Gare'
+                          city: Cotonou
+                        destination_stop:
+                          uuid: b2…
+                          name: 'Porto-Novo Gare'
+                          city: Porto-Novo
+                        base_amount: 1500
+                        currency: XOF
+                        available_seats: 17
+                    items:
+                      type: object
+                      properties:
+                        origin_stop:
+                          type: object
+                          properties:
+                            uuid:
+                              type: string
+                              example: a1…
+                            name:
+                              type: string
+                              example: 'Cotonou Gare'
+                            city:
+                              type: string
+                              example: Cotonou
+                        destination_stop:
+                          type: object
+                          properties:
+                            uuid:
+                              type: string
+                              example: b2…
+                            name:
+                              type: string
+                              example: 'Porto-Novo Gare'
+                            city:
+                              type: string
+                              example: Porto-Novo
+                        base_amount:
+                          type: integer
+                          example: 1500
+                        currency:
+                          type: string
+                          example: XOF
+                        available_seats:
+                          type: integer
+                          example: 17
+              example:
+                data:
+                  -
+                    origin_stop:
+                      uuid: a1…
+                      name: 'Cotonou Gare'
+                      city: Cotonou
+                    destination_stop:
+                      uuid: b2…
+                      name: 'Porto-Novo Gare'
+                      city: Porto-Novo
+                    base_amount: 1500
+                    currency: XOF
+                    available_seats: 17
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '422':
+          description: 'Départ non vendable'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: departure_not_sellable
+                    message: "La vente à bord n'est possible que sur un départ en embarquement ou en route."
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: departure_not_sellable
+                      message:
+                        type: string
+                        example: "La vente à bord n'est possible que sur un départ en embarquement ou en route."
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente à bord'
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sale/quote':
+    post:
+      summary: "Devis d'un segment pour la vente à bord."
+      operationId: devisDunSegmentPourLaVenteBord
+      description: "Émet un devis immuable (itinerary_quote_uuid) sur le départ du\nconvoyeur, canal `onboard`. Le devis expire comme tout devis\n(voir expires_at) ; le hold doit le consommer avant."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '201':
+          description: 'Devis émis'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    itinerary_quote_uuid: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb70
+                    channel: onboard
+                    passenger_count: 2
+                    total_amount: 3000
+                    currency: XOF
+                    expires_at: '2026-10-01T08:15:00Z'
+                    leg:
+                      origin_stop_uuid: a1…
+                      destination_stop_uuid: b2…
+                      base_amount: 1500
+                      final_amount: 1500
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      itinerary_quote_uuid:
+                        type: string
+                        example: 00000000-0000-4000-8000-000000000000
+                      channel:
+                        type: string
+                        example: onboard
+                      passenger_count:
+                        type: integer
+                        example: 2
+                      total_amount:
+                        type: integer
+                        example: 3000
+                      currency:
+                        type: string
+                        example: XOF
+                      expires_at:
+                        type: string
+                        example: '2026-01-01T00:00:00+00:00'
+                      leg:
+                        type: object
+                        properties:
+                          origin_stop_uuid:
+                            type: string
+                            example: a1…
+                          destination_stop_uuid:
+                            type: string
+                            example: b2…
+                          base_amount:
+                            type: integer
+                            example: 1500
+                          final_amount:
+                            type: integer
+                            example: 1500
+              example:
+                data:
+                  itinerary_quote_uuid: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb70
+                  channel: onboard
+                  passenger_count: 2
+                  total_amount: 3000
+                  currency: XOF
+                  expires_at: '2026-10-01T08:15:00Z'
+                  leg:
+                    origin_stop_uuid: a1…
+                    destination_stop_uuid: b2…
+                    base_amount: 1500
+                    final_amount: 1500
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '422':
+          description: 'Segment invalide'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: invalid_segment
+                    message: 'Les arrêts demandés ne font pas partie du trajet de ce départ.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: invalid_segment
+                      message:
+                        type: string
+                        example: 'Les arrêts demandés ne font pas partie du trajet de ce départ.'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente à bord'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                origin_stop_uuid:
+                  type: string
+                  description: "UUID de l'arrêt de montée (parmi les arrêts restants du départ). Le champ value doit être un UUID valide. Must match an existing stored value."
+                  example: 00000000-0000-4000-8000-000000000000
+                destination_stop_uuid:
+                  type: string
+                  description: "UUID de l'arrêt de descente. The value and <code>origin_stop_uuid</code> must be different. Le champ value doit être un UUID valide. Must match an existing stored value."
+                  example: 00000000-0000-4000-8000-000000000000
+                passenger_count:
+                  type: integer
+                  description: 'Nombre de voyageurs (1 par défaut). Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 53.'
+                  example: 17
+              required:
+                - origin_stop_uuid
+                - destination_stop_uuid
+            example:
+              origin_stop_uuid: 00000000-0000-4000-8000-000000000000
+              destination_stop_uuid: 00000000-0000-4000-8000-000000000000
+              passenger_count: 17
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sale/hold':
+    post:
+      summary: 'Blocage de siège (hold) pour la vente à bord.'
+      operationId: blocageDeSigeholdPourLaVenteBord
+      description: "Réservation créée au canal `onboard`, siège verrouillé\natomiquement. Idempotent : rejouer la même idempotency_key rend la\nmême réservation, sans second hold. Le devis doit viser le départ\nde l'URL."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '201':
+          description: 'Hold créé'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: reservation-uuid
+                    status: held
+                    channel: onboard
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: reservation-uuid
+                      status:
+                        type: string
+                        example: held
+                      channel:
+                        type: string
+                        example: onboard
+              example:
+                data:
+                  uuid: reservation-uuid
+                  status: held
+                  channel: onboard
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '422':
+          description: 'Siège indisponible'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: "Le siège demandé n'est plus disponible."
+                  errors:
+                    passengers:
+                      - "Le siège demandé n'est plus disponible."
+                properties:
+                  message:
+                    type: string
+                    example: "Le siège demandé n'est plus disponible."
+                  errors:
+                    type: object
+                    properties:
+                      passengers:
+                        type: array
+                        example:
+                          - "Le siège demandé n'est plus disponible."
+                        items:
+                          type: string
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente à bord'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                itinerary_quote_uuid:
+                  type: string
+                  description: 'UUID du devis émis par POST sale/quote. Le champ value doit être un UUID valide. Must match an existing stored value.'
+                  example: 00000000-0000-4000-8000-000000000000
+                idempotency_key:
+                  type: string
+                  description: "Clé d'idempotence : un rejeu avec la même clé rend la même réservation, sans doublon. Le champ value ne doit pas dépasser 100 caractères."
+                  example: g
+                payer:
+                  type: object
+                  description: 'Payeur (voyageur le plus souvent).'
+                  example: []
+                  properties:
+                    type:
+                      type: string
+                      description: 'Toujours « personal » pour la vente à bord.'
+                      example: personal
+                      enum:
+                        - personal
+                    phone:
+                      type: string
+                      description: 'Téléphone du payeur : rattache ou crée son compte voyageur. Le champ value ne doit pas dépasser 32 caractères.'
+                      example: b
+                    name:
+                      type: string
+                      description: 'Nom du payeur, utilisé à la création du compte. Le champ value ne doit pas dépasser 160 caractères.'
+                      example: 'n'
+                      nullable: true
+                  required:
+                    - type
+                    - phone
+                passengers:
+                  type: array
+                  description: 'Voyageurs avec leur siège. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 53 éléments.'
+                  example:
+                    - []
+                  items:
+                    type: object
+                    properties:
+                      passenger_index:
+                        type: integer
+                        description: 'Index du voyageur (0-based, distinct). Le champ value doit être au moins 0. Le champ value ne doit pas être supérieur à 52.'
+                        example: 1
+                      seat_uuid:
+                        type: string
+                        description: 'UUID du siège attribué. Le champ value doit être un UUID valide. Must match an existing stored value.'
+                        example: 00000000-0000-4000-8000-000000000000
+                    required:
+                      - passenger_index
+                      - seat_uuid
+              required:
+                - itinerary_quote_uuid
+                - idempotency_key
+                - payer
+                - passengers
+            example:
+              itinerary_quote_uuid: 00000000-0000-4000-8000-000000000000
+              idempotency_key: g
+              payer: []
+              passengers:
+                - []
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sale/{reservation_uuid}/passengers':
+    post:
+      summary: "Données voyageurs d'une réservation de vente à bord."
+      operationId: donnesVoyageursDuneRservationDeVenteBord
+      description: "Renseigne les identités avant encaissement : le billet est émis au\nnom du voyageur, pas du convoyeur. La réservation doit être un hold\n`onboard` de ce départ, créé par le convoyeur appelant."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Voyageurs enregistrés'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: reservation-uuid
+                    status: held
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: reservation-uuid
+                      status:
+                        type: string
+                        example: held
+              example:
+                data:
+                  uuid: reservation-uuid
+                  status: held
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '404':
+          description: 'Réservation hors départ'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: reservation_not_on_this_departure
+                    message: "Cette réservation n'appartient pas à une vente à bord de ce départ."
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: reservation_not_on_this_departure
+                      message:
+                        type: string
+                        example: "Cette réservation n'appartient pas à une vente à bord de ce départ."
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente à bord'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                passengers:
+                  type: array
+                  description: 'Voyageurs de la réservation. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 53 éléments.'
+                  example:
+                    - []
+                  items:
+                    type: object
+                    properties:
+                      first_name:
+                        type: string
+                        description: 'Prénom du voyageur. Le champ value ne doit pas dépasser 120 caractères.'
+                        example: b
+                      last_name:
+                        type: string
+                        description: 'Nom de famille du voyageur. Le champ value ne doit pas dépasser 120 caractères.'
+                        example: 'n'
+                      phone:
+                        type: string
+                        description: 'Numéro de téléphone. Le champ value ne doit pas dépasser 32 caractères.'
+                        example: g
+                        nullable: true
+                      email:
+                        type: string
+                        description: 'Adresse email. Le champ value doit être une adresse e-mail valide. Le champ value ne doit pas dépasser 255 caractères.'
+                        example: rowan.gulgowski@example.com
+                        nullable: true
+                      document_number:
+                        type: string
+                        description: 'Numéro de pièce d’identité. This field is required when <code>passengers.*.document_type</code> is present. Le champ value ne doit pas dépasser 64 caractères.'
+                        example: d
+                        nullable: true
+                      document_type:
+                        type: string
+                        description: 'Type de pièce d’identité. This field is required when <code>passengers.*.document_number</code> is present.'
+                        example: national_id
+                        enum:
+                          - national_id
+                          - biometric_card
+                          - passport
+                          - consular_card
+                        nullable: true
+                      nationality:
+                        type: string
+                        description: 'Nationalité au format ISO 3166-1 alpha-2. Le champ value doit contenir 2 caractères.'
+                        example: lj
+                        nullable: true
+                      birth_date:
+                        type: string
+                        description: 'Date de naissance. Must be a valid date in the format <code>Y-m-d</code>.'
+                        example: '2026-12-12'
+                        nullable: true
+                      passenger_index:
+                        type: integer
+                        description: 'Index du voyageur dans la réservation. Le champ value doit être au moins 0. Le champ value ne doit pas être supérieur à 52.'
+                        example: 17
+                        nullable: true
+                      seat_uuid:
+                        type: string
+                        description: 'UUID du siège attribué. Le champ value doit être un UUID valide.'
+                        example: 00000000-0000-4000-8000-000000000000
+                        nullable: true
+                      yellow_fever_vaccinated:
+                        type: boolean
+                        description: 'Indique si le voyageur est vacciné contre la fièvre jaune.'
+                        example: false
+                        nullable: true
+                    required:
+                      - first_name
+                      - last_name
+              required:
+                - passengers
+            example:
+              passengers:
+                - []
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: reservation_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: reservation
+        description: 'UUID public de la réservation.'
         example: 00000000-0000-4000-8000-000000000000
         required: true
         schema:

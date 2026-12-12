@@ -59,6 +59,14 @@ final class RevenueClassifier
                 'qualified' => true,
                 'reason' => null,
             ],
+            // Vente à bord (MEZ-196) : attribuable au convoyeur et au départ
+            // via la réservation — pas de qualification manuelle attendue.
+            ReservationChannel::Onboard->value => [
+                'key' => 'onboard',
+                'label' => 'Vente à bord',
+                'qualified' => true,
+                'reason' => null,
+            ],
             ReservationChannel::Online->value => $hasIntegration
                 ? [
                     'key' => 'mobile',

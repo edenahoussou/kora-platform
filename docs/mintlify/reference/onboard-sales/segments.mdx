@@ -1,0 +1,59 @@
+---
+title: Segments vendables à bord
+description: "GET /api/v1/ops/departures/{uuid}/sale/segments liste les couples montée/descente du trajet avec tarif de base et places disponibles sur le segment."
+api: GET /api/v1/ops/departures/{departure_uuid}/sale/segments
+---
+
+Chaque couple (montée, descente) du trajet, dans le sens de circulation, qui dispose d'un tarif actif. `available_seats` est calculé par le même moteur d'inventaire que la vente classique (chevauchements de segments inclus). Le montant est le tarif de base : le prix exact est confirmé par `POST sale/quote`.
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ.
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal enregistré.
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X GET https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e/sale/segments \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-000123' \
+  -H 'Accept: application/json'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": [
+    {
+      "origin_stop": { "uuid": "a1b2c3d4-0000-4000-8000-000000000001", "name": "Cotonou Gare", "city": "Cotonou" },
+      "destination_stop": { "uuid": "b2c3d4e5-0000-4000-8000-000000000002", "name": "Porto-Novo Gare", "city": "Porto-Novo" },
+      "base_amount": 1500,
+      "currency": "XOF",
+      "available_seats": 17
+    }
+  ]
+}
+```
+
+```json 403
+{ "error": { "code": "not_assigned", "message": "Ce départ ne vous est pas affecté." } }
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `200` | Segments retournés (éventuellement liste vide si aucun tarif actif). |
+| `401` | Token absent ou invalide. |
+| `403` | `not_assigned` — le convoyeur n'est pas affecté à ce départ. |
+| `422` | `departure_not_sellable` — départ hors fenêtre de vente à bord. |
