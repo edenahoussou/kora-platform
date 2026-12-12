@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Modules\Departures\Exceptions;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use RuntimeException;
+
+/**
+ * Refus d'une opération de vente à bord (MEZ-196) depuis le terminal du
+ * convoyeur. Se rend en JSON `{ error: { code, message } }` : le mobile
+ * s'appuie sur le code, jamais sur le texte.
+ */
+class OnboardSaleException extends RuntimeException
+{
+    public const string NOT_ASSIGNED = 'not_assigned';
+
+    public const string DEPARTURE_NOT_SELLABLE = 'departure_not_sellable';
+
+    public const string INVALID_SEGMENT = 'invalid_segment';
+
+    public const string RESERVATION_NOT_ON_THIS_DEPARTURE = 'reservation_not_on_this_departure';
+
+    private function __construct(
+        private readonly string $errorCode,
+        string $message,
+        private readonly int $status,
+    ) {
+        parent::__construct($message);
+    }
+
+    public static function notAssigned(): self
+    {
+        return new self(self::NOT_ASSIGNED, 'Ce départ ne vous est pas affecté.', 403);
+    }
+
+    public static function departureNotSellable(): self
+    {
+        return new self(
+            self::DEPARTURE_NOT_SELLABLE,
+            'La vente à bord n\'est possible que sur un départ en embarquement ou en route.',
+            422,
+        );
+    }
+
+    public static function invalidSegment(string $message): self
+    {
+        return new self(self::INVALID_SEGMENT, $message, 422);
+    }
+
+    public static function reservationNotOnThisDeparture(): self
+    {
+        return new self(
+            self::RESERVATION_NOT_ON_THIS_DEPARTURE,
+            'Cette réservation n\'appartient pas à une vente à bord de ce départ.',
+            404,
+        );
+    }
+
+    public function errorCode(): string
+    {
+        return $this->errorCode;
+    }
+
+    public function render(Request $request): JsonResponse
+    {
+        return response()->json([
+            'error' => ['code' => $this->errorCode, 'message' => $this->getMessage()],
+        ], $this->status);
+    }
+}

@@ -13,4 +13,11 @@ enum ReservationChannel: string
     case Mobile = 'mobile';
     case Ops = 'ops';
     case CompanyPortal = 'company_portal';
+
+    /**
+     * Vente à bord par le convoyeur (MEZ-196/MEZ-197) : réservation créée
+     * depuis le terminal de l'équipage sur un départ en cours. Distinct de
+     * `counter` pour que la recette embarquée soit attribuable au canal.
+     */
+    case Onboard = 'onboard';
 }

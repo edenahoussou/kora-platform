@@ -161,6 +161,17 @@
                 ]
               },
               {
+                "group": "Vente à bord (convoyeur)",
+                "icon": "ticket",
+                "pages": [
+                  "reference/onboard-sales/context",
+                  "reference/onboard-sales/segments",
+                  "reference/onboard-sales/quote",
+                  "reference/onboard-sales/hold",
+                  "reference/onboard-sales/passengers"
+                ]
+              },
+              {
                 "group": "Paiements",
                 "icon": "credit-card",
                 "pages": [

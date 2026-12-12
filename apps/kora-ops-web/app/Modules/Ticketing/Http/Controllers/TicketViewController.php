@@ -237,6 +237,7 @@ class TicketViewController extends Controller
             'mobile' => 'Vente mobile',
             'company_portal' => 'Vente portail entreprise',
             'ops' => 'Vente OPS',
+            'onboard' => 'Vente à bord',
             default => 'KORA EXPRESS',
         };
     }
