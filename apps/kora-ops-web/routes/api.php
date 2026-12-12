@@ -12,7 +12,6 @@ use App\Modules\CompanyAccounts\Http\Controllers\CompanyAccountController;
 use App\Modules\Departures\Http\Controllers\BusDepartureController;
 use App\Modules\Departures\Http\Controllers\OpsDepartureController;
 use App\Modules\Departures\Http\Controllers\OpsDepartureProgressController;
-use App\Modules\Departures\Http\Controllers\OpsDepartureSaleController;
 use App\Modules\Departures\Http\Controllers\OpsPassengerCorrectionController;
 use App\Modules\DynamicPricing\Http\Controllers\GroupDiscountRuleController;
 use App\Modules\FleetLite\Http\Controllers\OpsIncidentController;
@@ -187,22 +186,6 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::get('{departure:uuid}/manifest', [OpsDepartureController::class, 'manifest'])->name('manifest');
             // Manifeste frontière PDF (A4) — mode téléphone, MEZ-94.
             Route::get('{departure:uuid}/manifest/pdf', [OpsDepartureController::class, 'manifestPdf'])->name('manifest-pdf');
-
-            // Vente à bord par le convoyeur (MEZ-196) : contexte, segments
-            // vendables, devis, hold et voyageurs. Le départ de l'URL est le
-            // périmètre — le mobile ne recherche jamais un autre départ.
-            // L'encaissement (payment/confirm/billet) attend les arbitrages
-            // d'exploitation et n'est pas exposé dans ce lot.
-            Route::get('{departure:uuid}/sale/context', [OpsDepartureSaleController::class, 'context'])->name('sale.context');
-            Route::get('{departure:uuid}/sale/segments', [OpsDepartureSaleController::class, 'segments'])->name('sale.segments');
-            Route::post('{departure:uuid}/sale/quote', [OpsDepartureSaleController::class, 'quote'])->name('sale.quote');
-            Route::post('{departure:uuid}/sale/hold', [OpsDepartureSaleController::class, 'hold'])->name('sale.hold');
-            // Même contrainte de binding que la correction passager :
-            // `{reservation:uuid}` sans scoping implicite, le contrôleur
-            // vérifie que la réservation appartient à ce départ.
-            Route::post('{departure:uuid}/sale/{reservation:uuid}/passengers', [OpsDepartureSaleController::class, 'passengers'])
-                ->withoutScopedBindings()
-                ->name('sale.passengers');
 
             // Correction des informations d'un passager par le convoyeur
             // (saisie erronée constatée à l'embarquement). Même contrainte

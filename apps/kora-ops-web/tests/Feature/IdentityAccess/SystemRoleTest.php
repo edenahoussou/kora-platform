@@ -87,9 +87,8 @@ describe('SystemRole enum', function (): void {
             ->and($all)->toContain('wallet.ops.view', 'wallet.loyalty-rules.view', 'wallet.loyalty-rules.manage')
             ->and($all)->toContain('trip-logs.create')
             ->and($all)->toContain('parcels.manifest')
-            ->and($all)->toContain('onboard-sales.create')
-            ->and($all)->toHaveCount(121)
-            ->and(count(array_unique($all)))->toBe(121);
+            ->and($all)->toHaveCount(120)
+            ->and(count(array_unique($all)))->toBe(120);
     });
 
     it('registers every permission declared by a system role', function (): void {

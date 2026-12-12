@@ -30,11 +30,6 @@ class CalculateQuoteAction
     ) {}
 
     /**
-     * @param  bool  $enforceOnlineSaleWindow  Fenêtre de vente en ligne
-     *                                         (statut scheduled + cutoff). La vente à bord (canal onboard,
-     *                                         MEZ-196) passe false : elle s'ouvre quand cette fenêtre est
-     *                                         fermée, et son contexte est garanti par OnboardSaleGuard.
-     *
      * @throws ValidationException
      */
     public function handle(
@@ -43,10 +38,9 @@ class CalculateQuoteAction
         Stop $destinationStop,
         ?ServiceClass $serviceClass = null,
         int $passengerCount = 1,
-        bool $enforceOnlineSaleWindow = true,
     ): PriceQuote {
         $sellability = $this->resolveSellability->handle($departure);
-        if ($enforceOnlineSaleWindow && ! $sellability->isSellable) {
+        if (! $sellability->isSellable) {
             throw ValidationException::withMessages([
                 'departure_uuid' => 'La vente est fermée pour ce départ.',
             ]);
@@ -74,7 +68,9 @@ class CalculateQuoteAction
         $direction = $this->resolveDirection($departure, $originStop, $destinationStop);
 
         $punctual = $departure->line->one_off_route_key !== null;
-        $fare = $this->resolveActiveFare($departure, $originStop, $destinationStop, $serviceClass, $direction);
+        $fare = $punctual
+            ? Fare::punctual($departure, $originStop, $destinationStop, $serviceClass)
+            : $this->resolveFare($departure, $originStop, $destinationStop, $serviceClass, $direction);
 
         if (! $fare) {
             throw ValidationException::withMessages([
@@ -250,29 +246,6 @@ class CalculateQuoteAction
         }
 
         return $originIndex < $destinationIndex;
-    }
-
-    /**
-     * Tarif actif d'un segment, sans créer de devis : utilisé par la
-     * liste des segments vendables de la vente à bord (MEZ-196), qui doit
-     * afficher les prix sans écrire une ligne `price_quotes` par paire
-     * d'arrêts. Même chaîne de résolution que `handle()` (ponctuel,
-     * direction, repli sur le segment inverse).
-     */
-    public function resolveActiveFare(
-        Departure $departure,
-        Stop $originStop,
-        Stop $destinationStop,
-        ?ServiceClass $serviceClass = null,
-        ?string $direction = null,
-    ): ?Fare {
-        $direction ??= $this->resolveDirection($departure, $originStop, $destinationStop);
-
-        if ($departure->line->one_off_route_key !== null) {
-            return Fare::punctual($departure, $originStop, $destinationStop, $serviceClass);
-        }
-
-        return $this->resolveFare($departure, $originStop, $destinationStop, $serviceClass, $direction);
     }
 
     /**
