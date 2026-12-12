@@ -1,0 +1,86 @@
+---
+title: Contexte de vente du départ
+description: "GET /api/v1/ops/departures/{uuid}/sale/context retourne le départ affecté au convoyeur, ses arrêts dans le sens de circulation et le résumé des places."
+api: GET /api/v1/ops/departures/{departure_uuid}/sale/context
+---
+
+Le mobile de l'app Convoyeur ne cherche jamais un départ : il lit celui auquel le convoyeur est affecté via `GET /ops/departures`, puis appelle ce contexte. La réponse porte la ligne, le statut, les arrêts du trajet ordonnés par `circulation_index` (avec heures prévues) et un résumé des places.
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ (lu dans la liste des départs affectés).
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal enregistré (session OPS mobile).
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X GET https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e/sale/context \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-000123' \
+  -H 'Accept: application/json'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": {
+    "departure": {
+      "uuid": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e",
+      "status": "departed",
+      "departure_date": "2026-10-01",
+      "departure_time": "08:00",
+      "line": {
+        "uuid": "5f2e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e21",
+        "code": "COT-PNV",
+        "name": "Cotonou - Porto-Novo"
+      }
+    },
+    "stops": [
+      {
+        "uuid": "a1b2c3d4-0000-4000-8000-000000000001",
+        "name": "Cotonou Gare",
+        "city": "Cotonou",
+        "circulation_index": 0,
+        "departure_at": "2026-10-01T07:00:00+00:00",
+        "arrival_at": null
+      },
+      {
+        "uuid": "b2c3d4e5-0000-4000-8000-000000000002",
+        "name": "Porto-Novo Gare",
+        "city": "Porto-Novo",
+        "circulation_index": 1,
+        "departure_at": null,
+        "arrival_at": "2026-10-01T08:00:00+00:00"
+      }
+    ],
+    "seat_summary": { "sellable": 58, "occupied_or_held": 41, "available": 17 }
+  }
+}
+```
+
+```json 403
+{ "error": { "code": "not_assigned", "message": "Ce départ ne vous est pas affecté." } }
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `200` | Contexte retourné. |
+| `401` | Token absent ou invalide. |
+| `403` | `not_assigned` — le convoyeur n'est pas affecté à ce départ. |
+| `422` | `departure_not_sellable` — la vente à bord exige un départ en embarquement ou en route. |
+
+<Info>
+  La liste des statuts vendables est provisoirement `boarding` et `departed`, en attente de l'arbitrage produit (MEZ-197).
+</Info>
