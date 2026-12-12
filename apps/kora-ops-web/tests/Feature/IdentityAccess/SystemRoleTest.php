@@ -88,8 +88,8 @@ describe('SystemRole enum', function (): void {
             ->and($all)->toContain('trip-logs.create')
             ->and($all)->toContain('parcels.manifest')
             ->and($all)->toContain('onboard-sales.create')
-            ->and($all)->toHaveCount(121)
-            ->and(count(array_unique($all)))->toBe(121);
+            ->and($all)->toHaveCount(124)
+            ->and(count(array_unique($all)))->toBe(124);
     });
 
     it('registers every permission declared by a system role', function (): void {
