@@ -13,6 +13,7 @@ use App\Modules\Departures\Http\Controllers\BusDepartureController;
 use App\Modules\Departures\Http\Controllers\OpsDepartureController;
 use App\Modules\Departures\Http\Controllers\OpsDepartureProgressController;
 use App\Modules\Departures\Http\Controllers\OpsDepartureSaleController;
+use App\Modules\Departures\Http\Controllers\OpsOnboardReceivableController;
 use App\Modules\Departures\Http\Controllers\OpsPassengerCorrectionController;
 use App\Modules\DynamicPricing\Http\Controllers\GroupDiscountRuleController;
 use App\Modules\FleetLite\Http\Controllers\OpsIncidentController;
@@ -188,11 +189,12 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             // Manifeste frontière PDF (A4) — mode téléphone, MEZ-94.
             Route::get('{departure:uuid}/manifest/pdf', [OpsDepartureController::class, 'manifestPdf'])->name('manifest-pdf');
 
-            // Vente à bord par le convoyeur (MEZ-196) : contexte, segments
-            // vendables, devis, hold et voyageurs. Le départ de l'URL est le
-            // périmètre — le mobile ne recherche jamais un autre départ.
-            // L'encaissement (payment/confirm/billet) attend les arbitrages
-            // d'exploitation et n'est pas exposé dans ce lot.
+            // Vente à bord par le convoyeur (MEZ-196/MEZ-197) : contexte,
+            // segments vendables, devis, hold, voyageurs, encaissement
+            // déclaré (espèces / MoMo déclaré, sans checkout PSP) et récap.
+            // Le départ de l'URL est le périmètre — le mobile ne recherche
+            // jamais un autre départ. Feature flag :
+            // `kora.departures.onboard_sales_enabled` (off par défaut).
             Route::get('{departure:uuid}/sale/context', [OpsDepartureSaleController::class, 'context'])->name('sale.context');
             Route::get('{departure:uuid}/sale/segments', [OpsDepartureSaleController::class, 'segments'])->name('sale.segments');
             Route::post('{departure:uuid}/sale/quote', [OpsDepartureSaleController::class, 'quote'])->name('sale.quote');
@@ -203,6 +205,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::post('{departure:uuid}/sale/{reservation:uuid}/passengers', [OpsDepartureSaleController::class, 'passengers'])
                 ->withoutScopedBindings()
                 ->name('sale.passengers');
+            Route::post('{departure:uuid}/sale/payment', [OpsDepartureSaleController::class, 'payment'])->name('sale.payment');
+            Route::get('{departure:uuid}/sales', [OpsDepartureSaleController::class, 'sales'])->name('sales.index');
 
             // Correction des informations d'un passager par le convoyeur
             // (saisie erronée constatée à l'embarquement). Même contrainte
@@ -225,6 +229,19 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::post('{departure:uuid}/trip-expenses', [OpsTripLogController::class, 'storeExpense'])
                 ->middleware('throttle:30,1')
                 ->name('trip-expenses.store');
+        });
+
+    // Direction / OPS — suivi financier des ventes à bord (MEZ-197) :
+    // créances convoyeur, reversements espèces (partiels ou globaux,
+    // affectation FIFO), rapprochement des MoMo déclarés. Reste actif
+    // même si le feature flag de vente est coupé, pour solder l'existant.
+    Route::prefix('ops/onboard-receivables')
+        ->name('ops.onboard-receivables.')
+        ->middleware('auth:sanctum')
+        ->group(function (): void {
+            Route::get('/', [OpsOnboardReceivableController::class, 'index'])->name('index');
+            Route::post('remit', [OpsOnboardReceivableController::class, 'remit'])->name('remit');
+            Route::post('{receivable:uuid}/verify-momo', [OpsOnboardReceivableController::class, 'verifyMomo'])->name('verify-momo');
         });
 
     // OPS Mobile — signalement d'incident par le convoyeur (MEZ-98). Même

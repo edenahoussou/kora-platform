@@ -47,11 +47,28 @@ class OnboardSaleGuard
      */
     public function assertCrewMember(?User $user, Departure $departure): User
     {
+        $this->assertEnabled();
+
         if (! $user instanceof User || ! $this->crewScope->canSellOnboard($user, $departure)) {
             throw OnboardSaleException::notAssigned();
         }
 
         return $user;
+    }
+
+    /**
+     * Feature flag de la vente à bord (MEZ-197) : désactivée par défaut
+     * (`kora.departures.onboard_sales_enabled`). Le flag coupe la vente ;
+     * le suivi financier des créances reste accessible à la direction
+     * pour solder l'existant.
+     *
+     * @throws OnboardSaleException
+     */
+    public function assertEnabled(): void
+    {
+        if (! config('kora.departures.onboard_sales_enabled', false)) {
+            throw OnboardSaleException::featureDisabled();
+        }
     }
 
     /**

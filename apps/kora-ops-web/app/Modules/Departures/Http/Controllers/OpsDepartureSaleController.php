@@ -16,18 +16,26 @@ use App\Modules\Booking\Services\DepartureStopTimeResolver;
 use App\Modules\BusNetwork\Data\SeatStatus;
 use App\Modules\BusNetwork\Models\Seat;
 use App\Modules\BusNetwork\Models\Stop;
+use App\Modules\Departures\Actions\RecordOnboardSalePaymentAction;
+use App\Modules\Departures\Data\OnboardMomoVerificationStatus;
+use App\Modules\Departures\Data\OnboardReceivableKind;
 use App\Modules\Departures\Exceptions\OnboardSaleException;
 use App\Modules\Departures\Http\Requests\OnboardSaleHoldRequest;
 use App\Modules\Departures\Http\Requests\OnboardSalePassengersRequest;
+use App\Modules\Departures\Http\Requests\OnboardSalePaymentRequest;
 use App\Modules\Departures\Http\Requests\OnboardSaleQuoteRequest;
 use App\Modules\Departures\Models\Departure;
+use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Services\OnboardSaleGuard;
 use App\Modules\DynamicPricing\Actions\CalculateQuoteAction;
 use App\Modules\SeatInventory\Actions\BuildSeatAvailabilityAction;
+use App\Modules\Ticketing\Jobs\IssueReservationTicketsJob;
+use App\Modules\Ticketing\Models\Ticket;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 use function Illuminate\Support\enum_value;
 
@@ -348,6 +356,156 @@ class OpsDepartureSaleController extends Controller
         }
 
         return (new ReservationResource($updated))->response();
+    }
+
+    /**
+     * Encaissement déclaré d'une vente à bord (MEZ-197).
+     *
+     * Espèces (`method: cash`, avec `cash_received_amount` pour la monnaie)
+     * ou Mobile Money DÉCLARÉ (`method: mobile_money` + `mobile_money_network`
+     * + `provider_reference`, sans checkout PSP : le convoyeur atteste que
+     * le dépôt a été fait, le rapprochement est un acte distinct côté
+     * direction). Le montant est recalculé serveur et doit correspondre à
+     * `amount`. Idempotent par `idempotency_key` : rejouer la même requête
+     * rend le même paiement, jamais un second encaissement.
+     *
+     * Chaque encaissement crée une créance de suivi (`cash_due` ou
+     * `momo_declared`) : le billet est émis immédiatement, indépendamment
+     * du reversement ultérieur des espèces par le convoyeur.
+     *
+     * @authenticated
+     *
+     * @header X-Terminal-Serial Numéro de série du terminal. Example: P501-000123
+     *
+     * @urlParam departure string required UUID public du départ. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+     *
+     * @bodyParam reservation_uuid string required UUID public de la réservation (hold `onboard` de ce départ). Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb71
+     * @bodyParam method string required `cash` ou `mobile_money`. Example: cash
+     * @bodyParam amount integer required Montant total attendu, recalculé et vérifié côté serveur. Example: 5000
+     * @bodyParam idempotency_key string required Clé d'idempotence unique par encaissement. Example: 6f1c2a44-8f3d-4f0e-9c21-2f2a9a1c7d55
+     * @bodyParam cash_received_amount integer Montant remis en espèces (requis si `cash`, >= amount). Example: 5500
+     * @bodyParam mobile_money_network string Réseau MoMo (requis si `mobile_money`). Example: mtn_momo
+     * @bodyParam provider_reference string Référence du dépôt MoMo (requise si `mobile_money`). Example: MM-884512
+     * @bodyParam payer_phone string Téléphone du payeur (requis si `mobile_money`). Example: +22997000000
+     * @bodyParam payer_name string Nom du payeur. Example: Awa Diallo
+     *
+     * @response 201 scenario="Encaissement enregistré" { "data": { "payment": { "uuid": "…", "status": "confirmed", "method": "cash", "amount": 5000, "change_amount": 500 }, "tickets": [ { "uuid": "…", "short_code": "KABCDEF1" } ], "receivable": { "uuid": "…", "kind": "cash_due", "status": "pending" } } }
+     * @response 403 scenario="Convoyeur non affecté" { "error": { "code": "not_assigned", "message": "Ce départ ne vous est pas affecté." } }
+     * @response 422 scenario="Montant incorrect" { "message": "Le montant du paiement doit correspondre au total calculé par le serveur.", "errors": { "amount": ["Le montant du paiement doit correspondre au total calculé par le serveur."] } }
+     */
+    public function payment(
+        OnboardSalePaymentRequest $request,
+        Departure $departure,
+        RecordOnboardSalePaymentAction $recordPayment,
+    ): JsonResponse {
+        $user = $this->guard->assertCrewMember($request->user(), $departure);
+        $this->guard->assertSellable($departure);
+
+        $reservation = Reservation::query()
+            ->where('uuid', $request->string('reservation_uuid')->toString())
+            ->firstOrFail();
+        $this->guard->assertReservationOnDeparture($departure, $reservation);
+
+        try {
+            $result = $recordPayment->execute($departure, $reservation, $user, $request->payload());
+        } catch (ValidationException $exception) {
+            Log::warning('Onboard sale payment validation failed', [
+                'departure_uuid' => $departure->uuid,
+                'reservation_uuid' => $reservation->uuid,
+                'errors' => $exception->errors(),
+            ]);
+
+            throw $exception;
+        }
+
+        // Émission synchrone comme au guichet : le 2xx signifie billets
+        // réellement émis (jamais de succès optimiste côté mobile).
+        if (! $result['replayed']) {
+            IssueReservationTicketsJob::dispatchSync($result['reservation']->getKey());
+        }
+
+        $tickets = Ticket::query()
+            ->where('reservation_id', $result['reservation']->getKey())
+            ->orderBy('id')
+            ->get();
+
+        return response()->json([
+            'data' => [
+                'payment' => [
+                    'uuid' => $result['payment']->uuid,
+                    'status' => $result['payment']->status->value,
+                    'method' => $result['payment']->method->value,
+                    'amount' => (int) $result['payment']->amount,
+                    'currency' => $result['payment']->currency,
+                    'cash_received_amount' => $result['payment']->cash_received_amount !== null ? (int) $result['payment']->cash_received_amount : null,
+                    'change_amount' => $result['payment']->change_amount !== null ? (int) $result['payment']->change_amount : null,
+                    'mobile_money_network' => $result['payment']->mobile_money_network?->value,
+                    'provider_reference' => $result['payment']->provider_reference,
+                ],
+                'tickets' => $tickets->map(fn (Ticket $ticket): array => [
+                    'uuid' => $ticket->uuid,
+                    'short_code' => $ticket->short_code,
+                    'status' => $ticket->status->value,
+                ])->values()->all(),
+                'receivable' => [
+                    'uuid' => $result['receivable']->uuid,
+                    'kind' => $result['receivable']->kind->value,
+                    'status' => $result['receivable']->status->value,
+                    'verification_status' => $result['receivable']->verification_status?->value,
+                ],
+            ],
+        ], 201);
+    }
+
+    /**
+     * Récapitulatif des ventes à bord du convoyeur sur ce départ (MEZ-197) :
+     * nombre de billets, totaux espèces et MoMo déclaré, espèces déjà
+     * reversées et solde restant à récupérer.
+     *
+     * @authenticated
+     *
+     * @header X-Terminal-Serial Numéro de série du terminal. Example: P501-000123
+     *
+     * @urlParam departure string required UUID public du départ. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+     *
+     * @response 200 scenario="Récapitulatif" { "data": { "tickets_count": 18, "cash_total": 50000, "momo_declared_total": 40000, "cash_remitted": 30000, "cash_outstanding": 20000, "momo_pending_verification": 15000, "currency": "XOF" } }
+     * @response 403 scenario="Convoyeur non affecté" { "error": { "code": "not_assigned", "message": "Ce départ ne vous est pas affecté." } }
+     */
+    public function sales(Request $request, Departure $departure): JsonResponse
+    {
+        $user = $this->guard->assertCrewMember($request->user(), $departure);
+
+        $receivables = OnboardReceivable::query()
+            ->where('departure_id', $departure->getKey())
+            ->where('conductor_user_id', $user->getKey())
+            ->get();
+
+        $cashReceivables = $receivables->where('kind', OnboardReceivableKind::CashDue);
+        $momoReceivables = $receivables->where('kind', OnboardReceivableKind::MomoDeclared);
+
+        $ticketsCount = Ticket::query()
+            ->whereHas('reservation', fn ($query) => $query
+                ->where('channel', ReservationChannel::Onboard->value)
+                ->where('created_by_user_id', $user->getKey())
+                ->whereHas('segments', fn ($segments) => $segments->where('departure_id', $departure->getKey())))
+            ->count();
+
+        return response()->json([
+            'data' => [
+                'tickets_count' => $ticketsCount,
+                'cash_total' => (int) $cashReceivables->sum('amount'),
+                'momo_declared_total' => (int) $momoReceivables->sum('amount'),
+                'cash_remitted' => (int) $cashReceivables->sum(fn (OnboardReceivable $receivable): int => $receivable->remittedAmount()),
+                'cash_outstanding' => (int) $cashReceivables->sum(fn (OnboardReceivable $receivable): int => $receivable->outstandingAmount()),
+                'momo_pending_verification' => (int) $momoReceivables
+                    ->where('verification_status', OnboardMomoVerificationStatus::Pending)
+                    ->sum('amount'),
+                'momo_verified' => (int) $momoReceivables
+                    ->where('verification_status', OnboardMomoVerificationStatus::Verified)
+                    ->sum('amount'),
+                'currency' => $receivables->first()->currency ?? 'XOF',
+            ],
+        ]);
     }
 
     /**

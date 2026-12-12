@@ -21,6 +21,8 @@ class OnboardSaleException extends RuntimeException
 
     public const string RESERVATION_NOT_ON_THIS_DEPARTURE = 'reservation_not_on_this_departure';
 
+    public const string FEATURE_DISABLED = 'feature_disabled';
+
     private function __construct(
         private readonly string $errorCode,
         string $message,
@@ -53,6 +55,15 @@ class OnboardSaleException extends RuntimeException
         return new self(
             self::RESERVATION_NOT_ON_THIS_DEPARTURE,
             'Cette réservation n\'appartient pas à une vente à bord de ce départ.',
+            404,
+        );
+    }
+
+    public static function featureDisabled(): self
+    {
+        return new self(
+            self::FEATURE_DISABLED,
+            'La vente à bord n\'est pas activée.',
             404,
         );
     }
