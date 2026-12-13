@@ -27,6 +27,9 @@ tags:
     name: 'KORA App Colis'
     description: ''
   -
+    name: 'OPS Mobile — Terminal'
+    description: "\nHandshake et opérations liées au terminal P501 pour l'application OPS\nMobile. L'authentification de l'utilisateur (login, PIN, OTP) reste celle\nde l'app KORA existante (auth:sanctum) ; ces endpoints ajoutent le\ncontrôle du terminal par-dessus une session déjà ouverte.\n\nDistribution hors store (MEZ-150) : handshake, sync et activity\nrenvoient en plus un bloc `update` (dernière version publiée, mise à jour\nobligatoire ou non, URL de téléchargement, sha256), calculé à partir de\nl'`app_version` remontée par le terminal. Champ additionnel uniquement."
+  -
     name: 'OPS Mobile — Vente à bord'
     description: "\nVente de billets par le convoyeur sur SON départ en cours (MEZ-196 /\nMEZ-197). Le départ sert de périmètre : pas de recherche d'itinéraire,\nle convoyeur est déjà dessus. La chaîne réutilise le moteur de vente\nexistant (devis → hold → passagers) avec le canal `onboard` ; la\nfenêtre de vente en ligne ne s'applique pas, les gardes propres au\ncanal sont dans OnboardSaleGuard.\n\nL'encaissement (payment + émission du billet) n'est pas exposé dans ce\nlot : il attend les arbitrages d'exploitation (modes acceptés, circuit\nde caisse, fiscalisation).\n\nAuthentification : auth:sanctum (login existant) + terminal enregistré\net actif. Erreurs fonctionnelles : `{ \"error\": { \"code\", \"message\" } }`,\nle mobile s'appuie sur le code."
   -
@@ -9569,6 +9572,397 @@ paths:
         required: true
         schema:
           type: string
+  /api/v1/ops-mobile/terminal/handshake:
+    post:
+      summary: "Ouverture de session OPS : à appeler juste après le login pour lier la\nsession (jeton Sanctum) au terminal physique utilisé."
+      operationId: ouvertureDeSessionOPSAppelerJusteAprsLeLoginPourLierLaSessionjetonSanctumAuTerminalPhysiqueUtilis
+      description: "Vérifie, dans l'ordre : terminal connu et actif, compte actif, rôle\nterrain, permission `departures.view`, terminal affecté à\nl'utilisateur. Ouvrir une session ferme les précédentes de\nl'utilisateur et du terminal (motif `replaced`).\n\n`data` reprend les champs du terminal (contrat historique) et ajoute la\nsession (`expires_at`, `renewable_until`), l'utilisateur et ses\npermissions OPS (`capabilities`). Après une perte réseau, appeler\n`POST ops-mobile/session/renew` AVANT `expires_at` ; une session\nexpirée impose de se reconnecter puis de refaire ce handshake."
+      parameters: []
+      responses:
+        '200':
+          description: 'Session ouverte'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: b3091549-9179-454e-8440-58179f2208df
+                    serial_number: P501-000123
+                    type: p501
+                    status: active
+                    last_sync_at: null
+                    last_handshake_at: '2026-09-14T09:00:00.000Z'
+                    session:
+                      uuid: 0c9d3e2a-6c0f-4f57-8d0e-0d6a3c1f5b11
+                      state: active
+                      opened_at: '2026-09-14T09:00:00.000Z'
+                      expires_at: '2026-09-14T21:00:00.000Z'
+                      renewable_until: '2026-09-15T09:00:00.000Z'
+                      renewed_at: null
+                      renewal_count: 0
+                    capabilities:
+                      departures_view: true
+                      boarding_scan: true
+                      seat_release: true
+                    user:
+                      uuid: 977e5426-8d13-3824-86aa-b092f8ae52c5
+                      name: 'Marc Adjagba'
+                      status: active
+                      permissions:
+                        - departures.view
+                        - boarding.scan
+                    update:
+                      app: ops_mobile
+                      status: update_required
+                      installed_version: 1.2.0
+                      installed_build: 30
+                      latest_version: 1.4.0
+                      latest_build: 42
+                      latest_full_version: 1.4.0+42
+                      update_available: true
+                      mandatory: true
+                      minimum_version: 1.3.0
+                      minimum_build: 35
+                      release_uuid: 6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71
+                      release_notes: "Correctifs d'impression du manifeste."
+                      download_url: 'https://ops.koraexpress.app/downloads/apps/ops-mobile/releases/6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71'
+                      download_page_url: 'https://ops.koraexpress.app/downloads/apps/ops-mobile'
+                      sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                      size_bytes: 31457280
+                      published_at: '2026-10-25T09:00:00.000Z'
+                  meta:
+                    server_time: '2026-09-14T09:00:00.000Z'
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: 00000000-0000-4000-8000-000000000000
+                      serial_number:
+                        type: string
+                        example: P501-000123
+                      type:
+                        type: string
+                        example: p501
+                      status:
+                        type: string
+                        example: active
+                      last_sync_at:
+                        type: string
+                        example: null
+                        nullable: true
+                      last_handshake_at:
+                        type: string
+                        example: '2026-01-01T00:00:00+00:00'
+                      session:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: 00000000-0000-4000-8000-000000000000
+                          state:
+                            type: string
+                            example: active
+                          opened_at:
+                            type: string
+                            example: '2026-01-01T00:00:00+00:00'
+                          expires_at:
+                            type: string
+                            example: '2026-01-01T00:00:00+00:00'
+                          renewable_until:
+                            type: string
+                            example: '2026-01-01T00:00:00+00:00'
+                          renewed_at:
+                            type: string
+                            example: null
+                            nullable: true
+                          renewal_count:
+                            type: integer
+                            example: 0
+                      capabilities:
+                        type: object
+                        properties:
+                          departures_view:
+                            type: boolean
+                            example: false
+                          boarding_scan:
+                            type: boolean
+                            example: false
+                          seat_release:
+                            type: boolean
+                            example: false
+                      user:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: 00000000-0000-4000-8000-000000000000
+                          name:
+                            type: string
+                            example: 'Marc Adjagba'
+                          status:
+                            type: string
+                            example: active
+                          permissions:
+                            type: array
+                            example:
+                              - departures.view
+                              - boarding.scan
+                            items:
+                              type: string
+                      update:
+                        type: object
+                        properties:
+                          app:
+                            type: string
+                            example: ops_mobile
+                          status:
+                            type: string
+                            example: update_required
+                          installed_version:
+                            type: string
+                            example: 1.2.0
+                          installed_build:
+                            type: integer
+                            example: 30
+                          latest_version:
+                            type: string
+                            example: 1.4.0
+                          latest_build:
+                            type: integer
+                            example: 42
+                          latest_full_version:
+                            type: string
+                            example: 1.4.0+42
+                          update_available:
+                            type: boolean
+                            example: false
+                          mandatory:
+                            type: boolean
+                            example: false
+                          minimum_version:
+                            type: string
+                            example: 1.3.0
+                          minimum_build:
+                            type: integer
+                            example: 35
+                          release_uuid:
+                            type: string
+                            example: 00000000-0000-4000-8000-000000000000
+                          release_notes:
+                            type: string
+                            example: "Correctifs d'impression du manifeste."
+                          download_url:
+                            type: string
+                            example: 'https://ops.koraexpress.app/downloads/apps/ops-mobile/releases/6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71'
+                          download_page_url:
+                            type: string
+                            example: 'https://ops.koraexpress.app/downloads/apps/ops-mobile'
+                          sha256:
+                            type: string
+                            example: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                          size_bytes:
+                            type: integer
+                            example: 31457280
+                          published_at:
+                            type: string
+                            example: '2026-01-01T00:00:00+00:00'
+                  meta:
+                    type: object
+                    properties:
+                      server_time:
+                        type: string
+                        example: '2026-01-01T00:00:00+00:00'
+              example:
+                data:
+                  uuid: b3091549-9179-454e-8440-58179f2208df
+                  serial_number: P501-000123
+                  type: p501
+                  status: active
+                  last_sync_at: null
+                  last_handshake_at: '2026-09-14T09:00:00.000Z'
+                  session:
+                    uuid: 0c9d3e2a-6c0f-4f57-8d0e-0d6a3c1f5b11
+                    state: active
+                    opened_at: '2026-09-14T09:00:00.000Z'
+                    expires_at: '2026-09-14T21:00:00.000Z'
+                    renewable_until: '2026-09-15T09:00:00.000Z'
+                    renewed_at: null
+                    renewal_count: 0
+                  capabilities:
+                    departures_view: true
+                    boarding_scan: true
+                    seat_release: true
+                  user:
+                    uuid: 977e5426-8d13-3824-86aa-b092f8ae52c5
+                    name: 'Marc Adjagba'
+                    status: active
+                    permissions:
+                      - departures.view
+                      - boarding.scan
+                  update:
+                    app: ops_mobile
+                    status: update_required
+                    installed_version: 1.2.0
+                    installed_build: 30
+                    latest_version: 1.4.0
+                    latest_build: 42
+                    latest_full_version: 1.4.0+42
+                    update_available: true
+                    mandatory: true
+                    minimum_version: 1.3.0
+                    minimum_build: 35
+                    release_uuid: 6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71
+                    release_notes: "Correctifs d'impression du manifeste."
+                    download_url: 'https://ops.koraexpress.app/downloads/apps/ops-mobile/releases/6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71'
+                    download_page_url: 'https://ops.koraexpress.app/downloads/apps/ops-mobile'
+                    sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                    size_bytes: 31457280
+                    published_at: '2026-10-25T09:00:00.000Z'
+                meta:
+                  server_time: '2026-09-14T09:00:00.000Z'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  -
+                    description: 'Terminal perdu'
+                    type: object
+                    example:
+                      error:
+                        code: terminal_lost
+                        message: 'Ce terminal a été déclaré perdu. Il ne peut plus être utilisé.'
+                        action: contact_agency
+                    properties:
+                      error:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            example: terminal_lost
+                          message:
+                            type: string
+                            example: 'Ce terminal a été déclaré perdu. Il ne peut plus être utilisé.'
+                          action:
+                            type: string
+                            example: contact_agency
+                  -
+                    description: 'Terminal affecté à un autre utilisateur'
+                    type: object
+                    example:
+                      error:
+                        code: terminal_not_assigned
+                        message: 'Ce terminal ne vous est pas affecté. Contactez votre agence.'
+                        action: contact_agency
+                    properties:
+                      error:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            example: terminal_not_assigned
+                          message:
+                            type: string
+                            example: 'Ce terminal ne vous est pas affecté. Contactez votre agence.'
+                          action:
+                            type: string
+                            example: contact_agency
+                  -
+                    description: 'Compte sans rôle OPS'
+                    type: object
+                    example:
+                      error:
+                        code: role_not_authorized
+                        message: 'Votre compte n’a pas de rôle autorisé sur KORA OPS Mobile.'
+                        action: contact_agency
+                    properties:
+                      error:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            example: role_not_authorized
+                          message:
+                            type: string
+                            example: 'Votre compte n’a pas de rôle autorisé sur KORA OPS Mobile.'
+                          action:
+                            type: string
+                            example: contact_agency
+        '404':
+          description: 'Terminal inconnu'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: terminal_unknown
+                    message: 'Ce terminal n’est pas enregistré. Contactez votre agence.'
+                    action: contact_agency
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: terminal_unknown
+                      message:
+                        type: string
+                        example: 'Ce terminal n’est pas enregistré. Contactez votre agence.'
+                      action:
+                        type: string
+                        example: contact_agency
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Terminal'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                serial_number:
+                  type: string
+                  description: 'Numéro de série du terminal OPS. Le champ value ne doit pas dépasser 64 caractères.'
+                  example: b
+                hardware_model:
+                  type: string
+                  description: 'Modèle matériel du terminal. Le champ value ne doit pas dépasser 128 caractères.'
+                  example: 'n'
+                  nullable: true
+                os_version:
+                  type: string
+                  description: 'Version du système d’exploitation. Le champ value ne doit pas dépasser 64 caractères.'
+                  example: g
+                  nullable: true
+                app_version:
+                  type: string
+                  description: 'Version de l’application cliente. Le champ value ne doit pas dépasser 64 caractères.'
+                  example: z
+                  nullable: true
+              required:
+                - serial_number
+            example:
+              serial_number: b
+              hardware_model: 'n'
+              os_version: g
+              app_version: z
   '/api/v1/ops/departures/{departure_uuid}/sale/context':
     get:
       summary: 'Contexte de vente du départ courant.'
