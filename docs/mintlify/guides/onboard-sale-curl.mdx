@@ -1,0 +1,660 @@
+---
+title: "Vente à bord : parcours complet en curl"
+description: "Parcours vérifié de bout en bout — session terminal, devis, hold, passagers, encaissement espèces et Mobile Money, créances, reversement et vérification MoMo — avec les requêtes et réponses réellement observées."
+---
+
+Ce guide rejoue le parcours de vente à bord **tel qu'il a été exécuté pour de vrai** sur une instance locale (base migrée, seeder des rôles, une agence, une ligne Cotonou – Abomey – Parakou, un bus 4 places, un départ en embarquement). Toutes les réponses affichées ci-dessous sont des captures réelles, pas des exemples inventés. Les UUID sont ceux d'une base jetable : remplacez-les par les vôtres.
+
+À la fin de ce guide vous saurez : ouvrir une session terminal (convoyeur **et** agence), obtenir un devis, bloquer des sièges de façon idempotente, renseigner les voyageurs, encaisser en espèces ou en Mobile Money déclaré, puis, côté direction, suivre les créances, enregistrer un reversement et vérifier un dépôt MoMo.
+
+## Prérequis
+
+| Élément | Valeur |
+|---|---|
+| Activation du module | `KORA_ONBOARD_SALES_ENABLED=true` dans l'environnement de l'application |
+| Rôles autorisés | `conductor` (vente à bord), `agency_manager` / `daf` / `general_management` (créances) |
+| Terminal | Un terminal `p501` actif, affecté au convoyeur **ou** rattaché à l'agence de l'utilisateur |
+| En-têtes | `Authorization: Bearer <token>` + `Accept: application/json` sur tout appel ; `X-Terminal-Serial` sur tous les appels terrain |
+| Base URL | `https://staging.koraexpress.app` en recette, `http://127.0.0.1:8000` en local |
+
+<Warning>
+  Si `KORA_ONBOARD_SALES_ENABLED` est absent ou à `false`, les routes de vente existent mais répondent `404 feature_disabled`. C'est volontaire : le module est coupé par environnement, pas par code.
+</Warning>
+
+## Étape 0 — Ouvrir la session terminal (obligatoire)
+
+Aucun appel terrain ne passe sans session OPS ouverte. La session est **côté serveur**, attachée au couple (jeton, terminal) : une fois ouverte, elle est réutilisée par toutes les requêtes portant le même jeton et le même `X-Terminal-Serial`. Le handshake se fait sur `POST /api/v1/ops-mobile/terminal/handshake`, avec le **numéro de série dans le corps de la requête**.
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops-mobile/terminal/handshake \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{
+    "serial_number": "P501-CURL-01",
+    "app_version": "1.0.0",
+    "hardware_model": "Tecno Spark 10"
+  }'
+```
+
+```json 200
+{
+  "data": {
+    "uuid": "a640e368-c106-4f24-ac45-6f4a88860c4d",
+    "serial_number": "P501-CURL-01",
+    "type": "p501",
+    "status": "active",
+    "assigned_user": { "uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8", "name": "Ibrahim Convoi" },
+    "agency": { "uuid": "397e86d0-d29f-4d11-b07e-8dfd083b8fdf", "code": "AG-COT-01", "name": "Agence Cotonou Gare" },
+    "session": {
+      "uuid": "ab3c9a54-1246-499f-a272-e8192c9e1bfa",
+      "state": "active",
+      "opened_at": "2026-12-13T10:25:36.000000Z",
+      "expires_at": "2026-12-13T22:25:36.000000Z",
+      "renewable_until": "2026-12-14T10:25:36.000000Z",
+      "renewal_count": 0
+    },
+    "capabilities": { "departures_view": true, "boarding_scan": true, "seat_release": true },
+    "user": {
+      "uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8",
+      "name": "Ibrahim Convoi",
+      "permissions": ["departures.view", "onboard-sales.create", "boarding.scan", "tickets.view"],
+      "roles": ["conductor"],
+      "requires_terminal": true
+    },
+    "update": null
+  },
+  "meta": { "server_time": "2026-12-13T10:25:36.757450Z" }
+}
+```
+
+Trois pièges vérifiés en conditions réelles :
+
+- **`serial_number` doit être dans le JSON.** Le seul en-tête `X-Terminal-Serial` renvoie `422` :
+
+```json 422
+{ "message": "Le champ serial number est obligatoire.", "errors": { "serial_number": ["Le champ serial number est obligatoire."] } }
+```
+
+- Le handshake **remplace** toute session déjà active sur le même terminal (motif de révocation `replaced`). Un terminal = une session vivante.
+- `session.expires_at` vaut 12 h après l'ouverture. Une session fermée (`DELETE /api/v1/ops-mobile/session`, réponse `204`) provoque un refus immédiat sur l'appel suivant :
+
+```json 401
+{ "error": { "code": "session_revoked", "message": "Votre session a été fermée. Reconnectez-vous.", "action": "reauthenticate", "reason": "logout" } }
+```
+
+Le middleware contrôle dans cet ordre : terminal connu et actif → compte et permission → session ouverte / non révoquée / non expirée → session liée à **ce** terminal → terminal dans le périmètre de l'utilisateur. Le premier échec répond avec un code exploitable par le mobile (`terminal_unknown`, `terminal_inactive`, `account_suspended`, `role_not_authorized`, `permission_denied`, `session_not_opened`, `session_expired`, `terminal_mismatch`, `terminal_not_assigned`).
+
+Codes d'erreur utiles : `401` jeton invalide ou session absente/fermée/expirée, `403 terminal_not_assigned` (terminal hors périmètre), `403` rôle non habilité côté terrain, `422` `serial_number` manquant.
+
+## Étape 1 — Le contexte du départ
+
+Le mobile ne cherche jamais un départ : il lit `GET /api/v1/ops/departures` pour la liste affectée, puis ouvre le contexte du départ choisi.
+
+```bash cURL
+curl -X GET "https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/context" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Accept: application/json'
+```
+
+```json 200
+{
+  "data": {
+    "departure": {
+      "uuid": "740f3a9d-ecd2-4fc3-bd10-86ee82fed07f",
+      "status": "boarding",
+      "departure_date": "2026-12-13",
+      "departure_time": "18:00",
+      "line": { "uuid": "a6eb367e-08e3-4dc1-b252-f3b21eae5262", "code": "COT-PAR", "name": "Cotonou - Parakou" }
+    },
+    "stops": [
+      { "uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1", "name": "Cotonou Gare", "city": "Cotonou", "circulation_index": 0, "departure_at": "2026-12-13T17:00:00+00:00", "arrival_at": "2026-12-13T17:00:00+00:00" },
+      { "uuid": "8b2d595a-bd96-4617-b81f-3ca69b8acc8d", "name": "Abomey Gare", "city": "Abomey", "circulation_index": 1, "departure_at": "2026-12-13T19:40:00+00:00", "arrival_at": "2026-12-13T19:30:00+00:00" },
+      { "uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe", "name": "Parakou Gare", "city": "Parakou", "circulation_index": 2, "departure_at": "2026-12-13T23:00:00+00:00", "arrival_at": "2026-12-13T23:00:00+00:00" }
+    ],
+    "seat_summary": { "sellable": 4, "occupied_or_held": 0, "available": 4 }
+  }
+}
+```
+
+Le départ doit être en `boarding` ou `departed` ; sinon `422 departure_not_sellable`. Un départ qui n'est pas affecté à l'utilisateur répond `403 not_assigned`.
+
+## Étape 2 — Les segments vendables
+
+`GET .../sale/segments` renvoie tous les couples arrêt de montée / arrêt de descente ouverts à la vente, avec le tarif de base et les places libres **sur ce segment**. Sur une ligne à trois arrêts, le convoyeur peut vendre Cotonou→Abomey, Cotonou→Parakou et Abomey→Parakou : c'est ce qui permet de revendre une place libérée en cours de route.
+
+```bash cURL
+curl -X GET "https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/segments" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Accept: application/json'
+```
+
+```json 200
+{
+  "data": [
+    {
+      "origin_stop": { "uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1", "name": "Cotonou Gare", "city": "Cotonou" },
+      "destination_stop": { "uuid": "8b2d595a-bd96-4617-b81f-3ca69b8acc8d", "name": "Abomey Gare", "city": "Abomey" },
+      "base_amount": 1500,
+      "currency": "XOF",
+      "available_seats": 4
+    },
+    {
+      "origin_stop": { "uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1", "name": "Cotonou Gare", "city": "Cotonou" },
+      "destination_stop": { "uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe", "name": "Parakou Gare", "city": "Parakou" },
+      "base_amount": 4500,
+      "currency": "XOF",
+      "available_seats": 4
+    },
+    {
+      "origin_stop": { "uuid": "8b2d595a-bd96-4617-b81f-3ca69b8acc8d", "name": "Abomey Gare", "city": "Abomey" },
+      "destination_stop": { "uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe", "name": "Parakou Gare", "city": "Parakou" },
+      "base_amount": 3500,
+      "currency": "XOF",
+      "available_seats": 4
+    }
+  ]
+}
+```
+
+## Étape 3 — Le devis (prix figé 10 minutes)
+
+Le devis est la seule source de vérité du prix. Le mobile n'envoie jamais un montant : il envoie les arrêts et le nombre de passagers, le serveur répond un total et un `itinerary_quote_uuid` valable 10 minutes.
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/quote" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{
+    "origin_stop_uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1",
+    "destination_stop_uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe",
+    "passenger_count": 2
+  }'
+```
+
+```json 201
+{
+  "data": {
+    "itinerary_quote_uuid": "2a6bd56a-3016-4738-a5de-a2c1832346be",
+    "channel": "onboard",
+    "passenger_count": 2,
+    "total_amount": 9000,
+    "currency": "XOF",
+    "expires_at": "2026-12-13T10:35:37+00:00",
+    "leg": {
+      "origin_stop_uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1",
+      "destination_stop_uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe",
+      "base_amount": 4500,
+      "final_amount": 4500
+    }
+  }
+}
+```
+
+`leg.base_amount` est le tarif catalogue du segment, `leg.final_amount` le prix appliqué. `total_amount` = `final_amount` × `passenger_count`, promotion déduite s'il y en a une. Le champ `channel` vaut toujours `onboard` sur ce parcours : c'est lui qui distingue une vente de bord d'une vente guichet dans les rapports.
+
+## Étape 4 — Bloquer les sièges (hold idempotent)
+
+Le hold réserve les sièges pour 10 minutes. Deux règles structurantes :
+
+1. **`idempotency_key` obligatoire.** Rejouer le même hold avec la même clé renvoie la même réservation (`201`, même `uuid`), au lieu de bloquer un second jeu de sièges. C'est ce qui rend le réseau instable du bus supportable.
+2. **Un élément `passengers[]` par passager**, avec `passenger_index` (0-based, cohérent avec `passenger_count` du devis) et `seat_uuid`.
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/hold" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{
+    "itinerary_quote_uuid": "2a6bd56a-3016-4738-a5de-a2c1832346be",
+    "idempotency_key": "hold-curl-demo-0001",
+    "payer": { "type": "personal", "phone": "+22997001122", "name": "Awa Bio" },
+    "passengers": [
+      { "passenger_index": 0, "seat_uuid": "e70443d0-e57f-4834-a093-30cfd9fe65fb" },
+      { "passenger_index": 1, "seat_uuid": "8d825d8f-696e-4bae-af81-5ed5562565b2" }
+    ]
+  }'
+```
+
+```json 201
+{
+  "data": {
+    "uuid": "bdbaeb0d-9c8b-4367-95bc-daf22cb93981",
+    "status": "held",
+    "ticket_issuance_status": "not_started",
+    "expires_at": "2026-12-13T10:35:37+00:00",
+    "total_amount": 9000,
+    "subtotal_amount": 9000,
+    "promotion_discount_amount": 0,
+    "currency": "XOF",
+    "channel": "onboard",
+    "purchase_type": "individual",
+    "group_size": 2,
+    "payer": { "type": "personal", "user_uuid": "88b06b00-7402-4f29-946a-d519147b8a01", "company_account_uuid": null },
+    "departure_uuid": "740f3a9d-ecd2-4fc3-bd10-86ee82fed07f",
+    "itinerary_quote_uuid": "2a6bd56a-3016-4738-a5de-a2c1832346be",
+    "segments": [
+      {
+        "uuid": "062dff2c-2290-4d76-b321-d59bac2a77d9",
+        "leg_order": 1,
+        "passenger_index": 0,
+        "seat_uuid": "e70443d0-e57f-4834-a093-30cfd9fe65fb",
+        "seat_code": "1A",
+        "origin_stop": { "uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1", "name": "Cotonou Gare" },
+        "destination_stop": { "uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe", "name": "Parakou Gare" },
+        "status": "held"
+      },
+      {
+        "uuid": "5e113aab-4690-40a2-b27d-5e04a43ddb5d",
+        "leg_order": 1,
+        "passenger_index": 1,
+        "seat_uuid": "8d825d8f-696e-4bae-af81-5ed5562565b2",
+        "seat_code": "1B",
+        "origin_stop": { "uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1", "name": "Cotonou Gare" },
+        "destination_stop": { "uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe", "name": "Parakou Gare" },
+        "status": "held"
+      }
+    ],
+    "passengers": []
+  }
+}
+```
+
+Rejeu immédiat, même corps, même clé : `201` avec **le même** `uuid` `bdbaeb0d-…` et les mêmes segments. Aucun siège supplémentaire n'est consommé. En revanche une clé différente sur des sièges déjà tenus renvoie `409 seat_unavailable`.
+
+`passengers` est vide à ce stade : l'identité des voyageurs est une étape séparée, pour que le convoyeur puisse bloquer les places avant de faire parler tout le monde.
+
+## Étape 5 — Identité des voyageurs
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/bdbaeb0d-9c8b-4367-95bc-daf22cb93981/passengers" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{
+    "passengers": [
+      { "passenger_index": 0, "first_name": "Awa", "last_name": "Bio", "phone": "+22997001122" },
+      { "passenger_index": 1, "first_name": "Koffi", "last_name": "Bio", "phone": "+22997003344" }
+    ]
+  }'
+```
+
+```json 200
+{
+  "data": {
+    "uuid": "bdbaeb0d-9c8b-4367-95bc-daf22cb93981",
+    "status": "held",
+    "ticket_issuance_status": "not_started",
+    "total_amount": 9000,
+    "currency": "XOF",
+    "passengers": [
+      { "passenger_index": 0, "first_name": "Awa", "last_name": "Bio", "phone": "+22997001122", "seat_code": "1A" },
+      { "passenger_index": 1, "first_name": "Koffi", "last_name": "Bio", "phone": "+22997003344", "seat_code": "1B" }
+    ]
+  }
+}
+```
+
+La réservation reste `held` : compléter les identités ne consomme pas le hold et ne le prolonge pas non plus. Si le hold expire avant le paiement, il faut repartir d'un devis.
+
+## Étape 6 — Encaisser en espèces
+
+Le montant envoyé doit être **exactement** `total_amount`. C'est une protection serveur, pas une formalité : elle empêche un terminal compromis de solder une réservation à 1 XOF.
+
+### 6a. Montant erroné : refus attendu (422)
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/payment" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "reservation_uuid": "bdbaeb0d-9c8b-4367-95bc-daf22cb93981",
+    "method": "cash",
+    "amount": 8900,
+    "cash_received_amount": 9000,
+    "payer_name": "Awa Bio",
+    "idempotency_key": "pay-curl-demo-0002"
+  }'
+```
+
+```json 422
+{
+  "message": "Le montant du paiement doit correspondre au total calculé par le serveur.",
+  "errors": { "amount": ["Le montant du paiement doit correspondre au total calculé par le serveur."] }
+}
+```
+
+Aucun billet n'est émis, la réservation reste `held` et peut être payée correctement juste après.
+
+### 6b. Paiement correct (201)
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/payment" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "reservation_uuid": "bdbaeb0d-9c8b-4367-95bc-daf22cb93981",
+    "method": "cash",
+    "amount": 9000,
+    "cash_received_amount": 10000,
+    "payer_name": "Awa Bio",
+    "idempotency_key": "pay-curl-demo-0001"
+  }'
+```
+
+```json 201
+{
+  "data": {
+    "payment": {
+      "uuid": "f1622b55-a9ea-441f-9b54-cea32d892757",
+      "status": "confirmed",
+      "method": "cash",
+      "amount": 9000,
+      "currency": "XOF",
+      "cash_received_amount": 10000,
+      "change_amount": 1000,
+      "mobile_money_network": null,
+      "provider_reference": null
+    },
+    "tickets": [
+      { "uuid": "d0df2b1a-67b5-404f-8f52-6c46b0e8cf2a", "short_code": "KA5IS0R1", "status": "issued" },
+      { "uuid": "067be8d3-e09f-4d80-a407-de3f5cfe6e7e", "short_code": "KSDSOLFX", "status": "issued" }
+    ],
+    "receivable": {
+      "uuid": "f6610d3b-ebb7-4447-b7b8-11ac2e27fcb2",
+      "kind": "cash_due",
+      "status": "pending",
+      "verification_status": null
+    }
+  }
+}
+```
+
+Trois choses à lire dans cette réponse :
+
+- `change_amount` = `cash_received_amount` − `amount`, calculé et renvoyé par le serveur — le mobile l'affiche, il ne le calcule pas.
+- Les billets sont émis **dans la même transaction** : `tickets[].short_code` est le code de contrôle à 8 caractères, scannable à l'embarquement.
+- Une `receivable` de type `cash_due` est créée automatiquement. **L'argent est dans la poche du convoyeur, pas dans la caisse de l'agence** : c'est cette créance qui matérialise la dette jusqu'au reversement.
+
+## Étape 7 — Le récapitulatif des ventes du départ
+
+```bash cURL
+curl -X GET "https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sales" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Accept: application/json'
+```
+
+```json 200
+{
+  "data": {
+    "tickets_count": 2,
+    "cash_total": 9000,
+    "momo_declared_total": 0,
+    "cash_remitted": 0,
+    "cash_outstanding": 9000,
+    "momo_pending_verification": 0,
+    "momo_verified": 0,
+    "currency": "XOF"
+  }
+}
+```
+
+C'est l'écran de fin de service du convoyeur : `cash_outstanding` est ce qu'il doit encore remettre, `momo_pending_verification` ce que la direction n'a pas encore rapproché.
+
+## Étape 8 — Encaisser en Mobile Money déclaré
+
+En zone sans réseau fiable, le convoyeur encaisse un transfert MoMo que le client a déjà effectué et **déclare** la référence de l'opérateur. Le paiement est confirmé côté vente (billet émis), mais la créance reste `momo_declared` / `pending` jusqu'à rapprochement par la direction.
+
+Devis et hold sont identiques ; seuls diffèrent le dernier passager et le paiement.
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/payment" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "reservation_uuid": "f726e166-7cc3-46dc-95c4-aeb09b0231cb",
+    "method": "mobile_money",
+    "amount": 4500,
+    "mobile_money_network": "mtn_momo",
+    "provider_reference": "MP261213.1015.A12345",
+    "payer_phone": "+22997005566",
+    "payer_name": "Rachid Ola",
+    "idempotency_key": "pay-curl-demo-0003"
+  }'
+```
+
+```json 201
+{
+  "data": {
+    "payment": {
+      "uuid": "303ae4de-10ad-408e-914e-b0f26710831e",
+      "status": "confirmed",
+      "method": "mobile_money",
+      "amount": 4500,
+      "currency": "XOF",
+      "cash_received_amount": null,
+      "change_amount": null,
+      "mobile_money_network": "mtn_momo",
+      "provider_reference": "MP261213.1015.A12345"
+    },
+    "tickets": [
+      { "uuid": "80a62cf1-9bd0-403f-9326-e26515ece64c", "short_code": "KIBPG2D9", "status": "issued" }
+    ],
+    "receivable": {
+      "uuid": "d0cd1a19-03a1-4b65-a367-9a3d65b5bdc1",
+      "kind": "momo_declared",
+      "status": "pending",
+      "verification_status": "pending"
+    }
+  }
+}
+```
+
+Sur `mobile_money`, `cash_received_amount` et `change_amount` sont `null` et le rendu de monnaie n'a pas de sens. `provider_reference` est la référence de la transaction opérateur : elle sera comparée au relevé MTN/Moov lors de la vérification.
+
+## Étape 9 — Côté direction : créances, reversement, vérification
+
+Ces trois routes ne sont pas appelées par le terminal : elles vivent dans OPS web, avec un jeton `agency_manager`, `daf` ou `general_management`.
+
+### 9a. Lister les créances
+
+```bash cURL
+curl -X GET "https://staging.koraexpress.app/api/v1/ops/onboard-receivables?status=pending" \
+  -H "Authorization: Bearer $MANAGER_TOKEN" \
+  -H 'Accept: application/json'
+```
+
+```json 200
+{
+  "data": [
+    {
+      "uuid": "d0cd1a19-03a1-4b65-a367-9a3d65b5bdc1",
+      "kind": "momo_declared",
+      "amount": 4500,
+      "currency": "XOF",
+      "status": "pending",
+      "remitted_amount": null,
+      "outstanding_amount": null,
+      "verification_status": "pending",
+      "verification_note": null,
+      "conductor": { "uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8", "name": "Ibrahim Convoi" },
+      "departure_uuid": "740f3a9d-ecd2-4fc3-bd10-86ee82fed07f",
+      "payment": {
+        "uuid": "303ae4de-10ad-408e-914e-b0f26710831e",
+        "method": "mobile_money",
+        "provider_reference": "MP261213.1015.A12345",
+        "payer_phone": "+22997005566"
+      },
+      "created_at": "2026-12-13T10:25:38+00:00"
+    },
+    {
+      "uuid": "f6610d3b-ebb7-4447-b7b8-11ac2e27fcb2",
+      "kind": "cash_due",
+      "amount": 9000,
+      "currency": "XOF",
+      "status": "pending",
+      "remitted_amount": 0,
+      "outstanding_amount": 9000,
+      "verification_status": null,
+      "verification_note": null,
+      "conductor": { "uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8", "name": "Ibrahim Convoi" },
+      "departure_uuid": "740f3a9d-ecd2-4fc3-bd10-86ee82fed07f",
+      "payment": { "uuid": "f1622b55-a9ea-441f-9b54-cea32d892757", "method": "cash", "provider_reference": null, "payer_phone": null },
+      "created_at": "2026-12-13T10:25:37+00:00"
+    }
+  ],
+  "meta": { "current_page": 1, "last_page": 1, "total": 2 }
+}
+```
+
+Deux natures à ne pas confondre : `cash_due` porte `outstanding_amount` (part non reversée) et `verification_status: null` ; `momo_declared` porte `verification_status` et pas d'`outstanding_amount`.
+
+### 9b. Enregistrer un reversement d'espèces
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remit" \
+  -H "Authorization: Bearer $MANAGER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "conductor_uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8",
+    "amount": 9000,
+    "reference": "BORD-2026-12-13-001"
+  }'
+```
+
+```json 201
+{
+  "data": {
+    "remittance_uuid": "ba5b5207-fdc4-4340-afa7-338bfd70d173",
+    "amount": 9000,
+    "currency": "XOF",
+    "status": "validated",
+    "allocations": [
+      { "receivable_uuid": "f6610d3b-ebb7-4447-b7b8-11ac2e27fcb2", "amount": 9000 }
+    ]
+  }
+}
+```
+
+Le corps attend `conductor_uuid`, `amount` et `reference` — **pas** d'`agency_uuid`, pas de `method`, pas de `remitted_at` : l'agence est déduite du jeton, la méthode est `cash` par construction, la date est l'instant serveur. L'affectation est FIFO sur les créances `cash_due` les plus anciennes ; `allocations` dit exactement quelles créances ont été soldées et pour quel montant.
+
+### 9c. Vérifier un dépôt MoMo
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/d0cd1a19-03a1-4b65-a367-9a3d65b5bdc1/verify-momo" \
+  -H "Authorization: Bearer $MANAGER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "decision": "verified",
+    "note": "Dépôt retrouvé sur le relevé MTN du 13/12."
+  }'
+```
+
+```json 200
+{
+  "data": {
+    "uuid": "d0cd1a19-03a1-4b65-a367-9a3d65b5bdc1",
+    "kind": "momo_declared",
+    "amount": 4500,
+    "currency": "XOF",
+    "status": "settled",
+    "verification_status": "verified",
+    "verification_note": "Dépôt retrouvé sur le relevé MTN du 13/12.",
+    "conductor": { "uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8", "name": "Ibrahim Convoi" }
+  }
+}
+```
+
+Le corps attend `decision` (`verified` ou `rejected`) et `note`. Avec `rejected`, la créance reste `pending` et `verification_status` passe à `rejected` : le convoyeur doit justifier, la créance ne disparaît pas.
+
+## Récapitulatif des appels
+
+| # | Méthode | Route | Rôle | Attendu |
+|---|---|---|---|---|
+| 0 | `POST` | `/api/v1/ops-mobile/terminal/handshake` | terrain | `200` |
+| 1 | `GET` | `/api/v1/ops/departures/{uuid}/sale/context` | convoyeur | `200` |
+| 2 | `GET` | `/api/v1/ops/departures/{uuid}/sale/segments` | convoyeur | `200` |
+| 3 | `POST` | `/api/v1/ops/departures/{uuid}/sale/quote` | convoyeur | `201` |
+| 4 | `POST` | `/api/v1/ops/departures/{uuid}/sale/hold` | convoyeur | `201` |
+| 5 | `POST` | `/api/v1/ops/departures/{uuid}/sale/{res}/passengers` | convoyeur | `200` |
+| 6 | `POST` | `/api/v1/ops/departures/{uuid}/sale/payment` | convoyeur | `201` |
+| 7 | `GET` | `/api/v1/ops/departures/{uuid}/sales` | convoyeur | `200` |
+| 8 | `GET` | `/api/v1/ops/onboard-receivables` | direction | `200` |
+| 9 | `POST` | `/api/v1/ops/onboard-receivables/remit` | direction | `201` |
+| 10 | `POST` | `/api/v1/ops/onboard-receivables/{uuid}/verify-momo` | direction | `200` |
+
+## Erreurs rencontrées et leur signification
+
+| Code | `error.code` / message | Cause réelle |
+|---|---|---|
+| `401` | `session_not_opened` | Aucune session ouverte pour ce jeton sur ce terminal : handshake oublié. |
+| `401` | `session_revoked` (`reason`: `logout`, `replaced`, `access_removed`…) | Session fermée explicitement, ou remplacée par un autre handshake sur le même terminal. |
+| `401` | `session_expired` | Plus de 12 h depuis l'ouverture : reconnexion obligatoire, la session est révoquée d'office. |
+| `403` | `terminal_mismatch` | Session ouverte sur un autre terminal que celui de l'en-tête. |
+| `403` | `terminal_not_assigned` | Terminal ni affecté à l'utilisateur, ni rattaché à son agence. |
+| `403` | `not_assigned` | Départ hors du périmètre de l'utilisateur — cas typique d'un agent d'agence sur la vente à bord. |
+| `404` | `feature_disabled` | `KORA_ONBOARD_SALES_ENABLED` à `false`. |
+| `409` | `seat_unavailable` | Siège déjà tenu ou vendu sur ce segment ; relancer un devis. |
+| `422` | `amount` — « Le montant du paiement doit correspondre au total calculé par le serveur. » | Montant différent du `total_amount` du hold. |
+| `422` | `serial_number` requis | Handshake sans `serial_number` dans le corps. |
+| `422` | `departure_not_sellable` | Départ ni en embarquement ni en route. |
+
+## Script complet reproductible
+
+Le dépôt contient le script qui a produit cette page : `apps/kora-ops-web/scripts/onboard-sale-curl-demo.sh`. Il enchaîne les 19 appels (convoyeur, guichet d'agence, espèces, Mobile Money, créances) et écrit chaque réponse dans `curl-capture/`.
+
+```bash Terminal
+export BASE_URL=http://127.0.0.1:8000
+export CONDUCTOR_TOKEN="1|..."      # convoyeur affecté au départ
+export MANAGER_TOKEN="2|..."        # rôle direction (créances)
+export DEPARTURE_UUID="740f3a9d-…"
+export SEAT_UUID_1="…" SEAT_UUID_2="…" SEAT_UUID_3="…"
+export CONDUCTOR_UUID="…"           # pour le reversement
+export TERMINAL_SERIAL="P501-DEMO-01"
+# facultatif : test du handshake guichet
+export AGENCY_TOKEN="3|..." AGENCY_TERMINAL="P501-DEMO-02"
+
+bash apps/kora-ops-web/scripts/onboard-sale-curl-demo.sh
+```
+
+Sortie de la dernière exécution, sur une base jetable migrée et seedée :
+
+```
+00-handshake               HTTP 200
+00b-handshake-agence       HTTP 200
+00c-context-agence         HTTP 403 (attendu 403)
+01-context                 HTTP 200
+02-segments                HTTP 200
+03-quote                   HTTP 201
+04-hold                    HTTP 201
+04b-hold-replay            HTTP 201
+05-passengers              HTTP 200
+06-payment-mismatch        HTTP 422 (attendu 422)
+07-payment-cash            HTTP 201
+08-sales                   HTTP 200
+09-quote-momo              HTTP 201
+10-hold-momo               HTTP 201
+11-passengers-momo         HTTP 200
+12-payment-momo            HTTP 201
+13-receivables             HTTP 200
+14-remit                   HTTP 201
+15-verify-momo             HTTP 200
+
+Parcours complet vert.
+```
+
+Les deux codes non-2xx sont volontaires et comptés comme succès : `403` prouve que l'agence connectée ne peut pas vendre à bord, `422` prouve que le serveur refuse un montant faux.
+
+<Note>
+  Les UUID de cette page proviennent d'une base locale jetable créée pour la vérification. Aucune donnée de production n'y figure.
+</Note>

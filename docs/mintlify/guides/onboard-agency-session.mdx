@@ -1,0 +1,121 @@
+---
+title: "Agences : connexion sur terminal partagé"
+description: "Un guichet d'agence peut ouvrir une session OPS sur le terminal de son agence, sans affectation nominative, et reste strictement isolé des terminaux des autres agences."
+---
+
+Jusqu'ici, seuls les utilisateurs **nommément affectés** à un terminal pouvaient ouvrir une session OPS. Un guichet partagé — un P501 posé au comptoir, utilisé par plusieurs agents d'agence — ne pouvait donc pas se connecter : le handshake répondait `403 terminal_not_assigned`.
+
+C'est corrigé : un terminal est désormais disponible pour un utilisateur dans deux cas.
+
+1. Il lui est **affecté nominativement** (`terminals.assigned_user_id`) — cas historique du convoyeur.
+2. Il est **rattaché à son agence** (`terminals.agency_id` = `users.agency_id`, les deux non nuls) — cas du guichet.
+
+L'isolation reste stricte : le terminal d'une autre agence est refusé. Les deux règles sont appliquées au handshake **et** à chaque requête suivante (middleware de session), donc un terminal réaffecté hors périmètre révoque la session en cours (`TerminalReassigned`) au lieu de continuer à servir.
+
+## Ouverture de session sur le terminal du guichet
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops-mobile/terminal/handshake \
+  -H "Authorization: Bearer $AGENCY_AGENT_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{
+    "serial_number": "P501-CURL-02",
+    "app_version": "1.0.0",
+    "hardware_model": "Tecno Spark 10"
+  }'
+```
+
+```json 200
+{
+  "data": {
+    "uuid": "61b9d549-fd16-41a4-a8fe-db43a4b88b22",
+    "serial_number": "P501-CURL-02",
+    "type": "p501",
+    "status": "active",
+    "assigned_user": null,
+    "agency": { "uuid": "397e86d0-d29f-4d11-b07e-8dfd083b8fdf", "code": "AG-COT-01", "name": "Agence Cotonou Gare" },
+    "session": {
+      "uuid": "2013dc09-0c2c-4cf6-90a0-e2ef8f464b69",
+      "state": "active",
+      "expires_at": "2026-12-13T22:25:36.000000Z",
+      "renewable_until": "2026-12-14T10:25:36.000000Z"
+    },
+    "capabilities": { "departures_view": true, "boarding_scan": false, "seat_release": false },
+    "user": {
+      "uuid": "295fb39c-44ee-4a8b-a2ba-f54ab9aa150e",
+      "name": "Awa Guichet",
+      "permissions": [
+        "departures.view", "bookings.view", "counter-sales.create", "tickets.issue",
+        "cash.view", "cash.open", "cash.close", "parcels.intake", "parcels.view"
+      ],
+      "roles": ["agency_agent"],
+      "requires_terminal": true
+    }
+  },
+  "meta": { "server_time": "2026-12-13T10:25:36.813409Z" }
+}
+```
+
+Deux détails à lire : `assigned_user` est `null` (aucune affectation nominative, c'est le terminal de l'agence) et `capabilities` est calculé **par rôle**, pas par terminal — un agent de guichet n'obtient pas `boarding_scan` ni `seat_release`.
+
+## Isolation : terminal d'une autre agence
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops-mobile/terminal/handshake \
+  -H "Authorization: Bearer $AGENCY_AGENT_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "serial_number": "P501-CURL-03", "app_version": "1.0.0" }'
+```
+
+```json 403
+{
+  "error": {
+    "code": "terminal_not_assigned",
+    "message": "Ce terminal ne vous est pas affecté. Contactez votre agence.",
+    "action": "contact_agency"
+  }
+}
+```
+
+`P501-CURL-03` appartient à `AG-PAR-02` alors que l'agent est rattaché à `AG-COT-01` : refus. L'`action` renvoyée est destinée à l'écran mobile — elle indique au convoyeur ou à l'agent à qui s'adresser, sans exposer la raison exacte.
+
+## Ce que l'agence peut faire une fois connectée
+
+| Usage | Agent d'agence | Manager d'agence | Convoyeur |
+|---|---|---|---|
+| Session sur le terminal de son agence | oui | oui | oui |
+| Consulter les départs (`departures.view`) | oui | oui | oui |
+| Vente guichet (`counter-sales.create`) | oui | oui | non |
+| Colis : réception, remise, manifeste | oui | oui | non |
+| Caisse d'agence (ouverture, clôture, transferts) | oui | oui | non |
+| Vente à bord (`onboard-sales.create`) | non | non | oui |
+| Créances vente à bord (`onboard-receivables.view`) | non | oui | non |
+
+Un agent d'agence connecté qui tente d'ouvrir le contexte de vente à bord d'un départ reçoit un refus explicite :
+
+```json 403
+{ "error": { "code": "not_assigned", "message": "Ce départ ne vous est pas affecté." } }
+```
+
+Ce n'est pas un défaut de session : la permission `onboard-sales.create` n'existe que sur le rôle `conductor`, et la garde de vente à bord exige en plus que le départ soit affecté à l'utilisateur. **Ouvrir la vente à bord aux agences est un arbitrage produit ouvert** : la session fonctionne, le métier reste réservé au convoyeur.
+
+## Un terminal, une session
+
+Le handshake d'un second utilisateur sur un terminal déjà en session **remplace** la session précédente (motif de révocation `replaced`) plutôt que d'en créer une deuxième. Conséquence pratique pour un guichet partagé : le changement d'agent se fait par un nouveau handshake, l'agent sortant est déconnecté immédiatement. Si un guichet a besoin de deux postes simultanés, il faut deux terminaux enregistrés sur la même agence — ce point est également à confirmer côté produit.
+
+## Renouveler ou fermer
+
+```bash cURL
+# État de la session courante
+curl -X GET https://staging.koraexpress.app/api/v1/ops-mobile/session \
+  -H "Authorization: Bearer $AGENCY_AGENT_TOKEN" -H 'X-Terminal-Serial: P501-CURL-02'
+
+# Prolonger (autorisé jusqu'à renewable_until)
+curl -X POST https://staging.koraexpress.app/api/v1/ops-mobile/session/renew \
+  -H "Authorization: Bearer $AGENCY_AGENT_TOKEN" -H 'X-Terminal-Serial: P501-CURL-02'
+
+# Fermer proprement en fin de service
+curl -X DELETE https://staging.koraexpress.app/api/v1/ops-mobile/session \
+  -H "Authorization: Bearer $AGENCY_AGENT_TOKEN" -H 'X-Terminal-Serial: P501-CURL-02'
+```

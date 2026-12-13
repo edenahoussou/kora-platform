@@ -12,6 +12,10 @@ Enregistre une remise d'espèces d'un convoyeur à un responsable. Le montant es
 
 Le statut du billet vendu est **indépendant** : un passager voyage avec un billet valide même si les espèces ne sont pas encore reversées.
 
+<Note>
+  Enchaînement vérifié (créances → reversement → vérification) : [guide curl de la vente à bord](/guides/onboard-sale-curl). Accès réservé aux rôles direction, avec un jeton OPS web — aucun terminal requis.
+</Note>
+
 ## Paramètres
 
 <ParamField body="conductor_uuid" type="UUID" required>
@@ -32,7 +36,7 @@ Le statut du billet vendu est **indépendant** : un passager voyage avec un bill
 curl -X POST https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remit \
   -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
   -H 'Content-Type: application/json' \
-  -d '{ "conductor_uuid": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e", "amount": 20000, "reference": "RECU-2026-0142" }'
+  -d '{ "conductor_uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8", "amount": 9000, "reference": "BORD-2026-12-13-001" }'
 ```
 
 </RequestExample>
@@ -42,20 +46,15 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remi
 ```json 201
 {
   "data": {
-    "remittance_uuid": "…",
-    "amount": 20000,
+    "remittance_uuid": "ba5b5207-fdc4-4340-afa7-338bfd70d173",
+    "amount": 9000,
     "currency": "XOF",
     "status": "validated",
     "allocations": [
-      { "receivable_uuid": "…", "amount": 15000, "receivable_status": "settled" },
-      { "receivable_uuid": "…", "amount": 5000, "receivable_status": "partially_remitted" }
+      { "receivable_uuid": "f6610d3b-ebb7-4447-b7b8-11ac2e27fcb2", "amount": 9000 }
     ]
   }
 }
-```
-
-```json 422
-{ "message": "Le montant dépasse le solde restant dû par ce convoyeur.", "errors": { "amount": ["…"] } }
 ```
 
 </ResponseExample>

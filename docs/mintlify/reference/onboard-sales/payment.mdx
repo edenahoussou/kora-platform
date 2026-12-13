@@ -11,6 +11,10 @@ Encaissement **déclaré** d'une vente à bord. Deux modes :
 
 Le montant est **recalculé serveur** et doit correspondre à `amount`. **Idempotent** par `idempotency_key` : rejouer la même requête rend le même paiement, jamais un second encaissement. Le billet est émis immédiatement et reste valide indépendamment du reversement ultérieur des espèces.
 
+<Note>
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente à bord](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+</Note>
+
 ## Paramètres
 
 <ParamField path="departure_uuid" type="UUID" required>
@@ -60,18 +64,19 @@ Le montant est **recalculé serveur** et doit correspondre à `amount`. **Idempo
 <RequestExample>
 
 ```bash cURL
-curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e/sale/payment \
+curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/payment \
   -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
-  -H 'X-Terminal-Serial: P501-000123' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
   -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
   -d '{
-    "reservation_uuid": "7a1e9c3b-4d5f-4a2b-8c1d-3e5f7a9b1c2d",
-    "method": "cash",
-    "amount": 5000,
-    "cash_received_amount": 5500,
-    "payer_name": "Awa Sanni",
-    "idempotency_key": "6f1c2a44-8f3d-4f0e-9c21-2f2a9a1c7d55"
-  }'
+  "reservation_uuid": "bdbaeb0d-9c8b-4367-95bc-daf22cb93981",
+  "method": "cash",
+  "amount": 9000,
+  "cash_received_amount": 10000,
+  "payer_name": "Awa Bio",
+  "idempotency_key": "pay-curl-demo-0001"
+}'
 ```
 
 </RequestExample>
@@ -82,24 +87,64 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d
 {
   "data": {
     "payment": {
-      "uuid": "…",
+      "uuid": "f1622b55-a9ea-441f-9b54-cea32d892757",
       "status": "confirmed",
       "method": "cash",
-      "amount": 5000,
+      "amount": 9000,
       "currency": "XOF",
-      "cash_received_amount": 5500,
-      "change_amount": 500,
+      "cash_received_amount": 10000,
+      "change_amount": 1000,
       "mobile_money_network": null,
       "provider_reference": null
     },
-    "tickets": [ { "uuid": "…", "short_code": "KABCDEF1", "status": "issued" } ],
-    "receivable": { "uuid": "…", "kind": "cash_due", "status": "pending", "verification_status": null }
+    "tickets": [
+      { "uuid": "d0df2b1a-67b5-404f-a071-ac23561a9791", "short_code": "K5VPMFRJ", "status": "issued" },
+      { "uuid": "bfc5f19f-1682-451e-a05b-dff5a55f8e33", "short_code": "KAXQ5P3F", "status": "issued" }
+    ],
+    "receivable": {
+      "uuid": "f6610d3b-ebb7-4447-b7b8-11ac2e27fcb2",
+      "kind": "cash_due",
+      "status": "pending",
+      "verification_status": null
+    }
+  }
+}
+```
+
+```json 201
+{
+  "data": {
+    "payment": {
+      "uuid": "303ae4de-10ad-408e-914e-b0f26710831e",
+      "status": "confirmed",
+      "method": "mobile_money",
+      "amount": 4500,
+      "currency": "XOF",
+      "cash_received_amount": null,
+      "change_amount": null,
+      "mobile_money_network": "mtn_momo",
+      "provider_reference": "MP261213.1015.A12345"
+    },
+    "tickets": [
+      { "uuid": "80a62cf1-9bd0-403f-9326-e26515ece64c", "short_code": "KIBPG2D9", "status": "issued" }
+    ],
+    "receivable": {
+      "uuid": "d0cd1a19-03a1-4b65-a367-9a3d65b5bdc1",
+      "kind": "momo_declared",
+      "status": "pending",
+      "verification_status": "pending"
+    }
   }
 }
 ```
 
 ```json 422
-{ "message": "Le montant du paiement doit correspondre au total calculé par le serveur.", "errors": { "amount": ["…"] } }
+{
+  "message": "Le montant du paiement doit correspondre au total calculé par le serveur.",
+  "errors": {
+    "amount": ["Le montant du paiement doit correspondre au total calculé par le serveur."]
+  }
+}
 ```
 
 </ResponseExample>

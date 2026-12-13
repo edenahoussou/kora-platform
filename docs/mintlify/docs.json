@@ -57,6 +57,14 @@
                 ]
               },
               {
+                "group": "Vente à bord & agences",
+                "icon": "bus",
+                "pages": [
+                  "guides/onboard-sale-curl",
+                  "guides/onboard-agency-session"
+                ]
+              },
+              {
                 "group": "Compte & sécurité",
                 "icon": "shield",
                 "pages": [
@@ -158,6 +166,13 @@
                   "reference/assisted-bookings/request",
                   "reference/assisted-bookings/show",
                   "reference/assisted-bookings/resume-online"
+                ]
+              },
+              {
+                "group": "Session terminal (OPS mobile)",
+                "icon": "mobile-screen",
+                "pages": [
+                  "reference/ops-session/handshake"
                 ]
               },
               {

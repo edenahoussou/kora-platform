@@ -6,6 +6,10 @@ api: GET /api/v1/ops/departures/{departure_uuid}/sale/context
 
 Le mobile de l'app Convoyeur ne cherche jamais un départ : il lit celui auquel le convoyeur est affecté via `GET /ops/departures`, puis appelle ce contexte. La réponse porte la ligne, le statut, les arrêts du trajet ordonnés par `circulation_index` (avec heures prévues) et un résumé des places.
 
+<Note>
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente à bord](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+</Note>
+
 ## Paramètres
 
 <ParamField path="departure_uuid" type="UUID" required>
@@ -19,9 +23,10 @@ Le mobile de l'app Convoyeur ne cherche jamais un départ : il lit celui auquel 
 <RequestExample>
 
 ```bash cURL
-curl -X GET https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e/sale/context \
+curl -X GET https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/context \
   -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
-  -H 'X-Terminal-Serial: P501-000123' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
   -H 'Accept: application/json'
 ```
 
@@ -33,35 +38,43 @@ curl -X GET https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d-
 {
   "data": {
     "departure": {
-      "uuid": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e",
-      "status": "departed",
-      "departure_date": "2026-10-01",
-      "departure_time": "08:00",
+      "uuid": "740f3a9d-ecd2-4fc3-bd10-86ee82fed07f",
+      "status": "boarding",
+      "departure_date": "2026-12-13",
+      "departure_time": "18:00",
       "line": {
-        "uuid": "5f2e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e21",
-        "code": "COT-PNV",
-        "name": "Cotonou - Porto-Novo"
+        "uuid": "a6eb367e-08e3-4dc1-b252-f3b21eae5262",
+        "code": "COT-PAR",
+        "name": "Cotonou - Parakou"
       }
     },
     "stops": [
       {
-        "uuid": "a1b2c3d4-0000-4000-8000-000000000001",
+        "uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1",
         "name": "Cotonou Gare",
         "city": "Cotonou",
         "circulation_index": 0,
-        "departure_at": "2026-10-01T07:00:00+00:00",
-        "arrival_at": null
+        "departure_at": "2026-12-13T17:00:00+00:00",
+        "arrival_at": "2026-12-13T17:00:00+00:00"
       },
       {
-        "uuid": "b2c3d4e5-0000-4000-8000-000000000002",
-        "name": "Porto-Novo Gare",
-        "city": "Porto-Novo",
+        "uuid": "8b2d595a-bd96-4617-b81f-3ca69b8acc8d",
+        "name": "Abomey Gare",
+        "city": "Abomey",
         "circulation_index": 1,
-        "departure_at": null,
-        "arrival_at": "2026-10-01T08:00:00+00:00"
+        "departure_at": "2026-12-13T19:40:00+00:00",
+        "arrival_at": "2026-12-13T19:30:00+00:00"
+      },
+      {
+        "uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe",
+        "name": "Parakou Gare",
+        "city": "Parakou",
+        "circulation_index": 2,
+        "departure_at": "2026-12-13T23:00:00+00:00",
+        "arrival_at": "2026-12-13T23:00:00+00:00"
       }
     ],
-    "seat_summary": { "sellable": 58, "occupied_or_held": 41, "available": 17 }
+    "seat_summary": { "sellable": 4, "occupied_or_held": 0, "available": 4 }
   }
 }
 ```

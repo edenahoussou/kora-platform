@@ -6,6 +6,10 @@ api: POST /api/v1/ops/departures/{departure_uuid}/sale/quote
 
 Émet un devis immuable (`itinerary_quote_uuid`) sur le départ de l'URL, au canal `onboard`. La fenêtre de vente en ligne ne s'applique pas (le départ est déjà en cours), mais le devis expire comme tout devis : le hold doit le consommer avant `expires_at`.
 
+<Note>
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente à bord](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+</Note>
+
 ## Paramètres
 
 <ParamField path="departure_uuid" type="UUID" required>
@@ -31,15 +35,16 @@ api: POST /api/v1/ops/departures/{departure_uuid}/sale/quote
 <RequestExample>
 
 ```bash cURL
-curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e/sale/quote \
+curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/quote \
   -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
-  -H 'X-Terminal-Serial: P501-000123' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
   -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
   -d '{
-    "origin_stop_uuid": "a1b2c3d4-0000-4000-8000-000000000001",
-    "destination_stop_uuid": "b2c3d4e5-0000-4000-8000-000000000002",
-    "passenger_count": 2
-  }'
+  "origin_stop_uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1",
+  "destination_stop_uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe",
+  "passenger_count": 2
+}'
 ```
 
 </RequestExample>
@@ -49,24 +54,20 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d
 ```json 201
 {
   "data": {
-    "itinerary_quote_uuid": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb70",
+    "itinerary_quote_uuid": "2a6bd56a-3016-4738-a5de-a2c1832346be",
     "channel": "onboard",
     "passenger_count": 2,
-    "total_amount": 3000,
+    "total_amount": 9000,
     "currency": "XOF",
-    "expires_at": "2026-10-01T08:15:00+00:00",
+    "expires_at": "2026-12-13T10:35:37+00:00",
     "leg": {
-      "origin_stop_uuid": "a1b2c3d4-0000-4000-8000-000000000001",
-      "destination_stop_uuid": "b2c3d4e5-0000-4000-8000-000000000002",
-      "base_amount": 1500,
-      "final_amount": 1500
+      "origin_stop_uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1",
+      "destination_stop_uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe",
+      "base_amount": 4500,
+      "final_amount": 4500
     }
   }
 }
-```
-
-```json 422
-{ "error": { "code": "invalid_segment", "message": "Les arrêts demandés ne font pas partie du trajet de ce départ." } }
 ```
 
 </ResponseExample>

@@ -11,6 +11,10 @@ Rapprochement d'une déclaration Mobile Money faite à bord, après vérificatio
 
 Rappel : une déclaration MoMo **n'a jamais confirmé les fonds** — seul ce rapprochement le fait. Le billet du passager reste valide dans tous les cas.
 
+<Note>
+  Enchaînement vérifié (créances → reversement → vérification) : [guide curl de la vente à bord](/guides/onboard-sale-curl). Accès réservé aux rôles direction, avec un jeton OPS web — aucun terminal requis.
+</Note>
+
 ## Paramètres
 
 <ParamField path="receivable_uuid" type="UUID" required>
@@ -28,10 +32,15 @@ Rappel : une déclaration MoMo **n'a jamais confirmé les fonds** — seul ce ra
 <RequestExample>
 
 ```bash cURL
-curl -X POST https://staging.koraexpress.app/api/v1/ops/onboard-receivables/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e/verify-momo \
+curl -X POST https://staging.koraexpress.app/api/v1/ops/onboard-receivables/d0cd1a19-03a1-4b65-a367-9a3d65b5bdc1/verify-momo \
   -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
   -H 'Content-Type: application/json' \
-  -d '{ "decision": "verified", "note": "Vu sur le compte MTN agence le 12/12." }'
+  -H 'Accept: application/json' \
+  -d '{
+  "decision": "verified",
+  "note": "Dépôt retrouvé sur le relevé MTN du 13/12."
+}'
 ```
 
 </RequestExample>
@@ -39,11 +48,18 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops/onboard-receivables/9b1d
 <ResponseExample>
 
 ```json 200
-{ "data": { "uuid": "…", "kind": "momo_declared", "verification_status": "verified", "status": "settled" } }
-```
-
-```json 422
-{ "message": "Cette créance n'est pas une déclaration Mobile Money en attente.", "errors": { "receivable": ["…"] } }
+{
+  "data": {
+    "uuid": "d0cd1a19-03a1-4b65-a367-9a3d65b5bdc1",
+    "kind": "momo_declared",
+    "amount": 4500,
+    "currency": "XOF",
+    "status": "settled",
+    "verification_status": "verified",
+    "verification_note": "Dépôt retrouvé sur le relevé MTN du 13/12.",
+    "conductor": { "uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8", "name": "Ibrahim Convoi" }
+  }
+}
 ```
 
 </ResponseExample>

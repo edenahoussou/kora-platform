@@ -6,6 +6,10 @@ api: POST /api/v1/ops/departures/{departure_uuid}/sale/{reservation_uuid}/passen
 
 Renseigne les identités des voyageurs sur la réservation `held` : le billet sera émis au nom du voyageur, pas du convoyeur. La réservation doit être un hold `onboard` de ce départ, créé par le convoyeur appelant — toute réservation hors de sa main répond `404`.
 
+<Note>
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente à bord](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+</Note>
+
 ## Paramètres
 
 <ParamField path="departure_uuid" type="UUID" required>
@@ -27,15 +31,27 @@ Renseigne les identités des voyageurs sur la réservation `held` : le billet se
 <RequestExample>
 
 ```bash cURL
-curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e/sale/7a1e9c3b-4d5f-4a2b-8c1d-3e5f7a9b1c2d/passengers \
+curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/bdbaeb0d-9c8b-4367-95bc-daf22cb93981/passengers \
   -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
-  -H 'X-Terminal-Serial: P501-000123' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
   -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
   -d '{
-    "passengers": [
-      { "passenger_index": 0, "first_name": "Awa", "last_name": "Sanni", "phone": "+2290197000042" }
-    ]
-  }'
+  "passengers": [
+    {
+      "passenger_index": 0,
+      "first_name": "Awa",
+      "last_name": "Bio",
+      "phone": "+22997001122"
+    },
+    {
+      "passenger_index": 1,
+      "first_name": "Koffi",
+      "last_name": "Bio",
+      "phone": "+22997003344"
+    }
+  ]
+}'
 ```
 
 </RequestExample>
@@ -45,15 +61,38 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/9b1deb4d-3b7d
 ```json 200
 {
   "data": {
-    "uuid": "7a1e9c3b-4d5f-4a2b-8c1d-3e5f7a9b1c2d",
+    "uuid": "bdbaeb0d-9c8b-4367-95bc-daf22cb93981",
     "status": "held",
-    "channel": "onboard"
+    "ticket_issuance_status": "not_started",
+    "expires_at": "2026-12-13T10:35:37+00:00",
+    "total_amount": 9000,
+    "currency": "XOF",
+    "passengers": [
+      {
+        "uuid": "809ecee9-a722-4d29-bdbd-ebd324df9c63",
+        "passenger_index": 0,
+        "first_name": "Awa",
+        "last_name": "Bio",
+        "phone": "+22997001122",
+        "document_type": null,
+        "document_number": null,
+        "status": "active",
+        "seat_code": "1A"
+      },
+      {
+        "uuid": "859b1895-5d46-4885-ac3e-8318ff7d92de",
+        "passenger_index": 1,
+        "first_name": "Koffi",
+        "last_name": "Bio",
+        "phone": "+22997003344",
+        "document_type": null,
+        "document_number": null,
+        "status": "active",
+        "seat_code": "1B"
+      }
+    ]
   }
 }
-```
-
-```json 404
-{ "error": { "code": "reservation_not_on_this_departure", "message": "Cette réservation n'appartient pas à une vente à bord de ce départ." } }
 ```
 
 </ResponseExample>
