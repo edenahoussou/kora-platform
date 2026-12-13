@@ -74,9 +74,12 @@ const processors = [
     ],
     [
         'Hébergeur de la plateforme KORA',
-        'Hébergement et fonctionnement du service.',
+        'Hébergement en France et fonctionnement de la plateforme KORA OPS.',
     ],
-    ['Google Firebase Cloud Messaging', 'Acheminement des notifications push.'],
+    [
+        'Google Firebase Cloud Messaging',
+        'Acheminement des notifications push à partir des jetons de notification.',
+    ],
 ];
 
 const retention = [
@@ -247,10 +250,12 @@ export default function OpsPrivacyPolicy({ supportEmail, company }: Props) {
 
                 <Section id="transferts" title="6. Transferts hors du Bénin">
                     <p>
-                        <strong>À confirmer avant publication :</strong> régions
-                        d’hébergement et de traitement des prestataires qui
-                        interviennent pour KORA OPS, et garanties applicables si
-                        des données sont traitées hors du Bénin.
+                        Certains prestataires listés à l’article 5 peuvent
+                        traiter les données sur des serveurs situés hors du
+                        Bénin. Ces transferts sont limités aux données
+                        strictement nécessaires à la fourniture du service
+                        concerné et s’opèrent sous des garanties contractuelles
+                        appropriées.
                     </p>
                 </Section>
 
