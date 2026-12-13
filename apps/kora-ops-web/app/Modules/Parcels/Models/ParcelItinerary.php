@@ -3,17 +3,21 @@
 namespace App\Modules\Parcels\Models;
 
 use App\Models\User;
+use App\Modules\Parcels\Data\ParcelItineraryStatus;
 use App\Modules\Support\Models\KoraModel;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property ParcelItineraryStatus $status
+ */
 class ParcelItinerary extends KoraModel
 {
     protected $fillable = ['parcel_id', 'revision', 'status', 'created_by', 'confirmed_by', 'confirmed_at'];
 
     protected function casts(): array
     {
-        return ['confirmed_at' => 'immutable_datetime'];
+        return ['confirmed_at' => 'immutable_datetime', 'status' => ParcelItineraryStatus::class];
     }
 
     /** @return BelongsTo<Parcel, $this> */

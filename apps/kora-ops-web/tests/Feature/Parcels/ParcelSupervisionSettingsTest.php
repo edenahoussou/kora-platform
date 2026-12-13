@@ -5,6 +5,7 @@ use App\Modules\BusNetwork\Models\Bus;
 use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\IdentityAccess\Models\Agency;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Settings\Settings\OperationsSettings;
@@ -62,14 +63,14 @@ function lotGNetwork(): array
     return compact('origin', 'destination', 'originAgency', 'destinationAgency', 'line');
 }
 
-function lotGParcel(array $network, string $status = 'arrived', array $overrides = []): Parcel
+function lotGParcel(array $network, ParcelStatus $status = ParcelStatus::Arrived, array $overrides = []): Parcel
 {
     return Parcel::query()->create(array_merge([
         'uuid' => (string) Str::uuid(),
         'reference' => 'KC-G-'.strtoupper(Str::random(7)),
         'deposit_hub_id' => $network['origin']->id,
         'destination_hub_id' => $network['destination']->id,
-        'custody_hub_id' => $status === 'withdrawn' ? null : $network['destination']->id,
+        'custody_hub_id' => $status === ParcelStatus::Withdrawn ? null : $network['destination']->id,
         'status' => $status,
         'sender_name' => 'Lot G Sender',
         'sender_phone' => '+2290199000001',
@@ -80,8 +81,8 @@ function lotGParcel(array $network, string $status = 'arrived', array $overrides
         'declared_grams' => 2000,
         'weight_grams' => 2000,
         'expires_at' => now()->addDays(2),
-        'available_at' => $status === 'available' ? now() : null,
-        'return_due_at' => $status === 'available' ? now()->addDays(30) : null,
+        'available_at' => $status === ParcelStatus::Available ? now() : null,
+        'return_due_at' => $status === ParcelStatus::Available ? now()->addDays(30) : null,
         'handoff_hash' => in_array($status, ['available', 'returned'], true) ? bcrypt('123456') : null,
     ], $overrides));
 }
@@ -174,7 +175,7 @@ it('rejects incoherent reminder windows and settings mutations without permissio
 
 it('applies the runtime identity policy to handoff capabilities and release', function (): void {
     $network = lotGNetwork();
-    $parcel = lotGParcel($network, 'available');
+    $parcel = lotGParcel($network, ParcelStatus::Available);
     $admin = lotGUser('system_admin');
 
     $this->actingAs($admin, 'web')
@@ -196,7 +197,7 @@ it('applies the runtime identity policy to handoff capabilities and release', fu
         ])
         ->assertStatus(409);
 
-    expect($parcel->refresh()->status)->toBe('available');
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Available);
 });
 
 it('does not serve the retired administrative overview or its export', function (): void {

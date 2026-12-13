@@ -2,12 +2,14 @@
 
 namespace App\Modules\Parcels\Models;
 
+use App\Modules\Parcels\Data\ParcelTariffVersionStatus;
 use App\Modules\Support\Models\KoraModel;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
+ * @property ParcelTariffVersionStatus $status
  * @property CarbonImmutable|null $effective_at
  * @property CarbonImmutable|null $published_at
  * @property int|null $updated_by
@@ -24,6 +26,7 @@ class ParcelTariffVersion extends KoraModel
     {
         return [
             'version_number' => 'integer',
+            'status' => ParcelTariffVersionStatus::class,
             'return_amount_fcfa' => 'integer',
             'high_value_threshold_fcfa' => 'integer',
             'effective_at' => 'immutable_datetime',
@@ -33,7 +36,7 @@ class ParcelTariffVersion extends KoraModel
 
     public static function effective(): ?self
     {
-        return self::query()->where('status', 'published')
+        return self::query()->where('status', ParcelTariffVersionStatus::Published)
             ->where(fn ($query) => $query->whereNull('effective_at')->orWhere('effective_at', '<=', now()))
             ->orderByRaw('COALESCE(effective_at, published_at) DESC')->orderByDesc('version_number')->first();
     }

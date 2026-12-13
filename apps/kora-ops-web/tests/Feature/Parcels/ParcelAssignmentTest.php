@@ -12,6 +12,7 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\IdentityAccess\Models\TerminalP501;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelAssignment;
@@ -142,7 +143,7 @@ it('refuses ready and assignment until the deposit charge is settled', function 
     $this->postJson($web.'/ready')->assertConflict();
     approveCapacity($this, $fixture, $fixture['departure'], 5000);
     $this->postJson($web.'/assign', ['departure_uuid' => $fixture['departure']->uuid])->assertConflict();
-    expect($parcel->refresh()->status)->toBe('weighed');
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Weighed);
 });
 
 it('never prepares or assigns a refused parcel', function (): void {
@@ -156,7 +157,7 @@ it('never prepares or assigns a refused parcel', function (): void {
     $this->actingAs($fixture['ops'], 'web')
         ->postJson($web.'/assign', ['departure_uuid' => $fixture['departure']->uuid])
         ->assertConflict();
-    expect($parcel->refresh()->status)->toBe('refused')
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Refused)
         ->and($parcel->assignments()->count())->toBe(0);
 });
 
@@ -179,7 +180,7 @@ it('locks hold capacity so two parcels cannot overbook the same departure', func
     $this->actingAs($fixture['ops'], 'web')
         ->postJson('/parcels/data/'.$first->uuid.'/assign', ['departure_uuid' => $fixture['departure']->uuid])
         ->assertOk();
-    expect($first->refresh()->status)->toBe('assigned');
+    expect($first->refresh()->status)->toBe(ParcelStatus::Assigned);
     $this->postJson('/parcels/data/'.$second->uuid.'/assign', ['departure_uuid' => $fixture['departure']->uuid])
         ->assertConflict();
 
@@ -201,7 +202,7 @@ it('moves a parcel to a single compatible departure and audits the release', fun
     $this->postJson($web.'/assign', ['departure_uuid' => $fixture['departure']->uuid])->assertOk();
     $this->postJson($web.'/assign', ['departure_uuid' => $fixture['second']->uuid])->assertOk();
 
-    expect($parcel->refresh()->status)->toBe('assigned')
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Assigned)
         ->and($parcel->assignments()->whereNull('released_at')->count())->toBe(1)
         ->and($parcel->assignments()->whereNull('released_at')->firstOrFail()->departure_id)->toBe($fixture['second']->id)
         ->and($parcel->events()->where('kind', 'assignment_released')->count())->toBe(1);
@@ -218,7 +219,7 @@ it('releases capacity when the departure is cancelled and allows a new assignmen
     $this->postJson($web.'/assign', ['departure_uuid' => $fixture['departure']->uuid])->assertOk();
     $fixture['departure']->update(['status' => DepartureStatus::Cancelled]);
 
-    expect($parcel->refresh()->status)->toBe('ready')
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Ready)
         ->and($parcel->assignments()->whereNull('released_at')->count())->toBe(0)
         ->and($parcel->events()->where('kind', 'departure_cancelled')->count())->toBe(1);
     $this->postJson($web.'/assign', ['departure_uuid' => $fixture['second']->uuid])->assertOk();
@@ -302,10 +303,10 @@ it('moves an assigned parcel to loaded then in transit on departure', function (
         $fixture['departure'], $fixture['conductor'], $terminal, $parcel->reference,
         $fixture['originStop']->uuid, true, now(), (string) Str::uuid(),
     );
-    expect($parcel->refresh()->status)->toBe('loaded');
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Loaded);
 
     $fixture['departure']->update(['status' => DepartureStatus::Departed, 'departed_at' => now()]);
-    expect($parcel->refresh()->status)->toBe('in_transit');
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::InTransit);
 });
 
 it('prints a manifest sorted by stop with public references and QR only', function (): void {

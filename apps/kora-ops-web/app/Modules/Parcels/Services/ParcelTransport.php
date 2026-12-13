@@ -10,11 +10,14 @@ use App\Modules\Departures\Services\CrewDepartureScope;
 use App\Modules\IdentityAccess\Data\TerminalP501Status;
 use App\Modules\IdentityAccess\Models\TerminalP501;
 use App\Modules\Parcels\Data\ParcelEventKind;
+use App\Modules\Parcels\Data\ParcelItineraryStatus;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelAssignment;
 use App\Modules\Parcels\Models\ParcelEvent;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelSouteBudget;
+use App\Modules\Payments\Data\PaymentStatus;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -35,9 +38,9 @@ class ParcelTransport
             $parcel = $this->lock($parcel);
             $hub = $parcel->depositHub;
             $this->access->atHub($actor, $hub, 'parcels.intake');
-            abort_unless($parcel->status === 'registered', 409);
+            abort_unless($parcel->status === ParcelStatus::Registered, 409);
             abort_unless($this->settledCharge($parcel, false), 409, __('parcels.deposit_charge_unsettled_ready'));
-            $parcel->update(['status' => 'ready']);
+            $parcel->update(['status' => ParcelStatus::Ready]);
             $parcel->record('ready', $actor, $hub);
             $this->notifications->milestone($parcel, 'ready');
 
@@ -103,13 +106,13 @@ class ParcelTransport
 
         $parcel = Parcel::query()->with(['depositHub.stop', 'destinationHub.stop', 'charges.settledPayment', 'assignments'])->findOrFail($parcel->id);
         $this->ensureUnblocked($parcel);
-        abort_unless(in_array($parcel->status, ['ready', 'assigned', 'return_pending'], true), 409, __('parcels.parcel_not_ready'));
-        $return = $parcel->status === 'return_pending';
+        abort_unless(in_array($parcel->status, [ParcelStatus::Ready, ParcelStatus::Assigned, ParcelStatus::ReturnPending], true), 409, __('parcels.parcel_not_ready'));
+        $return = $parcel->status === ParcelStatus::ReturnPending;
         abort_if(! $return && ! $this->settledCharge($parcel, false), 409, __('parcels.parcel_charge_unsettled_assignment'));
         [$origin, $destination] = $this->hubs($parcel, $return);
         abort_if($origin->stop === null || $destination->stop === null, 409, __('parcels.parcel_route_incomplete'));
 
-        $currentPlan = $parcel->itineraries()->where('status', 'confirmed')->with('legs.departure')->first();
+        $currentPlan = $parcel->itineraries()->where('status', ParcelItineraryStatus::Confirmed)->with('legs.departure')->first();
         $candidates = $this->routing->search($origin, $destination, (int) $parcel->weight_grams);
         $rows = $candidates->map(fn (array $candidate): array => [
             'itinerary_uuid' => $candidate['uuid'],
@@ -138,7 +141,7 @@ class ParcelTransport
 
         return [
             'parcel_uuid' => $parcel->uuid,
-            'status' => $parcel->status,
+            'status' => $parcel->status->value,
             'return_leg' => $return,
             'required_grams' => $parcel->weight_grams,
             'current_itinerary_uuid' => $currentPlan?->uuid,
@@ -153,8 +156,8 @@ class ParcelTransport
 
         return DB::transaction(function () use ($parcel, $departureUuids, $actor): Parcel {
             $parcel = $this->lock($parcel);
-            abort_unless(in_array($parcel->status, ['ready', 'assigned', 'return_pending'], true), 409);
-            $return = $parcel->status === 'return_pending';
+            abort_unless(in_array($parcel->status, [ParcelStatus::Ready, ParcelStatus::Assigned, ParcelStatus::ReturnPending], true), 409);
+            $return = $parcel->status === ParcelStatus::ReturnPending;
             [$origin, $destination] = $this->hubs($parcel, $return);
             abort_if(! $return && ! $this->settledCharge($parcel, false), 409, __('parcels.parcel_charge_unsettled_assignment'));
             $oldAssignments = $parcel->assignments()->whereNull('released_at')->get();
@@ -173,9 +176,9 @@ class ParcelTransport
                 ->first(fn (array $item): bool => array_map(fn (array $leg): string => $leg['departure']->uuid, $item['legs']) === $departureUuids);
             abort_unless($candidate !== null && $candidate['assignable'], 409, __('parcels.hold_capacity_insufficient'));
 
-            $parcel->itineraries()->where('status', 'confirmed')->update(['status' => 'superseded']);
+            $parcel->itineraries()->where('status', ParcelItineraryStatus::Confirmed)->update(['status' => ParcelItineraryStatus::Superseded]);
             $plan = $this->routing->recordProposal($parcel, $origin, $destination, (int) $parcel->weight_grams, $actor, $departureUuids);
-            $plan->update(['status' => 'confirmed', 'confirmed_by' => $actor->id, 'confirmed_at' => now()]);
+            $plan->update(['status' => ParcelItineraryStatus::Confirmed, 'confirmed_by' => $actor->id, 'confirmed_at' => now()]);
             foreach ($candidate['legs'] as $index => $leg) {
                 $planLeg = $plan->legs->get($index);
                 $assignment = $parcel->assignments()->create([
@@ -188,7 +191,7 @@ class ParcelTransport
                 ]);
                 $parcel->record('assigned', $actor, assignment: $assignment, physicalStop: $leg['origin_stop']->physicalStop);
             }
-            $parcel->update(['status' => 'assigned']);
+            $parcel->update(['status' => ParcelStatus::Assigned]);
 
             return $parcel->refresh()->load([
                 'assignments.departure.line',
@@ -252,14 +255,14 @@ class ParcelTransport
                     abort_unless($previousAssignment?->unloaded_at !== null
                         && $previousLeg->destinationStop->physical_stop_id === $physicalStop->id, 409, 'Le colis doit être déchargé à la correspondance avant son prochain chargement.');
                 }
-                abort_unless(in_array($parcel->status, ['ready', 'assigned', 'return_pending', 'in_transit'], true)
+                abort_unless(in_array($parcel->status, [ParcelStatus::Ready, ParcelStatus::Assigned, ParcelStatus::ReturnPending, ParcelStatus::InTransit], true)
                     && $assignment->loaded_at === null
                     && ($departure->departed_at === null || $observedAt->lte($departure->departed_at)), 409, 'Chargement incompatible avec le départ.');
                 $budget = ParcelSouteBudget::query()->where('departure_id', $departure->id)->first();
                 $limit = $this->departureCapacity->effectiveLimit($departure, $budget);
                 abort_unless($limit !== null && $this->reservedGrams($departure) <= $limit, 409, __('parcels.hold_capacity_insufficient'));
                 $assignment->update(['loaded_at' => $observedAt]);
-                $parcel->update(['custody_hub_id' => null, 'custody_physical_stop_id' => null, 'status' => 'loaded']);
+                $parcel->update(['custody_hub_id' => null, 'custody_physical_stop_id' => null, 'status' => ParcelStatus::Loaded]);
             } else {
                 abort_unless($assignment->loaded_at !== null && $assignment->unloaded_at === null
                     && $departure->departed_at !== null
@@ -268,7 +271,7 @@ class ParcelTransport
                 $parcel->update([
                     'custody_hub_id' => $isFinalLeg ? $destination->id : null,
                     'custody_physical_stop_id' => $isFinalLeg ? null : $physicalStop->id,
-                    'status' => $isFinalLeg ? ($assignment->return_leg ? 'return_arrived' : 'arrived') : 'in_transit',
+                    'status' => $isFinalLeg ? ($assignment->return_leg ? ParcelStatus::ReturnArrived : ParcelStatus::Arrived) : ParcelStatus::InTransit,
                 ]);
                 if ($isFinalLeg && ! $assignment->return_leg) {
                     $this->notifications->milestone($parcel, 'arrived');
@@ -332,7 +335,7 @@ class ParcelTransport
                     'idempotency_key' => $disruptionKey,
                 ]);
             }
-            $itinerary?->update(['status' => 'needs_replan']);
+            $itinerary?->update(['status' => ParcelItineraryStatus::NeedsReplan]);
             $parcel->record('loaded_departure_cancelled', assignment: $assignment, channel: 'system');
 
             return;
@@ -341,8 +344,8 @@ class ParcelTransport
         foreach ($activeAssignments as $active) {
             $active->update(['released_at' => now()]);
         }
-        $itinerary?->update(['status' => 'needs_replan']);
-        $parcel->update(['status' => $assignment->return_leg ? 'return_pending' : 'ready']);
+        $itinerary?->update(['status' => ParcelItineraryStatus::NeedsReplan]);
+        $parcel->update(['status' => $assignment->return_leg ? ParcelStatus::ReturnPending : ParcelStatus::Ready]);
         $parcel->record($event, assignment: $assignment, channel: 'system');
     }
 
@@ -359,7 +362,7 @@ class ParcelTransport
             $assignment->update(['unloaded_at' => now(), 'released_at' => now()]);
             $parcel->update([
                 'custody_hub_id' => $origin->id,
-                'status' => $assignment->return_leg ? 'return_pending' : 'ready',
+                'status' => $assignment->return_leg ? ParcelStatus::ReturnPending : ParcelStatus::Ready,
             ]);
             $parcel->record('unloaded_at_origin', $actor, $origin, $assignment, details: ['reason' => $reason]);
 
@@ -401,13 +404,13 @@ class ParcelTransport
             ->where('return_leg', $return)
             ->whereNull('superseded_at')
             ->whereNotNull('settled_payment_id')
-            ->whereHas('settledPayment', fn ($query) => $query->where('status', 'confirmed'))
+            ->whereHas('settledPayment', fn ($query) => $query->where('status', PaymentStatus::Confirmed))
             ->exists();
     }
 
     private function markTransit(Parcel $parcel, ParcelAssignment $assignment, CarbonInterface $departedAt): void
     {
-        $status = $assignment->return_leg ? 'return_transit' : 'in_transit';
+        $status = $assignment->return_leg ? ParcelStatus::ReturnTransit : ParcelStatus::InTransit;
         $assignment->update(['transported_at' => $departedAt]);
         if ($parcel->status === $status) {
             return;

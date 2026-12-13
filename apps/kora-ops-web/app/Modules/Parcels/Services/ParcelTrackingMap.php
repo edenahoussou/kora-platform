@@ -6,6 +6,8 @@ use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\Parcels\Data\ParcelEventKind;
+use App\Modules\Parcels\Data\ParcelItineraryStatus;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelAssignment;
 use App\Modules\Parcels\Models\ParcelEvent;
@@ -48,14 +50,14 @@ class ParcelTrackingMap
         $planned = $this->stopPoints($stops);
         $eventPoints = $this->eventPoints($events);
         $vehicle = $this->vehiclePayload($departure);
-        $activeItinerary = $parcel->itineraries->first(fn ($itinerary): bool => in_array($itinerary->status, ['proposed', 'confirmed', 'needs_replan'], true));
+        $activeItinerary = $parcel->itineraries->first(fn ($itinerary): bool => in_array($itinerary->status, [ParcelItineraryStatus::Proposed, ParcelItineraryStatus::Confirmed, ParcelItineraryStatus::NeedsReplan], true));
         $current = $this->currentPoint($vehicle, $eventPoints);
-        $eventProgress = $this->eventProgress($stops, $events, (string) $parcel->status);
+        $eventProgress = $this->eventProgress($stops, $events, $parcel->status);
         [$traveled, $progress] = $this->traveledPoints($planned, $eventPoints, $current, $eventProgress);
 
         return [
             'reference' => $parcel->reference,
-            'status' => $parcel->status,
+            'status' => $parcel->status->value,
             'origin' => $parcel->depositHub?->stop?->city,
             'destination' => $parcel->destinationHub?->stop?->city,
             'weight_grams' => $parcel->weight_grams,
@@ -64,7 +66,7 @@ class ParcelTrackingMap
             'last_event_at' => $events->last()?->observed_at?->toIso8601String(),
             'incident_open' => $parcel->incidents->contains(fn ($incident): bool => $incident->resolved_at === null),
             'planned' => $planned,
-            'planned_itinerary_status' => $activeItinerary?->status,
+            'planned_itinerary_status' => $activeItinerary?->status->value,
             'planned_itinerary' => $activeItinerary?->legs->map(fn ($leg): array => [
                 'line' => $leg->departure?->line?->code,
                 'origin' => $leg->originStop?->city,
@@ -238,7 +240,7 @@ class ParcelTrackingMap
      * @param  Collection<int, Stop>  $stops
      * @param  Collection<int, ParcelEvent>  $events
      */
-    private function eventProgress(Collection $stops, Collection $events, string $status): float
+    private function eventProgress(Collection $stops, Collection $events, ParcelStatus $status): float
     {
         if ($stops->count() < 2) {
             return 0.0;
@@ -268,7 +270,7 @@ class ParcelTrackingMap
             }
         }
 
-        if (in_array($status, ['withdrawn', 'returned', 'return_handed_over'], true)) {
+        if (in_array($status, [ParcelStatus::Withdrawn, ParcelStatus::Returned], true)) {
             $maxIndex = $stops->count() - 1;
         }
 

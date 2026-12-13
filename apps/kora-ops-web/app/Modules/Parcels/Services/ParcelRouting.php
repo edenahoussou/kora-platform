@@ -4,9 +4,11 @@ namespace App\Modules\Parcels\Services;
 
 use App\Models\User;
 use App\Modules\Booking\Services\DepartureStopTimeResolver;
+use App\Modules\BusNetwork\Data\LineStatus;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
+use App\Modules\Parcels\Data\ParcelItineraryStatus;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelAssignment;
 use App\Modules\Parcels\Models\ParcelHub;
@@ -166,7 +168,7 @@ class ParcelRouting
         $revision = ((int) $parcel->itineraries()->max('revision')) + 1;
         $itinerary = $parcel->itineraries()->create([
             'revision' => $revision,
-            'status' => 'proposed',
+            'status' => ParcelItineraryStatus::Proposed,
             'created_by' => $actor?->id,
         ]);
 
@@ -232,7 +234,8 @@ class ParcelRouting
         $paths = [];
         $originPhysicalId = (int) $origin->stop->physical_stop_id;
         $destinationPhysicalId = (int) $destination->stop->physical_stop_id;
-        $this->explore($originPhysicalId, $destinationPhysicalId, $from, null, [], [], [], [], $grams, $departures, $capacity, $paths);
+        $byStop = $this->indexByBoardingStop($departures);
+        $this->explore($originPhysicalId, $destinationPhysicalId, $from, null, [], [], [], [], $grams, $byStop, $capacity, $paths);
 
         return collect($paths)->sort(function (array $left, array $right): int {
             $ready = ($right['assignable'] <=> $left['assignable']);
@@ -261,7 +264,7 @@ class ParcelRouting
      * @param  array<int, true>  $visitedPhysicalIds
      * @param  list<int>  $usedLineIds
      * @param  list<int>  $waits
-     * @param  Collection<int, Departure>  $departures
+     * @param  array<int, list<array{departure: Departure, times: list<array{stop: Stop, departure_at: CarbonImmutable|null, arrival_at: CarbonImmutable|null}>, from_index: int}>>  $departuresByStop
      * @param  Collection<int, array{departure: Departure, budget: ParcelSouteBudget|null, capacity_grams: int|null, reserved_grams: int}>  $capacity
      * @param  list<ParcelRouteCandidate>  $results
      */
@@ -275,7 +278,7 @@ class ParcelRouting
         array $usedLineIds,
         array $waits,
         int $grams,
-        Collection $departures,
+        array $departuresByStop,
         Collection $capacity,
         array &$results,
     ): void {
@@ -284,22 +287,16 @@ class ParcelRouting
         }
 
         $visitedPhysicalIds[$currentPhysicalId] = true;
-        foreach ($departures as $departure) {
+        foreach ($departuresByStop[$currentPhysicalId] ?? [] as $entry) {
+            $departure = $entry['departure'];
             if (in_array($departure->line_id, $usedLineIds, true)) {
                 continue;
             }
 
-            $stops = $departure->tripStops()->values();
-            $fromIndex = $stops->search(fn (Stop $stop): bool => (int) $stop->physical_stop_id === $currentPhysicalId);
-            if ($fromIndex === false) {
-                continue;
-            }
-
-            $originStop = $stops->get($fromIndex);
-            if (! $originStop instanceof Stop) {
-                continue;
-            }
-            $departureAt = $this->stopTimes->departureAt($departure, $originStop);
+            $times = $entry['times'];
+            $fromIndex = $entry['from_index'];
+            $originStop = $times[$fromIndex]['stop'];
+            $departureAt = $times[$fromIndex]['departure_at'];
             if ($departureAt === null || $departureAt->lt($earliest) || ($latest !== null && $departureAt->gt($latest))) {
                 continue;
             }
@@ -312,12 +309,13 @@ class ParcelRouting
                 (int) (($departureAt->getTimestamp() - $previousArrivalAt->getTimestamp()) / 60),
             )];
 
-            foreach ($stops->slice($fromIndex + 1)->values() as $destinationStop) {
+            foreach (array_slice($times, $fromIndex + 1) as $destinationEntry) {
+                $destinationStop = $destinationEntry['stop'];
                 $physicalId = (int) $destinationStop->physical_stop_id;
                 if (isset($visitedPhysicalIds[$physicalId])) {
                     continue;
                 }
-                $arrivalAt = $this->stopTimes->arrivalAt($departure, $destinationStop);
+                $arrivalAt = $destinationEntry['arrival_at'];
                 if (($arrivalAt === null && $physicalId !== $destinationPhysicalId)
                     || ($arrivalAt !== null && $arrivalAt->lte($departureAt))) {
                     continue;
@@ -381,12 +379,57 @@ class ParcelRouting
                     [...$usedLineIds, $departure->line_id],
                     $legWaits,
                     $grams,
-                    $departures,
+                    $departuresByStop,
                     $capacity,
                     $results,
                 );
             }
         }
+    }
+
+    /**
+     * Index departures by each physical stop where boarding is possible, with
+     * stop times resolved once so exploration never re-derives them.
+     *
+     * @param  Collection<int, Departure>  $departures
+     * @return array<int, list<array{departure: Departure, times: list<array{stop: Stop, departure_at: CarbonImmutable|null, arrival_at: CarbonImmutable|null}>, from_index: int}>>
+     */
+    private function indexByBoardingStop(Collection $departures): array
+    {
+        $index = [];
+
+        foreach ($departures as $departure) {
+            /** @var list<array{stop: Stop, departure_at: CarbonImmutable|null, arrival_at: CarbonImmutable|null}> $times */
+            $times = $departure->tripStops()->values()
+                ->map(fn (Stop $stop): array => [
+                    'stop' => $stop,
+                    'departure_at' => $this->stopTimes->departureAt($departure, $stop),
+                    'arrival_at' => $this->stopTimes->arrivalAt($departure, $stop),
+                ])
+                ->all();
+
+            $last = count($times) - 1;
+            $seen = [];
+            foreach ($times as $position => $entry) {
+                $physicalId = (int) $entry['stop']->physical_stop_id;
+                if (isset($seen[$physicalId])) {
+                    continue;
+                }
+
+                $seen[$physicalId] = true;
+                if ($position === $last || $entry['departure_at'] === null) {
+                    continue;
+                }
+
+                $index[$physicalId][] = [
+                    'departure' => $departure,
+                    'times' => $times,
+                    'from_index' => $position,
+                ];
+            }
+        }
+
+        return $index;
     }
 
     /** @return Collection<int, Departure> */
@@ -398,7 +441,7 @@ class ParcelRouting
             ->whereIn('status', [DepartureStatus::Scheduled, DepartureStatus::Boarding])
             ->whereDate('departure_date', '>=', $from->toDateString())
             ->whereDate('departure_date', '<=', $until->toDateString())
-            ->whereHas('line', fn ($query) => $query->where('status', 'active'))
+            ->whereHas('line', fn ($query) => $query->where('status', LineStatus::Active))
             ->with(['line.stops.physicalStop', 'bus'])
             ->get()
             ->filter(fn (Departure $departure): bool => $departure->scheduledDepartureAt()->lte($until)

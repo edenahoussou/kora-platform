@@ -5,6 +5,7 @@ namespace App\Modules\Parcels\Services;
 use App\Models\User;
 use App\Modules\IdentityAccess\Contracts\PassengerIdentityResolver;
 use App\Modules\Parcels\Data\ParcelInspectionCategory;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Settings\Settings\OperationsSettings;
@@ -57,6 +58,10 @@ class ParcelIntake
             abort_if(! $destinationHub->isActive(), 409, __('parcels.destination_not_open_intake'));
             $this->routing->assertOperationallyAvailable($depositHub, $destinationHub, (int) $input['weight_grams']);
 
+            $outOfGauge = filter_var($input['is_out_of_gauge'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            if ($outOfGauge) {
+                $input['out_of_gauge_items'] = $this->pricing->normalizeOutOfGaugeItems($input['out_of_gauge_items'] ?? null);
+            }
             $this->pricing->calculate($depositHub, $destinationHub, (int) $input['weight_grams'], $input);
             $senderPhone = $this->normalize($counter ? (string) ($input['sender_phone'] ?? '') : (string) $actor->phone, 'sender_phone');
             $recipientPhone = $this->normalize((string) $input['recipient_phone'], 'recipient_phone');
@@ -65,10 +70,7 @@ class ParcelIntake
                 $sender = null;
             }
 
-            $outOfGauge = filter_var($input['is_out_of_gauge'] ?? false, FILTER_VALIDATE_BOOLEAN);
-            $pricingZone = $outOfGauge
-                ? null
-                : $this->zones->forCountries($depositHub->stop?->country, $destinationHub->stop?->country);
+            $pricingZone = $this->zones->forCountries($depositHub->stop?->country, $destinationHub->stop?->country);
 
             $fingerprint = $this->fingerprint($depositHub, $destinationHub, $input, $senderPhone, $recipientPhone);
             $attributes = [
@@ -76,7 +78,7 @@ class ParcelIntake
                 'deposit_hub_id' => $depositHub->id,
                 'selling_agency_id' => $depositHub->agency_id,
                 'sender_user_id' => $sender?->id,
-                'status' => 'preregistered',
+                'status' => ParcelStatus::Preregistered,
                 'sender_name' => $input['sender_name'],
                 'sender_phone' => $senderPhone,
                 'recipient_name' => $input['recipient_name'],
@@ -88,7 +90,8 @@ class ParcelIntake
                 'goods_category' => $input['goods_category'] ?? null,
                 'pricing_zone' => $pricingZone?->value,
                 'is_out_of_gauge' => $outOfGauge,
-                'out_of_gauge_item' => $outOfGauge ? trim((string) ($input['out_of_gauge_item'] ?? '')) : null,
+                'out_of_gauge_item' => $outOfGauge ? (trim((string) ($input['out_of_gauge_item'] ?? '')) ?: $this->outOfGaugeSummary($input['out_of_gauge_items'])) : null,
+                'out_of_gauge_items' => $outOfGauge ? $input['out_of_gauge_items'] : null,
                 'intake_fingerprint' => $fingerprint,
                 'expires_at' => now()->addHours(app(OperationsSettings::class)->parcelIntakeExpiryHours),
             ];
@@ -138,7 +141,7 @@ class ParcelIntake
 
             $this->access->atHub($actor, $hub, 'parcels.intake');
             abort_unless(
-                in_array($parcel->status, ['preregistered', 'weighed'], true) && $parcel->expires_at->isFuture(),
+                in_array($parcel->status, Parcel::COUNTER_RESUMABLE_STATUSES, true) && $parcel->expires_at->isFuture(),
                 409,
                 __('parcels.parcel_not_open_inspection'),
             );
@@ -180,7 +183,7 @@ class ParcelIntake
 
             if ($reasonCode !== null) {
                 $parcel->update([
-                    'status' => 'refused',
+                    'status' => ParcelStatus::Refused,
                     'weight_grams' => $weight ?? $previousWeight,
                     'inspection_category' => $category,
                     'inspection_refusal_reason' => $reason,
@@ -207,9 +210,10 @@ class ParcelIntake
                 'declared_value' => $parcel->declared_value,
                 'goods_category' => $parcel->goods_category,
                 'is_out_of_gauge' => $parcel->is_out_of_gauge,
+                'out_of_gauge_items' => $parcel->out_of_gauge_items ?? [],
             ], actor: $actor));
             $parcel->update([
-                'status' => 'weighed',
+                'status' => ParcelStatus::Weighed,
                 'weight_grams' => $weight,
                 'inspection_category' => $category,
                 'inspection_refusal_reason' => null,
@@ -242,12 +246,20 @@ class ParcelIntake
             } else {
                 abort_unless($parcel->sender_user_id === $actor->id, 404);
             }
-            abort_unless(in_array($parcel->status, ['preregistered', 'weighed'], true), 409, 'Le colis ne peut pas être annulé dans son statut actuel.');
-            $parcel->update(['status' => 'cancelled']);
+            abort_unless(in_array($parcel->status, Parcel::COUNTER_RESUMABLE_STATUSES, true), 409, 'Le colis ne peut pas être annulé dans son statut actuel.');
+            $parcel->update(['status' => ParcelStatus::Cancelled]);
             $parcel->record('cancelled', $actor);
 
             return $parcel;
         });
+    }
+
+    /** @param list<array<string, mixed>> $items */
+    private function outOfGaugeSummary(array $items): string
+    {
+        return collect($items)
+            ->map(fn (array $item): string => ($item['quantity'] ?? 1).'× '.($item['label'] ?? $item['code'] ?? 'Article'))
+            ->implode(', ');
     }
 
     /** @param array<string, mixed> $input */
@@ -266,6 +278,7 @@ class ParcelIntake
             'goods_category' => $input['goods_category'] ?? null,
             'is_out_of_gauge' => filter_var($input['is_out_of_gauge'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'out_of_gauge_item' => $input['out_of_gauge_item'] ?? null,
+            'out_of_gauge_items' => $input['out_of_gauge_items'] ?? null,
         ];
 
         return hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));

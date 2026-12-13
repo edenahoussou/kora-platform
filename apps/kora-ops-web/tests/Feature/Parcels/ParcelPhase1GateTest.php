@@ -11,6 +11,7 @@ use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\Fiscalization\Models\FiscalInvoice;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\IdentityAccess\Models\TerminalP501;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelHub;
@@ -239,12 +240,12 @@ it('runs the complete direct-deposit lifecycle with audits and public status', f
         ->assertOk()
         ->assertJsonPath('data.status', 'loaded');
 
-    $this->assertSame('loaded', $parcel->refresh()->status);
+    $this->assertSame(ParcelStatus::Loaded, $parcel->refresh()->status);
     $fixture['departure']->update([
         'status' => DepartureStatus::Departed,
         'departed_at' => now()->subMinute(),
     ]);
-    expect($parcel->refresh()->status)->toBe('in_transit');
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::InTransit);
 
     $unloadAt = now();
 
@@ -297,6 +298,12 @@ it('runs the complete direct-deposit lifecycle with audits and public status', f
         ->where('kind', 'withdrawal_code')
         ->sole()
         ->payload['message'];
+    expect($codeMessage)->toContain(
+        "Bonjour {$parcel->recipient_name},",
+        'est disponible au point de retrait',
+        $parcel->destinationHub->displayName(),
+        'Présentez le code',
+    )->not->toContain("\n");
     preg_match('/\b([0-9]{6})\b/', $codeMessage, $matches);
     expect($matches[1] ?? null)->not->toBeNull();
     $code = $matches[1];
@@ -311,7 +318,7 @@ it('runs the complete direct-deposit lifecycle with audits and public status', f
         ->assertJsonPath('data.status', 'withdrawn');
 
     $parcel->refresh();
-    expect($parcel->status)->toBe('withdrawn')
+    expect($parcel->status)->toBe(ParcelStatus::Withdrawn)
         ->and($parcel->handoff_hash)->toBeNull()
         ->and($parcel->custody_hub_id)->toBeNull()
         ->and($parcel->events()->where('kind', 'withdrawn')->count())->toBe(1)
@@ -373,7 +380,7 @@ it('never lets a refused parcel be paid, assigned, prepared or handed over', fun
         ->postJson('/parcels/data/'.$parcel->uuid.'/release', ['code' => '123456'])
         ->assertConflict();
 
-    expect($parcel->status)->toBe('refused')
+    expect($parcel->status)->toBe(ParcelStatus::Refused)
         ->and($parcel->handoff_hash)->toBeNull()
         ->and($charge)->toBeNull()
         ->and($parcel->assignments()->count())->toBe(0)
@@ -499,7 +506,7 @@ it('keeps sensitive configuration, assignment, override and finance behind the r
         ->assertForbidden();
 
     $parcel->update([
-        'status' => 'available',
+        'status' => ParcelStatus::Available,
         'custody_hub_id' => $fixture['destination']->id,
         'available_at' => now(),
         'return_due_at' => now()->addDays(30),

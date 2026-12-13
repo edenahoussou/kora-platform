@@ -7,10 +7,12 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Parcels\Actions\GenerateParcelLabelPdfAction;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Services\ParcelIntake;
 use App\Modules\Parcels\Services\ParcelLabelDocument;
 use App\Modules\Settings\Settings\GeneralSettings;
+use App\Modules\Settings\Settings\IntegrationsSettings;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Str;
 
@@ -72,7 +74,7 @@ function labelFixture(): array
         'contents' => 'Documents confidentiels',
         'weight_grams' => 5000,
     ], true);
-    $parcel->update(['status' => 'weighed']);
+    $parcel->update(['status' => ParcelStatus::Weighed]);
 
     return compact('originAgency', 'destinationAgency', 'origin', 'destination', 'agent', 'parcel');
 }
@@ -82,6 +84,19 @@ it('renders the A4 label with runtime brand, two panels, a QR and no financial d
     $settings = app(GeneralSettings::class);
     $settings->displayName = 'KORA EXPRESS LAB';
     $settings->save();
+
+    $billing = app(IntegrationsSettings::class);
+    $billing->emecfShopName = 'Structure de facturation SARL';
+    $billing->emecfAddress1 = '12 avenue du Commerce';
+    $billing->emecfAddress2 = 'Cotonou, Bénin';
+    $billing->emecfContact1 = '+229 01 99 00 00 00';
+    $billing->emecfContact2 = 'facturation@example.test';
+    $billing->emecfDefaultIfu = '1234567890123';
+    $billing->emecfRccm = 'RB/COT/26 B 12345';
+    $billing->emecfNim = 'NIM-TEST';
+    $billing->save();
+
+    $fixture['parcel']->record('registered', $fixture['agent'], $fixture['origin']);
 
     $response = $this->actingAs($fixture['agent'])
         ->get(route('parcels.label.show', $fixture['parcel']));
@@ -100,12 +115,29 @@ it('renders the A4 label with runtime brand, two panels, a QR and no financial d
         ->assertSee('Scanner au départ')
         ->assertSee($fixture['parcel']->reference)
         ->assertSee('Label Recipient')
+        ->assertSee('Enregistré par')
+        ->assertSee($fixture['agent']->name)
+        ->assertSee($fixture['originAgency']->name)
         ->assertDontSee('+2290191000010')
         ->assertDontSee('+2290191000011')
         ->assertDontSee('TVA')
-        ->assertDontSee('XOF')
+        ->assertDontSeeText('XOF')
         ->assertDontSee('1 500')
         ->assertDontSee('code fiscal');
+
+    expect(substr_count($response->getContent(), e($fixture['originAgency']->name)))->toBe(2);
+
+    foreach ([
+        $billing->emecfShopName,
+        $billing->emecfAddress1.', '.$billing->emecfAddress2,
+        $billing->emecfContact1.' · '.$billing->emecfContact2,
+        'IFU '.$billing->emecfDefaultIfu,
+        'RCCM '.$billing->emecfRccm,
+        'NIM '.$billing->emecfNim,
+        'src="'.$document['logoDataUri'].'"',
+    ] as $footerContent) {
+        expect(substr_count($response->getContent(), $footerContent))->toBe(2);
+    }
 
     $event = $fixture['parcel']->events()
         ->where('kind', 'print_requested')
@@ -136,7 +168,7 @@ it('exposes can_label to the deposit agent and hides it from a read-only role', 
 
 it('hides and refuses the label once the parcel is cancelled', function (): void {
     $fixture = labelFixture();
-    $fixture['parcel']->update(['status' => 'cancelled']);
+    $fixture['parcel']->update(['status' => ParcelStatus::Cancelled]);
 
     $this->actingAs($fixture['agent'])
         ->getJson('/parcels/data')
@@ -150,7 +182,7 @@ it('hides and refuses the label once the parcel is cancelled', function (): void
 
 it('allows the label once the parcel is registered', function (): void {
     $fixture = labelFixture();
-    $fixture['parcel']->update(['status' => 'registered']);
+    $fixture['parcel']->update(['status' => ParcelStatus::Registered]);
 
     $this->actingAs($fixture['agent'])
         ->getJson('/parcels/data')
@@ -165,7 +197,7 @@ it('allows the label once the parcel is registered', function (): void {
 
 it('does not expose the label before the parcel is accepted', function (): void {
     $fixture = labelFixture();
-    $fixture['parcel']->update(['status' => 'preregistered']);
+    $fixture['parcel']->update(['status' => ParcelStatus::Preregistered]);
 
     $this->actingAs($fixture['agent'])
         ->getJson('/parcels/data')
@@ -179,7 +211,7 @@ it('does not expose the label before the parcel is accepted', function (): void 
 
 it('does not expose the label for a refused parcel', function (): void {
     $fixture = labelFixture();
-    $fixture['parcel']->update(['status' => 'refused']);
+    $fixture['parcel']->update(['status' => ParcelStatus::Refused]);
 
     $this->actingAs($fixture['agent'])
         ->getJson('/parcels/data')
@@ -193,7 +225,7 @@ it('does not expose the label for a refused parcel', function (): void {
 
 it('allows an in-transit reprint at the deposit hub but refuses another agency', function (): void {
     $fixture = labelFixture();
-    $fixture['parcel']->update(['status' => 'in_transit', 'custody_hub_id' => null]);
+    $fixture['parcel']->update(['status' => ParcelStatus::InTransit, 'custody_hub_id' => null]);
 
     $this->actingAs($fixture['agent'])
         ->getJson('/parcels/data')
@@ -214,27 +246,27 @@ it('allows an in-transit reprint at the deposit hub but refuses another agency',
 
 it('keeps the Phase 1 printable status matrix exact', function (): void {
     expect(ParcelLabelDocument::PRINTABLE_STATUSES)->toBe([
-        'weighed',
-        'registered',
-        'ready',
-        'assigned',
-        'loaded',
-        'in_transit',
-        'arrived',
-        'available',
+        ParcelStatus::Weighed,
+        ParcelStatus::Registered,
+        ParcelStatus::Ready,
+        ParcelStatus::Assigned,
+        ParcelStatus::Loaded,
+        ParcelStatus::InTransit,
+        ParcelStatus::Arrived,
+        ParcelStatus::Available,
     ]);
 
     foreach ([
-        'preregistered',
-        'withdrawn',
-        'returned',
-        'return_pending',
-        'return_transit',
-        'return_arrived',
-        'refused',
-        'cancelled',
-        'cancellation_pending',
-        'expired',
+        ParcelStatus::Preregistered,
+        ParcelStatus::Withdrawn,
+        ParcelStatus::Returned,
+        ParcelStatus::ReturnPending,
+        ParcelStatus::ReturnTransit,
+        ParcelStatus::ReturnArrived,
+        ParcelStatus::Refused,
+        ParcelStatus::Cancelled,
+        ParcelStatus::CancellationPending,
+        ParcelStatus::Expired,
     ] as $status) {
         expect(ParcelLabelDocument::statusAllowsPrinting($status))->toBeFalse();
     }
@@ -261,8 +293,8 @@ it('returns the label PDF from the same Blade view', function (): void {
             expect($html)->toContain('Bordereau d’envoi')
                 ->toContain('Découper le bordereau')
                 ->toContain('Label Recipient')
-                ->not->toContain('+2290191000011')
-                ->not->toContain('XOF');
+                ->not->toContain('+2290191000011');
+            expect(strip_tags($html))->not->toContain('XOF');
 
             return true;
         })

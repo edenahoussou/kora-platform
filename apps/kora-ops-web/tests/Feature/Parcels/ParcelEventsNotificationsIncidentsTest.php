@@ -5,6 +5,7 @@ use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Notifications\Services\Sms\ConexteoSmsClient;
 use App\Modules\Notifications\Services\WhatsApp\WhatsAppMessageDispatcher;
 use App\Modules\Parcels\Data\ParcelEventKind;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelIncident;
@@ -51,7 +52,7 @@ function lotIScenario(): array
 }
 
 /** @param array<string, mixed> $overrides */
-function lotIParcel(array $scenario, string $status = 'arrived', array $overrides = []): Parcel
+function lotIParcel(array $scenario, ParcelStatus $status = ParcelStatus::Arrived, array $overrides = []): Parcel
 {
     return Parcel::query()->create(array_merge([
         'uuid' => (string) Str::uuid(),
@@ -70,15 +71,15 @@ function lotIParcel(array $scenario, string $status = 'arrived', array $override
         'declared_grams' => 2000,
         'weight_grams' => 2000,
         'expires_at' => now()->addDays(2),
-        'available_at' => $status === 'available' ? now() : null,
-        'return_due_at' => $status === 'available' ? now()->subDay() : null,
+        'available_at' => $status === ParcelStatus::Available ? now() : null,
+        'return_due_at' => $status === ParcelStatus::Available ? now()->subDay() : null,
         'handoff_hash' => in_array($status, ['available', 'returned'], true) ? bcrypt('123456') : null,
     ], $overrides));
 }
 
 it('deduplicates outbox entries and sends a notification only once across replays', function (): void {
     $scenario = lotIScenario();
-    $parcel = lotIParcel($scenario, 'registered');
+    $parcel = lotIParcel($scenario, ParcelStatus::Registered);
     $phone = $parcel->sender_phone;
     $message = 'Message Lot I';
     $notifications = app(ParcelNotifications::class);
@@ -114,7 +115,7 @@ it('deduplicates outbox entries and sends a notification only once across replay
 
 it('does not resend a message already claimed by another worker', function (): void {
     $scenario = lotIScenario();
-    $parcel = lotIParcel($scenario, 'registered');
+    $parcel = lotIParcel($scenario, ParcelStatus::Registered);
     $notifications = app(ParcelNotifications::class);
     $notifications->enqueue($parcel, 'inflight:key', 'registered', $parcel->sender_phone, 'In-flight message');
 
@@ -134,7 +135,7 @@ it('does not resend a message already claimed by another worker', function (): v
 
 it('retries a failed notification without storing provider error text', function (): void {
     $scenario = lotIScenario();
-    $parcel = lotIParcel($scenario, 'registered');
+    $parcel = lotIParcel($scenario, ParcelStatus::Registered);
     $phone = $parcel->sender_phone;
     $message = 'Retry message';
     $notifications = app(ParcelNotifications::class);
@@ -166,7 +167,7 @@ it('retries a failed notification without storing provider error text', function
 
 it('keeps the public timeline on the catalog whitelist and hides incident details', function (): void {
     $scenario = lotIScenario();
-    $parcel = lotIParcel($scenario, 'arrived');
+    $parcel = lotIParcel($scenario, ParcelStatus::Arrived);
     $incident = $parcel->incidents()->create([
         'kind' => 'damage',
         'description' => 'Téléphone '.$parcel->sender_phone.' — emballage ouvert',
@@ -200,7 +201,7 @@ it('keeps the public timeline on the catalog whitelist and hides incident detail
 
 it('qualifies client and OPS incidents, records resolution audit and restores public status', function (): void {
     $scenario = lotIScenario();
-    $parcel = lotIParcel($scenario, 'arrived');
+    $parcel = lotIParcel($scenario, ParcelStatus::Arrived);
     Sanctum::actingAs($scenario['sender']);
 
     $key = (string) Str::uuid();
@@ -265,7 +266,7 @@ it('qualifies client and OPS incidents, records resolution audit and restores pu
 
 it('rate limits client incident declarations', function (): void {
     $scenario = lotIScenario();
-    $parcel = lotIParcel($scenario, 'arrived');
+    $parcel = lotIParcel($scenario, ParcelStatus::Arrived);
     Sanctum::actingAs($scenario['sender']);
 
     foreach (range(1, 5) as $index) {
@@ -285,20 +286,20 @@ it('rate limits client incident declarations', function (): void {
 
 it('advances due handoffs idempotently across replays', function (): void {
     $scenario = lotIScenario();
-    $parcel = lotIParcel($scenario, 'available');
+    $parcel = lotIParcel($scenario, ParcelStatus::Available);
     $handoff = app(ParcelHandoff::class);
 
     $handoff->advanceDueParcels();
     $handoff->advanceDueParcels();
 
-    expect($parcel->refresh()->status)->toBe('return_pending')
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::ReturnPending)
         ->and($parcel->events()->where('kind', 'return_pending')->count())->toBe(1)
         ->and(ParcelOutbox::query()->where('kind', 'return_pending')->count())->toBe(1);
 });
 
 it('schedules reminders from the audited runtime windows', function (): void {
     $scenario = lotIScenario();
-    $parcel = lotIParcel($scenario, 'arrived');
+    $parcel = lotIParcel($scenario, ParcelStatus::Arrived);
     app(OperationsSettings::class)->fill([
         'parcelFirstReminderDays' => 2,
         'parcelSecondReminderDays' => 5,

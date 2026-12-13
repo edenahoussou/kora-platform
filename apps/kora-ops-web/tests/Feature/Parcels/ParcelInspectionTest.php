@@ -7,6 +7,7 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Http\Resources\ParcelResource;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelHub;
@@ -232,7 +233,7 @@ test('inspection is refused when the deposit location has no weighing equipment'
     inspectAs($this, $fixture, ['weight_grams' => 5000, 'category' => 'allowed'])
         ->assertConflict();
 
-    expect($fixture['parcel']->fresh()->status)->toBe('preregistered');
+    expect($fixture['parcel']->fresh()->status)->toBe(ParcelStatus::Preregistered);
 });
 
 test('a partner point with weighing equipment can accept the parcel', function (): void {

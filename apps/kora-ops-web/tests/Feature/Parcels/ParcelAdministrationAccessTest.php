@@ -52,8 +52,11 @@ test('parcel operators can open the page and configure locations', function (): 
     $operationsDirector = parcelRoleUser('operations_director');
 
     $this->actingAs($operationsDirector, 'web')
-        ->get('/record/parcel')
-        ->assertOk();
+        ->get('/parcels')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('parcels')
+            ->where('canIntake', true)
+            ->where('canOpenCounter', true));
 
     $this->actingAs($operationsDirector, 'web')
         ->getJson('/parcels/data/configuration')
@@ -81,8 +84,11 @@ test('network viewers can read configuration but cannot configure or archive', f
     $agency = Agency::factory()->create(['country' => 'BJ']);
 
     $this->actingAs($viewer, 'web')
-        ->get('/record/parcel')
-        ->assertOk();
+        ->get('/parcels')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('parcels')
+            ->where('canIntake', false)
+            ->where('canOpenCounter', true));
 
     $this->actingAs($viewer, 'web')
         ->getJson('/parcels/data/configuration')
@@ -123,7 +129,7 @@ test('agency and point operators cannot open the administration screen', functio
     $unassignedPointAgent = User::factory()->create()->assignRole('kora_point_agent');
 
     $this->actingAs($agencyAgent, 'web')
-        ->get('/record/parcel')
+        ->get('/parcels')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('parcels'));
 
