@@ -10487,7 +10487,7 @@ paths:
                       birth_date:
                         type: string
                         description: 'Date de naissance. Must be a valid date in the format <code>Y-m-d</code>.'
-                        example: '2026-12-12'
+                        example: '1990-05-15'
                         nullable: true
                       passenger_index:
                         type: integer
