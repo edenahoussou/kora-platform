@@ -99,16 +99,16 @@ function tooltipHtml(point: ParcelTrackingPoint): string {
 
     return `
         <div style="min-width: 168px; font-family: inherit;">
-            <div style="font-size: 11px; font-weight: 800; color: ${KORA}; line-height: 1.3;">
+            <div style="font-size: 11px; font-weight: 800; color: var(--popover-foreground); line-height: 1.3;">
                 ${escapeHtml(role)}
             </div>
-            <div style="margin-top: 3px; font-size: 11px; font-weight: 600; color: #334155; line-height: 1.35;">
+            <div style="margin-top: 3px; font-size: 11px; font-weight: 600; color: var(--popover-foreground); line-height: 1.35;">
                 ${escapeHtml(place || 'Localisation du colis')}
             </div>
-            ${date ? `<div style="margin-top: 4px; font-size: 10px; font-weight: 700; color: #64748b;">${escapeHtml(date)}</div>` : ''}
+            ${date ? `<div style="margin-top: 4px; font-size: 10px; font-weight: 700; color: var(--muted-foreground);">${escapeHtml(date)}</div>` : ''}
             ${
                 point.role === 'current' && point.kind === 'vehicle'
-                    ? `<div style="margin-top: 4px; font-size: 9px; font-weight: 700; color: ${point.fresh ? '#047857' : '#b45309'}; text-transform: uppercase; letter-spacing: 0.06em;">${point.fresh ? 'Position GPS récente' : 'Dernière position connue'}</div>`
+                    ? `<div style="margin-top: 4px; font-size: 9px; font-weight: 700; color: var(--popover-foreground); text-transform: uppercase; letter-spacing: 0.06em;">${point.fresh ? 'Position GPS récente' : 'Dernière position connue'}</div>`
                     : ''
             }
         </div>
@@ -473,7 +473,7 @@ export function ParcelTrackingMap({
                 const icon = L.divIcon({
                     className: '',
                     iconSize: [0, 0],
-                    html: `<div style="transform: translate(-50%, -170%); white-space: nowrap; border-radius: 999px; background: rgba(255,255,255,.96); color: ${KORA}; border: 1px solid rgba(0,29,78,.18); padding: 3px 8px; font-size: 10px; font-weight: 800; box-shadow: 0 5px 14px -8px rgba(0,29,78,.55);">${escapeHtml(label)}</div>`,
+                    html: `<div style="transform: translate(-50%, -170%); white-space: nowrap; border-radius: 999px; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); padding: 3px 8px; font-size: 10px; font-weight: 800; box-shadow: 0 5px 14px -8px rgba(0,29,78,.55);">${escapeHtml(label)}</div>`,
                 });
 
                 L.marker([point.latitude, point.longitude], {
@@ -594,41 +594,41 @@ export function ParcelTrackingMap({
                     role="region"
                     aria-label="Carte du parcours du colis"
                     className={cn(
-                        'w-full bg-muted transition-[height] duration-300',
+                        'parcel-route-map w-full bg-muted duration-300 motion-safe:transition-[height]',
                         expanded ? 'h-[540px]' : 'h-[340px]',
                     )}
                 />
 
                 <div className="pointer-events-none absolute top-3 left-3 z-[1000] flex max-w-[15rem] flex-col gap-1">
-                    <div className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-border/70 bg-white/96 px-2.5 py-1.5 text-[10px] font-black text-kora shadow-sm backdrop-blur">
+                    <div className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-border/70 bg-popover/95 px-2.5 py-1.5 text-[10px] font-black text-popover-foreground shadow-sm backdrop-blur">
                         <RouteIcon className="size-3 text-gold" />
                         Réseau routier existant
                     </div>
                     {route && routeState === 'ready' && (
-                        <div className="inline-flex w-fit items-center gap-2 rounded-lg border border-border/70 bg-white/92 px-2.5 py-1 text-[9px] font-bold text-muted-foreground shadow-sm backdrop-blur">
+                        <div className="inline-flex w-fit items-center gap-2 rounded-lg border border-border/70 bg-popover/95 px-2.5 py-1 text-[9px] font-bold text-muted-foreground shadow-sm backdrop-blur">
                             <span>{routeDistanceLabel(route)}</span>
                             <span className="text-border">·</span>
                             <span>{routeDurationLabel(route)}</span>
                         </div>
                     )}
                     {routeState === 'loading' && (
-                        <div className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-border/70 bg-white/92 px-2.5 py-1 text-[9px] font-bold text-muted-foreground shadow-sm backdrop-blur">
+                        <div className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-border/70 bg-popover/95 px-2.5 py-1 text-[9px] font-bold text-muted-foreground shadow-sm backdrop-blur">
                             <span className="size-1.5 animate-pulse rounded-full bg-gold" />
                             Calcul du tracé routier
                         </div>
                     )}
                     {routeState === 'error' && (
-                        <div className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/95 px-2.5 py-1 text-[9px] font-bold text-amber-800 shadow-sm backdrop-blur">
+                        <div className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-amber-500/25 bg-popover px-2.5 py-1 text-[9px] font-bold text-amber-800 shadow-sm backdrop-blur dark:text-amber-300">
                             Tracé routier indisponible — aucune ligne inventée
                         </div>
                     )}
                 </div>
 
-                <div className="absolute top-3 right-3 z-[1000] flex items-center gap-1 rounded-xl border border-black/5 bg-white/95 p-1 shadow-lg backdrop-blur">
+                <div className="absolute top-3 right-3 z-[1000] flex items-center gap-1 rounded-xl border border-border bg-popover/95 p-1 shadow-lg backdrop-blur">
                     <button
                         type="button"
                         onClick={() => setExpanded((value) => !value)}
-                        className="grid size-8 place-items-center rounded-lg text-kora transition hover:bg-kora/10"
+                        className="grid size-8 place-items-center rounded-lg text-popover-foreground transition-colors hover:bg-muted"
                         aria-label={
                             expanded ? 'Réduire la carte' : 'Agrandir la carte'
                         }
@@ -672,7 +672,7 @@ export function ParcelTrackingMap({
                                 });
                             });
                         }}
-                        className="grid size-8 place-items-center rounded-lg text-kora transition hover:bg-kora/10"
+                        className="grid size-8 place-items-center rounded-lg text-popover-foreground transition-colors hover:bg-muted"
                         aria-label="Recentrer sur le parcours"
                     >
                         <LocateFixed className="size-3.5" />

@@ -33,6 +33,8 @@ use Illuminate\Support\Str;
 
 /**
  * @property ReservationStatus $status
+ * @property int $baggage_allowance_grams
+ * @property int $baggage_excess_per_kg_fcfa
  * @property ReservationChannel|null $channel
  * @property Carbon|null $expires_at
  * @property TicketIssuanceStatus $ticket_issuance_status

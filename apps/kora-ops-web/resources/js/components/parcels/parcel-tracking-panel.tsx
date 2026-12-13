@@ -317,11 +317,11 @@ export function ParcelTrackingPanel({
     return (
         <section
             aria-labelledby="parcel-tracking-title"
-            className="overflow-hidden rounded-2xl border border-border bg-card"
+            className="@container overflow-hidden rounded-xl border border-border bg-card"
         >
             <div className="relative overflow-hidden bg-kora text-white">
                 <div className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-gold/15 blur-2xl" />
-                <div className="relative flex flex-col gap-4 px-5 py-5 lg:flex-row lg:items-start lg:justify-between">
+                <div className="relative flex flex-col gap-4 px-5 py-5 @min-[37rem]:flex-row @min-[37rem]:items-start @min-[37rem]:justify-between">
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="inline-flex items-center gap-1.5 text-[10px] font-black tracking-[0.16em] text-gold uppercase">
@@ -364,7 +364,7 @@ export function ParcelTrackingPanel({
                         </p>
                     </div>
 
-                    <div className="w-full shrink-0 rounded-2xl border border-white/12 bg-white/[0.07] p-3.5 backdrop-blur lg:w-[21rem]">
+                    <div className="w-full shrink-0 rounded-2xl border border-white/12 bg-white/[0.07] p-3.5 @min-[37rem]:w-[17rem]">
                         <p className="flex items-center gap-1.5 text-[9px] font-black tracking-[0.14em] text-white/60 uppercase">
                             <Timer className="size-3 text-gold" />
                             {closed ? 'Dossier clôturé le' : 'Arrivée estimée'}
@@ -382,7 +382,7 @@ export function ParcelTrackingPanel({
                             </div>
                             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/15">
                                 <div
-                                    className="h-full rounded-full bg-gold transition-[width]"
+                                    className="h-full rounded-full bg-gold motion-safe:transition-[width]"
                                     style={{ width: `${progress}%` }}
                                 />
                             </div>
@@ -390,7 +390,7 @@ export function ParcelTrackingPanel({
                     </div>
                 </div>
 
-                <div className="relative grid grid-cols-2 gap-px border-t border-white/10 bg-white/10 sm:grid-cols-4">
+                <div className="relative grid grid-cols-2 gap-px border-t border-white/10 bg-white/10 @min-[32rem]:grid-cols-4">
                     <HeroFact
                         icon={Weight}
                         label="Poids"
@@ -420,7 +420,7 @@ export function ParcelTrackingPanel({
 
             {tracking.vehicle && (
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border bg-gold/[0.06] px-4 py-3 text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-black text-kora">
+                    <span className="inline-flex items-center gap-1.5 font-black text-foreground">
                         <Bus className="size-4 text-gold" />
                         {tracking.vehicle.registration_number ??
                             'Bus non affecté'}
@@ -462,7 +462,7 @@ export function ParcelTrackingPanel({
                         </span>
                     )}
                     {tracking.vehicle.status && (
-                        <span className="ml-auto rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-muted-foreground ring-1 ring-border">
+                        <span className="ml-auto rounded-full bg-card px-2.5 py-1 text-[10px] font-bold text-muted-foreground ring-1 ring-border">
                             {parcelTrackingVehicleStatus(
                                 tracking.vehicle.status,
                             )}
@@ -492,7 +492,7 @@ export function ParcelTrackingPanel({
                         Itinéraire prévu
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                        <span className="h-1 w-5 rounded-full bg-kora" />
+                        <span className="h-1 w-5 rounded-full bg-kora dark:bg-digital" />
                         Trajet parcouru
                     </span>
                     <span className="inline-flex items-center gap-1.5">
@@ -505,8 +505,8 @@ export function ParcelTrackingPanel({
                     </span>
                 </div>
 
-                <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-                    <div className="overflow-hidden rounded-2xl border border-border bg-white">
+                <div className="mt-4 grid gap-4 @min-[34rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+                    <div className="overflow-hidden rounded-2xl border border-border bg-background">
                         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
                             <div>
                                 <p className="text-[10px] font-black tracking-[0.14em] text-muted-foreground uppercase">
@@ -517,13 +517,13 @@ export function ParcelTrackingPanel({
                                     scans
                                 </p>
                             </div>
-                            <span className="rounded-full bg-kora/5 px-2.5 py-1 text-[10px] font-black text-kora ring-1 ring-kora/10">
+                            <span className="rounded-full bg-digital/10 px-2.5 py-1 text-[10px] font-black text-foreground ring-1 ring-digital/20">
                                 {progress}% effectué
                             </span>
                         </div>
                         <div className="h-1 bg-muted">
                             <div
-                                className="h-full bg-gold transition-[width]"
+                                className="h-full bg-gold motion-safe:transition-[width]"
                                 style={{ width: `${progress}%` }}
                             />
                         </div>
@@ -549,8 +549,8 @@ export function ParcelTrackingPanel({
 
                     <div className="space-y-3">
                         {closed ? (
-                            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4">
-                                <div className="flex items-center gap-2 text-emerald-800">
+                            <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4">
+                                <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
                                     <span className="grid size-8 place-items-center rounded-full bg-emerald-600 text-white">
                                         <PackageCheck className="size-4" />
                                     </span>
@@ -563,20 +563,20 @@ export function ParcelTrackingPanel({
                                         </p>
                                     </div>
                                 </div>
-                                <p className="mt-2 text-[11px] leading-5 text-emerald-900/80">
+                                <p className="mt-2 text-[11px] leading-5 text-emerald-900/80 dark:text-emerald-200">
                                     Dernier scan&nbsp;: {formatDate(etaValue)}.
                                     Aucune étape à venir sur ce dossier.
                                 </p>
                             </div>
                         ) : (
                             <div className="rounded-2xl border border-gold/35 bg-gold/[0.08] p-4">
-                                <p className="flex items-center gap-1.5 text-[10px] font-black tracking-[0.14em] text-kora uppercase">
+                                <p className="flex items-center gap-1.5 text-[10px] font-black tracking-[0.14em] text-foreground uppercase">
                                     <Truck className="size-3.5 text-gold" />
                                     Prochaine étape
                                 </p>
                                 {nextStages.length > 0 ? (
                                     <>
-                                        <p className="mt-1.5 text-lg font-black text-kora">
+                                        <p className="mt-1.5 text-lg font-black text-foreground">
                                             {nextStages[0].city ??
                                                 nextStages[0].name}
                                         </p>
@@ -587,7 +587,7 @@ export function ParcelTrackingPanel({
                                                 : 'dernière étape'}
                                         </p>
                                         {tracking.eta && (
-                                            <p className="mt-2 inline-flex items-center gap-1 rounded-lg bg-white/80 px-2 py-1 text-[10px] font-bold text-kora ring-1 ring-gold/30">
+                                            <p className="mt-2 inline-flex items-center gap-1 rounded-lg bg-background px-2 py-1 text-[10px] font-bold text-foreground ring-1 ring-gold/30">
                                                 <Timer className="size-3 text-gold" />
                                                 ETA {formatDate(tracking.eta)}
                                             </p>
@@ -595,7 +595,7 @@ export function ParcelTrackingPanel({
                                     </>
                                 ) : (
                                     <>
-                                        <p className="mt-1.5 text-sm font-black text-kora">
+                                        <p className="mt-1.5 text-sm font-black text-foreground">
                                             En cours de traitement
                                         </p>
                                         <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
@@ -653,11 +653,11 @@ export function ParcelTrackingPanel({
                             type="button"
                             onClick={() => setHistoryOpen((value) => !value)}
                             aria-expanded={historyOpen}
-                            className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11px] font-bold text-kora transition hover:bg-kora/5"
+                            className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11px] font-bold text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                         >
                             <ChevronDown
                                 className={cn(
-                                    'size-3.5 transition-transform',
+                                    'size-3.5 motion-safe:transition-transform',
                                     historyOpen && 'rotate-180',
                                 )}
                             />
@@ -667,7 +667,7 @@ export function ParcelTrackingPanel({
                         </button>
 
                         {historyOpen && (
-                            <ol className="mt-2 divide-y divide-border/70 rounded-xl border border-border bg-muted/15">
+                            <ol className="mt-2 divide-y divide-border/70 rounded-xl border border-border bg-muted/35 motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in-0">
                                 {timeline.map((event, index) => {
                                     const meta = parcelTrackingEventMeta(
                                         event.kind,
@@ -685,11 +685,11 @@ export function ParcelTrackingPanel({
                                                     'mt-0.5 grid size-5 shrink-0 place-items-center rounded-full',
                                                     current
                                                         ? 'bg-gold text-kora'
-                                                        : 'bg-white text-kora ring-1 ring-border',
+                                                        : 'bg-card text-foreground ring-1 ring-border',
                                                 )}
                                             >
                                                 {current ? (
-                                                    <span className="size-1.5 rounded-full bg-kora" />
+                                                    <span className="size-1.5 rounded-full bg-kora dark:bg-digital" />
                                                 ) : (
                                                     <Check className="size-3" />
                                                 )}
@@ -700,12 +700,12 @@ export function ParcelTrackingPanel({
                                                         {meta.label}
                                                     </span>
                                                     {!event.public && (
-                                                        <span className="rounded bg-kora/8 px-1.5 py-0.5 text-[9px] font-black tracking-wide text-kora uppercase">
+                                                        <span className="rounded bg-kora/8 px-1.5 py-0.5 text-[9px] font-black tracking-wide text-foreground uppercase">
                                                             OPS
                                                         </span>
                                                     )}
                                                     {current && (
-                                                        <span className="rounded bg-gold/20 px-1.5 py-0.5 text-[9px] font-black tracking-wide text-kora uppercase">
+                                                        <span className="rounded bg-gold/20 px-1.5 py-0.5 text-[9px] font-black tracking-wide text-foreground uppercase">
                                                             Actuel
                                                         </span>
                                                     )}
@@ -791,7 +791,7 @@ function StageRow({
                 <span
                     className={cn(
                         'absolute top-5 bottom-0 left-[9px] w-px',
-                        stage.state === 'done' ? 'bg-kora/35' : 'bg-border',
+                        stage.state === 'done' ? 'bg-digital/45' : 'bg-border',
                     )}
                 />
             )}
@@ -799,17 +799,17 @@ function StageRow({
                 className={cn(
                     'absolute top-1 left-0 grid size-[19px] place-items-center rounded-full',
                     stage.state === 'done' &&
-                        'bg-kora text-white ring-2 ring-kora/15',
+                        'bg-kora text-white ring-2 ring-kora/15 dark:bg-digital dark:ring-digital/30',
                     stage.state === 'current' &&
                         'bg-gold text-kora ring-2 ring-gold/30',
                     stage.state === 'future' &&
-                        'bg-white text-muted-foreground ring-2 ring-border',
+                        'bg-card text-muted-foreground ring-2 ring-border',
                 )}
             >
                 {stage.state === 'done' ? (
                     <Check className="size-3" />
                 ) : stage.state === 'current' ? (
-                    <span className="size-1.5 animate-pulse rounded-full bg-kora" />
+                    <span className="size-1.5 rounded-full bg-kora" />
                 ) : (
                     <Circle className="size-2.5" />
                 )}
@@ -820,6 +820,7 @@ function StageRow({
                     type="button"
                     onClick={hasDetails ? onToggle : undefined}
                     disabled={!hasDetails}
+                    aria-expanded={hasDetails ? open : undefined}
                     className={cn(
                         'flex w-full items-start justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition',
                         hasDetails && 'hover:bg-muted/60',
@@ -832,7 +833,7 @@ function StageRow({
                                 className={cn(
                                     'text-xs font-black',
                                     stage.state === 'current'
-                                        ? 'text-kora'
+                                        ? 'text-foreground'
                                         : stage.state === 'future'
                                           ? 'text-muted-foreground'
                                           : 'text-foreground',
@@ -841,7 +842,7 @@ function StageRow({
                                 {stage.label} · {stage.city ?? stage.name}
                             </span>
                             {stage.state === 'current' && (
-                                <span className="rounded-full bg-gold/20 px-1.5 py-0.5 text-[9px] font-black tracking-wide text-kora uppercase">
+                                <span className="rounded-full bg-gold/20 px-1.5 py-0.5 text-[9px] font-black tracking-wide text-foreground uppercase">
                                     Actuel
                                 </span>
                             )}
@@ -870,7 +871,7 @@ function StageRow({
                                 {stage.events.length > 1 ? 's' : ''}
                                 <ChevronDown
                                     className={cn(
-                                        'size-2.5 transition-transform',
+                                        'size-2.5 motion-safe:transition-transform',
                                         open && 'rotate-180',
                                     )}
                                 />
@@ -880,14 +881,14 @@ function StageRow({
                 </button>
 
                 {open && hasDetails && (
-                    <ul className="mt-1 space-y-1 rounded-lg bg-muted/35 p-2">
+                    <ul className="mt-1 space-y-1 rounded-lg bg-muted/35 p-2 motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in-0">
                         {stage.events.map((event, index) => {
                             const meta = parcelTrackingEventMeta(event.kind);
 
                             return (
                                 <li
                                     key={`${event.kind}-${event.observed_at}-${index}`}
-                                    className="flex items-center justify-between gap-2 rounded-md bg-white/80 px-2 py-1.5 ring-1 ring-border/60"
+                                    className="flex items-center justify-between gap-2 rounded-md bg-background px-2 py-1.5 ring-1 ring-border/60"
                                 >
                                     <span className="text-[10px] font-bold text-foreground">
                                         {meta.label}
