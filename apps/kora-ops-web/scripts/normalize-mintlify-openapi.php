@@ -94,6 +94,9 @@ if ($openApi === null) {
     throw new RuntimeException('Unable to normalize generated OpenAPI specification.');
 }
 
+// La spec livrée ne contient que les opérations qu'une page de référence
+// déclare dans son front-matter (`api: METHOD /path`). Un endpoint sans page
+// naviguée reste dans la spec brute de Scribe mais n'atteint jamais Mintlify.
 $navigation = json_decode(file_get_contents($docsPath.'/docs.json'), true, flags: JSON_THROW_ON_ERROR)['navigation'];
 $spec = Yaml::parse($openApi, Yaml::PARSE_OBJECT_FOR_MAP);
 $passengerOperations = [];

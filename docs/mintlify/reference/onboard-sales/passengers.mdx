@@ -1,5 +1,5 @@
 ---
-title: Voyageurs d'une vente à bord
+title: Voyageurs d'une vente convoyeur
 description: "POST /api/v1/ops/departures/{uuid}/sale/{reservation_uuid}/passengers renseigne les identités des voyageurs avant l'encaissement."
 api: POST /api/v1/ops/departures/{departure_uuid}/sale/{reservation_uuid}/passengers
 ---
@@ -7,7 +7,7 @@ api: POST /api/v1/ops/departures/{departure_uuid}/sale/{reservation_uuid}/passen
 Renseigne les identités des voyageurs sur la réservation `held` : le billet sera émis au nom du voyageur, pas du convoyeur. La réservation doit être un hold `onboard` de ce départ, créé par le convoyeur appelant — toute réservation hors de sa main répond `404`.
 
 <Note>
-  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente à bord](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
 </Note>
 
 ## Paramètres

@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Créance née d'une vente terrain : espèces à reverser (cash_due) ou
+ * Créance née d'une vente convoyeur : espèces à reverser (cash_due) ou
  * déclaration Mobile Money à rapprocher (momo_declared).
  *
  * `holder_type` dit à qui la créance est opposée : le vendeur lui-même
@@ -96,19 +96,37 @@ class OnboardReceivable extends KoraModel
     }
 
     /**
-     * Montant déjà reversé et validé sur cette créance (espèces).
-     * Dérivé du journal — jamais stocké.
+     * Montant déjà reversé et confirmé par les deux parties sur cette
+     * créance (espèces). Dérivé du journal — jamais stocké.
      */
     public function remittedAmount(): int
     {
         return (int) $this->allocations()
-            ->whereHas('remittance', fn ($query) => $query->where('status', OnboardRemittanceStatus::Validated->value))
+            ->whereHas('remittance', fn ($query) => $query->where('status', OnboardRemittanceStatus::Confirmed->value))
             ->sum('amount');
     }
 
+    /**
+     * Montant déjà affecté à une remise déclarée mais pas encore confirmée.
+     * Il n'éteint pas la dette, mais il empêche de le déclarer deux fois.
+     */
+    public function declaredPendingAmount(): int
+    {
+        return (int) $this->allocations()
+            ->whereHas('remittance', fn ($query) => $query->where('status', OnboardRemittanceStatus::Declared->value))
+            ->sum('amount');
+    }
+
+    /** Dette espèces encore ouverte (les remises déclarées comptent encore). */
     public function outstandingAmount(): int
     {
         return max(0, (int) $this->amount - $this->remittedAmount());
+    }
+
+    /** Ce qu'il reste possible de déclarer sans doublon. */
+    public function availableAmount(): int
+    {
+        return max(0, $this->outstandingAmount() - $this->declaredPendingAmount());
     }
 
     protected function casts(): array

@@ -15,20 +15,22 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Enregistrement d'un reversement d'espèces de la vente terrain (MEZ-197).
+ * Déclaration d'un reversement d'espèces de la vente convoyeur (MEZ-197).
  *
  * - Reversements partiels multiples : la remise est affectée FIFO aux
  *   créances espèces ouvertes du porteur (la plus ancienne d'abord) via
  *   onboard_remittance_allocations ; le solde de chaque créance reste
  *   dérivé du journal, jamais stocké.
- * - Un montant supérieur au total restant dû est refusé (422) : pas de
- *   reversement « en trop » introuvable ensuite.
- * - Au MVP, la réception par le responsable vaut validation : la remise
- *   naît `validated` avec received_by = l'appelant, dans la même
- *   transaction que les allocations.
+ * - Un montant supérieur à ce qui reste à déclarer est refusé (422) : pas
+ *   de reversement « en trop » introuvable ensuite, et pas de double
+ *   déclaration du même argent.
+ * - La remise naît `declared`, pas validée : elle ne solde les créances
+ *   qu'après confirmation du convoyeur ET de l'agence
+ *   (ConfirmOnboardRemittanceAction). Tant qu'elle est déclarée, elle
+ *   immobilise le montant (`availableAmount`) sans éteindre la dette.
  * - Deux porteurs possibles : un convoyeur (créance personnelle, remise
  *   nominative) ou une agence (créance d'agence, remise groupée qui solde
- *   les ventes de tous ses vendeurs terrain).
+ *   les ventes de tous ses convoyeurs vendeurs).
  */
 class RecordOnboardRemittanceAction
 {
@@ -59,7 +61,7 @@ class RecordOnboardRemittanceAction
 
     /**
      * Reversement des créances portées par une agence : tous les vendeurs
-     * terrain de l'agence confondus, FIFO par ancienneté.
+     * convoyeur de l'agence confondus, FIFO par ancienneté.
      *
      * @return array{remittance: OnboardRemittance, allocations: array<int, array{receivable_uuid: string, amount: int}>}
      *
@@ -121,17 +123,30 @@ class RecordOnboardRemittanceAction
                 ->lockForUpdate()
                 ->get();
 
-            $totalOutstanding = $receivables->sum(fn (OnboardReceivable $receivable): int => $receivable->outstandingAmount());
+            // Ce qui peut encore être déclaré : la dette ouverte moins les
+            // remises déjà déclarées en attente de confirmation.
+            $totalAvailable = $receivables->sum(
+                fn (OnboardReceivable $receivable): int => $receivable->availableAmount()
+            );
 
-            if ($totalOutstanding === 0) {
+            $totalOutstanding = $receivables->sum(
+                fn (OnboardReceivable $receivable): int => $receivable->outstandingAmount()
+            );
+
+            if ($totalAvailable === 0) {
+                // Distinguer « rien à reverser » de « tout est déjà déclaré
+                // et attend une confirmation » : sinon l'agence croit à un
+                // encaissement manquant.
                 throw ValidationException::withMessages([
-                    $errorField => $emptyMessage,
+                    $errorField => $totalOutstanding > 0
+                        ? 'Toutes les créances espèces de ce porteur sont déjà couvertes par des remises en attente de confirmation.'
+                        : $emptyMessage,
                 ]);
             }
 
-            if ($amount > $totalOutstanding) {
+            if ($amount > $totalAvailable) {
                 throw ValidationException::withMessages([
-                    'amount' => "Le montant dépasse le total restant à reverser ({$totalOutstanding}).",
+                    'amount' => "Le montant dépasse le total restant à reverser ({$totalAvailable}).",
                 ]);
             }
 
@@ -144,8 +159,10 @@ class RecordOnboardRemittanceAction
                 'received_by' => $manager->getKey(),
                 'amount' => $amount,
                 'currency' => $currency,
-                'reference' => $reference !== null ? trim($reference) ?: null : null,
-                'status' => OnboardRemittanceStatus::Validated,
+                'reference' => $reference !== null ? (trim($reference) ?: null) : null,
+                'status' => OnboardRemittanceStatus::Declared,
+                'declared_at' => now(),
+                'declared_by' => $manager->getKey(),
             ]);
 
             $remaining = $amount;
@@ -156,7 +173,12 @@ class RecordOnboardRemittanceAction
                     break;
                 }
 
-                $allocated = min($remaining, $receivable->outstandingAmount());
+                $allocated = min($remaining, $receivable->availableAmount());
+
+                if ($allocated <= 0) {
+                    continue;
+                }
+
                 $remittance->allocations()->create([
                     'receivable_id' => $receivable->getKey(),
                     'amount' => $allocated,
@@ -168,17 +190,10 @@ class RecordOnboardRemittanceAction
                 ];
 
                 $remaining -= $allocated;
-
-                $receivable->refresh();
-                $receivable->update([
-                    'status' => $receivable->outstandingAmount() === 0
-                        ? OnboardReceivableStatus::Settled
-                        : OnboardReceivableStatus::PartiallyRemitted,
-                ]);
             }
 
             activity('onboard-sales')
-                ->event('remittance_recorded')
+                ->event('remittance_declared')
                 ->performedOn($remittance)
                 ->causedBy($manager)
                 ->withProperties([
@@ -188,8 +203,9 @@ class RecordOnboardRemittanceAction
                     'amount' => $amount,
                     'currency' => $currency,
                     'allocations' => $allocations,
+                    'requires_conductor_confirmation' => $holder['holder_type'] === OnboardHolderType::User,
                 ])
-                ->log('onboard_sale.remittance.recorded');
+                ->log('onboard_sale.remittance.declared');
 
             return [
                 'remittance' => $remittance,

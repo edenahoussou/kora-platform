@@ -6,7 +6,7 @@ use App\Modules\Booking\Models\GroupBookingSetting;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Blocage de siège pour la vente à bord (MEZ-196). Payload compact : un
+ * Blocage de siège pour la vente convoyeur (MEZ-196). Payload compact : un
  * seul segment (celui du devis), donc `seat_assignments` est déduit —
  * le mobile envoie un siège par voyageur.
  *
@@ -78,7 +78,7 @@ class OnboardSaleHoldRequest extends FormRequest
             'itinerary_quote_uuid' => ['description' => 'UUID du devis émis par POST sale/quote.'],
             'idempotency_key' => ['description' => 'Clé d\'idempotence : un rejeu avec la même clé rend la même réservation, sans doublon.'],
             'payer' => ['description' => 'Payeur (voyageur le plus souvent).'],
-            'payer.type' => ['description' => 'Toujours « personal » pour la vente à bord.'],
+            'payer.type' => ['description' => 'Toujours « personal » pour la vente convoyeur.'],
             'payer.phone' => ['description' => 'Téléphone du payeur : rattache ou crée son compte voyageur.'],
             'payer.name' => ['description' => 'Nom du payeur, utilisé à la création du compte.'],
             'passengers' => ['description' => 'Voyageurs avec leur siège.'],

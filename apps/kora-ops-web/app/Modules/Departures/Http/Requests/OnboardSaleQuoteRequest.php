@@ -6,7 +6,7 @@ use App\Modules\Booking\Models\GroupBookingSetting;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Devis d'un segment pour la vente à bord (MEZ-196) : le départ est dans
+ * Devis d'un segment pour la vente convoyeur (MEZ-196) : le départ est dans
  * l'URL (celui du convoyeur), le corps ne porte que le segment et le
  * nombre de voyageurs. Les gardes métier (affectation, statut, segment)
  * sont dans OnboardSaleGuard, pas ici.

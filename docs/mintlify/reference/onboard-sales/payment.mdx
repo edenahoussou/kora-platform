@@ -1,10 +1,10 @@
 ---
-title: Encaisser la vente à bord
+title: Encaisser la vente convoyeur
 description: "POST /api/v1/ops/departures/{uuid}/sale/payment enregistre l'encaissement déclaré (espèces ou Mobile Money) et émet les billets immédiatement."
 api: POST /api/v1/ops/departures/{departure_uuid}/sale/payment
 ---
 
-Encaissement **déclaré** d'une vente à bord. Deux modes :
+Encaissement **déclaré** d'une vente convoyeur. Deux modes :
 
 - **Espèces** (`method: cash`) : `cash_received_amount` permet de calculer la monnaie rendue. Les espèces sont tracées comme une créance `cash_due` à reverser par le convoyeur.
 - **Mobile Money déclaré** (`method: mobile_money` + `mobile_money_network` + `provider_reference`) : **aucun checkout PSP** — le convoyeur atteste que le dépôt a été fait. La créance `momo_declared` reste `pending` jusqu'au rapprochement côté direction.
@@ -12,7 +12,7 @@ Encaissement **déclaré** d'une vente à bord. Deux modes :
 Le montant est **recalculé serveur** et doit correspondre à `amount`. **Idempotent** par `idempotency_key` : rejouer la même requête rend le même paiement, jamais un second encaissement. Le billet est émis immédiatement et reste valide indépendamment du reversement ultérieur des espèces.
 
 <Note>
-  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente à bord](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
 </Note>
 
 ## Paramètres
@@ -156,7 +156,7 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2
 | `201` | Encaissement enregistré, billets émis (succès réel, jamais optimiste). |
 | `401` | Token absent ou invalide. |
 | `403` | `sale_not_authorized` — compte sans la permission `onboard-sales.create`. |
-| `404` | `feature_disabled` — la vente à bord n'est pas activée, ou réservation d'un autre départ. |
+| `404` | `feature_disabled` — la vente convoyeur n'est pas activée, ou réservation d'un autre départ. |
 | `422` | Montant incorrect, espèces insuffisantes, hold expiré, passagers incomplets, clé d'idempotence rejouée avec un contenu différent. |
 
 <Warning>

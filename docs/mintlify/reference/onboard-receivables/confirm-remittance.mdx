@@ -1,0 +1,69 @@
+---
+title: "Confirmer la réception (agence)"
+description: "POST /api/v1/ops/onboard-receivables/remittances/{uuid}/confirm : l'agence atteste avoir reçu l'espèces déclarée. La remise ne se solde qu'avec la signature du convoyeur en plus."
+api: POST /api/v1/ops/onboard-receivables/remittances/{remittance_uuid}/confirm
+---
+
+Côté agence, l'agence confirme avoir encaissé l'espèces annoncée. C'est la moitié « réception » du double contrôle : la dette ne s'éteint qu'après la confirmation du convoyeur, sur la route jumelle [`POST /api/v1/ops/conductor-cash/remittances/{uuid}/confirm`](/reference/conductor-cash/confirm).
+
+Le demandeur d'agence ne passe pas par une session terminal : il lui suffit de la permission `onboard-receivables.manage` sur l'agence concernée.
+
+## Requête
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remittances/2f845da1-00f1-4594-a1ee-a1ca9f3eda4f/confirm" \
+  -H "Authorization: Bearer $MANAGER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "amount": 4000, "note": "Compté au guichet, deux coupures de 2 000 F." }'
+```
+
+| Champ | Type | Requis | Rôle |
+|---|---|---|---|
+| `amount` | entier | non | Montant reçu. Doit être égal au montant déclaré, sinon `422` |
+| `note` | chaîne ≤ 255 | non | Précision libre, conservée au journal |
+
+Le côté n'est **jamais** un paramètre : il est déduit de l'appelant. Une agence ne peut donc pas signer à la place du convoyeur, ni l'inverse.
+
+## Réponse
+
+Tant que le convoyeur n'a pas signé, la remise reste `declared` : la signature de l'agence est enregistrée, la dette reste ouverte.
+
+```json 200
+{
+  "data": {
+    "uuid": "2f845da1-00f1-4594-a1ee-a1ca9f3eda4f",
+    "status": "declared",
+    "status_label": "Déclarée, en attente de confirmation",
+    "conductor_confirmed_at": null,
+    "conductor_confirmed_by": null,
+    "receiver_confirmed_at": "2026-12-13T20:11:35+00:00",
+    "receiver_confirmed_by": "Directrice Agence",
+    "awaiting": ["conductor"],
+    "side": "receiver",
+    "settled": false
+  }
+}
+```
+
+Une remise portée par une agence (`holder_type: agency`, caisse interne) n'a pas de convoyeur en face : cette seule signature suffit et `settled` vaut `true` immédiatement.
+
+## Erreurs
+
+```json 422
+{
+  "message": "Le montant confirmé (3500) ne correspond pas au montant déclaré (4000). Signalez l'écart plutôt que de confirmer.",
+  "errors": { "amount": ["…"] }
+}
+```
+
+```json 403
+{ "message": "Seuls le convoyeur concerné et son agence peuvent confirmer cette remise." }
+```
+
+```json 422
+{ "message": "Cette remise a été rejetée : elle ne peut plus être confirmée." }
+```
+
+<Note>
+  Confirmer deux fois est idempotent : la seconde requête renvoie `200` avec l'état déjà enregistré. Un mobile qui réessaie après une coupure réseau ne casse rien.
+</Note>

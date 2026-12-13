@@ -9,7 +9,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\RequiredIf;
 
 /**
- * Encaissement déclaré d'une vente à bord (MEZ-197) : espèces ou Mobile
+ * Encaissement déclaré d'une vente convoyeur (MEZ-197) : espèces ou Mobile
  * Money déclaré (réseau + référence, sans checkout PSP). `amount` est
  * re-validé côté serveur contre le total de la réservation — le client ne
  * fixe jamais le prix.

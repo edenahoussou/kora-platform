@@ -7,7 +7,7 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Données voyageurs d'une réservation de vente à bord (MEZ-196). Mêmes
+ * Données voyageurs d'une réservation de vente convoyeur (MEZ-196). Mêmes
  * règles de saisie que le guichet (StorePassengersRequest) ; l'accès est
  * garanti par OnboardSaleGuard (convoyeur affecté + réservation du départ).
  */

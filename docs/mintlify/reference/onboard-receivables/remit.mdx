@@ -7,7 +7,7 @@ api: POST /api/v1/ops/onboard-receivables/remit
 Enregistre une remise d'espèces à un responsable, pour **un porteur à la fois** :
 
 - `conductor_uuid` — remise nominative : les créances `holder_type: user` du convoyeur ;
-- `agency_uuid` — remise de caisse d'agence : toutes les créances `holder_type: agency` de l'agence, tous ses vendeurs terrain confondus.
+- `agency_uuid` — remise de caisse d'agence : toutes les créances `holder_type: agency` de l'agence, tous ses convoyeurs vendeurs confondus.
 
 Les deux champs sont exclusifs : en fournir deux renvoie `422` sur `agency_uuid`, aucun renvoie `422` sur les deux. Le montant est **affecté automatiquement FIFO** (plus ancienne créance d'abord) aux créances `cash_due` ouvertes du porteur :
 
@@ -18,7 +18,7 @@ Les deux champs sont exclusifs : en fournir deux renvoie `422` sur `agency_uuid`
 Le statut du billet vendu est **indépendant** : un passager voyage avec un billet valide même si les espèces ne sont pas encore reversées.
 
 <Note>
-  Enchaînement vérifié (créances → reversement → vérification) : [guide curl de la vente à bord](/guides/onboard-sale-curl). Accès réservé aux rôles direction, avec un jeton OPS web — aucun terminal requis.
+  Enchaînement vérifié (créances → reversement → vérification) : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Accès réservé aux rôles direction, avec un jeton OPS web — aucun terminal requis.
 </Note>
 
 ## Paramètres
@@ -28,7 +28,7 @@ Le statut du billet vendu est **indépendant** : un passager voyage avec un bill
 </ParamField>
 
 <ParamField body="agency_uuid" type="UUID">
-  UUID de l'agence qui remet la caisse de ses vendeurs terrain. Obligatoire si `conductor_uuid` est absent. Une agence ne peut reverser que pour elle-même (`403` sinon).
+  UUID de l'agence qui remet la caisse de ses convoyeurs vendeurs. Obligatoire si `conductor_uuid` est absent. Une agence ne peut reverser que pour elle-même (`403` sinon).
 </ParamField>
 
 <ParamField body="amount" type="integer" required>

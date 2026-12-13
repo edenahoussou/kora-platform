@@ -6,11 +6,11 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
 /**
- * Reversement d'espèces de la vente terrain (MEZ-197).
+ * Reversement d'espèces de la vente convoyeur (MEZ-197).
  *
  * Deux formes exclusives : nominative (un convoyeur reverse ce qu'il a
  * encaissé) ou par agence (une agence reverse la caisse commune de ses
- * vendeurs terrain). Remise partielle ou globale : l'affectation aux
+ * convoyeurs vendeurs). Remise partielle ou globale : l'affectation aux
  * créances est FIFO côté serveur.
  */
 class StoreOnboardRemittanceRequest extends FormRequest

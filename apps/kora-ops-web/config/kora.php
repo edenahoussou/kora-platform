@@ -41,7 +41,7 @@ return [
             ],
         ],
 
-        // Vente à bord (MEZ-197) : désactivée par défaut, activation
+        // Vente convoyeur (MEZ-197) : désactivée par défaut, activation
         // d'exploitation sans redéploiement. Le flag coupe la VENTE
         // (sale/*) ; le suivi financier (onboard-receivables) reste
         // accessible pour solder l'existant.

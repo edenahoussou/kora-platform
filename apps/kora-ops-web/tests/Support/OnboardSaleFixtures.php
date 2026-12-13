@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
 /**
- * Fabrique partagée des tests de vente à bord (MEZ-197) : paiement,
+ * Fabrique partagée des tests de vente convoyeur (MEZ-197) : paiement,
  * créances et reversements. Préfixe `onboardSale*` pour ne jamais
  * entrer en collision avec les helpers locaux des autres fichiers.
  */

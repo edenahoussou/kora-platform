@@ -73,7 +73,7 @@ class ApplyItinerarySeatHoldAction
 
                 foreach ($quoteLegs as $index => $leg) {
                     $departure = $lockedDepartures->get($leg->departure_id);
-                    // Canal vente à bord (MEZ-196) : la fenêtre en ligne est
+                    // Canal vente convoyeur (MEZ-196) : la fenêtre en ligne est
                     // fermée par définition, le contexte est garanti par
                     // OnboardSaleGuard. Tous les autres canaux conservent le
                     // contrôle de fenêtre existant.

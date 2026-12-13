@@ -57,7 +57,7 @@
                 ]
               },
               {
-                "group": "Vente terrain & agences",
+                "group": "Vente convoyeur & agences",
                 "icon": "bus",
                 "pages": [
                   "guides/onboard-sale-curl",
@@ -176,7 +176,7 @@
                 ]
               },
               {
-                "group": "Vente terrain (mobile OPS)",
+                "group": "Vente convoyeur (mobile OPS)",
                 "icon": "ticket",
                 "pages": [
                   "reference/onboard-sales/context",
@@ -189,12 +189,24 @@
                 ]
               },
               {
-                "group": "Créances vente terrain (direction)",
+                "group": "Créances vente convoyeur (direction)",
                 "icon": "money-bill-transfer",
                 "pages": [
                   "reference/onboard-receivables/list",
                   "reference/onboard-receivables/remit",
+                  "reference/onboard-receivables/remittances",
+                  "reference/onboard-receivables/confirm-remittance",
+                  "reference/onboard-receivables/reject-remittance",
                   "reference/onboard-receivables/verify-momo"
+                ]
+              },
+              {
+                "group": "Trésorerie convoyeur (OPS mobile)",
+                "icon": "cash-register",
+                "pages": [
+                  "reference/conductor-cash/show",
+                  "reference/conductor-cash/confirm",
+                  "reference/conductor-cash/reject"
                 ]
               },
               {

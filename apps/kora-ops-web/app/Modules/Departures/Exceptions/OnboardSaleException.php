@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use RuntimeException;
 
 /**
- * Refus d'une opération de vente à bord (MEZ-196) depuis le terminal du
+ * Refus d'une opération de vente convoyeur (MEZ-196) depuis le terminal du
  * convoyeur. Se rend en JSON `{ error: { code, message } }` : le mobile
  * s'appuie sur le code, jamais sur le texte.
  */
@@ -39,7 +39,7 @@ class OnboardSaleException extends RuntimeException
     }
 
     /**
-     * Depuis MEZ-197 (retour lead), la vente terrain n'est plus liée à une
+     * Depuis MEZ-197 (retour lead), la vente convoyeur n'est plus liée à une
      * affectation : elle exige la permission `onboard-sales.create`, portée
      * par le convoyeur et par les rôles d'agence. Ce refus remplace
      * `not_assigned` sur les routes de vente.
@@ -71,7 +71,7 @@ class OnboardSaleException extends RuntimeException
     {
         return new self(
             self::RESERVATION_NOT_ON_THIS_DEPARTURE,
-            'Cette réservation n\'appartient pas à une vente à bord de ce départ.',
+            'Cette réservation n\'appartient pas à une vente convoyeur de ce départ.',
             404,
         );
     }
@@ -80,7 +80,7 @@ class OnboardSaleException extends RuntimeException
     {
         return new self(
             self::FEATURE_DISABLED,
-            'La vente à bord n\'est pas activée.',
+            'La vente convoyeur n\'est pas activée.',
             404,
         );
     }

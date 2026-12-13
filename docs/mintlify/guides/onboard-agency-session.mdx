@@ -89,11 +89,11 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops-mobile/terminal/handshak
 | Vente guichet (`counter-sales.create`) | oui | oui | non |
 | Colis : réception, remise, manifeste | oui | oui | non |
 | Caisse d'agence (ouverture, clôture, transferts) | oui | oui | non |
-| Vente terrain (`onboard-sales.create`) | oui | oui | oui |
-| Créances de la vente terrain (`onboard-receivables.view`) | non | oui | non |
+| Vente convoyeur (`onboard-sales.create`) | oui | oui | oui |
+| Créances de la vente convoyeur (`onboard-receivables.view`) | non | oui | non |
 | Reversement de caisse (`onboard-receivables.manage`) | non | oui | non |
 
-Un agent d'agence connecté peut ouvrir le contexte de vente terrain de n'importe quel départ vendable — la réponse est `200`, comme pour un convoyeur :
+Un agent d'agence connecté peut ouvrir le contexte de vente convoyeur de n'importe quel départ vendable — la réponse est `200`, comme pour un convoyeur :
 
 ```bash cURL
 curl "https://staging.koraexpress.app/api/v1/ops/departures/$DEPARTURE_UUID/sale/context" \
@@ -111,10 +111,10 @@ curl "https://staging.koraexpress.app/api/v1/ops/departures/$DEPARTURE_UUID/sale
 }
 ```
 
-Trois règles s'appliquent à tous les vendeurs terrain, agence comprise : la permission `onboard-sales.create`, l'état du départ (`scheduled` dans sa fenêtre, `boarding`, `departed`), et l'appartenance de la réservation encaissée. Aucune affectation préalable n'est demandée.
+Trois règles s'appliquent à tous les convoyeurs vendeurs, agence comprise : la permission `onboard-sales.create`, l'état du départ (`scheduled` dans sa fenêtre, `boarding`, `departed`), et l'appartenance de la réservation encaissée. Aucune affectation préalable n'est demandée.
 
 <Note>
-  Lorsqu'un agent ou un chef d'agence encaisse, la créance espèces est **portée par l'agence**, pas par la personne : l'espèces entre dans la caisse de l'agence, et c'est l'agence qui doit le reversement. Voir la matrice et les détails dans le guide [vente terrain en curl](/guides/onboard-sale-curl).
+  Lorsqu'un agent ou un chef d'agence encaisse, la créance espèces est **portée par l'agence**, pas par la personne : l'espèces entre dans la caisse de l'agence, et c'est l'agence qui doit le reversement. Voir la matrice et les détails dans le guide [vente convoyeur en curl](/guides/onboard-sale-curl).
 </Note>
 
 ## Un terminal, une session

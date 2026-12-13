@@ -97,19 +97,45 @@ it('records partial remittances with FIFO allocation until fully settled', funct
         'reference' => 'REM-01',
     ])->assertCreated();
 
-    // FIFO : la créance la plus ancienne est soldée (4500), la seconde
-    // partiellement remboursée (500).
+    // La remise naît déclarée : elle alloue en FIFO mais n'éteint rien.
+    $remittance = OnboardRemittance::query()->where('uuid', $first->json('data.remittance_uuid'))->firstOrFail();
+    expect($remittance->status->value)->toBe('declared');
+
+    $receivables = OnboardReceivable::query()->orderBy('created_at')->orderBy('id')->get();
+    expect($receivables[0]->outstandingAmount())->toBe(4500)
+        ->and($receivables[0]->declaredPendingAmount())->toBe(4500)
+        ->and($receivables[0]->availableAmount())->toBe(0)
+        ->and($receivables[1]->declaredPendingAmount())->toBe(500)
+        ->and($receivables[1]->availableAmount())->toBe(4000);
+
+    // Double confirmation : agence puis convoyeur.
+    $this->withHeaders(opsHeaders($manager))->postJson(
+        "/api/v1/ops/onboard-receivables/remittances/{$remittance->uuid}/confirm"
+    )->assertOk()->assertJsonPath('data.settled', false);
+
+    $this->withHeaders(opsHeaders($conductor))->postJson(
+        "/api/v1/ops/onboard-receivables/remittances/{$remittance->uuid}/confirm"
+    )->assertOk()->assertJsonPath('data.settled', true);
+
     $receivables = OnboardReceivable::query()->orderBy('created_at')->orderBy('id')->get();
     expect($receivables[0]->status)->toBe(OnboardReceivableStatus::Settled)
         ->and($receivables[0]->outstandingAmount())->toBe(0)
         ->and($receivables[1]->status)->toBe(OnboardReceivableStatus::PartiallyRemitted)
         ->and($receivables[1]->outstandingAmount())->toBe(4000);
 
-    // Deuxième reversement : solde complet.
-    $this->withHeaders(opsHeaders($manager))->postJson('/api/v1/ops/onboard-receivables/remit', [
+    // Deuxième reversement, déclaré puis confirmé : solde complet.
+    $second = $this->withHeaders(opsHeaders($manager))->postJson('/api/v1/ops/onboard-receivables/remit', [
         'conductor_uuid' => $conductor->uuid,
         'amount' => 4000,
     ])->assertCreated();
+
+    $secondRemittance = OnboardRemittance::query()->where('uuid', $second->json('data.remittance_uuid'))->firstOrFail();
+    $this->withHeaders(opsHeaders($manager))->postJson(
+        "/api/v1/ops/onboard-receivables/remittances/{$secondRemittance->uuid}/confirm"
+    )->assertOk();
+    $this->withHeaders(opsHeaders($conductor))->postJson(
+        "/api/v1/ops/onboard-receivables/remittances/{$secondRemittance->uuid}/confirm"
+    )->assertOk();
 
     $receivables = OnboardReceivable::query()->orderBy('created_at')->orderBy('id')->get();
     expect($receivables[1]->status)->toBe(OnboardReceivableStatus::Settled)
@@ -224,10 +250,14 @@ it('reflects the remittance in the conductor sales recap', function (): void {
     [$agency, $conductor, $departure] = onboardTwoCashSales();
     $manager = onboardSaleUser('agency_manager', $agency->id);
 
-    $this->withHeaders(opsHeaders($manager))->postJson('/api/v1/ops/onboard-receivables/remit', [
+    $remit = $this->withHeaders(opsHeaders($manager))->postJson('/api/v1/ops/onboard-receivables/remit', [
         'conductor_uuid' => $conductor->uuid,
         'amount' => 5000,
     ])->assertCreated();
+
+    $uuid = $remit->json('data.remittance_uuid');
+    $this->withHeaders(opsHeaders($manager))->postJson("/api/v1/ops/onboard-receivables/remittances/{$uuid}/confirm")->assertOk();
+    $this->withHeaders(opsHeaders($conductor))->postJson("/api/v1/ops/onboard-receivables/remittances/{$uuid}/confirm")->assertOk();
 
     $response = $this->withHeaders(onboardSaleHeaders($conductor))
         ->getJson("/api/v1/ops/departures/{$departure->uuid}/sales")
@@ -313,6 +343,12 @@ it('remits the agency cash desk across all its terrain sellers', function (): vo
     expect($remittance->holder_type->value)->toBe('agency')
         ->and($remittance->agency_id)->toBe($agency->id)
         ->and($remittance->conductor_user_id)->toBe($manager->id);
+
+    // Caisse d'agence : pas de convoyeur en face, la confirmation de
+    // réception de l'agence suffit à solder.
+    $this->withHeaders(opsHeaders($manager))->postJson(
+        "/api/v1/ops/onboard-receivables/remittances/{$remittance->uuid}/confirm"
+    )->assertOk()->assertJsonPath('data.settled', true);
 
     expect(OnboardReceivable::query()->orderBy('id')->get()->map(fn (OnboardReceivable $r): int => $r->outstandingAmount())->all())
         ->toBe([0, 3000]);

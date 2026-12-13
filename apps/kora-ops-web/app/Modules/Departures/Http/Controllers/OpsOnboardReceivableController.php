@@ -4,21 +4,27 @@ namespace App\Modules\Departures\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Modules\Departures\Actions\ConfirmOnboardRemittanceAction;
 use App\Modules\Departures\Actions\RecordOnboardRemittanceAction;
+use App\Modules\Departures\Actions\RejectOnboardRemittanceAction;
 use App\Modules\Departures\Data\OnboardHolderType;
 use App\Modules\Departures\Data\OnboardMomoVerificationStatus;
 use App\Modules\Departures\Data\OnboardReceivableKind;
 use App\Modules\Departures\Data\OnboardReceivableStatus;
+use App\Modules\Departures\Http\Requests\ConfirmOnboardRemittanceRequest;
+use App\Modules\Departures\Http\Requests\RejectOnboardRemittanceRequest;
 use App\Modules\Departures\Http\Requests\StoreOnboardRemittanceRequest;
 use App\Modules\Departures\Http\Requests\VerifyOnboardMomoRequest;
+use App\Modules\Departures\Http\Resources\OnboardRemittanceResource;
 use App\Modules\Departures\Models\OnboardReceivable;
+use App\Modules\Departures\Models\OnboardRemittance;
 use App\Modules\IdentityAccess\Models\Agency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Suivi financier des ventes terrain côté direction / OPS (MEZ-197) :
+ * Suivi financier des ventes convoyeur côté direction / OPS (MEZ-197) :
  * créances des convoyeurs et des agences (espèces à reverser, MoMo déclarés
  * à vérifier), enregistrement des reversements et rapprochement Mobile
  * Money.
@@ -29,7 +35,7 @@ use Illuminate\Validation\ValidationException;
  * Isolation : `onboard-receivables.view` limite à l'agence de l'appelant,
  * `onboard-receivables.view-network` ouvre la vue réseau.
  *
- * @group OPS — Créances vente à bord
+ * @group OPS — Créances vente convoyeur
  */
 class OpsOnboardReceivableController extends Controller
 {
@@ -83,7 +89,7 @@ class OpsOnboardReceivableController extends Controller
      * @authenticated
      *
      * @bodyParam conductor_uuid string UUID du convoyeur qui reverse (exclusif avec agency_uuid). Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
-     * @bodyParam agency_uuid string UUID de l'agence qui reverse sa caisse terrain (exclusif avec conductor_uuid). Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+     * @bodyParam agency_uuid string UUID de l'agence qui reverse sa caisse des ventes convoyeur (exclusif avec conductor_uuid). Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
      * @bodyParam amount integer required Montant reversé (<= total restant dû). Example: 50000
      * @bodyParam reference string Référence libre de la remise. Example: REM-2026-12-12-01
      *
@@ -209,6 +215,107 @@ class OpsOnboardReceivableController extends Controller
     }
 
     /**
+     * Liste des remises d'espèces avec l'état de double confirmation :
+     * qui a déclaré, qui a confirmé, ce qui reste en attente.
+     *
+     * @authenticated
+     *
+     * @queryParam holder_type string user | agency. Example: user
+     * @queryParam status string declared | confirmed | rejected. Example: declared
+     * @queryParam conductor_uuid string Filtre par convoyeur. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+     * @queryParam agency_uuid string Filtre par agence porteuse. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+     *
+     * @response 200 scenario="Remises" { "data": [ { "uuid": "…", "amount": 4000, "status": "declared", "awaiting": ["conductor"], "conductor_confirmed_at": null, "receiver_confirmed_at": "2026-12-13T10:00:00+00:00" } ] }
+     */
+    public function remittances(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user?->can('onboard-receivables.view') || $user?->can('onboard-receivables.view-network'), 403);
+
+        $remittances = OnboardRemittance::query()
+            ->with(['conductor', 'agency', 'declarer', 'conductorConfirmer', 'receiverConfirmer'])
+            ->when(! $user->can('onboard-receivables.view-network'), fn ($query) => $query->where('agency_id', $user->agency_id))
+            ->when($request->query('holder_type'), fn ($query, $holder) => $query->where('holder_type', $holder))
+            ->when($request->query('status'), fn ($query, $status) => $query->where('status', $status))
+            ->when($request->query('conductor_uuid'), fn ($query, $uuid) => $query->whereHas('conductor', fn ($c) => $c->where('uuid', $uuid)))
+            ->when($request->query('agency_uuid'), fn ($query, $uuid) => $query->whereHas('agency', fn ($a) => $a->where('uuid', $uuid)))
+            ->orderByDesc('created_at')
+            ->paginate(50);
+
+        return response()->json([
+            'data' => $remittances->getCollection()
+                ->map(fn (OnboardRemittance $remittance): array => OnboardRemittanceResource::make($remittance)->resolve())
+                ->values()
+                ->all(),
+            'meta' => [
+                'current_page' => $remittances->currentPage(),
+                'last_page' => $remittances->lastPage(),
+                'total' => $remittances->total(),
+            ],
+        ]);
+    }
+
+    /**
+     * Confirmation de réception par l'agence : elle atteste avoir reçu
+     * l'espèce. Une remise de convoyeur n'est soldée qu'une fois sa
+     * confirmation et celle du convoyeur réunies.
+     *
+     * @authenticated
+     *
+     * @urlParam remittance string required UUID de la remise. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+     *
+     * @bodyParam amount integer Montant reçu ; refusé s'il diffère du montant déclaré. Example: 4000
+     * @bodyParam note string Note libre. Example: Compté au guichet en présence du convoyeur.
+     *
+     * @response 200 scenario="Confirmation agence apposée" { "data": { "uuid": "…", "status": "declared", "settled": false, "awaiting": ["conductor"] } }
+     */
+    public function confirmRemittance(
+        ConfirmOnboardRemittanceRequest $request,
+        OnboardRemittance $remittance,
+        ConfirmOnboardRemittanceAction $confirm,
+    ): JsonResponse {
+        // Le côté est décidé par l'action selon l'identité de l'appelant :
+        // le convoyeur confirme sa propre remise, l'agence la sienne. Pas de
+        // pré-contrôle de permission ici, sinon le convoyeur serait exclu.
+        $result = $confirm->execute(
+            $request->user(),
+            $remittance,
+            $request->has('amount') ? $request->integer('amount') : null,
+            $request->input('note'),
+        );
+
+        return response()->json([
+            'data' => [
+                ...OnboardRemittanceResource::make($result['remittance'])->resolve(),
+                'side' => $result['side'],
+                'settled' => $result['settled'],
+            ],
+        ]);
+    }
+
+    /**
+     * Rejet d'une remise contestée par l'agence (espèces non parvenues ou
+     * montant différent). Motif obligatoire ; la dette est rouverte.
+     *
+     * @authenticated
+     *
+     * @urlParam remittance string required UUID de la remise. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+     *
+     * @bodyParam reason string required Motif du rejet. Example: Le convoyeur n'a remis que 3 500 F.
+     *
+     * @response 200 scenario="Remise rejetée" { "data": { "uuid": "…", "status": "rejected", "rejection_reason": "Le convoyeur n'a remis que 3 500 F" } }
+     */
+    public function rejectRemittance(
+        RejectOnboardRemittanceRequest $request,
+        OnboardRemittance $remittance,
+        RejectOnboardRemittanceAction $reject,
+    ): JsonResponse {
+        $rejected = $reject->execute($request->user(), $remittance, $request->string('reason')->toString());
+
+        return response()->json(['data' => OnboardRemittanceResource::make($rejected)->resolve()]);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function serialize(OnboardReceivable $receivable): array
@@ -233,7 +340,9 @@ class OpsOnboardReceivableController extends Controller
             'currency' => $receivable->currency,
             'status' => $receivable->status->value,
             'remitted_amount' => $receivable->kind === OnboardReceivableKind::CashDue ? $receivable->remittedAmount() : null,
+            'declared_pending_amount' => $receivable->kind === OnboardReceivableKind::CashDue ? $receivable->declaredPendingAmount() : null,
             'outstanding_amount' => $receivable->kind === OnboardReceivableKind::CashDue ? $receivable->outstandingAmount() : null,
+            'available_amount' => $receivable->kind === OnboardReceivableKind::CashDue ? $receivable->availableAmount() : null,
             'verification_status' => $receivable->verification_status?->value,
             'verification_note' => $receivable->verification_note,
             // Vendeur qui a encaissé, même quand la créance est portée par

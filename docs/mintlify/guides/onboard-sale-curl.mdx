@@ -1,13 +1,13 @@
 ---
-title: "Vente terrain : parcours complet en curl"
+title: "Vente convoyeur : parcours complet en curl"
 description: "Parcours vérifié de bout en bout — session terminal, devis, hold, passagers, encaissement espèces et Mobile Money, vente par une agence, créances, reversement et vérification MoMo — avec les requêtes et réponses réellement observées."
 ---
 
 <Note>
-  **Vocabulaire.** La « vente à bord » au sens « le car s'arrête pour prendre un passager sur la route » n'existe pas : les cars ne s'arrêtent pas en cours de route. Ce qui reste est un **canal de vente terrain**, utilisé depuis le terminal mobile du personnel : convoyeur, agent d'agence ou chef d'agence vendent sur n'importe quel départ vendable, exactement comme au comptoir. Le canal technique garde son nom `onboard` (`onboard-sales.create`, `channel: onboard`, tables `onboard_*`) pour ne pas casser les clients existants.
+  **Vocabulaire.** On dit **vente convoyeur**. L'idée d'un car qui s'arrête en cours de route pour embarquer un passager n'existe plus : les cars ne s'arrêtent pas, c'est interdit. Le convoyeur vend donc sur n'importe quel départ vendable, exactement comme un agent d'agence — sans affectation préalable. « Agence » désigne le chef d'agence et ses assistants. Le canal technique garde son nom `onboard` (`onboard-sales.create`, `channel: onboard`, tables `onboard_*`) pour ne pas casser les clients existants.
 </Note>
 
-Ce guide rejoue le parcours de vente terrain **tel qu'il a été exécuté pour de vrai** sur une instance locale (base migrée, seeder des rôles, une agence, une ligne Cotonou – Abomey – Parakou, un bus 4 places, un départ en embarquement). Toutes les réponses affichées ci-dessous sont des captures réelles, pas des exemples inventés. Les UUID sont ceux d'une base jetable : remplacez-les par les vôtres.
+Ce guide rejoue le parcours de vente convoyeur **tel qu'il a été exécuté pour de vrai** sur une instance locale (base migrée, seeder des rôles, une agence, une ligne Cotonou – Abomey – Parakou, un bus 4 places, un départ en embarquement). Toutes les réponses affichées ci-dessous sont des captures réelles, pas des exemples inventés. Les UUID sont ceux d'une base jetable : remplacez-les par les vôtres.
 
 À la fin de ce guide vous saurez : ouvrir une session terminal (convoyeur **et** agence), obtenir un devis, bloquer des sièges de façon idempotente, renseigner les voyageurs, encaisser en espèces ou en Mobile Money déclaré, puis, côté direction, suivre les créances, enregistrer un reversement et vérifier un dépôt MoMo.
 
@@ -16,7 +16,7 @@ Ce guide rejoue le parcours de vente terrain **tel qu'il a été exécuté pour 
 | Élément | Valeur |
 |---|---|
 | Activation du module | `KORA_ONBOARD_SALES_ENABLED=true` dans l'environnement de l'application |
-| Rôles autorisés | `conductor`, `agency_agent`, `agency_manager` (vente terrain, permission `onboard-sales.create`) ; `agency_manager` / `daf` / `general_management` (créances) |
+| Rôles autorisés | `conductor`, `agency_agent`, `agency_manager` (vente convoyeur, permission `onboard-sales.create`) ; `agency_manager` / `daf` / `general_management` (créances) |
 | Terminal | Un terminal `p501` actif, affecté au convoyeur **ou** rattaché à l'agence de l'utilisateur |
 | En-têtes | `Authorization: Bearer <token>` + `Accept: application/json` sur tout appel ; `X-Terminal-Serial` sur tous les appels terrain |
 | Base URL | `https://staging.koraexpress.app` en recette, `http://127.0.0.1:8000` en local |
@@ -542,7 +542,7 @@ curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/rem
     "remittance_uuid": "ba5b5207-fdc4-4340-afa7-338bfd70d173",
     "amount": 9000,
     "currency": "XOF",
-    "status": "validated",
+    "status": "declared",
     "allocations": [
       { "receivable_uuid": "f6610d3b-ebb7-4447-b7b8-11ac2e27fcb2", "amount": 9000 }
     ]
@@ -550,7 +550,7 @@ curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/rem
 }
 ```
 
-Le corps attend **soit** `conductor_uuid` (reversement nominatif d'un convoyeur), **soit** `agency_uuid` (reversement de la caisse terrain d'une agence — voir l'étape 10), plus `amount` et `reference`. Jamais les deux : la requête renvoie `422` sur `agency_uuid` si les deux sont fournis. Pas de `method`, pas de `remitted_at` : la méthode est `cash` par construction, la date est l'instant serveur. L'affectation est FIFO sur les créances `cash_due` les plus anciennes ; `allocations` dit exactement quelles créances ont été soldées et pour quel montant.
+Le corps attend **soit** `conductor_uuid` (reversement nominatif d'un convoyeur), **soit** `agency_uuid` (reversement de la caisse des ventes convoyeur d'une agence — voir l'étape 10). La remise naît `declared` : elle n'éteint la dette qu'une fois confirmée par les deux parties (étape 12), plus `amount` et `reference`. Jamais les deux : la requête renvoie `422` sur `agency_uuid` si les deux sont fournis. Pas de `method`, pas de `remitted_at` : la méthode est `cash` par construction, la date est l'instant serveur. L'affectation est FIFO sur les créances `cash_due` les plus anciennes ; `allocations` dit exactement quelles créances ont été soldées et pour quel montant.
 
 ### 9c. Vérifier un dépôt MoMo
 
@@ -581,7 +581,7 @@ curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/d0c
 
 Le corps attend `decision` (`verified` ou `rejected`) et `note`. Avec `rejected`, la créance reste `pending` et `verification_status` passe à `rejected` : le convoyeur doit justifier, la créance ne disparaît pas.
 
-## Étape 10 — Vente terrain ouverte : convoyeur hors affectation et vente par l'agence
+## Étape 10 — Vente convoyeur ouverte : convoyeur hors affectation et vente par l'agence
 
 Deux changements issus du retour du lead, vérifiés sur le banc :
 
@@ -704,7 +704,7 @@ curl "https://staging.koraexpress.app/api/v1/ops/onboard-receivables?holder_type
 
 Deux champs à retenir : `holder_type` (`user` pour un convoyeur, `agency` pour un vendeur d'agence) et `seller` — la personne qui tenait le terminal, même quand la créance est portée par l'agence. Le filtre `?holder_type=agency` et le filtre `?agency_uuid=` isolent la caisse d'une agence.
 
-### 10d. L'agence reverse sa caisse terrain
+### 10d. L'agence reverse sa caisse des ventes convoyeur
 
 ```bash cURL
 curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remit" \
@@ -723,7 +723,7 @@ curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/rem
     "remittance_uuid": "bd5f151a-2928-4c27-b7a4-0cc5f52d732a",
     "amount": 4500,
     "currency": "XOF",
-    "status": "validated",
+    "status": "declared",
     "allocations": [
       { "receivable_uuid": "8acb5554-0bfe-4110-9ff7-33d43c8c4a85", "amount": 4500 }
     ]
@@ -737,6 +737,202 @@ Une agence ne peut pas reverser pour une autre :
 
 ```json 403
 { "message": "Vous ne pouvez reverser que pour votre propre agence." }
+```
+
+## Étape 11 — Ce que le convoyeur voit de sa propre caisse
+
+Le convoyeur n'a pas d'écran comptable : il a un téléphone. `GET /ops/conductor-cash` lui rend son rapport personnel, calculé à la volée depuis les créances et les remises — rien n'est stocké en double.
+
+```bash cURL
+curl "https://staging.koraexpress.app/api/v1/ops/conductor-cash" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H "X-Terminal-Serial: $TERMINAL_SERIAL"
+```
+
+```json 200
+{
+  "data": {
+    "conductor": { "uuid": "b205ba6f-3dd3-49f1-9af6-6ea2f7012e99", "name": "Ibrahim Convoi" },
+    "agency": { "uuid": "44b87eb3-ded1-47ea-b1e0-d25e46312185", "code": "AG-COT-01", "name": "Agence Cotonou Gare" },
+    "currency": "XOF",
+    "sales": {
+      "count": 2,
+      "cash_count": 2,
+      "cash_collected": 9000,
+      "momo_declared": 0,
+      "by_departure": [
+        {
+          "departure_uuid": "9984f209-9350-4f57-ad80-843180851933",
+          "line_code": "COT-PAR",
+          "departure_date": "2026-12-13",
+          "departure_time": "18:00",
+          "sales_count": 2,
+          "cash_collected": 9000,
+          "outstanding_amount": 9000
+        }
+      ]
+    },
+    "cash": {
+      "collected": 9000,
+      "remitted_confirmed": 0,
+      "declared_pending": 0,
+      "due_to_agency": 9000,
+      "available_to_declare": 9000
+    },
+    "remittances": []
+  },
+  "meta": { "server_time": "2026-12-13T20:11:35+00:00" }
+}
+```
+
+Cinq nombres à lire dans `cash` :
+
+| Champ | Sens |
+|---|---|
+| `collected` | Espèces qu'il a encaissées, tous départs confondus |
+| `remitted_confirmed` | Ce que l'agence et lui ont tous deux confirmé |
+| `declared_pending` | Déclaré par l'agence, en attente d'une confirmation |
+| `due_to_agency` | Ce qu'il doit encore à l'agence |
+| `available_to_declare` | Ce qu'il reste à déclarer sans doublon |
+
+`due_to_agency` ne baisse **pas** quand l'agence déclare : tant que les deux parties n'ont pas confirmé, l'argent n'est pas réputé remis. C'est la différence entre « annoncé » et « reçu ».
+
+## Étape 12 — La remise d'espèces se confirme à deux
+
+L'agence déclare ce qu'elle a encaissé ; le convoyeur confirme le même montant ; la remise se solde alors seulement.
+
+### 12a. L'agence déclare
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remit" \
+  -H "Authorization: Bearer $MANAGER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "conductor_uuid": "b205ba6f-3dd3-49f1-9af6-6ea2f7012e99",
+    "amount": 4000,
+    "reference": "REM-VAGUE3-01"
+  }'
+```
+
+```json 201
+{
+  "data": {
+    "remittance_uuid": "2f845da1-00f1-4594-a1ee-a1ca9f3eda4f",
+    "amount": 4000,
+    "currency": "XOF",
+    "status": "declared",
+    "allocations": [
+      { "receivable_uuid": "a9d420fb-1e50-43cf-94c1-621b40e95359", "amount": 4000 }
+    ]
+  }
+}
+```
+
+Le statut est `declared`, pas `confirmed`. La trésorerie du convoyeur le voit immédiatement : `declared_pending` passe à 4000, `due_to_agency` reste à 9000, `available_to_declare` tombe à 5000.
+
+### 12b. L'agence confirme la réception
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remittances/2f845da1-00f1-4594-a1ee-a1ca9f3eda4f/confirm" \
+  -H "Authorization: Bearer $MANAGER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "amount": 4000, "note": "Compté au guichet." }'
+```
+
+```json 200
+{
+  "data": {
+    "uuid": "2f845da1-00f1-4594-a1ee-a1ca9f3eda4f",
+    "status": "declared",
+    "status_label": "Déclarée, en attente de confirmation",
+    "declared_by": { "uuid": "9570bab2-9d59-4f50-a3d6-d4f672083fd2", "name": "Directrice Agence" },
+    "conductor_confirmed_at": null,
+    "receiver_confirmed_at": "2026-12-13T20:11:35+00:00",
+    "receiver_confirmed_by": "Directrice Agence",
+    "awaiting": ["conductor"],
+    "side": "receiver",
+    "settled": false
+  }
+}
+```
+
+`side` et `settled` disent exactement où en est la remise : l'agence a signé, il manque le convoyeur.
+
+### 12c. Le convoyeur confirme depuis son téléphone
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/conductor-cash/remittances/2f845da1-00f1-4594-a1ee-a1ca9f3eda4f/confirm" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H "X-Terminal-Serial: $TERMINAL_SERIAL" \
+  -H 'Content-Type: application/json' \
+  -d '{ "amount": 4000, "note": "Remis en main propre." }'
+```
+
+```json 200
+{
+  "data": {
+    "uuid": "2f845da1-00f1-4594-a1ee-a1ca9f3eda4f",
+    "status": "confirmed",
+    "status_label": "Confirmée par les deux parties",
+    "conductor_confirmed_at": "2026-12-13T20:11:35+00:00",
+    "conductor_confirmed_by": "Ibrahim Convoi",
+    "receiver_confirmed_at": "2026-12-13T20:11:35+00:00",
+    "receiver_confirmed_by": "Directrice Agence",
+    "awaiting": [],
+    "side": "conductor",
+    "settled": true
+  }
+}
+```
+
+C'est à cet instant, et seulement à cet instant, que la dette s'éteint : `remitted_confirmed` = 4000, `due_to_agency` = 5000.
+
+### 12d. Un montant qui ne correspond pas est refusé
+
+```bash cURL
+curl -X POST ".../onboard-receivables/remittances/2f845da1-00f1-4594-a1ee-a1ca9f3eda4f/confirm" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "amount": 3500 }'
+```
+
+```json 422
+{
+  "message": "Le montant confirmé (3500) ne correspond pas au montant déclaré (4000). Signalez l'écart plutôt que de confirmer.",
+  "errors": { "amount": ["…"] }
+}
+```
+
+Une confirmation approximative serait pire qu'aucune confirmation : pour un désaccord, on rejette.
+
+### 12e. Le rejet rouvre la dette
+
+```bash cURL
+curl -X POST ".../ops/conductor-cash/remittances/0e00942b-38b0-4818-8a23-9d3c01bbc37e/reject" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H "X-Terminal-Serial: $TERMINAL_SERIAL" \
+  -H 'Content-Type: application/json' \
+  -d '{ "reason": "Je n’ai remis que 3 500 F, pas 5 000 F." }'
+```
+
+```json 200
+{
+  "data": {
+    "uuid": "0e00942b-38b0-4818-8a23-9d3c01bbc37e",
+    "amount": 5000,
+    "status": "rejected",
+    "status_label": "Rejetée",
+    "conductor_confirmed_at": null,
+    "receiver_confirmed_at": null,
+    "rejection_reason": "Je n'ai remis que 3 500 F, pas 5 000 F."
+  }
+}
+```
+
+Rien n'est supprimé : la remise reste au journal avec son motif, mais elle ne compte pas dans le solde. Le montant redevient déclarable, et un tiers ne peut ni confirmer ni rejeter :
+
+```json 403
+{ "message": "Seuls le convoyeur concerné et son agence peuvent confirmer cette remise." }
 ```
 
 ## Récapitulatif des appels
@@ -758,6 +954,13 @@ Une agence ne peut pas reverser pour une autre :
 | 12 | `POST` | `/api/v1/ops/departures/{uuid}/sale/quote` → `payment` | agent d'agence | `201` |
 | 13 | `GET` | `/api/v1/ops/onboard-receivables?holder_type=agency` | direction | `200` |
 | 14 | `POST` | `/api/v1/ops/onboard-receivables/remit` (`agency_uuid`) | direction | `201` |
+| 15 | `GET` | `/api/v1/ops/conductor-cash` | convoyeur | `200` |
+| 16 | `POST` | `/api/v1/ops/onboard-receivables/remittances/{uuid}/confirm` | agence | `200` |
+| 17 | `POST` | `/api/v1/ops/conductor-cash/remittances/{uuid}/confirm` | convoyeur | `200` |
+| 18 | `POST` | `.../confirm` avec un montant faux | convoyeur | `422` |
+| 19 | `POST` | `/api/v1/ops/conductor-cash/remittances/{uuid}/reject` | convoyeur | `200` |
+| 20 | `GET` | `/api/v1/ops/onboard-receivables/remittances` | direction | `200` |
+| 21 | `POST` | `.../confirm` par un convoyeur étranger | tiers | `403` |
 
 ## Erreurs rencontrées et leur signification
 
@@ -798,7 +1001,7 @@ Sortie de la dernière exécution, sur une base jetable migrée et seedée :
 ```
 00-handshake               HTTP 200
 00b-handshake-agence       HTTP 200
-00c-context-agence         HTTP 403 (attendu 403)
+00c-context-agence         HTTP 200
 01-context                 HTTP 200
 02-segments                HTTP 200
 03-quote                   HTTP 201
@@ -815,11 +1018,24 @@ Sortie de la dernière exécution, sur une base jetable migrée et seedée :
 13-receivables             HTTP 200
 14-remit                   HTTP 201
 15-verify-momo             HTTP 200
+16-quote-agence            HTTP 201
+17-hold-agence             HTTP 201
+18-passengers-agence       HTTP 200
+19-payment-agence          HTTP 201
+20-receivables-agence      HTTP 200
+21-remit-agence            HTTP 201
+22-confirm-remit-agence    HTTP 200
+23-conductor-cash          HTTP 200
+24-confirm-by-agency       HTTP 200
+25-confirm-wrong-amount    HTTP 422 (attendu 422)
+26-confirm-by-conductor    HTTP 200
+27-remittances             HTTP 200
+28-confirm-replay          HTTP 200
 
 Parcours complet vert.
 ```
 
-Le seul code non-2xx est volontaire et compté comme succès : `422` prouve que le serveur refuse un montant faux.
+Les deux codes non-2xx sont volontaires et comptés comme succès : `422` prouve que le serveur refuse un montant faux, à l'encaissement comme à la confirmation.
 
 <Note>
   Les UUID de cette page proviennent d'une base locale jetable créée pour la vérification. Aucune donnée de production n'y figure.

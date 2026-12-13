@@ -88,7 +88,7 @@ enum SystemRole: string
                 'bookings.view',
                 'company-accounts.view',
                 'counter-sales.create',
-                // Vente terrain depuis un terminal OPS (MEZ-197) : l'agent
+                // Vente convoyeur depuis un terminal OPS (MEZ-197) : l'agent
                 // d'agence vend sur n'importe quel départ vendable, comme au
                 // comptoir, sans affectation préalable.
                 'onboard-sales.create',

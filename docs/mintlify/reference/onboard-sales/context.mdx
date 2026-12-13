@@ -7,7 +7,7 @@ api: GET /api/v1/ops/departures/{departure_uuid}/sale/context
 Le mobile de l'app Convoyeur ne cherche jamais un départ : il lit celui auquel le convoyeur est affecté via `GET /ops/departures`, puis appelle ce contexte. La réponse porte la ligne, le statut, les arrêts du trajet ordonnés par `circulation_index` (avec heures prévues) et un résumé des places.
 
 <Note>
-  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente à bord](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
 </Note>
 
 ## Paramètres

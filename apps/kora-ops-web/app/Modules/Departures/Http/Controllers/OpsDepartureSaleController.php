@@ -40,7 +40,7 @@ use Illuminate\Validation\ValidationException;
 use function Illuminate\Support\enum_value;
 
 /**
- * @group OPS Mobile — Vente à bord
+ * @group OPS Mobile — Vente convoyeur
  *
  * Vente de billets par le convoyeur sur SON départ en cours (MEZ-196 /
  * MEZ-197). Le départ sert de périmètre : pas de recherche d'itinéraire,
@@ -96,7 +96,7 @@ class OpsDepartureSaleController extends Controller
      *   }
      * }
      * @response 403 scenario="Convoyeur non affecté" { "error": { "code": "not_assigned", "message": "Ce départ ne vous est pas affecté." } }
-     * @response 422 scenario="Départ non vendable" { "error": { "code": "departure_not_sellable", "message": "La vente à bord n'est possible que sur un départ en embarquement ou en route." } }
+     * @response 422 scenario="Départ non vendable" { "error": { "code": "departure_not_sellable", "message": "La vente convoyeur n'est possible que sur un départ en embarquement ou en route." } }
      */
     public function context(Request $request, Departure $departure): JsonResponse
     {
@@ -148,7 +148,7 @@ class OpsDepartureSaleController extends Controller
      *   ]
      * }
      * @response 403 scenario="Convoyeur non affecté" { "error": { "code": "not_assigned", "message": "Ce départ ne vous est pas affecté." } }
-     * @response 422 scenario="Départ non vendable" { "error": { "code": "departure_not_sellable", "message": "La vente à bord n'est possible que sur un départ en embarquement ou en route." } }
+     * @response 422 scenario="Départ non vendable" { "error": { "code": "departure_not_sellable", "message": "La vente convoyeur n'est possible que sur un départ en embarquement ou en route." } }
      */
     public function segments(
         Request $request,
@@ -188,7 +188,7 @@ class OpsDepartureSaleController extends Controller
     }
 
     /**
-     * Devis d'un segment pour la vente à bord.
+     * Devis d'un segment pour la vente convoyeur.
      *
      * Émet un devis immuable (itinerary_quote_uuid) sur le départ du
      * convoyeur, canal `onboard`. Le devis expire comme tout devis
@@ -262,7 +262,7 @@ class OpsDepartureSaleController extends Controller
     }
 
     /**
-     * Blocage de siège (hold) pour la vente à bord.
+     * Blocage de siège (hold) pour la vente convoyeur.
      *
      * Réservation créée au canal `onboard`, siège verrouillé
      * atomiquement. Idempotent : rejouer la même idempotency_key rend la
@@ -315,7 +315,7 @@ class OpsDepartureSaleController extends Controller
     }
 
     /**
-     * Données voyageurs d'une réservation de vente à bord.
+     * Données voyageurs d'une réservation de vente convoyeur.
      *
      * Renseigne les identités avant encaissement : le billet est émis au
      * nom du voyageur, pas du convoyeur. La réservation doit être un hold
@@ -330,7 +330,7 @@ class OpsDepartureSaleController extends Controller
      *
      * @response 200 scenario="Voyageurs enregistrés" { "data": { "uuid": "reservation-uuid", "status": "held" } }
      * @response 403 scenario="Convoyeur non affecté" { "error": { "code": "not_assigned", "message": "Ce départ ne vous est pas affecté." } }
-     * @response 404 scenario="Réservation hors départ" { "error": { "code": "reservation_not_on_this_departure", "message": "Cette réservation n'appartient pas à une vente à bord de ce départ." } }
+     * @response 404 scenario="Réservation hors départ" { "error": { "code": "reservation_not_on_this_departure", "message": "Cette réservation n'appartient pas à une vente convoyeur de ce départ." } }
      */
     public function passengers(
         OnboardSalePassengersRequest $request,
@@ -359,7 +359,7 @@ class OpsDepartureSaleController extends Controller
     }
 
     /**
-     * Encaissement déclaré d'une vente à bord (MEZ-197).
+     * Encaissement déclaré d'une vente convoyeur (MEZ-197).
      *
      * Espèces (`method: cash`, avec `cash_received_amount` pour la monnaie)
      * ou Mobile Money DÉCLARÉ (`method: mobile_money` + `mobile_money_network`

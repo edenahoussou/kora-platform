@@ -26,7 +26,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Encaissement déclaré d'une vente à bord (MEZ-197) : espèces remises au
+ * Encaissement déclaré d'une vente convoyeur (MEZ-197) : espèces remises au
  * convoyeur ou Mobile Money déclaré (numéro + référence, SANS checkout PSP).
  *
  * Reprend la discipline de RecordCounterSalePaymentAction (transaction

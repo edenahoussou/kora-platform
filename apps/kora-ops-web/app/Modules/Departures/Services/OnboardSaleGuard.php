@@ -14,16 +14,16 @@ use App\Modules\Departures\Models\Departure;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
 /**
- * Garde-fous de la vente terrain (MEZ-196/MEZ-197, révisée après le retour
+ * Garde-fous de la vente convoyeur (MEZ-196/MEZ-197, révisée après le retour
  * du lead).
  *
- * Ce qu'on appelait « vente à bord » — vendre à un passager qui hèle le car
+ * Ce qu'on appelait « vente convoyeur » — vendre à un passager qui hèle le car
  * sur la route — n'existe plus : les cars ne s'arrêtent pas en cours de
  * route. Ce qui reste est un canal de vente, celui du terminal mobile, et il
  * n'est plus lié à une affectation : le convoyeur vend sur n'importe quel
  * départ vendable, exactement comme un agent d'agence au comptoir.
  *
- * Fenêtre de vente : l'union des règles guichet et terrain.
+ * Fenêtre de vente : l'union des règles guichet et convoyeur.
  *  - `scheduled` tant que la vente en ligne est ouverte (cutoff, retard,
  *    tarif ponctuel) — délégué à ResolveDepartureSellabilityAction, pour
  *    qu'un départ ne soit jamais vendable ici et fermé au comptoir ;
@@ -34,7 +34,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 class OnboardSaleGuard
 {
     /**
-     * Statuts propres au terrain, en plus de la vente en ligne ouverte.
+     * Statuts propres à la vente convoyeur, en plus de la vente en ligne ouverte.
      *
      * @var list<string>
      */
@@ -71,7 +71,7 @@ class OnboardSaleGuard
     }
 
     /**
-     * Feature flag de la vente terrain (`kora.departures.onboard_sales_enabled`).
+     * Feature flag de la vente convoyeur (`kora.departures.onboard_sales_enabled`).
      * Le flag coupe la vente ; le suivi financier des créances reste
      * accessible à la direction pour solder l'existant.
      *
@@ -140,7 +140,7 @@ class OnboardSaleGuard
     }
 
     /**
-     * La réservation doit être une vente terrain créée sur CE départ :
+     * La réservation doit être une vente convoyeur créée sur CE départ :
      * sinon un vendeur pourrait modifier la réservation d'un autre trajet
      * (voire d'un autre canal) en devinant l'UUID.
      *

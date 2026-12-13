@@ -10,6 +10,7 @@ use App\Modules\Booking\Http\Controllers\ReservationPassengerController;
 use App\Modules\BusNetwork\Http\Controllers\BusCatalogController;
 use App\Modules\CompanyAccounts\Http\Controllers\CompanyAccountController;
 use App\Modules\Departures\Http\Controllers\BusDepartureController;
+use App\Modules\Departures\Http\Controllers\OpsConductorCashController;
 use App\Modules\Departures\Http\Controllers\OpsDepartureController;
 use App\Modules\Departures\Http\Controllers\OpsDepartureProgressController;
 use App\Modules\Departures\Http\Controllers\OpsDepartureSaleController;
@@ -189,7 +190,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             // Manifeste frontière PDF (A4) — mode téléphone, MEZ-94.
             Route::get('{departure:uuid}/manifest/pdf', [OpsDepartureController::class, 'manifestPdf'])->name('manifest-pdf');
 
-            // Vente à bord par le convoyeur (MEZ-196/MEZ-197) : contexte,
+            // Vente convoyeur par le convoyeur (MEZ-196/MEZ-197) : contexte,
             // segments vendables, devis, hold, voyageurs, encaissement
             // déclaré (espèces / MoMo déclaré, sans checkout PSP) et récap.
             // Le départ de l'URL est le périmètre — le mobile ne recherche
@@ -231,17 +232,42 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->name('trip-expenses.store');
         });
 
-    // Direction / OPS — suivi financier des ventes à bord (MEZ-197) :
-    // créances convoyeur, reversements espèces (partiels ou globaux,
-    // affectation FIFO), rapprochement des MoMo déclarés. Reste actif
-    // même si le feature flag de vente est coupé, pour solder l'existant.
+    // Direction / OPS — suivi financier des ventes convoyeur (MEZ-197) :
+    // créances, remises d'espèces à double confirmation (déclarée par
+    // l'agence, confirmée par le convoyeur ET l'agence), rapprochement des
+    // MoMo déclarés. Reste actif même si le feature flag de vente est coupé,
+    // pour solder l'existant.
     Route::prefix('ops/onboard-receivables')
         ->name('ops.onboard-receivables.')
         ->middleware('auth:sanctum')
         ->group(function (): void {
             Route::get('/', [OpsOnboardReceivableController::class, 'index'])->name('index');
             Route::post('remit', [OpsOnboardReceivableController::class, 'remit'])->name('remit');
+            Route::get('remittances', [OpsOnboardReceivableController::class, 'remittances'])->name('remittances.index');
+            Route::post('remittances/{remittance:uuid}/confirm', [OpsOnboardReceivableController::class, 'confirmRemittance'])
+                ->withoutScopedBindings()
+                ->name('remittances.confirm');
+            Route::post('remittances/{remittance:uuid}/reject', [OpsOnboardReceivableController::class, 'rejectRemittance'])
+                ->withoutScopedBindings()
+                ->name('remittances.reject');
             Route::post('{receivable:uuid}/verify-momo', [OpsOnboardReceivableController::class, 'verifyMomo'])->name('verify-momo');
+        });
+
+    // OPS Mobile — trésorerie de la vente convoyeur (MEZ-197, retour lead).
+    // Le convoyeur voit ses espèces encaissées, ce qu'il doit à l'agence et
+    // l'état de ses remises ; il confirme ou conteste la sienne. Session
+    // terminal obligatoire : ce sont des écrans de téléphone.
+    Route::prefix('ops/conductor-cash')
+        ->name('ops.conductor-cash.')
+        ->middleware(['auth:sanctum', 'ops.session'])
+        ->group(function (): void {
+            Route::get('/', [OpsConductorCashController::class, 'show'])->name('show');
+            Route::post('remittances/{remittance:uuid}/confirm', [OpsConductorCashController::class, 'confirm'])
+                ->withoutScopedBindings()
+                ->name('remittances.confirm');
+            Route::post('remittances/{remittance:uuid}/reject', [OpsConductorCashController::class, 'reject'])
+                ->withoutScopedBindings()
+                ->name('remittances.reject');
         });
 
     // OPS Mobile — signalement d'incident par le convoyeur (MEZ-98). Même

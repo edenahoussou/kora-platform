@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Vente terrain ouverte aux rôles d'agence (MEZ-197, retour lead).
+ * Vente convoyeur ouverte aux rôles d'agence (MEZ-197, retour lead).
  *
  * Une vente encaissée par un agent ou un chef d'agence n'est pas une
  * créance personnelle : l'espèces est dans la caisse de l'agence, pas dans

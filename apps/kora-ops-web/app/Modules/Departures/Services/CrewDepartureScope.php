@@ -89,7 +89,7 @@ class CrewDepartureScope
     }
 
     /**
-     * OPS Mobile vente à bord (MEZ-196) : peut vendre un billet sur ce
+     * OPS Mobile vente convoyeur (MEZ-196) : peut vendre un billet sur ce
      * départ — affecté au départ (non annulé) et permission
      * `onboard-sales.create` (convoyeur uniquement).
      */

@@ -9,7 +9,7 @@ Crée la réservation au canal `onboard` et verrouille les sièges atomiquement 
 Le payeur est obligatoirement renseigné avec son téléphone (`payer.phone`) : c'est lui qui porte le compte voyageur — jamais le convoyeur, sinon chaque billet vendu atterrirait dans ses « Mes billets ».
 
 <Note>
-  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente à bord](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
 </Note>
 
 ## Paramètres
@@ -31,7 +31,7 @@ Le payeur est obligatoirement renseigné avec son téléphone (`payer.phone`) : 
 </ParamField>
 
 <ParamField body="payer.type" type="string" required>
-  Toujours `personal` pour la vente à bord.
+  Toujours `personal` pour la vente convoyeur.
 </ParamField>
 
 <ParamField body="payer.phone" type="string" required>

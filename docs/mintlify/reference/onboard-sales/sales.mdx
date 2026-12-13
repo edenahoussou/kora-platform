@@ -9,7 +9,7 @@ Récapitulatif temps réel des ventes à bord du convoyeur appelant sur SON dép
 Tous les soldes sont **dérivés du journal** des reversements — jamais de compteur stocké qui pourrait diverger.
 
 <Note>
-  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente à bord](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
 </Note>
 
 ## Paramètres
@@ -60,4 +60,4 @@ curl -X GET https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-
 | `200` | Récapitulatif du convoyeur sur ce départ. |
 | `401` | Token absent ou invalide. |
 | `403` | `sale_not_authorized` — compte sans la permission `onboard-sales.create`. |
-| `404` | `feature_disabled` — la vente à bord n'est pas activée. |
+| `404` | `feature_disabled` — la vente convoyeur n'est pas activée. |

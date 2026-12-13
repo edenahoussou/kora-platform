@@ -6,7 +6,7 @@ use App\Models\User;
 use App\Modules\IdentityAccess\Data\SystemRole;
 
 /**
- * Porteur d'une créance née d'une vente terrain (MEZ-197).
+ * Porteur d'une créance née d'une vente convoyeur (MEZ-197).
  *
  * Un convoyeur encaisse pour lui-même : l'espèces est dans sa poche jusqu'au
  * reversement, la créance lui est opposée. Un agent ou un chef d'agence

@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Traçabilité financière de la vente à bord (MEZ-197).
+ * Traçabilité financière de la vente convoyeur (MEZ-197).
  *
  * - onboard_receivables : une créance par vente encaissée par le convoyeur
  *   (espèces à reverser = cash_due, ou MoMo déclaré à vérifier = momo_declared).

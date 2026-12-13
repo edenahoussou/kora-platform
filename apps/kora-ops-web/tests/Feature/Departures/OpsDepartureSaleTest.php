@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
-    // La vente à bord est derrière un feature flag (MEZ-197) : ces tests
+    // La vente convoyeur est derrière un feature flag (MEZ-197) : ces tests
     // la couvrent, ils l'activent explicitement.
     config(['kora.departures.onboard_sales_enabled' => true]);
 });

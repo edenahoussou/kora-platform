@@ -30,10 +30,13 @@ tags:
     name: 'OPS Mobile — Terminal'
     description: "\nHandshake et opérations liées au terminal P501 pour l'application OPS\nMobile. L'authentification de l'utilisateur (login, PIN, OTP) reste celle\nde l'app KORA existante (auth:sanctum) ; ces endpoints ajoutent le\ncontrôle du terminal par-dessus une session déjà ouverte.\n\nDistribution hors store (MEZ-150) : handshake, sync et activity\nrenvoient en plus un bloc `update` (dernière version publiée, mise à jour\nobligatoire ou non, URL de téléchargement, sha256), calculé à partir de\nl'`app_version` remontée par le terminal. Champ additionnel uniquement."
   -
-    name: 'OPS Mobile — Vente à bord'
+    name: 'OPS Mobile — Trésorerie convoyeur'
+    description: ''
+  -
+    name: 'OPS Mobile — Vente convoyeur'
     description: "\nVente de billets par le convoyeur sur SON départ en cours (MEZ-196 /\nMEZ-197). Le départ sert de périmètre : pas de recherche d'itinéraire,\nle convoyeur est déjà dessus. La chaîne réutilise le moteur de vente\nexistant (devis → hold → passagers) avec le canal `onboard` ; la\nfenêtre de vente en ligne ne s'applique pas, les gardes propres au\ncanal sont dans OnboardSaleGuard.\n\nL'encaissement (payment + émission du billet) n'est pas exposé dans ce\nlot : il attend les arbitrages d'exploitation (modes acceptés, circuit\nde caisse, fiscalisation).\n\nAuthentification : auth:sanctum (login existant) + terminal enregistré\net actif. Erreurs fonctionnelles : `{ \"error\": { \"code\", \"message\" } }`,\nle mobile s'appuie sur le code."
   -
-    name: 'OPS — Créances vente à bord'
+    name: 'OPS — Créances vente convoyeur'
     description: ''
   -
     name: 'Passager — Notifications'
@@ -9963,6 +9966,331 @@ paths:
               hardware_model: 'n'
               os_version: g
               app_version: z
+  /api/v1/ops/conductor-cash:
+    get:
+      summary: "Trésorerie personnelle : espèces encaissées, montant dû à l'agence,\nremises en attente de confirmation, rapport par départ."
+      operationId: trsoreriePersonnelleEspcesEncaissesMontantDLagenceRemisesEnAttenteDeConfirmationRapportParDpart
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: 'Trésorerie du convoyeur'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    conductor:
+                      uuid: …
+                      name: 'Ibrahim Convoi'
+                    agency:
+                      uuid: …
+                      code: AG-COT-01
+                      name: 'Agence Cotonou'
+                    currency: XOF
+                    sales:
+                      count: 2
+                      cash_count: 2
+                      cash_collected: 9000
+                      momo_declared: 0
+                    cash:
+                      collected: 9000
+                      remitted_confirmed: 3000
+                      declared_pending: 4000
+                      due_to_agency: 6000
+                      available_to_declare: 2000
+                    remittances:
+                      -
+                        uuid: …
+                        amount: 4000
+                        status: declared
+                        awaiting:
+                          - conductor
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      conductor:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: …
+                          name:
+                            type: string
+                            example: 'Ibrahim Convoi'
+                      agency:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: …
+                          code:
+                            type: string
+                            example: AG-COT-01
+                          name:
+                            type: string
+                            example: 'Agence Cotonou'
+                      currency:
+                        type: string
+                        example: XOF
+                      sales:
+                        type: object
+                        properties:
+                          count:
+                            type: integer
+                            example: 2
+                          cash_count:
+                            type: integer
+                            example: 2
+                          cash_collected:
+                            type: integer
+                            example: 9000
+                          momo_declared:
+                            type: integer
+                            example: 0
+                      cash:
+                        type: object
+                        properties:
+                          collected:
+                            type: integer
+                            example: 9000
+                          remitted_confirmed:
+                            type: integer
+                            example: 3000
+                          declared_pending:
+                            type: integer
+                            example: 4000
+                          due_to_agency:
+                            type: integer
+                            example: 6000
+                          available_to_declare:
+                            type: integer
+                            example: 2000
+                      remittances:
+                        type: array
+                        example:
+                          -
+                            uuid: …
+                            amount: 4000
+                            status: declared
+                            awaiting:
+                              - conductor
+                        items:
+                          type: object
+                          properties:
+                            uuid:
+                              type: string
+                              example: …
+                            amount:
+                              type: integer
+                              example: 4000
+                            status:
+                              type: string
+                              example: declared
+                            awaiting:
+                              type: array
+                              example:
+                                - conductor
+                              items:
+                                type: string
+              example:
+                data:
+                  conductor:
+                    uuid: …
+                    name: 'Ibrahim Convoi'
+                  agency:
+                    uuid: …
+                    code: AG-COT-01
+                    name: 'Agence Cotonou'
+                  currency: XOF
+                  sales:
+                    count: 2
+                    cash_count: 2
+                    cash_collected: 9000
+                    momo_declared: 0
+                  cash:
+                    collected: 9000
+                    remitted_confirmed: 3000
+                    declared_pending: 4000
+                    due_to_agency: 6000
+                    available_to_declare: 2000
+                  remittances:
+                    -
+                      uuid: …
+                      amount: 4000
+                      status: declared
+                      awaiting:
+                        - conductor
+      tags:
+        - 'OPS Mobile — Trésorerie convoyeur'
+  '/api/v1/ops/conductor-cash/remittances/{remittance_uuid}/confirm':
+    post:
+      summary: "Confirme la remise d'espèces depuis le téléphone du convoyeur : il\natteste avoir remis le montant déclaré. La remise ne se solde qu'une\nfois l'agence confirmée elle aussi."
+      operationId: confirmeLaRemiseDespcesDepuisLeTlphoneDuConvoyeurIlAttesteAvoirRemisLeMontantDclarLaRemiseNeSeSoldeQuuneFoisLagenceConfirmeElleAussi
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: 'Confirmation apposée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: …
+                    status: declared
+                    settled: false
+                    awaiting:
+                      - receiver
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: …
+                      status:
+                        type: string
+                        example: declared
+                      settled:
+                        type: boolean
+                        example: false
+                      awaiting:
+                        type: array
+                        example:
+                          - receiver
+                        items:
+                          type: string
+              example:
+                data:
+                  uuid: …
+                  status: declared
+                  settled: false
+                  awaiting:
+                    - receiver
+        '422':
+          description: 'Montant différent'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: "Le montant confirmé (3500) ne correspond pas au montant déclaré (4000). Signalez l'écart plutôt que de confirmer."
+                properties:
+                  message:
+                    type: string
+                    example: "Le montant confirmé (3500) ne correspond pas au montant déclaré (4000). Signalez l'écart plutôt que de confirmer."
+      tags:
+        - 'OPS Mobile — Trésorerie convoyeur'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  description: "Montant confirmé ; refusé s'il diffère du montant déclaré."
+                  example: 4000
+                note:
+                  type: string
+                  description: 'Note libre.'
+                  example: 'Remis en main propre au guichet.'
+                  nullable: true
+            example:
+              amount: 4000
+              note: 'Remis en main propre au guichet.'
+    parameters:
+      -
+        in: path
+        name: remittance_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: remittance
+        description: 'UUID de la remise.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/conductor-cash/remittances/{remittance_uuid}/reject':
+    post:
+      summary: "Conteste la remise depuis le téléphone du convoyeur (montant reçu\ndifférent, espèces non parvenues…). Le motif est obligatoire."
+      operationId: contesteLaRemiseDepuisLeTlphoneDuConvoyeurmontantReuDiffrentEspcesNonParvenuesLeMotifEstObligatoire
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: 'Remise rejetée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: …
+                    status: rejected
+                    rejection_reason: "Je n'ai remis que 3 500 F"
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: …
+                      status:
+                        type: string
+                        example: rejected
+                      rejection_reason:
+                        type: string
+                        example: "Je n'ai remis que 3 500 F"
+              example:
+                data:
+                  uuid: …
+                  status: rejected
+                  rejection_reason: "Je n'ai remis que 3 500 F"
+      tags:
+        - 'OPS Mobile — Trésorerie convoyeur'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  description: 'Motif du rejet.'
+                  example: "Je n'ai remis que 3 500 F, pas 4 000 F."
+              required:
+                - reason
+            example:
+              reason: "Je n'ai remis que 3 500 F, pas 4 000 F."
+    parameters:
+      -
+        in: path
+        name: remittance_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: remittance
+        description: 'UUID de la remise.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
   '/api/v1/ops/departures/{departure_uuid}/sale/context':
     get:
       summary: 'Contexte de vente du départ courant.'
@@ -10154,7 +10482,7 @@ paths:
                 example:
                   error:
                     code: departure_not_sellable
-                    message: "La vente à bord n'est possible que sur un départ en embarquement ou en route."
+                    message: "La vente convoyeur n'est possible que sur un départ en embarquement ou en route."
                 properties:
                   error:
                     type: object
@@ -10164,7 +10492,7 @@ paths:
                         example: departure_not_sellable
                       message:
                         type: string
-                        example: "La vente à bord n'est possible que sur un départ en embarquement ou en route."
+                        example: "La vente convoyeur n'est possible que sur un départ en embarquement ou en route."
         '401':
           description: Unauthenticated
           content:
@@ -10178,7 +10506,7 @@ paths:
                     type: string
                     example: Unauthenticated.
       tags:
-        - 'OPS Mobile — Vente à bord'
+        - 'OPS Mobile — Vente convoyeur'
     parameters:
       -
         in: path
@@ -10325,7 +10653,7 @@ paths:
                 example:
                   error:
                     code: departure_not_sellable
-                    message: "La vente à bord n'est possible que sur un départ en embarquement ou en route."
+                    message: "La vente convoyeur n'est possible que sur un départ en embarquement ou en route."
                 properties:
                   error:
                     type: object
@@ -10335,7 +10663,7 @@ paths:
                         example: departure_not_sellable
                       message:
                         type: string
-                        example: "La vente à bord n'est possible que sur un départ en embarquement ou en route."
+                        example: "La vente convoyeur n'est possible que sur un départ en embarquement ou en route."
         '401':
           description: Unauthenticated
           content:
@@ -10349,7 +10677,7 @@ paths:
                     type: string
                     example: Unauthenticated.
       tags:
-        - 'OPS Mobile — Vente à bord'
+        - 'OPS Mobile — Vente convoyeur'
     parameters:
       -
         in: path
@@ -10369,8 +10697,8 @@ paths:
           type: string
   '/api/v1/ops/departures/{departure_uuid}/sale/quote':
     post:
-      summary: "Devis d'un segment pour la vente à bord."
-      operationId: devisDunSegmentPourLaVenteBord
+      summary: "Devis d'un segment pour la vente convoyeur."
+      operationId: devisDunSegmentPourLaVenteConvoyeur
       description: "Émet un devis immuable (itinerary_quote_uuid) sur le départ du\nconvoyeur, canal `onboard`. Le devis expire comme tout devis\n(voir expires_at) ; le hold doit le consommer avant."
       parameters:
         -
@@ -10503,7 +10831,7 @@ paths:
                     type: string
                     example: Unauthenticated.
       tags:
-        - 'OPS Mobile — Vente à bord'
+        - 'OPS Mobile — Vente convoyeur'
       requestBody:
         required: true
         content:
@@ -10549,8 +10877,8 @@ paths:
           type: string
   '/api/v1/ops/departures/{departure_uuid}/sale/hold':
     post:
-      summary: 'Blocage de siège (hold) pour la vente à bord.'
-      operationId: blocageDeSigeholdPourLaVenteBord
+      summary: 'Blocage de siège (hold) pour la vente convoyeur.'
+      operationId: blocageDeSigeholdPourLaVenteConvoyeur
       description: "Réservation créée au canal `onboard`, siège verrouillé\natomiquement. Idempotent : rejouer la même idempotency_key rend la\nmême réservation, sans second hold. Le devis doit viser le départ\nde l'URL."
       parameters:
         -
@@ -10647,7 +10975,7 @@ paths:
                     type: string
                     example: Unauthenticated.
       tags:
-        - 'OPS Mobile — Vente à bord'
+        - 'OPS Mobile — Vente convoyeur'
       requestBody:
         required: true
         content:
@@ -10670,7 +10998,7 @@ paths:
                   properties:
                     type:
                       type: string
-                      description: 'Toujours « personal » pour la vente à bord.'
+                      description: 'Toujours « personal » pour la vente convoyeur.'
                       example: personal
                       enum:
                         - personal
@@ -10735,8 +11063,8 @@ paths:
           type: string
   '/api/v1/ops/departures/{departure_uuid}/sale/{reservation_uuid}/passengers':
     post:
-      summary: "Données voyageurs d'une réservation de vente à bord."
-      operationId: donnesVoyageursDuneRservationDeVenteBord
+      summary: "Données voyageurs d'une réservation de vente convoyeur."
+      operationId: donnesVoyageursDuneRservationDeVenteConvoyeur
       description: "Renseigne les identités avant encaissement : le billet est émis au\nnom du voyageur, pas du convoyeur. La réservation doit être un hold\n`onboard` de ce départ, créé par le convoyeur appelant."
       parameters:
         -
@@ -10800,7 +11128,7 @@ paths:
                 example:
                   error:
                     code: reservation_not_on_this_departure
-                    message: "Cette réservation n'appartient pas à une vente à bord de ce départ."
+                    message: "Cette réservation n'appartient pas à une vente convoyeur de ce départ."
                 properties:
                   error:
                     type: object
@@ -10810,7 +11138,7 @@ paths:
                         example: reservation_not_on_this_departure
                       message:
                         type: string
-                        example: "Cette réservation n'appartient pas à une vente à bord de ce départ."
+                        example: "Cette réservation n'appartient pas à une vente convoyeur de ce départ."
         '401':
           description: Unauthenticated
           content:
@@ -10824,7 +11152,7 @@ paths:
                     type: string
                     example: Unauthenticated.
       tags:
-        - 'OPS Mobile — Vente à bord'
+        - 'OPS Mobile — Vente convoyeur'
       requestBody:
         required: true
         content:
@@ -10941,8 +11269,8 @@ paths:
           type: string
   '/api/v1/ops/departures/{departure_uuid}/sale/payment':
     post:
-      summary: "Encaissement déclaré d'une vente à bord (MEZ-197)."
-      operationId: encaissementDclarDuneVenteBordMEZ197
+      summary: "Encaissement déclaré d'une vente convoyeur (MEZ-197)."
+      operationId: encaissementDclarDuneVenteConvoyeurMEZ197
       description: "Espèces (`method: cash`, avec `cash_received_amount` pour la monnaie)\nou Mobile Money DÉCLARÉ (`method: mobile_money` + `mobile_money_network`\n+ `provider_reference`, sans checkout PSP : le convoyeur atteste que\nle dépôt a été fait, le rapprochement est un acte distinct côté\ndirection). Le montant est recalculé serveur et doit correspondre à\n`amount`. Idempotent par `idempotency_key` : rejouer la même requête\nrend le même paiement, jamais un second encaissement.\n\nChaque encaissement crée une créance de suivi (`cash_due` ou\n`momo_declared`) : le billet est émis immédiatement, indépendamment\ndu reversement ultérieur des espèces par le convoyeur."
       parameters:
         -
@@ -11097,7 +11425,7 @@ paths:
                     type: string
                     example: Unauthenticated.
       tags:
-        - 'OPS Mobile — Vente à bord'
+        - 'OPS Mobile — Vente convoyeur'
       requestBody:
         required: true
         content:
@@ -11274,7 +11602,7 @@ paths:
                     type: string
                     example: Unauthenticated.
       tags:
-        - 'OPS Mobile — Vente à bord'
+        - 'OPS Mobile — Vente convoyeur'
     parameters:
       -
         in: path
@@ -11416,7 +11744,7 @@ paths:
                     outstanding_amount: 20000
                     status: partially_remitted
       tags:
-        - 'OPS — Créances vente à bord'
+        - 'OPS — Créances vente convoyeur'
   /api/v1/ops/onboard-receivables/remit:
     post:
       summary: "Enregistre un reversement d'espèces (partiel ou global), nominatif\n(`conductor_uuid`) ou par agence (`agency_uuid`). Affectation FIFO aux\ncréances espèces ouvertes du porteur, dans la même transaction ; un\nmontant supérieur au restant dû est refusé."
@@ -11496,7 +11824,7 @@ paths:
                         items:
                           type: string
       tags:
-        - 'OPS — Créances vente à bord'
+        - 'OPS — Créances vente convoyeur'
       requestBody:
         required: true
         content:
@@ -11511,7 +11839,7 @@ paths:
                   nullable: true
                 agency_uuid:
                   type: string
-                  description: "UUID de l'agence qui reverse sa caisse terrain (exclusif avec conductor_uuid)."
+                  description: "UUID de l'agence qui reverse sa caisse des ventes convoyeur (exclusif avec conductor_uuid)."
                   example: 00000000-0000-4000-8000-000000000000
                   nullable: true
                 amount:
@@ -11530,6 +11858,272 @@ paths:
               agency_uuid: 00000000-0000-4000-8000-000000000000
               amount: 50000
               reference: REM-2026-12-12-01
+  /api/v1/ops/onboard-receivables/remittances:
+    get:
+      summary: "Liste des remises d'espèces avec l'état de double confirmation :\nqui a déclaré, qui a confirmé, ce qui reste en attente."
+      operationId: listeDesRemisesDespcesAvecLtatDeDoubleConfirmationQuiADclarQuiAConfirmCeQuiResteEnAttente
+      description: ''
+      parameters:
+        -
+          in: query
+          name: holder_type
+          description: 'user | agency.'
+          example: user
+          required: false
+          schema:
+            type: string
+            description: 'user | agency.'
+            example: user
+        -
+          in: query
+          name: status
+          description: 'declared | confirmed | rejected.'
+          example: declared
+          required: false
+          schema:
+            type: string
+            description: 'declared | confirmed | rejected.'
+            example: declared
+        -
+          in: query
+          name: conductor_uuid
+          description: 'Filtre par convoyeur.'
+          example: 00000000-0000-4000-8000-000000000000
+          required: false
+          schema:
+            type: string
+            description: 'Filtre par convoyeur.'
+            example: 00000000-0000-4000-8000-000000000000
+        -
+          in: query
+          name: agency_uuid
+          description: 'Filtre par agence porteuse.'
+          example: 00000000-0000-4000-8000-000000000000
+          required: false
+          schema:
+            type: string
+            description: 'Filtre par agence porteuse.'
+            example: 00000000-0000-4000-8000-000000000000
+      responses:
+        '200':
+          description: Remises
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    -
+                      uuid: …
+                      amount: 4000
+                      status: declared
+                      awaiting:
+                        - conductor
+                      conductor_confirmed_at: null
+                      receiver_confirmed_at: '2026-12-13T10:00:00+00:00'
+                properties:
+                  data:
+                    type: array
+                    example:
+                      -
+                        uuid: …
+                        amount: 4000
+                        status: declared
+                        awaiting:
+                          - conductor
+                        conductor_confirmed_at: null
+                        receiver_confirmed_at: '2026-12-13T10:00:00+00:00'
+                    items:
+                      type: object
+                      properties:
+                        uuid:
+                          type: string
+                          example: …
+                        amount:
+                          type: integer
+                          example: 4000
+                        status:
+                          type: string
+                          example: declared
+                        awaiting:
+                          type: array
+                          example:
+                            - conductor
+                          items:
+                            type: string
+                        conductor_confirmed_at:
+                          type: string
+                          example: null
+                          nullable: true
+                        receiver_confirmed_at:
+                          type: string
+                          example: '2026-01-01T00:00:00+00:00'
+              example:
+                data:
+                  -
+                    uuid: …
+                    amount: 4000
+                    status: declared
+                    awaiting:
+                      - conductor
+                    conductor_confirmed_at: null
+                    receiver_confirmed_at: '2026-12-13T10:00:00+00:00'
+      tags:
+        - 'OPS — Créances vente convoyeur'
+  '/api/v1/ops/onboard-receivables/remittances/{remittance_uuid}/confirm':
+    post:
+      summary: "Confirmation de réception par l'agence : elle atteste avoir reçu\nl'espèce. Une remise de convoyeur n'est soldée qu'une fois sa\nconfirmation et celle du convoyeur réunies."
+      operationId: confirmationDeRceptionParLagenceElleAttesteAvoirReuLespceUneRemiseDeConvoyeurNestSoldeQuuneFoisSaConfirmationEtCelleDuConvoyeurRunies
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: 'Confirmation agence apposée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: …
+                    status: declared
+                    settled: false
+                    awaiting:
+                      - conductor
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: …
+                      status:
+                        type: string
+                        example: declared
+                      settled:
+                        type: boolean
+                        example: false
+                      awaiting:
+                        type: array
+                        example:
+                          - conductor
+                        items:
+                          type: string
+              example:
+                data:
+                  uuid: …
+                  status: declared
+                  settled: false
+                  awaiting:
+                    - conductor
+      tags:
+        - 'OPS — Créances vente convoyeur'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  description: "Montant reçu ; refusé s'il diffère du montant déclaré."
+                  example: 4000
+                note:
+                  type: string
+                  description: 'Note libre.'
+                  example: 'Compté au guichet en présence du convoyeur.'
+                  nullable: true
+            example:
+              amount: 4000
+              note: 'Compté au guichet en présence du convoyeur.'
+    parameters:
+      -
+        in: path
+        name: remittance_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: remittance
+        description: 'UUID de la remise.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/onboard-receivables/remittances/{remittance_uuid}/reject':
+    post:
+      summary: "Rejet d'une remise contestée par l'agence (espèces non parvenues ou\nmontant différent). Motif obligatoire ; la dette est rouverte."
+      operationId: rejetDuneRemiseContesteParLagenceespcesNonParvenuesOuMontantDiffrentMotifObligatoireLaDetteEstRouverte
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: 'Remise rejetée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: …
+                    status: rejected
+                    rejection_reason: "Le convoyeur n'a remis que 3 500 F"
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: …
+                      status:
+                        type: string
+                        example: rejected
+                      rejection_reason:
+                        type: string
+                        example: "Le convoyeur n'a remis que 3 500 F"
+              example:
+                data:
+                  uuid: …
+                  status: rejected
+                  rejection_reason: "Le convoyeur n'a remis que 3 500 F"
+      tags:
+        - 'OPS — Créances vente convoyeur'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  description: 'Motif du rejet.'
+                  example: "Le convoyeur n'a remis que 3 500 F."
+              required:
+                - reason
+            example:
+              reason: "Le convoyeur n'a remis que 3 500 F."
+    parameters:
+      -
+        in: path
+        name: remittance_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: remittance
+        description: 'UUID de la remise.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
   '/api/v1/ops/onboard-receivables/{receivable_uuid}/verify-momo':
     post:
       summary: "Rapprochement d'une déclaration Mobile Money faite à bord : marque la\ncréance vérifiée (fonds arrivés → soldée) ou rejetée (anomalie)."
@@ -11591,7 +12185,7 @@ paths:
                         items:
                           type: string
       tags:
-        - 'OPS — Créances vente à bord'
+        - 'OPS — Créances vente convoyeur'
       requestBody:
         required: true
         content:

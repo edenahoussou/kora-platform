@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Parcours de vente terrain KORA (MEZ-197) — script de vérification et de capture.
+# Parcours de vente convoyeur KORA (MEZ-197) — script de vérification et de capture.
 #
 # Enchaîne les appels réels du parcours terrain (session terminal, devis, hold,
 # passagers, encaissement espèces et Mobile Money) puis le parcours direction
@@ -147,7 +147,7 @@ api 15-verify-momo POST "/api/v1/ops/onboard-receivables/$RECEIVABLE/verify-momo
   '{"decision":"verified","note":"Dépôt retrouvé sur le relevé MTN."}' - >/dev/null
 
 # 16-19. Vente par l'agence : la créance est portée par l'agence, pas par
-#         l'agent, et l'agence reverse sa caisse terrain.
+#         l'agent, et l'agence reverse sa caisse des ventes convoyeur.
 if [[ -n "${AGENCY_TOKEN:-}" && -n "${AGENCY_TERMINAL:-}" && -n "${AGENCY_UUID:-}" && -n "${SEAT_UUID_4:-}" ]]; then
   api 16-quote-agence POST "/api/v1/ops/departures/$DEPARTURE_UUID/sale/quote" "$AGENCY_TOKEN" \
     "{\"origin_stop_uuid\":\"$ORIGIN\",\"destination_stop_uuid\":\"$DEST\",\"passenger_count\":1}" "$AGENCY_TERMINAL" >/dev/null
@@ -172,7 +172,37 @@ if [[ -n "${AGENCY_TOKEN:-}" && -n "${AGENCY_TERMINAL:-}" && -n "${AGENCY_UUID:-
 
   api 21-remit-agence POST /api/v1/ops/onboard-receivables/remit "$MANAGER_TOKEN" \
     "{\"agency_uuid\":\"$AGENCY_UUID\",\"amount\":$TOTAL3,\"reference\":\"REM-AG-DEMO-01\"}" - >/dev/null
+
+  # Une remise d'agence est une caisse interne : la confirmation de
+  # réception suffit à la solder.
+  REMIT_AGENCE="$(jq -r '.data.remittance_uuid' "$OUT/21-remit-agence.json")"
+  api 22-confirm-remit-agence POST "/api/v1/ops/onboard-receivables/remittances/$REMIT_AGENCE/confirm" \
+    "$MANAGER_TOKEN" '{"amount":'"$TOTAL3"'}' - >/dev/null
 fi
+
+# 23-28. Trésorerie du convoyeur et double confirmation de sa remise.
+#        L'appel 14 a déclaré une remise nominative : elle est restée
+#        `declared`, donc la dette du convoyeur n'a pas bougé.
+api 23-conductor-cash GET /api/v1/ops/conductor-cash "$CONDUCTOR_TOKEN" "" "$TERMINAL_SERIAL" >/dev/null
+REMIT_NOMINATIVE="$(jq -r '.data.remittance_uuid' "$OUT/14-remit.json")"
+api 24-confirm-by-agency POST "/api/v1/ops/onboard-receivables/remittances/$REMIT_NOMINATIVE/confirm" \
+  "$MANAGER_TOKEN" '{"amount":'"$TOTAL"',"note":"Compté au guichet."}' - >/dev/null
+
+# Un montant qui ne correspond pas est refusé : la confirmation n'est pas
+# un lieu de négociation, il faut rejeter. À tester AVANT la signature
+# finale, sinon la remise est déjà soldée et la confirmation est un rejeu.
+api 25-confirm-wrong-amount POST "/api/v1/ops/onboard-receivables/remittances/$REMIT_NOMINATIVE/confirm" \
+  "$MANAGER_TOKEN" '{"amount":1}' - 422 >/dev/null
+
+# Signature du convoyeur : c'est elle qui éteint la dette.
+api 26-confirm-by-conductor POST "/api/v1/ops/conductor-cash/remittances/$REMIT_NOMINATIVE/confirm" \
+  "$CONDUCTOR_TOKEN" '{"amount":'"$TOTAL"',"note":"Remis en main propre."}' "$TERMINAL_SERIAL" >/dev/null
+
+api 27-remittances GET "/api/v1/ops/onboard-receivables/remittances?holder_type=user" "$MANAGER_TOKEN" "" - >/dev/null
+
+# Rejeu de la confirmation : idempotent, jamais une erreur.
+api 28-confirm-replay POST "/api/v1/ops/conductor-cash/remittances/$REMIT_NOMINATIVE/confirm" \
+  "$CONDUCTOR_TOKEN" '{}' "$TERMINAL_SERIAL" >/dev/null
 
 echo
 if [[ "$FAILURES" -gt 0 ]]; then
