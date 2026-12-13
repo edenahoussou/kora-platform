@@ -92,8 +92,12 @@ const retention = [
         'Conservés temporairement dans une file en attendant la transmission.',
     ],
     [
-        'Données côté serveur et sauvegardes',
-        'Durées par catégorie et modalités d’effacement à confirmer avant publication.',
+        'Positions GPS transmises au serveur',
+        'Conservées pendant au moins un an à compter de leur collecte, puis supprimées lorsque leur conservation n’est plus nécessaire ou requise par la loi.',
+    ],
+    [
+        'Autres données d’exploitation et sauvegardes',
+        'Conservées selon les besoins de l’exploitation et les obligations légales applicables.',
     ],
 ];
 
@@ -169,9 +173,9 @@ export default function OpsPrivacyPolicy({ supportEmail, company }: Props) {
                     <p>
                         Cette politique concerne KORA OPS, l’application
                         professionnelle réservée aux chauffeurs, convoyeurs et
-                        autres agents habilités. Les comptes sont provisionnés
-                        par KORA. L’application KORA Passager a sa propre
-                        politique.
+                        autres agents habilités. L’application n’est pas ouverte
+                        au public. Les comptes sont provisionnés par KORA.
+                        L’application KORA Passager a sa propre politique.
                     </p>
                 </Section>
 
