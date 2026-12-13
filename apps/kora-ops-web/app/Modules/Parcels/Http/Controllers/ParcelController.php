@@ -41,6 +41,25 @@ class ParcelController extends Controller
 {
     public function __construct(private ParcelAccess $access, private ParcelPricing $pricing, private ParcelIntake $intake) {}
 
+    /**
+     * Liste les trajets ouverts entre deux lieux de dépôt actifs.
+     * Point d’entrée public du parcours d’envoi : les UUID retournés alimentent le devis et le pré-enregistrement.
+     *
+     * @unauthenticated
+     *
+     * @response 200 scenario="Trajets desservis par un départ programmé" {"data":[{"origin":{"uuid":"00000000-0000-4000-8000-000000000002","city":"Cotonou","name":"Cotonou · Dantokpa","counter_label":"Guichet Dantokpa","address":"Marché Dantokpa, Cotonou","phone":"+22901000000","hours":{"weekday":"08:00 - 18:00","weekend":"09:00 - 14:00"}},"destination":{"uuid":"00000000-0000-4000-8000-000000000003","city":"Porto-Novo","name":"Porto-Novo · Gare centrale","counter_label":"Guichet Gare centrale","address":"Gare centrale, Porto-Novo","phone":"+22901000001","hours":{"weekday":"08:00 - 18:00","weekend":null}}}]}
+     * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
+     *
+     * @responseField data[].origin.uuid string UUID public du lieu de dépôt, à renvoyer dans deposit_hub_uuid.
+     * @responseField data[].origin.city string Ville du lieu de dépôt.
+     * @responseField data[].origin.name string Nom affiché du lieu de dépôt.
+     * @responseField data[].origin.counter_label string Libellé du guichet physique. Null si non renseigné.
+     * @responseField data[].origin.address string Adresse publique du lieu. Null si non renseignée.
+     * @responseField data[].origin.phone string Téléphone public du lieu. Null si non renseigné.
+     * @responseField data[].origin.hours.weekday string Horaires en semaine. Null si non renseignés.
+     * @responseField data[].origin.hours.weekend string Horaires le week-end. Null si non renseignés.
+     * @responseField data[].destination object Lieu de destination, même structure que origin.
+     */
     public function availableRoutes(ParcelRouting $routing): JsonResponse
     {
         $routes = $routing->activeRoutes(ParcelHub::query()->active()->with(['stop', 'koraPoint'])->get());

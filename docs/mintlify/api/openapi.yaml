@@ -6418,11 +6418,164 @@ paths:
           type: string
   /api/v1/parcels/routes:
     get:
-      summary: ''
-      operationId: getApiV1ParcelsRoutes
-      description: ''
+      summary: 'Liste les trajets ouverts entre deux lieux de dépôt actifs.'
+      operationId: listeLesTrajetsOuvertsEntreDeuxLieuxDeDptActifs
+      description: 'Point d’entrée public du parcours d’envoi : les UUID retournés alimentent le devis et le pré-enregistrement.'
       parameters: []
-      responses: {}
+      responses:
+        '200':
+          description: 'Trajets desservis par un départ programmé'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    -
+                      origin:
+                        uuid: 00000000-0000-4000-8000-000000000002
+                        city: Cotonou
+                        name: 'Cotonou · Dantokpa'
+                        counter_label: 'Guichet Dantokpa'
+                        address: 'Marché Dantokpa, Cotonou'
+                        phone: '+22901000000'
+                        hours:
+                          weekday: '08:00 - 18:00'
+                          weekend: '09:00 - 14:00'
+                      destination:
+                        uuid: 00000000-0000-4000-8000-000000000003
+                        city: Porto-Novo
+                        name: 'Porto-Novo · Gare centrale'
+                        counter_label: 'Guichet Gare centrale'
+                        address: 'Gare centrale, Porto-Novo'
+                        phone: '+22901000001'
+                        hours:
+                          weekday: '08:00 - 18:00'
+                          weekend: null
+                properties:
+                  data:
+                    type: array
+                    example:
+                      -
+                        origin:
+                          uuid: 00000000-0000-4000-8000-000000000002
+                          city: Cotonou
+                          name: 'Cotonou · Dantokpa'
+                          counter_label: 'Guichet Dantokpa'
+                          address: 'Marché Dantokpa, Cotonou'
+                          phone: '+22901000000'
+                          hours:
+                            weekday: '08:00 - 18:00'
+                            weekend: '09:00 - 14:00'
+                        destination:
+                          uuid: 00000000-0000-4000-8000-000000000003
+                          city: Porto-Novo
+                          name: 'Porto-Novo · Gare centrale'
+                          counter_label: 'Guichet Gare centrale'
+                          address: 'Gare centrale, Porto-Novo'
+                          phone: '+22901000001'
+                          hours:
+                            weekday: '08:00 - 18:00'
+                            weekend: null
+                    items:
+                      type: object
+                      properties:
+                        origin:
+                          type: object
+                          properties:
+                            uuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            city:
+                              type: string
+                              example: Cotonou
+                            name:
+                              type: string
+                              example: 'Cotonou · Dantokpa'
+                            counter_label:
+                              type: string
+                              example: 'Guichet Dantokpa'
+                            address:
+                              type: string
+                              example: 'Marché Dantokpa, Cotonou'
+                            phone:
+                              type: string
+                              example: '+22901000000'
+                            hours:
+                              type: object
+                              properties:
+                                weekday:
+                                  type: string
+                                  example: '08:00 - 18:00'
+                                weekend:
+                                  type: string
+                                  example: '09:00 - 14:00'
+                        destination:
+                          type: object
+                          properties:
+                            uuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            city:
+                              type: string
+                              example: Porto-Novo
+                            name:
+                              type: string
+                              example: 'Porto-Novo · Gare centrale'
+                            counter_label:
+                              type: string
+                              example: 'Guichet Gare centrale'
+                            address:
+                              type: string
+                              example: 'Gare centrale, Porto-Novo'
+                            phone:
+                              type: string
+                              example: '+22901000001'
+                            hours:
+                              type: object
+                              properties:
+                                weekday:
+                                  type: string
+                                  example: '08:00 - 18:00'
+                                weekend:
+                                  type: string
+                                  example: null
+                                  nullable: true
+              example:
+                data:
+                  -
+                    origin:
+                      uuid: 00000000-0000-4000-8000-000000000002
+                      city: Cotonou
+                      name: 'Cotonou · Dantokpa'
+                      counter_label: 'Guichet Dantokpa'
+                      address: 'Marché Dantokpa, Cotonou'
+                      phone: '+22901000000'
+                      hours:
+                        weekday: '08:00 - 18:00'
+                        weekend: '09:00 - 14:00'
+                    destination:
+                      uuid: 00000000-0000-4000-8000-000000000003
+                      city: Porto-Novo
+                      name: 'Porto-Novo · Gare centrale'
+                      counter_label: 'Guichet Gare centrale'
+                      address: 'Gare centrale, Porto-Novo'
+                      phone: '+22901000001'
+                      hours:
+                        weekday: '08:00 - 18:00'
+                        weekend: null
+        '429':
+          description: 'Quota de requêtes atteint'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Trop de tentatives. Réessayez dans un instant.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Trop de tentatives. Réessayez dans un instant.'
       tags:
         - 'KORA App Colis'
       security: []
