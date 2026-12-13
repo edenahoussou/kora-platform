@@ -3,10 +3,12 @@
 namespace App\Modules\Parcels\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Cash\Data\CashLedgerKind;
 use App\Modules\Cash\Data\CashLedgerStatus;
 use App\Modules\Cash\Data\CashSessionStatus;
 use App\Modules\Cash\Models\CashLedger;
+use App\Modules\Cash\Models\CashRegister;
 use App\Modules\Cash\Models\CashSession;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\Departures\Services\CrewDepartureScope;
@@ -14,7 +16,12 @@ use App\Modules\Fiscalization\Data\FiscalInvoiceDocumentKind;
 use App\Modules\Fiscalization\Data\FiscalInvoiceStatus;
 use App\Modules\Fiscalization\Models\FiscalInvoice;
 use App\Modules\Fiscalization\Models\FiscalSyncAttempt;
+use App\Modules\IdentityAccess\Data\AgencyStatus;
+use App\Modules\IdentityAccess\Data\SystemRole;
 use App\Modules\IdentityAccess\Models\TerminalP501;
+use App\Modules\Parcels\Actions\DirectCounterSaleAction;
+use App\Modules\Parcels\Data\ParcelStatus;
+use App\Modules\Parcels\Http\Requests\DirectCounterSaleRequest;
 use App\Modules\Parcels\Http\Requests\ParcelConfigurationRequest;
 use App\Modules\Parcels\Http\Requests\ParcelIntakeRequest;
 use App\Modules\Parcels\Http\Requests\ParcelOperationRequest;
@@ -24,8 +31,11 @@ use App\Modules\Parcels\Http\Resources\ParcelQuoteResource;
 use App\Modules\Parcels\Http\Resources\ParcelResource;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\Parcel;
+use App\Modules\Parcels\Models\ParcelGoodsCategoryRecord;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelIncident;
+use App\Modules\Parcels\Models\ParcelOutOfGaugeItem;
+use App\Modules\Parcels\Models\ParcelTariffVersion;
 use App\Modules\Parcels\Services\ParcelAccess;
 use App\Modules\Parcels\Services\ParcelDocuments;
 use App\Modules\Parcels\Services\ParcelFinance;
@@ -39,15 +49,24 @@ use App\Modules\Parcels\Services\ParcelReceipts;
 use App\Modules\Parcels\Services\ParcelRouting;
 use App\Modules\Parcels\Services\ParcelTrackingMap;
 use App\Modules\Parcels\Services\ParcelTransport;
+use App\Modules\Parcels\Services\ParcelZoneResolver;
 use App\Modules\Payments\Http\Resources\PaymentResource;
+use App\Modules\Payments\Models\AgencyPaymentAccount;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Models\PaymentRefund;
 use App\Modules\Settings\Settings\GeneralSettings;
+use App\Modules\Support\Services\DocumentBrandingService;
+use App\Modules\Ticketing\Actions\GenerateTicketQrCodeAction;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 
 /** @group KORA OPS Colis */
 class OpsParcelController extends Controller
@@ -58,6 +77,18 @@ class OpsParcelController extends Controller
         private ParcelHandoff $handoff,
         private ParcelManifest $manifest,
     ) {}
+
+    public function listView(Request $request): InertiaResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $canIntake = $actor->can('parcels.intake');
+
+        return Inertia::render('parcels', [
+            'canIntake' => $canIntake,
+            'canOpenCounter' => $canIntake || $this->access->usesCotonouCounterFallback($actor),
+        ]);
+    }
 
     /**
      * Lister et filtrer les colis du périmètre OPS.
@@ -71,6 +102,18 @@ class OpsParcelController extends Controller
     {
         $query = $this->access->operations($request->user());
         $data = $request->validated();
+        if (isset($data['counter_hub'])) {
+            $hub = ParcelHub::query()->active()->where('uuid', $data['counter_hub'])->firstOrFail();
+            $actor = $request->user();
+            abort_unless(
+                ($actor->agency_id === $hub->agency_id && $actor->can('parcels.intake'))
+                    || ($this->access->usesCotonouCounterFallback($actor) && $this->access->isCotonouCounterHub($hub)),
+                403,
+            );
+            $query->where('deposit_hub_id', $hub->id)
+                ->whereIn('status', Parcel::COUNTER_RESUMABLE_STATUSES)
+                ->where('expires_at', '>', now());
+        }
         $query->when(isset($data['status']), fn ($query) => $query->where('status', $data['status']))
             ->when(isset($data['reference']), fn ($query) => $query->where('reference', $data['reference']));
 
@@ -98,7 +141,7 @@ class OpsParcelController extends Controller
                 'available' => (int) ($counts['available'] ?? 0),
                 'returns_to_handle' => (int) ($counts['return_pending'] ?? 0)
                     + (int) ($counts['return_arrived'] ?? 0)
-                    + (clone $query)->where('status', 'returned')->whereNull('return_handed_over_at')->count(),
+                    + (clone $query)->where('status', ParcelStatus::Returned)->whereNull('return_handed_over_at')->count(),
                 'withdrawn_today' => (clone $query)->whereHas('events', fn ($events) => $events
                     ->where('kind', 'withdrawn')->whereDate('observed_at', now()->toDateString()))->count(),
             ],
@@ -113,9 +156,21 @@ class OpsParcelController extends Controller
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
      */
-    public function show(Request $request, Parcel $parcel): ParcelResource
+    public function show(Request $request, Parcel $parcel): JsonResponse
     {
-        return new ParcelResource($this->access->operations($request->user())->with(ParcelResource::detailRelations())->findOrFail($parcel->id));
+        $actor = $request->user();
+        $scoped = $this->access->operations($actor)->with(ParcelResource::detailRelations())->findOrFail($parcel->id);
+        $depositHub = $scoped->depositHub;
+        $destinationHub = $scoped->destinationHub;
+        $canReadContacts = ($actor->can('parcels.intake') && $depositHub !== null && $this->access->canViewHub($actor, $depositHub))
+            || ($actor->can('parcels.handoff') && $destinationHub !== null && $this->access->canViewHub($actor, $destinationHub));
+
+        return (new ParcelResource($scoped))->additional([
+            'contacts' => $canReadContacts ? [
+                'sender_phone' => $scoped->sender_phone,
+                'recipient_phone' => $scoped->recipient_phone,
+            ] : null,
+        ])->response()->header('Cache-Control', 'private, no-store');
     }
 
     /**
@@ -132,6 +187,209 @@ class OpsParcelController extends Controller
         $scoped = $this->access->operations($request->user())->findOrFail($parcel->id);
 
         return response()->json(['data' => $tracking->build($scoped)]);
+    }
+
+    /**
+     * Afficher le guichet d’enregistrement et d’encaissement direct de colis.
+     */
+    public function counterView(Request $request, GeneralSettings $settings, ParcelRouting $routing, ParcelZoneResolver $zones): \Symfony\Component\HttpFoundation\Response
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $usesCotonouFallback = $this->access->usesCotonouCounterFallback($actor);
+        if (! $usesCotonouFallback) {
+            $this->access->require($actor, 'parcels.intake');
+        }
+
+        $hubModels = ParcelHub::query()->active()->with(['agency', 'koraPoint', 'stop'])->get();
+        $isPartner = $actor->isKoraPointUser();
+        $counterHub = $hubModels->first(fn (ParcelHub $hub): bool => $usesCotonouFallback
+            ? $this->access->isCotonouCounterHub($hub)
+            : $actor->agency_id !== null
+                && $hub->agency_id === $actor->agency_id
+                && $hub->agency?->status === AgencyStatus::Active
+                && $hub->isActive()
+                && $hub->stop !== null
+                && ($isPartner
+                    ? $hub->kind === ParcelHub::KIND_PARTNER_POINT && $hub->koraPoint?->status === 'active'
+                    : $hub->kind === ParcelHub::KIND_AGENCY));
+        abort_unless($counterHub instanceof ParcelHub, 403, $usesCotonouFallback
+            ? 'Aucun guichet Colis actif n’est configuré pour l’agence de Cotonou.'
+            : 'Aucun guichet Colis actif n’est rattaché à votre compte ou agence.');
+
+        $destinations = $hubModels->filter(fn (ParcelHub $hub): bool => ! $hub->is($counterHub)
+            && $routing->isStructurallyRoutable($counterHub, $hub))
+            ->values()
+            ->map(fn (ParcelHub $hub): array => [
+                'uuid' => $hub->uuid,
+                'code' => 'HUB-'.strtoupper(substr($hub->uuid, 0, 4)),
+                'name' => $hub->counter_label ?: ($hub->agency->name ?? $hub->displayName()),
+                'city' => $hub->stop->city ?? $hub->agency->city ?? 'Ville inconnue',
+                'country' => $hub->stop->country ?? $hub->agency->country ?? 'BJ',
+                'supports_weighing' => $hub->supports_weighing,
+                'address' => $hub->stop->name ?? $hub->address,
+                'pricing_zone' => $counterHub->stop?->country === $hub->stop?->country
+                    ? 'national'
+                    : $zones->forCountries($counterHub->stop?->country, $hub->stop?->country)?->value,
+            ]);
+
+        $preregistration = null;
+        $preregistrationUuid = $request->query('preregistration');
+        if ($preregistrationUuid !== null) {
+            abort_unless($actor->agency_id === $counterHub->agency_id && $actor->can('parcels.intake'), 403);
+            abort_unless(is_string($preregistrationUuid) && Str::isUuid($preregistrationUuid), 404);
+            $parcel = Parcel::query()->where('deposit_hub_id', $counterHub->id)
+                ->where('uuid', $preregistrationUuid)->with(['destinationHub', 'depositHub'])->firstOrFail();
+            abort_unless(Gate::forUser($actor)->allows('resumeAtCounter', $parcel), 409, 'Ce pré-enregistrement ne peut plus être traité.');
+            $destinationUuid = $parcel->destinationHub?->uuid;
+            abort_unless($destinations->contains('uuid', $destinationUuid), 409, 'La destination de ce colis n’est plus disponible.');
+
+            $preregistration = [
+                'uuid' => $parcel->uuid,
+                'reference' => $parcel->reference,
+                'destination_hub_uuid' => $destinationUuid,
+                'sender_name' => $parcel->sender_name,
+                'sender_phone' => $parcel->sender_phone,
+                'recipient_name' => $parcel->recipient_name,
+                'recipient_phone' => $parcel->recipient_phone,
+                'contents' => $parcel->contents,
+                'weight_grams' => $parcel->weight_grams ?? $parcel->declared_grams,
+                'declared_value' => $parcel->declared_value,
+                'goods_category' => $parcel->goods_category,
+                'is_out_of_gauge' => $parcel->is_out_of_gauge,
+                'out_of_gauge_items' => $parcel->out_of_gauge_items ?? [],
+            ];
+        }
+
+        $goodsCategories = ParcelGoodsCategoryRecord::query()
+            ->where('active', true)
+            ->orderBy('label')
+            ->get(['code', 'label'])
+            ->map(fn ($cat): array => ['code' => $cat->code, 'label' => $cat->label]);
+
+        $session = CashSession::query()
+            ->where('agent_id', $actor->id)
+            ->where('agency_id', $counterHub->agency_id)
+            ->whereDate('business_date', now()->toDateString())
+            ->where('status', CashSessionStatus::Open)
+            ->with(['cashRegister', 'ledgers' => fn ($query) => $query
+                ->where('status', CashLedgerStatus::Open)
+                ->with('agencyPaymentAccount')])
+            ->first();
+
+        $ledgers = $session === null ? collect() : $session->ledgers;
+        $cash = $ledgers->first(fn (CashLedger $ledger): bool => $ledger->kind === CashLedgerKind::Cash);
+        $accounts = $isPartner
+            ? collect()
+            : $ledgers
+                ->filter(fn (CashLedger $ledger): bool => $ledger->kind === CashLedgerKind::MobileMoney
+                    && $ledger->agencyPaymentAccount?->isActive())
+                ->map(fn (CashLedger $ledger): array => [
+                    'uuid' => $ledger->agencyPaymentAccount?->uuid,
+                    'network' => $ledger->agencyPaymentAccount?->network?->value,
+                    'label' => $ledger->agencyPaymentAccount?->label,
+                    'opening_balance' => $ledger->opening_balance,
+                ])->values();
+
+        $canOpenCash = ! $isPartner && $session === null && Gate::forUser($actor)->allows('create', CashSession::class);
+        $openingAccounts = $canOpenCash
+            ? AgencyPaymentAccount::query()->where('agency_id', $actor->agency_id)
+                ->where('status', 'active')->orderBy('network')->orderBy('label')->get()
+                ->map(fn (AgencyPaymentAccount $account): array => [
+                    'uuid' => $account->uuid,
+                    'network' => $account->network->value,
+                    'label' => $account->label,
+                    'accountIdentifier' => str($account->account_identifier)->mask('•', 0, max(0, mb_strlen($account->account_identifier) - 4))->toString(),
+                ])->values()
+            : [];
+        $cashRegisters = $canOpenCash
+            ? CashRegister::query()->where('agency_id', $actor->agency_id)->where('kind', 'counter')->where('status', 'active')
+                ->where(fn ($query) => $query->whereDoesntHave('authorizedUsers')
+                    ->orWhereHas('authorizedUsers', fn ($users) => $users->whereKey($actor->getKey())))
+                ->orderBy('code')->get(['uuid', 'code', 'label'])->map(fn (CashRegister $register): array => [
+                    'uuid' => $register->uuid,
+                    'code' => $register->code,
+                    'label' => $register->label,
+                ])->values()
+            : [];
+
+        $version = ParcelTariffVersion::effective();
+        $outOfGaugeRules = $version instanceof ParcelTariffVersion
+            ? $version->rules()->where('kind', 'out_of_gauge')->where('active', true)
+                ->whereNotNull('amount_fcfa')->get()->groupBy('item_code')
+            : collect();
+        $outOfGaugeItems = ParcelOutOfGaugeItem::query()
+            ->where('active', true)
+            ->whereIn('code', $outOfGaugeRules->keys())
+            ->orderBy('sort_order')
+            ->orderBy('label')
+            ->get()
+            ->map(function (ParcelOutOfGaugeItem $item) use ($outOfGaugeRules): array {
+                $prices = ['national' => null, 'A' => null, 'B' => null, 'C' => null];
+                foreach ($outOfGaugeRules->get($item->code, []) as $rule) {
+                    if (is_string($rule->scope) && array_key_exists($rule->scope, $prices)) {
+                        $prices[$rule->scope] = $rule->amount_fcfa;
+                    }
+                }
+
+                return [
+                    'code' => $item->code,
+                    'label' => $item->label,
+                    'family' => $item->family,
+                    'handling_label' => $item->handling_label,
+                    'requires_registration_number' => $item->requires_registration_number,
+                    'requires_fuel_drained' => $item->requires_fuel_drained,
+                    'prices' => $prices,
+                ];
+            })->values();
+
+        $response = Inertia::render('parcel-guichet', [
+            'preregistration' => $preregistration,
+            'depositHub' => [
+                'uuid' => $counterHub->uuid,
+                'code' => 'HUB-'.strtoupper(substr($counterHub->uuid, 0, 4)),
+                'name' => $counterHub->counter_label ?: ($counterHub->agency->name ?? $counterHub->displayName()),
+                'city' => $counterHub->stop->city ?? $counterHub->agency->city ?? 'Cotonou',
+                'country' => $counterHub->stop->country ?? $counterHub->agency->country ?? 'BJ',
+                'agency_uuid' => $counterHub->agency?->uuid,
+            ],
+            'destinations' => $destinations,
+            'goodsCategories' => $goodsCategories,
+            'outOfGaugeItems' => $outOfGaugeItems,
+            'tariffVersionNumber' => $version?->version_number,
+            'cashSession' => [
+                'is_open' => $isPartner || $session !== null,
+                'can_open' => $canOpenCash,
+                'cash_opening_balance' => $cash?->opening_balance,
+                'cash_registers' => $cashRegisters,
+                'opening_accounts' => $openingAccounts,
+                'is_partner' => $isPartner,
+                'cash_register' => $session?->cashRegister?->label,
+                'payment_accounts' => $accounts,
+            ],
+            'highValueThresholdFcfa' => $version === null ? 300_000 : $version->high_value_threshold_fcfa,
+            'canCollectPayment' => $actor->agency_id !== null,
+            'isAgencyManager' => $actor->hasRole(SystemRole::AgencyManager->value),
+            'currency' => $settings->currency,
+        ])->toResponse($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
+    }
+
+    /**
+     * Vente directe atomique au guichet (Intake + Inspect + Pay + Assign).
+     *
+     * @authenticated
+     *
+     * @response 201 {"data":{}}
+     * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
+     */
+    public function directSale(DirectCounterSaleRequest $request, DirectCounterSaleAction $action): JsonResponse
+    {
+        $result = $action->execute($request->user(), $request->validated());
+
+        return response()->json(['data' => $result], 201);
     }
 
     /**
@@ -161,10 +419,20 @@ class OpsParcelController extends Controller
      */
     public function quote(ParcelConfigurationRequest $request, ParcelPricing $pricing, ParcelRouting $routing): ParcelQuoteResource
     {
-        $this->access->require($request->user(), 'parcels.intake');
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $usesCotonouFallback = $this->access->usesCotonouCounterFallback($actor);
+        if (! $usesCotonouFallback) {
+            $this->access->require($actor, 'parcels.intake');
+        }
+
         $deposit = ParcelHub::query()->where('uuid', $request->validated('deposit_hub_uuid'))->firstOrFail();
         $destination = ParcelHub::query()->where('uuid', $request->validated('destination_hub_uuid'))->firstOrFail();
-        $this->access->atHub($request->user(), $deposit, 'parcels.intake');
+        if ($usesCotonouFallback) {
+            abort_unless($this->access->isCotonouCounterHub($deposit), 403);
+        } else {
+            $this->access->atHub($actor, $deposit, 'parcels.intake');
+        }
 
         $pricing->ensureLocationsOpen($deposit, $destination);
         $routing->assertOperationallyAvailable($deposit, $destination, $request->integer('weight_grams'));
@@ -486,6 +754,24 @@ class OpsParcelController extends Controller
         return response()->json(['data' => $documents->render($parcel, $kind, $request->user(), $terminal instanceof TerminalP501 ? $terminal : null)]);
     }
 
+    public function notifyRecipient(Request $request, Parcel $parcel, ParcelNotifications $notifications): JsonResponse
+    {
+        $this->access->operations($request->user())->findOrFail($parcel->id);
+        $hub = $parcel->depositHub;
+        abort_if($hub === null, 409, __('parcels.parcel_no_deposit_hub'));
+        $this->access->atHub($request->user(), $hub, 'parcels.intake');
+        abort_unless(filled($parcel->reference)
+            && in_array($parcel->status, [ParcelStatus::Registered, ParcelStatus::Ready, ParcelStatus::Assigned, ParcelStatus::Loaded, ParcelStatus::InTransit, ParcelStatus::Arrived, ParcelStatus::Available], true)
+            && $parcel->charges()->where('return_leg', false)->whereNotNull('settled_payment_id')->exists(),
+            409, 'La notification de dépôt est disponible après l’enregistrement et le paiement du colis.');
+
+        $message = $notifications->notifyRecipient($parcel);
+
+        return response()->json(['data' => [
+            'status' => $message->completed_at === null ? 'queued' : 'sent',
+        ]], $message->completed_at === null ? 202 : 200);
+    }
+
     /**
      * Consulter le reçu Colis et son état fiscal.
      *
@@ -497,15 +783,36 @@ class OpsParcelController extends Controller
      */
     public function receipt(Request $request, Parcel $parcel, ParcelReceipts $receipts): JsonResponse
     {
-        $this->access->operations($request->user())->findOrFail($parcel->id);
-        $parcel->loadMissing('depositHub');
-        $hub = $parcel->depositHub;
-        abort_if($hub === null, 409, __('parcels.parcel_no_deposit_hub'));
-        $this->access->atHub($request->user(), $hub, 'parcels.intake');
+        $this->authorizeReceipt($request->user(), $parcel);
         $kind = $request->query('kind', 'receipt');
         abort_unless(in_array($kind, ['receipt', 'return_receipt'], true), 422);
 
         return response()->json(['data' => $receipts->build($parcel, (string) $kind)]);
+    }
+
+    public function thermalReceipt(Request $request, Parcel $parcel, ParcelReceipts $receipts, DocumentBrandingService $branding, GenerateTicketQrCodeAction $qrCode): Response
+    {
+        $this->authorizeReceipt($request->user(), $parcel);
+        $kind = $request->query('kind', 'receipt');
+        abort_unless(in_array($kind, ['receipt', 'return_receipt'], true), 422);
+        $receipt = $receipts->buildThermal($parcel, (string) $kind);
+        $fiscalPayload = $receipt['fiscal']['qr_payload'];
+
+        return response()->view('parcels.receipt-thermal', [
+            'company' => $branding->company(),
+            'logoDataUri' => $branding->logoDataUri('kora-logo-invoice.png'),
+            'receipt' => $receipt,
+            'qrSvg' => filled($fiscalPayload) ? $qrCode->execute($fiscalPayload, 220) : null,
+            'autoPrint' => $request->boolean('print'),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function authorizeReceipt(User $actor, Parcel $parcel): void
+    {
+        $this->access->operations($actor)->findOrFail($parcel->id);
+        $hub = $parcel->depositHub;
+        abort_if($hub === null, 409, __('parcels.parcel_no_deposit_hub'));
+        $this->access->atHub($actor, $hub, 'parcels.intake');
     }
 
     /**
@@ -590,7 +897,7 @@ class OpsParcelController extends Controller
 
         return DB::transaction(function () use ($request, $parcel, $notifications, $data, $blocking, $idempotencyKey): JsonResponse {
             $parcel = Parcel::query()->lockForUpdate()->findOrFail($parcel->id);
-            abort_if($parcel->reference === null || $parcel->status === 'withdrawn' || $parcel->return_handed_over_at !== null, 409);
+            abort_if($parcel->reference === null || $parcel->status === ParcelStatus::Withdrawn || $parcel->return_handed_over_at !== null, 409);
 
             if ($idempotencyKey !== null) {
                 $existing = $parcel->incidents()->where('idempotency_key', $idempotencyKey)->first();

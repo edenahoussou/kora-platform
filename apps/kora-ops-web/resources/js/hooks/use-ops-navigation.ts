@@ -18,7 +18,7 @@ import {
     Wallet,
 } from 'lucide-react';
 import { usePermissions } from '@/hooks/use-permissions';
-import { dashboard, profitability, revenue } from '@/routes';
+import { dashboard, parcels, profitability, revenue } from '@/routes';
 import { settings as administrationSettings } from '@/routes/administration';
 import companies from '@/routes/companies';
 import companyPortalRoutes from '@/routes/company-portal';
@@ -317,7 +317,7 @@ const navItems: OpsNavEntry[] = [
             },
             {
                 title: 'Enregistrer un colis',
-                href: '/record/parcel',
+                href: '/record/parcel/guichet',
                 permission: 'parcels.view',
             },
             {
@@ -442,6 +442,12 @@ const navItems: OpsNavEntry[] = [
                 title: 'Départs',
                 href: '/departures',
                 permission: 'departures.view',
+            },
+            {
+                title: 'Colis envoyés',
+                href: parcels.url(),
+                permission: 'parcels.view',
+                exact: true,
             },
             {
                 title: 'Suivi de flotte',

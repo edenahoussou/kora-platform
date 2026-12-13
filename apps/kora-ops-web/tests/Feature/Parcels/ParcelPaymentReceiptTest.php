@@ -12,6 +12,7 @@ use App\Modules\Fiscalization\Data\FiscalInvoiceStatus;
 use App\Modules\Fiscalization\Models\FiscalInvoice;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Services\ParcelIntake;
@@ -24,6 +25,8 @@ use App\Modules\Payments\Models\AgencyPaymentAccount;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Providers\FedaPayAdapter;
 use App\Modules\Payments\Providers\KKiaPayAdapter;
+use App\Modules\Settings\Settings\IntegrationsSettings;
+use Codianselme\LaraSygmef\Models\EmecfInvoice;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Queue;
@@ -224,7 +227,7 @@ test('a cash deposit settles one charge, one cash movement and one invoice', fun
 
     expect($payment->status)->toBe(PaymentStatus::Confirmed)
         ->and($charge->fresh()->settled_payment_id)->toBe($payment->id)
-        ->and($parcel->status)->toBe('registered')
+        ->and($parcel->status)->toBe(ParcelStatus::Registered)
         ->and($parcel->reference)->not->toBeNull()
         ->and(CashMovement::query()->where('source_type', Payment::class)->count())->toBe(1)
         ->and(FiscalInvoice::query()->count())->toBe(1);
@@ -240,9 +243,127 @@ test('a cash deposit settles one charge, one cash movement and one invoice', fun
 
     expect($receipt->json('data.qr_payload'))->toBe(route('api.v1.parcels.tracking', ['reference' => $parcel->reference]));
 
+    $this->get(route('parcels.receipt.thermal', $parcel))
+        ->assertOk()
+        ->assertSee('TICKET COLIS')
+        ->assertSee('Transport KORA COLIS')
+        ->assertSee('Cotonou → Parakou · 5 kg')
+        ->assertSee('Désignation')
+        ->assertSee('Espèces')
+        ->assertDontSee('Reçu provisoire')
+        ->assertDontSee('Reçu en espèces')
+        ->assertDontSee('Monnaie rendue')
+        ->assertDontSee('Éléments de sécurité');
+
     $document = $this->getJson("/parcels/data/{$parcel->uuid}/documents?kind=receipt")->assertOk();
     expect($document->json('data.fiscal_status'))->toBe('pending')
         ->and(base64_decode((string) $document->json('data.esc_pos_base64'), true))->toContain('RECU PROVISOIRE');
+});
+
+test('the thermal receipt uses certified lines and security data from the same fiscal invoice', function (): void {
+    $settings = app(IntegrationsSettings::class);
+    $settings->emecfShopName = 'KORA Structure Test';
+    $settings->emecfAddress1 = 'Cotonou, avenue de la République';
+    $settings->emecfContact1 = '+2290100001122';
+    $settings->emecfContact2 = 'facturation@example.test';
+    $settings->emecfRccm = 'RB/COT/2026-B-1000';
+    $settings->save();
+
+    $fixture = paymentReceiptFixture();
+    payCash($this, $fixture)->assertSuccessful();
+    $invoice = FiscalInvoice::query()->sole();
+    $fiscal = EmecfInvoice::query()->create([
+        'uid' => (string) Str::uuid(),
+        'ifu' => '1234567890123',
+        'type' => 'FV',
+        'operator_name' => 'Guichet Colis',
+        'client_name' => 'Client fiscal société',
+        'client_ifu' => '1234567890456',
+        'client_address' => 'Porto-Novo, quartier administratif',
+        'tb' => 18,
+        'tab' => 2360,
+        'hab' => 2000,
+        'vab' => 360,
+        'total' => 2360,
+        'status' => 'confirmed',
+        'code_mec_ef_dgi' => 'CODE-DGI-TEST',
+        'qr_code' => 'F;TEST-QR-FISCAL;1234567890123',
+        'nim' => 'NIM12345',
+        'counters' => '12/98 FV',
+        'date_time' => '13/12/2026 12:34:00',
+    ]);
+    $fiscal->items()->create(['name' => 'Transport certifié · deux pièces', 'price' => 1180, 'quantity' => 2, 'tax_group' => 'B']);
+    $fiscal->items()->create(['name' => 'Manutention incluse', 'price' => 0, 'quantity' => 1, 'tax_group' => 'B']);
+    $invoice->update(['emecf_invoice_id' => $fiscal->id, 'status' => FiscalInvoiceStatus::Certified]);
+
+    $ticket = $this->get(route('parcels.receipt.thermal', $fixture['parcel']))
+        ->assertOk()
+        ->assertSee('data:image/png;base64,', false)
+        ->assertDontSeeText('KORA Structure Test')
+        ->assertSee('RB/COT/2026-B-1000')
+        ->assertSee('1234567890123')
+        ->assertSee('Payment Sender')
+        ->assertSee('+2290191000010')
+        ->assertDontSee('Client fiscal société')
+        ->assertDontSee('Porto-Novo, quartier administratif')
+        ->assertDontSee('Payment Recipient')
+        ->assertDontSee('1234567890456')
+        ->assertSee('Référence de la facture')
+        ->assertDontSee('Référence colis')
+        ->assertSeeInOrder([$fixture['originAgency']->name, 'IFU 1234567890123', '+2290100001122', 'TICKET COLIS', 'Encaissé le', 'Référence de la facture', 'Payment Sender', '+2290191000010'])
+        ->assertDontSee('<dt>Client</dt>', false)
+        ->assertSee('Transport certifié · deux pièces')
+        ->assertSee('Manutention incluse')
+        ->assertSee('2 × 1 180 FCFA TTC')
+        ->assertSee('2 360 FCFA')
+        ->assertSee('360 FCFA')
+        ->assertSee($invoice->kora_reference)
+        ->assertSee('CODE-DGI-TEST')
+        ->assertSee('NIM12345')
+        ->assertSee('12/98 FV')
+        ->assertSee('13/12/2026 12:34:00')
+        ->assertSee('<svg', false);
+
+    expect(substr_count($ticket->getContent(), 'Cotonou → Parakou · 5 kg'))->toBe(2);
+    expect(substr_count($ticket->getContent(), '+2290100001122'))->toBe(1);
+    $ticket->assertSeeInOrder(['Éléments de sécurité', 'Cotonou, avenue de la République', 'facturation@example.test', 'RB/COT/2026-B-1000']);
+
+    $invoice->update(['status' => FiscalInvoiceStatus::Failed]);
+    $this->get(route('parcels.receipt.thermal', $fixture['parcel']))
+        ->assertOk()
+        ->assertDontSee('Reçu provisoire')
+        ->assertDontSee('Facture normalisée')
+        ->assertSee('Transport KORA COLIS')
+        ->assertDontSee('CODE-DGI-TEST')
+        ->assertDontSee('Éléments de sécurité')
+        ->assertDontSee('<svg', false);
+});
+
+test('the thermal return receipt uses the settled return charge and respects the deposit agency scope', function (): void {
+    $fixture = paymentReceiptFixture();
+    $parcel = $fixture['parcel'];
+    payCash($this, $fixture)->assertSuccessful();
+
+    $parcel->charges()->whereNull('superseded_at')->sole()->update(['return_leg' => true]);
+    $parcel->update(['status' => ParcelStatus::Returned]);
+
+    $returnReceipt = route('parcels.receipt.thermal', ['parcel' => $parcel->uuid, 'kind' => 'return_receipt']);
+
+    $this->getJson('/parcels/data')->assertOk()->assertJsonPath('data.0.can_receipt', true);
+    $this->get($returnReceipt)
+        ->assertOk()
+        ->assertSee('TICKET COLIS')
+        ->assertSee('Retour KORA COLIS')
+        ->assertSee('Parakou → Cotonou · 5 kg');
+    $this->get(route('parcels.receipt.thermal', $parcel))->assertNotFound();
+    $this->get(route('parcels.receipt.thermal', ['parcel' => $parcel->uuid, 'kind' => 'invalid']))->assertUnprocessable();
+
+    $destinationAgent = User::factory()->create(['agency_id' => $fixture['destinationAgency']->id])->assignRole('agency_agent');
+    $this->actingAs($destinationAgent, 'web')
+        ->getJson('/parcels/data')
+        ->assertOk()
+        ->assertJsonPath('data.0.can_receipt', false);
+    $this->get($returnReceipt)->assertForbidden();
 });
 
 test('the same idempotency key returns the same payment without a second charge or movement', function (): void {
@@ -289,6 +410,12 @@ test('a configured electronic account settles through its own cash ledger', func
         ->and($record->cash_ledger_id)->toBe($fixture['mobile']->id)
         ->and(CashMovement::query()->where('source_type', Payment::class)->where('type', 'parcel_sale_mobile_money')->count())->toBe(1)
         ->and(FiscalInvoice::query()->count())->toBe(1);
+
+    $this->get(route('parcels.receipt.thermal', $fixture['parcel']))
+        ->assertOk()
+        ->assertSee('Mobile Money')
+        ->assertSee(number_format((float) $charge->total, 0, ',', ' ').' FCFA')
+        ->assertDontSee('Monnaie rendue');
 });
 
 test('a mobile money collection requires an active account and provider reference', function (): void {

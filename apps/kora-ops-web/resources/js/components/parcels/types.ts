@@ -116,70 +116,6 @@ export type CapacityConfigurationResponse = {
     };
 };
 
-export type ParcelIntakePayload = {
-    deposit_hub_uuid: string;
-    destination_hub_uuid: string;
-    idempotency_key: string;
-    sender_name: string;
-    sender_phone: string;
-    recipient_name: string;
-    recipient_phone: string;
-    contents: string;
-    weight_grams: number;
-};
-
-export type ParcelQuote = {
-    estimated: boolean;
-    weight_grams: number;
-    currency: string;
-    tariff_uuid: string;
-    tariff_version: number;
-    components: {
-        transport?: number;
-        value_surcharge?: number;
-        customs_provision?: number;
-    };
-    approval_required: boolean;
-    total: number;
-    net: number | null;
-    tax: number | null;
-    tax_code: string;
-    tax_rate: string;
-    fiscal_group: string;
-};
-
-export type ParcelQuoteResponse = {
-    data: ParcelQuote;
-};
-
-export type ParcelIntakeResult = {
-    uuid: string;
-    reference: string;
-    tracking_url: string | null;
-    qr_payload: string | null;
-    status: string;
-    origin: string | null;
-    destination: string | null;
-    sender_name: string;
-    recipient_name: string;
-    contents: string;
-    weight_grams: number | null;
-    declared_grams: number;
-    quote: {
-        net: number;
-        tax: number;
-        total: number;
-        currency: string;
-        tariff_uuid?: string | null;
-        tariff_version?: number | null;
-    } | null;
-    expires_at: string;
-};
-
-export type ParcelIntakeResponse = {
-    data: ParcelIntakeResult;
-};
-
 export type LaravelValidationErrors = Record<string, string[]>;
 
 export type ParcelListItem = {
@@ -190,6 +126,7 @@ export type ParcelListItem = {
     qr_payload: string | null;
     status: string;
     can_pay?: boolean;
+    can_resume?: boolean;
     can_receipt?: boolean;
     can_label?: boolean;
     can_ready?: boolean;
@@ -223,6 +160,13 @@ export type ParcelListItem = {
         uuid: string;
         kind: DepositHubKind;
         city: string | null;
+        name: string | null;
+    } | null;
+    destination_hub: {
+        uuid: string;
+        kind: DepositHubKind;
+        city: string | null;
+        name: string | null;
     } | null;
     selling_agency: {
         uuid: string;

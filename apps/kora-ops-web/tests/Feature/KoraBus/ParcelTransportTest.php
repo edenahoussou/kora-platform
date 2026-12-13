@@ -15,6 +15,7 @@ use App\Modules\Fiscalization\Services\FiscalSyncAttemptRecorder;
 use App\Modules\IdentityAccess\Data\OtpPurpose;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\IdentityAccess\Models\TerminalP501;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelHub;
@@ -110,7 +111,7 @@ it('keeps the payment, custody, offline replay and withdrawal consistent across 
     $this->postJson($web.'/pay', $payment)->assertSuccessful();
     expect(CashMovement::query()->count())->toBe(1)
         ->and(FiscalInvoice::query()->count())->toBe(1)
-        ->and($parcel->refresh()->status)->toBe('registered')
+        ->and($parcel->refresh()->status)->toBe(ParcelStatus::Registered)
         ->and($parcel->reference)->toBe($referenceAtIntake);
     $tracking = $this->getJson('/api/v1/parcels/tracking/'.$parcel->reference)->assertOk()
         ->assertJsonPath('data.status', 'registered')
@@ -147,7 +148,7 @@ it('keeps the payment, custody, offline replay and withdrawal consistent across 
     $observedAt = now();
     $this->travel(10)->seconds();
     $departure->update(['status' => DepartureStatus::Departed, 'departed_at' => $departedAt]);
-    expect($parcel->refresh()->status)->toBe('assigned');
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Assigned);
 
     $batch = app(ProcessSyncBatchAction::class);
     $scan = [
@@ -159,7 +160,7 @@ it('keeps the payment, custody, offline replay and withdrawal consistent across 
         [...$scan, 'operation_uuid' => (string) Str::uuid()],
     ])->summary['rejected'])->toBe(1);
     expect($batch->execute($terminal, $conductor, (string) Str::uuid(), [$scan])->summary['accepted'])->toBe(1)
-        ->and($parcel->refresh()->status)->toBe('in_transit');
+        ->and($parcel->refresh()->status)->toBe(ParcelStatus::InTransit);
     expect($batch->execute($terminal, $conductor, (string) Str::uuid(), [$scan])->summary['accepted'])->toBe(1);
     $unload = [
         ...$scan, 'operation_uuid' => (string) Str::uuid(), 'operation_type' => 'parcel.unload',
@@ -172,7 +173,8 @@ it('keeps the payment, custody, offline replay and withdrawal consistent across 
     $this->postJson($web.'/release', ['code' => '000000'])->assertUnprocessable();
     expect($parcel->refresh()->handoff_attempts)->toBe(1);
     $message = ParcelOutbox::query()->where('kind', 'withdrawal_code')->firstOrFail()->payload['message'];
-    $code = substr($message, -7, 6);
+    preg_match('/code (\d{6})/', $message, $codeMatch);
+    $code = $codeMatch[1];
     $this->postJson($web.'/release', ['code' => $code])->assertOk()->assertJsonPath('data.status', 'withdrawn');
     $this->postJson($web.'/release', ['code' => $code])->assertConflict();
     expect($parcel->refresh()->handoff_hash)->toBeNull()
@@ -219,7 +221,7 @@ it('releases unloaded cargo on departure cancellation and opens a single overdue
     $this->postJson($web.'/assign', ['departure_uuid' => $departure->uuid])->assertOk();
     $parcel = Parcel::query()->where('uuid', $uuid)->firstOrFail();
     $departure->update(['status' => DepartureStatus::Cancelled]);
-    expect($parcel->refresh()->status)->toBe('ready')
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Ready)
         ->and($parcel->assignments()->firstOrFail()->released_at)->not->toBeNull()
         ->and($parcel->custody_hub_id)->toBe($route['origin']->id);
 
@@ -230,7 +232,7 @@ it('releases unloaded cargo on departure cancellation and opens a single overdue
     $handoff = app(ParcelHandoff::class);
     $handoff->advanceDueParcels();
     $handoff->advanceDueParcels();
-    expect($parcel->refresh()->status)->toBe('return_pending')
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::ReturnPending)
         ->and($parcel->events()->where('kind', 'return_pending')->count())->toBe(1);
     $this->actingAs($receiver, 'web')->postJson($web.'/release', ['code' => '000000'])->assertConflict();
 
@@ -258,7 +260,8 @@ it('releases unloaded cargo on departure cancellation and opens a single overdue
     $this->postJson($web.'/return-charge')->assertOk();
     expect($parcel->charges()->where('return_leg', true)->count())->toBe(1);
     $message = ParcelOutbox::query()->where('kind', 'return_code')->firstOrFail()->payload['message'];
-    $code = substr($message, -7, 6);
+    preg_match('/code (\d{6})/', $message, $codeMatch);
+    $code = $codeMatch[1];
     $this->postJson($web.'/release', ['code' => $code])->assertConflict();
     $this->postJson($web.'/pay', [
         'method' => 'cash', 'amount' => 600, 'cash_received_amount' => 600, 'idempotency_key' => (string) Str::uuid(),
@@ -310,10 +313,10 @@ it('verifies the provider amount, currency and correlation before settling an on
     foreach ([['amount' => 1499], ['currency' => 'EUR'], ['partnerId' => (string) Str::uuid()]] as $mismatch) {
         expect($service->confirmResponse($payment, $response(array_replace($verified, $mismatch)))->status)->toBe(PaymentStatus::Pending);
     }
-    expect($parcel->refresh()->status)->toBe('weighed');
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Weighed);
     $service->confirmResponse($payment, $response($verified));
     $service->confirmResponse($payment, $response($verified));
-    expect($parcel->refresh()->status)->toBe('registered')
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Registered)
         ->and($charge->refresh()->settled_payment_id)->toBe($payment->id)
         ->and(FiscalInvoice::query()->count())->toBe(1)
         ->and(CashMovement::query()->count())->toBe(0);
@@ -416,7 +419,8 @@ it('requires reception before handoff and keeps the pickup code secret, single-u
     $this->getJson('/parcels/data/indicators')->assertOk()
         ->assertJsonPath('meta.available', 1)->assertJsonPath('meta.total', 1);
 
-    $code = substr(ParcelOutbox::query()->where('kind', 'withdrawal_code')->firstOrFail()->payload['message'], -7, 6);
+    preg_match('/code (\d{6})/', ParcelOutbox::query()->where('kind', 'withdrawal_code')->firstOrFail()->payload['message'], $codeMatch);
+    $code = $codeMatch[1];
     $parcel->refresh();
     expect($parcel->handoff_hash)->not->toBeNull()
         ->and($parcel->handoff_hash)->not->toBe($code)
@@ -430,7 +434,8 @@ it('requires reception before handoff and keeps the pickup code secret, single-u
     expect($parcel->refresh()->handoff_attempts)->toBe(5);
 
     $this->actingAs($ops, 'web')->postJson($web.'/reissue-code')->assertOk();
-    $newCode = substr(ParcelOutbox::query()->where('kind', 'withdrawal_code')->whereNull('completed_at')->firstOrFail()->payload['message'], -7, 6);
+    preg_match('/code (\d{6})/', ParcelOutbox::query()->where('kind', 'withdrawal_code')->whereNull('completed_at')->firstOrFail()->payload['message'], $newCodeMatch);
+    $newCode = $newCodeMatch[1];
     expect($newCode)->not->toBe($code)->and($parcel->refresh()->handoff_attempts)->toBe(0);
 
     $this->actingAs($receiver, 'web');

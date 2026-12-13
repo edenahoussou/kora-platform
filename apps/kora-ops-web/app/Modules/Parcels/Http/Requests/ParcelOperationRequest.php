@@ -99,6 +99,7 @@ class ParcelOperationRequest extends FormRequest
             'list' => [
                 'status' => ['nullable', 'string', 'max:32'],
                 'reference' => ['nullable', 'string', 'max:17'],
+                'counter_hub' => ['nullable', 'uuid'],
                 'page' => ['nullable', 'integer', 'min:1'],
             ],
             default => [],

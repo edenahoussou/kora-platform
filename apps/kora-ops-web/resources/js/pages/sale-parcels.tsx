@@ -46,6 +46,7 @@ import type {
     ParcelItinerary,
     ParcelQuoteBreakdown,
 } from '@/components/sale-parcels/types';
+import { parcels } from '@/routes';
 import type { BreadcrumbItem } from '@/types';
 
 const EMPTY_HUB: ParcelHub = {
@@ -638,7 +639,7 @@ export default function SaleParcelsPage() {
                     <p className="mt-2 leading-relaxed text-foreground">
                         {flowError}
                     </p>
-                    <Link href="/record/parcel" className="btn btn-ghost mt-4">
+                    <Link href={parcels.url()} className="btn btn-ghost mt-4">
                         <ArrowLeft className="size-4" /> Retour à la liste
                     </Link>
                 </div>
@@ -667,7 +668,7 @@ export default function SaleParcelsPage() {
                         action={
                             <div className="flex flex-wrap items-center gap-2">
                                 <Link
-                                    href="/record/parcel"
+                                    href={parcels.url()}
                                     className="btn btn-ghost btn-sm"
                                 >
                                     <ArrowLeft className="size-3.5 text-gold" />
@@ -785,13 +786,13 @@ export default function SaleParcelsPage() {
                         </p>
                         <div className="mt-4 flex justify-center gap-2">
                             <Link
-                                href={
-                                    lookupQuery.trim() === ''
-                                        ? '/record/parcel'
-                                        : `/record/parcel?reference=${encodeURIComponent(
-                                              lookupQuery.trim().toUpperCase(),
-                                          )}`
-                                }
+                                href={parcels.url({
+                                    query: {
+                                        reference:
+                                            lookupQuery.trim().toUpperCase() ||
+                                            null,
+                                    },
+                                })}
                                 className="btn btn-primary btn-sm"
                             >
                                 Ouvrir le registre
@@ -901,7 +902,7 @@ export default function SaleParcelsPage() {
 SaleParcelsPage.layout = {
     breadcrumbs: [
         { title: 'Vente', href: '/sale' },
-        { title: 'Colis', href: '/record/parcel' },
-        { title: 'Enregistrer un colis', href: '/record/parcel/new' },
+        { title: 'Colis envoyés', href: parcels.url() },
+        { title: 'Enregistrer un colis', href: '/kora-point/parcels' },
     ] as BreadcrumbItem[],
 };

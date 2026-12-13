@@ -82,33 +82,15 @@
     --color-mist: var(--mist);
     --color-graphite: var(--graphite);
     --shadow-kora: var(--shadow-kora);
-
-    /* Guichet Colis — palette Stitch du parcours mock /record/parcel/mock. */
-    --color-pg-ink: #667085;
-    --color-pg-line: rgba(0, 29, 78, 0.11);
-    --color-pg-bright: #f8f9fb;
-    --color-pg-low: #f2f4f6;
-    --color-pg-mid: #eceef0;
-    --color-pg-high: #e6e8ea;
-    --color-pg-highest: #e0e3e5;
-    --color-pg-ok: #18794e;
-    --color-pg-warn: #a15c00;
-    --color-pg-error: #b42318;
-    --color-pg-bluefix: #d9e2ff;
-    --color-pg-bluefix-dim: #b0c6ff;
-    --color-pg-goldsoft: #ffdea9;
-    --color-pg-golddim: #ffba29;
-    --color-pg-golddeep: #feb711;
-    --color-pg-goldink: #5f4100;
 }
 
-/* Guichet Colis mock — chiffres tabulaires et éléments QR. */
+/* Guichet Colis — typographie et transitions. */
 .font-mono-tabular {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
 }
 
-@keyframes parcel-mock-stage-enter {
+@keyframes parcel-workflow-stage-enter {
     from {
         opacity: 0;
         transform: translateY(8px);
@@ -120,7 +102,7 @@
     }
 }
 
-@keyframes parcel-mock-step-current {
+@keyframes parcel-workflow-step-current {
     from {
         box-shadow: 0 0 0 0 rgba(246, 176, 0, 0);
         transform: scale(0.99);
@@ -136,7 +118,7 @@
     }
 }
 
-@keyframes parcel-mock-check-in {
+@keyframes parcel-workflow-check-in {
     from {
         opacity: 0;
         transform: scale(0.65);
@@ -148,22 +130,23 @@
     }
 }
 
-.parcel-mock-stage-enter {
-    animation: parcel-mock-stage-enter 240ms cubic-bezier(0.2, 0.7, 0.2, 1)
+.parcel-workflow-stage-enter {
+    animation: parcel-workflow-stage-enter 240ms cubic-bezier(0.2, 0.7, 0.2, 1)
         both;
 }
 
-.parcel-mock-step-current {
-    animation: parcel-mock-step-current 320ms cubic-bezier(0.2, 0.7, 0.2, 1)
+.parcel-workflow-step-current {
+    animation: parcel-workflow-step-current 320ms cubic-bezier(0.2, 0.7, 0.2, 1)
         both;
 }
 
-.parcel-mock-check-in {
-    animation: parcel-mock-check-in 180ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+.parcel-workflow-check-in {
+    animation: parcel-workflow-check-in 180ms cubic-bezier(0.2, 0.7, 0.2, 1)
+        both;
 }
 
-.parcel-mock-stage-enter button,
-.parcel-mock-stage-enter a {
+.parcel-workflow-stage-enter button,
+.parcel-workflow-stage-enter a {
     transition:
         color 150ms ease,
         background-color 150ms ease,
@@ -172,25 +155,15 @@
         transform 150ms ease;
 }
 
-.qr-matrix {
-    display: grid;
-    grid-template-columns: repeat(9, 1fr);
-    gap: 2px;
-}
-
-.qr-cell {
-    aspect-ratio: 1 / 1;
-}
-
 @media (prefers-reduced-motion: reduce) {
-    .parcel-mock-stage-enter,
-    .parcel-mock-step-current,
-    .parcel-mock-check-in {
+    .parcel-workflow-stage-enter,
+    .parcel-workflow-step-current,
+    .parcel-workflow-check-in {
         animation: none;
     }
 
-    .parcel-mock-stage-enter button,
-    .parcel-mock-stage-enter a {
+    .parcel-workflow-stage-enter button,
+    .parcel-workflow-stage-enter a {
         transition: none;
     }
 }
@@ -11278,24 +11251,42 @@
     }
 }
 
-/* Carte de suivi Colis — info-bulles discrètes, sans dépendance thème. */
+/* Carte de suivi Colis */
 .leaflet-container img.leaflet-tile {
     opacity: 1 !important;
 }
 
 .kora-parcel-tracking-tooltip,
-.kora-parcel-tracking-popup {
+.kora-parcel-tracking-popup .leaflet-popup-content-wrapper {
     padding: 8px 10px;
-    border: 1px solid rgba(0, 29, 78, 0.12);
+    border: 1px solid var(--border);
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.98);
+    background: var(--popover);
     box-shadow: 0 12px 30px -16px rgba(0, 29, 78, 0.55);
-    color: #0f172a;
+    color: var(--popover-foreground);
 }
 
-.kora-parcel-tracking-tooltip::before,
-.kora-parcel-tracking-popup::before {
-    border-top-color: rgba(0, 29, 78, 0.12);
+.kora-parcel-tracking-tooltip.leaflet-tooltip-top::before {
+    border-top-color: var(--popover);
+}
+
+.kora-parcel-tracking-popup .leaflet-popup-tip {
+    background: var(--popover);
+}
+
+.dark .parcel-route-map .leaflet-tile-pane {
+    filter: brightness(0.57) contrast(1.12) saturate(0.75);
+}
+
+.dark .parcel-route-map .leaflet-bar a,
+.dark .parcel-route-map .leaflet-control-attribution {
+    background: var(--popover);
+    color: var(--popover-foreground);
+}
+
+.dark .parcel-route-map .leaflet-control-attribution a {
+    color: var(--popover-foreground);
+    text-decoration: underline;
 }
 
 .kora-parcel-tracking-tooltip .leaflet-tooltip-content,

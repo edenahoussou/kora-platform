@@ -5,8 +5,10 @@ namespace App\Modules\Parcels\Services;
 use App\Modules\Notifications\Services\OpsNotifier;
 use App\Modules\Notifications\Services\Sms\ConexteoSmsClient;
 use App\Modules\Notifications\Services\WhatsApp\WhatsAppMessageDispatcher;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelOutbox;
+use App\Modules\Payments\Models\Payment;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -18,10 +20,43 @@ class ParcelNotifications
 
     private const RETRY_DELAY_MINUTES = 15;
 
+    public function registrationPaid(Parcel $parcel, Payment $payment): void
+    {
+        [$departure, $arrival, $tracking] = $this->shipmentDetails($parcel);
+        $amount = number_format($payment->amount, 0, ',', ' ');
+        $currency = $payment->currency === 'XOF' ? 'FCFA' : $payment->currency;
+
+        $this->enqueue($parcel, 'registered', 'registered', $parcel->sender_phone,
+            "Bonjour {$parcel->sender_name}, votre colis KORA Express de référence {$parcel->reference} a bien été enregistré et vous avez réglé {$amount} {$currency}. Vous l’avez déposé à {$departure} et votre destinataire pourra le retirer à {$arrival} dès qu’il sera disponible. Vous pouvez suivre son acheminement ici : {$tracking}");
+    }
+
+    public function notifyRecipient(Parcel $parcel): ParcelOutbox
+    {
+        [$departure, $arrival, $tracking] = $this->shipmentDetails($parcel);
+
+        return $this->enqueue($parcel, 'recipient_dispatch_notice', 'recipient_dispatch_notice', $parcel->recipient_phone,
+            "Bonjour {$parcel->recipient_name}, un colis KORA Express de référence {$parcel->reference} a été déposé pour vous à {$departure}. Vous pourrez le retirer à {$arrival} dès qu’il sera disponible. Vous pouvez suivre son acheminement ici : {$tracking}");
+    }
+
+    /** @return array{string, string, string} */
+    private function shipmentDetails(Parcel $parcel): array
+    {
+        $parcel->loadMissing(['depositHub.stop', 'destinationHub.stop']);
+        $places = [];
+        foreach ([$parcel->depositHub, $parcel->destinationHub] as $hub) {
+            $city = $hub?->stop?->city;
+            $point = $hub?->displayName();
+            $places[] = $city && $point && $city !== $point
+                ? "{$city} ({$point})"
+                : ($point ?: ($city ?: 'l’agence KORA'));
+        }
+
+        return [$places[0], $places[1], route('api.v1.parcels.tracking', ['reference' => $parcel->reference])];
+    }
+
     public function milestone(Parcel $parcel, string $kind): void
     {
         [$phone, $message] = match ($kind) {
-            'registered' => [$parcel->sender_phone, "Votre colis {$parcel->reference} est enregistré."],
             'ready' => [$parcel->sender_phone, "Votre colis {$parcel->reference} est prêt à expédier."],
             'in_transit' => [$parcel->recipient_phone, "Votre colis {$parcel->reference} est en transit."],
             'arrived' => [$parcel->recipient_phone, "Votre colis {$parcel->reference} est arrivé. Attendez le code de retrait."],
@@ -33,11 +68,11 @@ class ParcelNotifications
         $this->enqueue($parcel, $kind, $kind, $phone, $message);
     }
 
-    public function enqueue(Parcel $parcel, string $key, string $kind, string $phone, string $message, ?CarbonInterface $dueAt = null): void
+    public function enqueue(Parcel $parcel, string $key, string $kind, string $phone, string $message, ?CarbonInterface $dueAt = null): ParcelOutbox
     {
         // La clé unique porte le cycle de vie complet : un rejeu ne crée jamais
         // une seconde ligne d'outbox ni un second envoi.
-        ParcelOutbox::query()->createOrFirst(['key' => $parcel->uuid.':'.$key], [
+        return ParcelOutbox::query()->createOrFirst(['key' => $parcel->uuid.':'.$key], [
             'parcel_id' => $parcel->id,
             'kind' => $kind,
             'payload' => ['phone' => $phone, 'message' => $message],
@@ -104,8 +139,8 @@ class ParcelNotifications
     private function statusChanged(ParcelOutbox $message): bool
     {
         $expectedStatus = match ($message->kind) {
-            'reminder', 'withdrawal_code' => 'available',
-            'return_code' => 'returned',
+            'reminder', 'withdrawal_code' => ParcelStatus::Available,
+            'return_code' => ParcelStatus::Returned,
             default => null,
         };
 

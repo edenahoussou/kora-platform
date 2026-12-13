@@ -163,6 +163,35 @@ it('does not expose personal data or handoff secrets', function (): void {
         ->not->toContain('Carton suivi');
 });
 
+it('includes phones only in the private detail for authorized operators', function (): void {
+    $fixture = opsTrackingFixture();
+    $detail = '/parcels/data/'.$fixture['parcel']->uuid;
+
+    $this->actingAs($fixture['agent'], 'web')
+        ->getJson($detail)
+        ->assertOk()
+        ->assertJsonPath('contacts.sender_phone', '+2290191000100')
+        ->assertJsonPath('contacts.recipient_phone', '+2290191000101');
+
+    $this->getJson('/parcels/data')
+        ->assertOk()
+        ->assertDontSee('+2290191000100')
+        ->assertDontSee('+2290191000101');
+
+    $destinationAgent = User::factory()->create(['agency_id' => $fixture['destinationAgency']->id])->assignRole('agency_agent');
+    $this->actingAs($destinationAgent, 'web')->getJson($detail)
+        ->assertOk()
+        ->assertJsonPath('contacts.recipient_phone', '+2290191000101');
+
+    $viewer = User::factory()->create()->assignRole('general_management');
+    $this->actingAs($viewer, 'web')->getJson($detail)
+        ->assertOk()
+        ->assertJsonPath('contacts', null);
+
+    $otherAgent = User::factory()->create(['agency_id' => Agency::factory()->create()->id])->assignRole('agency_agent');
+    $this->actingAs($otherAgent, 'web')->getJson($detail)->assertNotFound();
+});
+
 it('computes progress from named stops even without coordinates', function (): void {
     $fixture = opsTrackingFixture();
     $fixture['originStop']->update(['latitude' => null, 'longitude' => null]);
