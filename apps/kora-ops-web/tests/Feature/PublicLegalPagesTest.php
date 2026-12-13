@@ -15,6 +15,15 @@ it('serves the privacy policy publicly without authentication', function (): voi
             ->has('company'));
 });
 
+it('serves a dedicated KORA OPS privacy policy to visitors', function (): void {
+    $this->get('/ops/privacy-policy')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('public/ops-privacy-policy')
+            ->where('supportEmail', config('legal.support_email'))
+            ->has('company.name'));
+});
+
 it('serves the account deletion instructions publicly without authentication', function (): void {
     $this->get(route('account-deletion'))
         ->assertOk()
