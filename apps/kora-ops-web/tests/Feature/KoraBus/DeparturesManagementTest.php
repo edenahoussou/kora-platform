@@ -297,6 +297,11 @@ it('updates a scheduled departure and blocks modification after departure', func
 });
 
 it('allows valid status transitions and blocks invalid ones', function (): void {
+    // Fige l'horloge après l'heure programmée (07:30) : déclarer un départ
+    // « parti » très en avance exige une confirmation explicite, ce qui
+    // rendait ce test dépendant de l'heure d'exécution de la CI.
+    Carbon::setTestNow(Carbon::now(RevenuePeriod::TIMEZONE)->setTime(12, 0));
+
     [$agency, $line, $bus] = departuresReferences();
 
     $departure = Departure::query()->create([
