@@ -61,9 +61,10 @@ function parcelScenario(): array
         'service_type' => 'parcel', 'scope' => 'BJ', 'tax_code' => 'COLIS-BJ', 'tax_rate' => 18,
         'starts_on' => now()->subDay()->toDateString(), 'status' => 'active',
     ]);
+    $mainDepartureAt = now()->addHours(3);
     $departure = Departure::query()->create([
         'line_id' => $line->id, 'bus_id' => Bus::query()->create(['registration_number' => 'COLIS-'.Str::random(8), 'brand' => 'KORA', 'model' => 'Coach', 'seat_count' => 50, 'status' => 'active'])->id, 'conductor_id' => $conductor->id,
-        'departure_date' => now()->toDateString(), 'departure_time' => '12:00', 'estimated_arrival_at' => now()->setTime(12, 0)->addHours(6), 'status' => DepartureStatus::Boarding,
+        'departure_date' => $mainDepartureAt->toDateString(), 'departure_time' => $mainDepartureAt->format('H:i'), 'estimated_arrival_at' => $mainDepartureAt->copy()->addHours(6), 'status' => DepartureStatus::Boarding,
     ]);
     Departure::query()->create([
         'line_id' => $line->id, 'bus_id' => Bus::query()->create(['registration_number' => 'INTAKE-'.Str::random(8), 'brand' => 'KORA', 'model' => 'Coach', 'seat_count' => 50, 'status' => 'active'])->id, 'conductor_id' => $conductor->id,
@@ -236,9 +237,10 @@ it('releases unloaded cargo on departure cancellation and opens a single overdue
         ->and($parcel->events()->where('kind', 'return_pending')->count())->toBe(1);
     $this->actingAs($receiver, 'web')->postJson($web.'/release', ['code' => '000000'])->assertConflict();
 
+    $reverseAt = now()->addHours(4);
     $reverse = Departure::query()->create([
         'line_id' => $departure->line_id, 'bus_id' => $departure->bus_id, 'conductor_id' => $conductor->id,
-        'departure_date' => now()->toDateString(), 'departure_time' => '14:00', 'estimated_arrival_at' => now()->setTime(14, 0)->addHours(6), 'status' => DepartureStatus::Boarding,
+        'departure_date' => $reverseAt->toDateString(), 'departure_time' => $reverseAt->format('H:i'), 'estimated_arrival_at' => $reverseAt->copy()->addHours(6), 'status' => DepartureStatus::Boarding,
         'stop_times' => [
             ['stop_uuid' => $destinationStop->uuid, 'departure_minutes' => 0],
             ['stop_uuid' => $originStop->uuid, 'arrival_minutes' => 360],
