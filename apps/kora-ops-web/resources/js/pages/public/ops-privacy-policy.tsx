@@ -127,20 +127,14 @@ export default function OpsPrivacyPolicy({ supportEmail, company }: Props) {
                             label="Application concernée"
                             value="KORA OPS (com.koraexpress.opsmobile)"
                         />
-                        <LegalRow
-                            label="Version"
-                            value="0.3 · Projet pour validation"
-                        />
+                        <LegalRow label="Version" value="1.0" />
                         <LegalRow label="Première rédaction" value={date} />
                         <LegalRow label="Dernière mise à jour" value={date} />
                         <LegalRow
-                            label="Rédaction du projet"
+                            label="Rédaction"
                             value="Dot, pour l’équipe projet KORA OPS"
                         />
-                        <LegalRow
-                            label="Entrée en vigueur"
-                            value="À fixer lors de la publication"
-                        />
+                        <LegalRow label="Entrée en vigueur" value={date} />
                     </dl>
                 </header>
 
