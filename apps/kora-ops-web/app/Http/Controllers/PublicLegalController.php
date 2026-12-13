@@ -26,6 +26,11 @@ class PublicLegalController extends Controller
         return Inertia::render('public/privacy-policy', $this->pageProps());
     }
 
+    public function opsPrivacyPolicy(): Response
+    {
+        return Inertia::render('public/ops-privacy-policy', $this->pageProps());
+    }
+
     public function accountDeletion(): Response
     {
         return Inertia::render('public/account-deletion', $this->pageProps());
