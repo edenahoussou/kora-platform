@@ -3,8 +3,10 @@
 namespace App\Modules\Parcels\Http\Requests;
 
 use App\Modules\Parcels\Data\ParcelTariffRuleKind;
+use App\Modules\Parcels\Data\ParcelTariffVersionStatus;
 use App\Modules\Parcels\Http\Requests\Concerns\HasParcelTariffValidationMessages;
 use App\Modules\Parcels\Models\ParcelGoodsCategoryRecord;
+use App\Modules\Parcels\Models\ParcelOutOfGaugeItem;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -26,12 +28,13 @@ class ParcelTariffPolicyRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'version_uuid' => ['required', 'uuid', Rule::exists('parcel_tariff_versions', 'uuid')->where('status', 'draft')],
+            'version_uuid' => ['required', 'uuid', Rule::exists('parcel_tariff_versions', 'uuid')->where('status', ParcelTariffVersionStatus::Draft)],
             'high_value_threshold_fcfa' => ['required', 'integer', 'min:0', 'max:1000000000'],
             'return_amount_fcfa' => ['nullable', 'integer', 'between:1,1000000000'],
-            'rules' => ['present', 'array', 'max:200'],
+            'rules' => ['present', 'array', 'max:500'],
             'rules.*.kind' => ['required', 'string', Rule::in(ParcelTariffRuleKind::values())],
             'rules.*.scope' => ['nullable', 'string', 'max:32'],
+            'rules.*.item_code' => ['nullable', 'string', 'max:32'],
             'rules.*.from_grams' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'rules.*.to_grams' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'rules.*.from_value_fcfa' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
@@ -96,6 +99,25 @@ class ParcelTariffPolicyRequest extends FormRequest
                         $validator->errors()->add("rules.{$index}.scope", 'Cette zone ou cette catégorie est déjà utilisée dans la grille.');
                     } elseif ($scope !== null) {
                         $scopes[$kind][] = $scope;
+                    }
+                }
+
+                if ($kind === ParcelTariffRuleKind::OutOfGauge->value) {
+                    $itemCode = $rule['item_code'] ?? null;
+                    $zone = $rule['scope'] ?? null;
+                    if (! is_string($itemCode) || $itemCode === '') {
+                        $validator->errors()->add("rules.{$index}.item_code", 'Sélectionnez l’article hors gabarit concerné.');
+                    } elseif (! ParcelOutOfGaugeItem::query()->where('code', $itemCode)->where('active', true)->exists()) {
+                        $validator->errors()->add("rules.{$index}.item_code", 'Cet article hors gabarit n’est plus disponible.');
+                    }
+                    if (! in_array($zone, ['national', 'A', 'B', 'C'], true)) {
+                        $validator->errors()->add("rules.{$index}.scope", 'Sélectionnez la zone de prix de cet article.');
+                    }
+                    $pair = $itemCode.'|'.$zone;
+                    if (is_string($itemCode) && is_string($zone) && in_array($pair, $scopes[$kind] ?? [], true)) {
+                        $validator->errors()->add("rules.{$index}.scope", 'Ce couple article et zone est déjà utilisé dans la grille.');
+                    } elseif (is_string($itemCode) && is_string($zone)) {
+                        $scopes[$kind][] = $pair;
                     }
                 }
                 if ($kind === ParcelTariffRuleKind::ZoneMultiplier->value

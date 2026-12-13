@@ -10,6 +10,7 @@ import {
     History,
     Info,
     Loader2,
+    Package,
     PencilLine,
     Percent,
     Plus,
@@ -42,6 +43,7 @@ type RuleKind =
 
 type TariffRule = {
     scope: string | null;
+    item_code?: string | null;
     from_grams: number | null;
     to_grams: number | null;
     from_value_fcfa: number | null;
@@ -55,6 +57,15 @@ type TariffRule = {
 };
 
 type Category = { uuid: string; code: string; label: string; active: boolean };
+type CatalogueItem = {
+    code: string;
+    label: string;
+    family: string;
+    handling_label: string | null;
+    requires_registration_number: boolean;
+    requires_fuel_drained: boolean;
+    active: boolean;
+};
 type Version = {
     uuid: string;
     version_number: number;
@@ -70,7 +81,11 @@ type Policy = {
     rules: Record<RuleKind, TariffRule[]>;
     ready: boolean;
     pending: string[];
-    catalogue: { zones: string[]; categories: Category[] };
+    catalogue: {
+        zones: string[];
+        categories: Category[];
+        out_of_gauge_items: CatalogueItem[];
+    };
 };
 type Draft = {
     threshold: number;
@@ -86,6 +101,12 @@ type Result = {
         customs_provision: number;
     };
     total?: number;
+    out_of_gauge_items?: {
+        code: string;
+        quantity: number;
+        unit_price_fcfa: number;
+        total_fcfa: number;
+    }[];
     rates?: {
         zone_multiplier: number;
         value_reference_basis_points: number;
@@ -113,9 +134,17 @@ const EMPTY_RULES: Record<RuleKind, TariffRule[]> = {
 const TABS = [
     { id: 'weight_tier', label: 'Poids', icon: Scale },
     { id: 'zone_multiplier', label: 'Zones', icon: Globe2 },
+    { id: 'out_of_gauge', label: 'Catalogue hors gabarit', icon: Package },
     { id: 'value_surcharge', label: 'Valeur', icon: Percent },
     { id: 'customs_provision', label: 'Douane', icon: FileText },
 ] as const;
+
+const CATALOGUE_ZONES = [
+    { code: 'national', label: 'National' },
+    { code: 'A', label: 'Zone A' },
+    { code: 'B', label: 'Zone B' },
+    { code: 'C', label: 'Zone C' },
+];
 
 const ZONE_META: Record<string, { label: string; pairs: string }> = {
     A: { label: 'Zone A : Proximité', pairs: 'Bénin ↔ Togo, Togo ↔ Ghana' },
@@ -353,6 +382,7 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
     );
     const [historyOpen, setHistoryOpen] = useState(false);
     const [deleteDraftOpen, setDeleteDraftOpen] = useState(false);
+    const [creatingDraft, setCreatingDraft] = useState(false);
     const [deletingDraft, setDeletingDraft] = useState(false);
     const [deleteDraftError, setDeleteDraftError] = useState<string | null>(
         null,
@@ -368,9 +398,15 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
         label: '',
         rate: '',
     });
+    const [catalogueSaving, setCatalogueSaving] = useState(false);
+    const [itemToArchive, setItemToArchive] = useState<CatalogueItem | null>(
+        null,
+    );
     const [categorySaving, setCategorySaving] = useState(false);
     const [effectiveAt, setEffectiveAt] = useState('');
     const [simulation, setSimulation] = useState({
+        outOfGauge: false,
+        items: [] as { code: string; quantity: number }[],
         weight: '10',
         zone: 'C',
         declaredValue: '200000',
@@ -462,6 +498,7 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
         [draft, policy],
     );
     const categories = policy?.catalogue.categories ?? [];
+    const catalogueItems = policy?.catalogue.out_of_gauge_items ?? [];
 
     const updateRule = (
         kind: RuleKind,
@@ -571,16 +608,20 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
         }
     };
 
-    const createDraft = async () => {
-        if (policy === null) {
+    const createDraft = async (blank: boolean) => {
+        if (policy === null || creatingDraft || isDirty) {
             return;
         }
+
+        setCreatingDraft(true);
 
         try {
             const body = await send<{ data: { values: Policy } }>(
                 '/parcels/data/tariff-policy/versions',
                 'POST',
-                { source_uuid: policy.selected_version.uuid },
+                blank
+                    ? { blank: true }
+                    : { source_uuid: policy.selected_version.uuid },
             );
             setPolicy(body.data.values);
             setDraft(toDraft(body.data.values));
@@ -592,6 +633,8 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
                     ? createError.message
                     : 'Le brouillon n’a pas été créé.',
             );
+        } finally {
+            setCreatingDraft(false);
         }
     };
 
@@ -656,6 +699,138 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
             );
         } finally {
             setPublishing(false);
+        }
+    };
+
+    const setCataloguePrice = (code: string, zone: string, amount: string) => {
+        if (draft === null) {
+            return;
+        }
+
+        const index = draft.rules.out_of_gauge.findIndex(
+            (rule) => rule.item_code === code && rule.scope === zone,
+        );
+
+        const price = amount === '' ? null : Number(amount);
+
+        if (
+            price !== null &&
+            (!Number.isInteger(price) || price < 0 || price > 1_000_000_000)
+        ) {
+            toast.error(
+                'Saisissez un montant entier de 0 à 1 000 000 000 FCFA.',
+            );
+
+            return;
+        }
+
+        if (price === null) {
+            if (index >= 0) {
+                removeRule('out_of_gauge', index);
+            }
+
+            return;
+        }
+
+        if (index >= 0) {
+            updateRule('out_of_gauge', index, { amount_fcfa: price });
+
+            return;
+        }
+
+        setDraft({
+            ...draft,
+            rules: {
+                ...draft.rules,
+                out_of_gauge: [
+                    ...draft.rules.out_of_gauge,
+                    {
+                        ...emptyRule('out_of_gauge', zone),
+                        item_code: code,
+                        amount_fcfa: price,
+                    },
+                ],
+            },
+        });
+    };
+
+    const addCatalogueItem = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+
+        if (policy === null || editingDisabled || catalogueSaving) {
+            return;
+        }
+
+        const form = event.currentTarget;
+        const fields = new FormData(form);
+        setCatalogueSaving(true);
+
+        try {
+            const body = await send<{ data: { values: Policy } }>(
+                '/parcels/data/tariff-policy/out-of-gauge-items',
+                'POST',
+                {
+                    version_uuid: policy.selected_version.uuid,
+                    code: fields.get('code'),
+                    label: fields.get('label'),
+                    family: fields.get('family'),
+                    handling_label: fields.get('handling_label'),
+                    requires_registration_number: fields.has('registration'),
+                    requires_fuel_drained: fields.has('fuel'),
+                    prices: {},
+                },
+            );
+            setPolicy(body.data.values);
+            form.reset();
+            toast.success('Article ajouté au catalogue.');
+        } catch (error) {
+            toast.error(
+                error instanceof Error
+                    ? error.message
+                    : 'L’article n’a pas été ajouté.',
+            );
+        } finally {
+            setCatalogueSaving(false);
+        }
+    };
+
+    const archiveCatalogueItem = async (item: CatalogueItem) => {
+        if (policy === null || editingDisabled || catalogueSaving) {
+            return;
+        }
+
+        setCatalogueSaving(true);
+
+        try {
+            const body = await send<{ data: { values: Policy } }>(
+                `/parcels/data/tariff-policy/out-of-gauge-items/${encodeURIComponent(item.code)}/archive`,
+                'POST',
+                { version_uuid: policy.selected_version.uuid },
+            );
+            setPolicy(body.data.values);
+            setDraft((current) =>
+                current === null
+                    ? null
+                    : {
+                          ...current,
+                          rules: {
+                              ...current.rules,
+                              out_of_gauge: current.rules.out_of_gauge.filter(
+                                  (rule) => rule.item_code !== item.code,
+                              ),
+                          },
+                      },
+            );
+            setItemToArchive(null);
+            toast.success('Article retiré du catalogue actif.');
+        } catch (error) {
+            toast.error(
+                error instanceof Error
+                    ? error.message
+                    : 'L’article n’a pas été retiré.',
+            );
+        } finally {
+            setCatalogueSaving(false);
         }
     };
 
@@ -765,42 +940,56 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
     const weightGrams = Math.round(Number(simulation.weight) * 1000) || 0;
     const declaredValueNumber = Number(simulation.declaredValue) || 0;
 
+    const simulationInput = useMemo(
+        () => ({
+            weight_grams: simulation.outOfGauge ? null : weightGrams,
+            is_out_of_gauge: simulation.outOfGauge,
+            out_of_gauge_items: simulation.outOfGauge ? simulation.items : [],
+            zone: simulation.zone,
+            declared_value: declaredValueNumber,
+            goods_category: simulation.category || null,
+            surcharge_basis_points:
+                simulation.rate === ''
+                    ? null
+                    : basisPoints(Number(simulation.rate)),
+        }),
+        [simulation, weightGrams, declaredValueNumber],
+    );
+
     useEffect(() => {
         if (policy === null || draft === null) {
             return;
         }
 
+        let current = true;
         const timeout = window.setTimeout(() => {
             void send<{ data: Result }>(
                 '/parcels/data/tariff-policy/simulate',
                 'POST',
                 {
                     version_uuid: policy.selected_version.uuid,
-                    weight_grams: weightGrams,
-                    zone: simulation.zone,
-                    declared_value: declaredValueNumber,
-                    goods_category: simulation.category || null,
-                    surcharge_basis_points:
-                        simulation.rate === ''
-                            ? null
-                            : basisPoints(Number(simulation.rate)),
+                    ...simulationInput,
                     high_value_threshold_fcfa: draft.threshold,
                     rules: rulesPayload,
                 },
             )
-                .then((body) => setResult(body.data))
-                .catch(() => setResult(null));
+                .then((body) => {
+                    if (current) {
+                        setResult(body.data);
+                    }
+                })
+                .catch(() => {
+                    if (current) {
+                        setResult(null);
+                    }
+                });
         }, 250);
 
-        return () => window.clearTimeout(timeout);
-    }, [
-        draft,
-        policy,
-        rulesPayload,
-        simulation,
-        weightGrams,
-        declaredValueNumber,
-    ]);
+        return () => {
+            current = false;
+            window.clearTimeout(timeout);
+        };
+    }, [draft, policy, rulesPayload, simulationInput]);
 
     const activeVersionUuid =
         policy?.versions
@@ -858,28 +1047,33 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
             return;
         }
 
+        let current = true;
         const timeout = window.setTimeout(() => {
             void send<{ data: Result }>(
                 '/parcels/data/tariff-policy/simulate',
                 'POST',
                 {
                     version_uuid: comparisonUuid,
-                    weight_grams: weightGrams,
-                    zone: simulation.zone,
-                    declared_value: declaredValueNumber,
-                    goods_category: simulation.category || null,
-                    surcharge_basis_points:
-                        simulation.rate === ''
-                            ? null
-                            : basisPoints(Number(simulation.rate)),
+                    ...simulationInput,
                 },
             )
-                .then((body) => setComparisonResult(body.data))
-                .catch(() => setComparisonResult(null));
+                .then((body) => {
+                    if (current) {
+                        setComparisonResult(body.data);
+                    }
+                })
+                .catch(() => {
+                    if (current) {
+                        setComparisonResult(null);
+                    }
+                });
         }, 250);
 
-        return () => window.clearTimeout(timeout);
-    }, [comparisonUuid, policy, simulation, weightGrams, declaredValueNumber]);
+        return () => {
+            current = false;
+            window.clearTimeout(timeout);
+        };
+    }, [comparisonUuid, policy, simulationInput]);
 
     if (loading) {
         return (
@@ -906,12 +1100,14 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
     const sortedVersions = sortVersionsForDisplay(policy.versions);
     const historyVersions = sortedVersions;
 
-    const matchedWeightTier = draft.rules.weight_tier.find(
-        (rule) =>
-            rule.from_grams !== null &&
-            rule.from_grams <= weightGrams &&
-            (rule.to_grams === null || rule.to_grams >= weightGrams),
-    );
+    const matchedWeightTier = simulation.outOfGauge
+        ? undefined
+        : draft.rules.weight_tier.find(
+              (rule) =>
+                  rule.from_grams !== null &&
+                  rule.from_grams <= weightGrams &&
+                  (rule.to_grams === null || rule.to_grams >= weightGrams),
+          );
     const matchedValueTier =
         declaredValueNumber > 0
             ? draft.rules.value_surcharge.find(
@@ -977,11 +1173,25 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
         { id: 'reference', label: 'Exemple de référence' },
         { id: 'high-value', label: 'Forte valeur' },
         { id: 'missing', label: 'Données manquantes' },
+        ...(catalogueItems.some((item) => item.code === 'VELO') &&
+        catalogueItems.some((item) => item.code === 'SIEGE')
+            ? [
+                  { id: 'oversize-a', label: 'Lot hors gabarit · Zone A' },
+                  {
+                      id: 'oversize-national',
+                      label: 'Lot hors gabarit · National',
+                  },
+              ]
+            : []),
     ];
 
     const applyScenario = (id: string) => {
+        setResult(null);
+        setComparisonResult(null);
         setActiveScenario(id);
         const base = {
+            outOfGauge: false,
+            items: [],
             weight: '10',
             zone: 'C',
             declaredValue: '200000',
@@ -989,7 +1199,22 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
             rate: '',
         };
 
-        if (id === 'high-value') {
+        if (id === 'oversize-a' || id === 'oversize-national') {
+            setSimulation({
+                ...base,
+                outOfGauge: true,
+                items: [
+                    { code: 'VELO', quantity: 1 },
+                    { code: 'SIEGE', quantity: 2 },
+                ],
+                zone: id === 'oversize-a' ? 'A' : 'national',
+                declaredValue: '100000',
+                category:
+                    categories.find(
+                        (category) => category.code === 'personal_goods',
+                    )?.code ?? '',
+            });
+        } else if (id === 'high-value') {
             setSimulation({
                 ...base,
                 declaredValue: String(draft.threshold + 250000),
@@ -1007,6 +1232,8 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
     };
 
     const setSim = (patch: Partial<typeof simulation>) => {
+        setResult(null);
+        setComparisonResult(null);
         setSimulation((current) => ({ ...current, ...patch }));
         setActiveScenario('');
     };
@@ -1118,15 +1345,47 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
                         <History className="size-3.5" /> Historique
                     </ParcelButton>
                     {canManage ? (
-                        <ParcelButton
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => void createDraft()}
-                            title="Créer un brouillon à partir de cette version"
-                        >
-                            <CopyPlus className="size-3.5" /> Dupliquer en
-                            brouillon
-                        </ParcelButton>
+                        <>
+                            <ParcelButton
+                                variant={isDraft ? 'ghost' : 'primary'}
+                                size="sm"
+                                disabled={
+                                    creatingDraft ||
+                                    saving ||
+                                    publishing ||
+                                    deletingDraft ||
+                                    isDirty
+                                }
+                                onClick={() => void createDraft(true)}
+                                title={
+                                    isDirty
+                                        ? 'Enregistrez les modifications avant de changer de version'
+                                        : 'Créer une grille vierge'
+                                }
+                            >
+                                <Plus className="size-3.5" /> Nouveau brouillon
+                            </ParcelButton>
+                            <ParcelButton
+                                variant="ghost"
+                                size="sm"
+                                disabled={
+                                    creatingDraft ||
+                                    saving ||
+                                    publishing ||
+                                    deletingDraft ||
+                                    isDirty
+                                }
+                                onClick={() => void createDraft(false)}
+                                title={
+                                    isDirty
+                                        ? 'Enregistrez les modifications avant de changer de version'
+                                        : 'Créer un brouillon à partir de cette version'
+                                }
+                            >
+                                <CopyPlus className="size-3.5" /> Dupliquer en
+                                brouillon
+                            </ParcelButton>
+                        </>
                     ) : null}
                     {canManage && isDraft ? (
                         <>
@@ -1622,8 +1881,8 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
                             <div className="pt-section-head">
                                 <div>
                                     <h3>
-                                        Zones selon les pays de départ et d’arrivée
-                                        transfrontaliers
+                                        Zones selon les pays de départ et
+                                        d’arrivée transfrontaliers
                                     </h3>
                                     <p>
                                         Le poids détermine d’abord le tarif de
@@ -1810,6 +2069,421 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
                                     </tbody>
                                 </table>
                             </div>
+                        </div>
+                    ) : null}
+
+                    {activeTab === 'out_of_gauge' ? (
+                        <div
+                            className="pt-editor-body"
+                            role="tabpanel"
+                            aria-label="Catalogue hors gabarit"
+                        >
+                            <div className="pt-section-head">
+                                <div>
+                                    <h3>
+                                        Transport et manutention par article
+                                    </h3>
+                                    <p>
+                                        Renseignez le prix TTC par pièce selon
+                                        le trajet. Les cellules du tableau sont
+                                        modifiables dans un brouillon.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="pt-callout pt-callout-blue">
+                                <Info className="pt-callout-icon size-4" />
+                                <div>
+                                    <strong>Prix à la pièce.</strong> Le guichet
+                                    multiplie le tarif de la zone par la
+                                    quantité. Une cellule vide indique qu’un
+                                    devis dédié est requis pour cet article sur
+                                    ce trajet.
+                                </div>
+                            </div>
+
+                            {catalogueItems.length > 0 &&
+                            draft.rules.out_of_gauge.every(
+                                (rule) => rule.amount_fcfa === null,
+                            ) ? (
+                                <div className="pt-callout pt-callout-amber">
+                                    <AlertTriangle className="pt-callout-icon size-4" />
+                                    <div>
+                                        <strong>
+                                            Aucun tarif renseigné dans cette
+                                            version.
+                                        </strong>{' '}
+                                        Enregistrez puis publiez le brouillon
+                                        pour rendre les tarifs disponibles au
+                                        guichet.
+                                    </div>
+                                </div>
+                            ) : null}
+
+                            <div className="pt-table-wrap">
+                                <table className="pt-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Article</th>
+                                            {CATALOGUE_ZONES.map((zone) => (
+                                                <th key={zone.code} scope="col">
+                                                    {zone.label}
+                                                </th>
+                                            ))}
+                                            <th scope="col">Statut</th>
+                                            <th
+                                                scope="col"
+                                                className="text-right"
+                                            >
+                                                Action
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {catalogueItems.length === 0 ? (
+                                            <tr>
+                                                <td
+                                                    colSpan={7}
+                                                    className="text-center text-muted-foreground"
+                                                >
+                                                    Aucun article dans le
+                                                    catalogue.
+                                                </td>
+                                            </tr>
+                                        ) : null}
+                                        {catalogueItems.map((item) => {
+                                            const rules =
+                                                draft.rules.out_of_gauge.filter(
+                                                    (rule) =>
+                                                        rule.item_code ===
+                                                        item.code,
+                                                );
+                                            const priced = rules.some(
+                                                (rule) =>
+                                                    rule.amount_fcfa !== null,
+                                            );
+
+                                            return (
+                                                <tr
+                                                    key={item.code}
+                                                    className={cn(
+                                                        item.active &&
+                                                            !priced &&
+                                                            'is-row-uncalibrated',
+                                                    )}
+                                                >
+                                                    <td className="min-w-36">
+                                                        <strong className="text-brand-ink block">
+                                                            {item.label}
+                                                        </strong>
+                                                        <span className="font-mono text-[10px] text-muted-foreground">
+                                                            {item.code}
+                                                        </span>
+                                                        <span className="ml-2 text-[11px] text-muted-foreground">
+                                                            {item.family}
+                                                        </span>
+                                                        {item.handling_label ? (
+                                                            <p className="mt-1 text-[11px] text-muted-foreground">
+                                                                {
+                                                                    item.handling_label
+                                                                }
+                                                            </p>
+                                                        ) : null}
+                                                        {item.requires_registration_number ||
+                                                        item.requires_fuel_drained ? (
+                                                            <p className="mt-1 text-[11px] text-muted-foreground">
+                                                                {[
+                                                                    item.requires_registration_number &&
+                                                                        'Carte grise',
+                                                                    item.requires_fuel_drained &&
+                                                                        'Vidange du réservoir',
+                                                                ]
+                                                                    .filter(
+                                                                        Boolean,
+                                                                    )
+                                                                    .join(
+                                                                        ' · ',
+                                                                    )}
+                                                            </p>
+                                                        ) : null}
+                                                    </td>
+                                                    {CATALOGUE_ZONES.map(
+                                                        (zone) => {
+                                                            const price =
+                                                                rules.find(
+                                                                    (rule) =>
+                                                                        rule.scope ===
+                                                                        zone.code,
+                                                                )
+                                                                    ?.amount_fcfa ??
+                                                                null;
+
+                                                            return (
+                                                                <td
+                                                                    key={
+                                                                        zone.code
+                                                                    }
+                                                                >
+                                                                    {editingDisabled ? (
+                                                                        <span className="font-mono font-bold whitespace-nowrap">
+                                                                            {price ===
+                                                                            null
+                                                                                ? '—'
+                                                                                : formatMoney(
+                                                                                      price,
+                                                                                  )}
+                                                                        </span>
+                                                                    ) : (
+                                                                        <CellInput
+                                                                            aria-label={`Prix TTC ${item.label}, ${zone.label} (FCFA)`}
+                                                                            disabled={
+                                                                                !item.active
+                                                                            }
+                                                                            min="0"
+                                                                            max="1000000000"
+                                                                            step="1"
+                                                                            width={
+                                                                                81
+                                                                            }
+                                                                            placeholder="—"
+                                                                            value={
+                                                                                price ===
+                                                                                null
+                                                                                    ? ''
+                                                                                    : String(
+                                                                                          price,
+                                                                                      )
+                                                                            }
+                                                                            onCommit={(
+                                                                                value,
+                                                                            ) =>
+                                                                                setCataloguePrice(
+                                                                                    item.code,
+                                                                                    zone.code,
+                                                                                    value,
+                                                                                )
+                                                                            }
+                                                                        />
+                                                                    )}
+                                                                </td>
+                                                            );
+                                                        },
+                                                    )}
+                                                    <td>
+                                                        {!item.active ? (
+                                                            <span className="pt-badge pt-badge-muted">
+                                                                Archivé
+                                                            </span>
+                                                        ) : priced ? (
+                                                            <span className="pt-badge pt-badge-emerald">
+                                                                Tarif renseigné
+                                                            </span>
+                                                        ) : (
+                                                            <span className="pt-badge pt-badge-amber">
+                                                                Devis dédié
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="text-right">
+                                                        <ParcelButton
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            aria-label={`Retirer ${item.label}`}
+                                                            disabled={
+                                                                editingDisabled ||
+                                                                !item.active ||
+                                                                catalogueSaving
+                                                            }
+                                                            onClick={() =>
+                                                                setItemToArchive(
+                                                                    item,
+                                                                )
+                                                            }
+                                                        >
+                                                            <Archive className="size-3.5" />{' '}
+                                                            Retirer
+                                                        </ParcelButton>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {!editingDisabled ? (
+                                <form
+                                    onSubmit={(event) =>
+                                        void addCatalogueItem(event)
+                                    }
+                                    className="pt-inline-form"
+                                >
+                                    <p className="text-brand-ink flex items-center gap-2 text-[13px] font-bold">
+                                        <Plus className="size-4" /> Ajouter un
+                                        article
+                                    </p>
+                                    <div className="pt-inline-form-grid">
+                                        <div className="pt-field">
+                                            <label htmlFor="pt-item-code">
+                                                <Package className="mr-1 inline size-3.5" />
+                                                Code{' '}
+                                                <span className="text-destructive">
+                                                    *
+                                                </span>
+                                            </label>
+                                            <input
+                                                id="pt-item-code"
+                                                name="code"
+                                                className="pt-control font-mono"
+                                                placeholder="Ex. PIANO"
+                                                required
+                                                maxLength={32}
+                                                pattern="[A-Za-z][A-Za-z0-9\-]*"
+                                                disabled={catalogueSaving}
+                                            />
+                                        </div>
+                                        <div className="pt-field">
+                                            <label htmlFor="pt-item-label">
+                                                <PencilLine className="mr-1 inline size-3.5" />
+                                                Désignation{' '}
+                                                <span className="text-destructive">
+                                                    *
+                                                </span>
+                                            </label>
+                                            <input
+                                                id="pt-item-label"
+                                                name="label"
+                                                className="pt-control"
+                                                placeholder="Ex. Piano droit"
+                                                required
+                                                minLength={2}
+                                                maxLength={120}
+                                                disabled={catalogueSaving}
+                                            />
+                                        </div>
+                                        <div className="pt-field">
+                                            <label htmlFor="pt-item-family">
+                                                <Package className="mr-1 inline size-3.5" />
+                                                Famille
+                                            </label>
+                                            <input
+                                                id="pt-item-family"
+                                                name="family"
+                                                className="pt-control"
+                                                placeholder="Ex. Mobilier"
+                                                maxLength={40}
+                                                disabled={catalogueSaving}
+                                            />
+                                        </div>
+                                        <ParcelButton
+                                            type="submit"
+                                            variant="primary"
+                                            size="sm"
+                                            disabled={catalogueSaving}
+                                        >
+                                            {catalogueSaving ? (
+                                                <Loader2 className="size-3.5 animate-spin" />
+                                            ) : (
+                                                <Plus className="size-3.5" />
+                                            )}{' '}
+                                            Ajouter
+                                        </ParcelButton>
+                                    </div>
+                                    <details>
+                                        <summary className="w-fit cursor-pointer text-xs font-semibold text-muted-foreground">
+                                            Conditions de prise en charge
+                                        </summary>
+                                        <div className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-2">
+                                            <div className="pt-field min-w-48 flex-1">
+                                                <label htmlFor="pt-item-handling">
+                                                    <Info className="mr-1 inline size-3.5" />
+                                                    Consigne de manutention
+                                                </label>
+                                                <input
+                                                    id="pt-item-handling"
+                                                    name="handling_label"
+                                                    className="pt-control"
+                                                    maxLength={160}
+                                                    disabled={catalogueSaving}
+                                                />
+                                            </div>
+                                            <label className="flex items-center gap-1.5 py-2 text-xs font-medium">
+                                                <FileText className="size-3.5" />
+                                                <input
+                                                    name="registration"
+                                                    type="checkbox"
+                                                    disabled={catalogueSaving}
+                                                />
+                                                Carte grise requise
+                                            </label>
+                                            <label className="flex items-center gap-1.5 py-2 text-xs font-medium">
+                                                <ShieldAlert className="size-3.5" />
+                                                <input
+                                                    name="fuel"
+                                                    type="checkbox"
+                                                    disabled={catalogueSaving}
+                                                />
+                                                Vidange requise
+                                            </label>
+                                        </div>
+                                    </details>
+                                </form>
+                            ) : null}
+
+                            <Dialog
+                                open={itemToArchive !== null}
+                                onOpenChange={(open) => {
+                                    if (!open && !catalogueSaving) {
+                                        setItemToArchive(null);
+                                    }
+                                }}
+                            >
+                                <DialogContent>
+                                    <DialogHeader>
+                                        <DialogTitle>
+                                            Retirer l’article du catalogue ?
+                                        </DialogTitle>
+                                        <DialogDescription>
+                                            « {itemToArchive?.label} » sera
+                                            retiré des nouvelles ventes. Les
+                                            tarifs des versions publiées restent
+                                            dans l’historique.
+                                        </DialogDescription>
+                                    </DialogHeader>
+                                    <DialogFooter>
+                                        <ParcelButton
+                                            variant="ghost"
+                                            disabled={catalogueSaving}
+                                            onClick={() =>
+                                                setItemToArchive(null)
+                                            }
+                                        >
+                                            Annuler
+                                        </ParcelButton>
+                                        <ParcelButton
+                                            variant="danger"
+                                            disabled={
+                                                catalogueSaving ||
+                                                itemToArchive === null
+                                            }
+                                            onClick={() => {
+                                                if (itemToArchive !== null) {
+                                                    void archiveCatalogueItem(
+                                                        itemToArchive,
+                                                    );
+                                                }
+                                            }}
+                                        >
+                                            {catalogueSaving ? (
+                                                <Loader2 className="size-3.5 animate-spin" />
+                                            ) : (
+                                                <Archive className="size-3.5" />
+                                            )}{' '}
+                                            Retirer
+                                        </ParcelButton>
+                                    </DialogFooter>
+                                </DialogContent>
+                            </Dialog>
                         </div>
                     ) : null}
 
@@ -2584,31 +3258,62 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
 
                             <div className="pt-sim-form">
                                 <SimField
-                                    label="Poids mesuré"
-                                    hint="(kg)"
-                                    htmlFor="sim-weight"
+                                    full
+                                    label="Mode de tarification"
+                                    htmlFor="sim-format"
                                 >
-                                    <input
-                                        id="sim-weight"
-                                        type="number"
-                                        step="0.1"
-                                        min="0"
-                                        placeholder="Ex. 10"
-                                        className={cn(
-                                            'pt-control font-mono',
-                                            (simulation.weight === '' ||
-                                                Number(simulation.weight) <=
-                                                    0) &&
-                                                'is-invalid',
-                                        )}
-                                        value={simulation.weight}
+                                    <select
+                                        id="sim-format"
+                                        className="pt-control"
+                                        value={
+                                            simulation.outOfGauge
+                                                ? 'out-of-gauge'
+                                                : 'standard'
+                                        }
                                         onChange={(event) =>
                                             setSim({
-                                                weight: event.target.value,
+                                                outOfGauge:
+                                                    event.target.value ===
+                                                    'out-of-gauge',
                                             })
                                         }
-                                    />
+                                    >
+                                        <option value="standard">
+                                            Standard · Au poids
+                                        </option>
+                                        <option value="out-of-gauge">
+                                            Hors gabarit · À la pièce
+                                        </option>
+                                    </select>
                                 </SimField>
+                                {!simulation.outOfGauge ? (
+                                    <SimField
+                                        label="Poids mesuré"
+                                        hint="(kg)"
+                                        htmlFor="sim-weight"
+                                    >
+                                        <input
+                                            id="sim-weight"
+                                            type="number"
+                                            step="0.1"
+                                            min="0"
+                                            placeholder="Ex. 10"
+                                            className={cn(
+                                                'pt-control font-mono',
+                                                (simulation.weight === '' ||
+                                                    Number(simulation.weight) <=
+                                                        0) &&
+                                                    'is-invalid',
+                                            )}
+                                            value={simulation.weight}
+                                            onChange={(event) =>
+                                                setSim({
+                                                    weight: event.target.value,
+                                                })
+                                            }
+                                        />
+                                    </SimField>
+                                ) : null}
                                 <SimField
                                     label="Bande de distance"
                                     hint="Corridor"
@@ -2638,6 +3343,142 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
                                         </option>
                                     </select>
                                 </SimField>
+                                {simulation.outOfGauge ? (
+                                    <SimField
+                                        full
+                                        label="Articles du lot"
+                                        htmlFor="sim-add-item"
+                                    >
+                                        <div className="grid gap-2">
+                                            {simulation.items.map(
+                                                (item, index) => {
+                                                    const label =
+                                                        catalogueItems.find(
+                                                            (entry) =>
+                                                                entry.code ===
+                                                                item.code,
+                                                        )?.label ?? item.code;
+
+                                                    return (
+                                                        <div
+                                                            key={item.code}
+                                                            className="flex items-center gap-2"
+                                                        >
+                                                            <span className="flex-1 text-xs font-semibold">
+                                                                {label}
+                                                            </span>
+                                                            <CellInput
+                                                                aria-label={`Quantité pour ${label}`}
+                                                                min="1"
+                                                                max="99"
+                                                                step="1"
+                                                                width={64}
+                                                                value={String(
+                                                                    item.quantity,
+                                                                )}
+                                                                onCommit={(
+                                                                    raw,
+                                                                ) => {
+                                                                    const quantity =
+                                                                        Number(
+                                                                            raw,
+                                                                        );
+
+                                                                    if (
+                                                                        Number.isInteger(
+                                                                            quantity,
+                                                                        ) &&
+                                                                        quantity >=
+                                                                            1 &&
+                                                                        quantity <=
+                                                                            99
+                                                                    ) {
+                                                                        setSim({
+                                                                            items: simulation.items.map(
+                                                                                (
+                                                                                    entry,
+                                                                                    cursor,
+                                                                                ) =>
+                                                                                    cursor ===
+                                                                                    index
+                                                                                        ? {
+                                                                                              ...entry,
+                                                                                              quantity,
+                                                                                          }
+                                                                                        : entry,
+                                                                            ),
+                                                                        });
+                                                                    }
+                                                                }}
+                                                            />
+                                                            <ParcelButton
+                                                                size="sm"
+                                                                aria-label={`Retirer ${label} de la simulation`}
+                                                                onClick={() =>
+                                                                    setSim({
+                                                                        items: simulation.items.filter(
+                                                                            (
+                                                                                entry,
+                                                                            ) =>
+                                                                                entry.code !==
+                                                                                item.code,
+                                                                        ),
+                                                                    })
+                                                                }
+                                                            >
+                                                                <X className="size-3.5" />
+                                                            </ParcelButton>
+                                                        </div>
+                                                    );
+                                                },
+                                            )}
+                                            <select
+                                                id="sim-add-item"
+                                                className="pt-control"
+                                                value=""
+                                                disabled={
+                                                    simulation.items.length >=
+                                                        20 ||
+                                                    catalogueItems.length === 0
+                                                }
+                                                onChange={(event) =>
+                                                    setSim({
+                                                        items: [
+                                                            ...simulation.items,
+                                                            {
+                                                                code: event
+                                                                    .target
+                                                                    .value,
+                                                                quantity: 1,
+                                                            },
+                                                        ],
+                                                    })
+                                                }
+                                            >
+                                                <option value="" disabled>
+                                                    Ajouter un article…
+                                                </option>
+                                                {catalogueItems
+                                                    .filter(
+                                                        (item) =>
+                                                            !simulation.items.some(
+                                                                (entry) =>
+                                                                    entry.code ===
+                                                                    item.code,
+                                                            ),
+                                                    )
+                                                    .map((item) => (
+                                                        <option
+                                                            key={item.code}
+                                                            value={item.code}
+                                                        >
+                                                            {item.label}
+                                                        </option>
+                                                    ))}
+                                            </select>
+                                        </div>
+                                    </SimField>
+                                ) : null}
                                 <SimField
                                     full
                                     label="Catégorie de marchandise"
@@ -2775,22 +3616,65 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
                                     <div className="pt-breakdown-lines">
                                         <div className="pt-breakdown-line">
                                             <div>
-                                                <strong>
-                                                    1. Transport (
-                                                    {simulation.weight || '0'}{' '}
-                                                    kg)
-                                                </strong>
-                                                <small>
-                                                    Base nationale{' '}
-                                                    {formatFcfa(
-                                                        matchedWeightTier?.amount_fcfa,
-                                                    )}{' '}
-                                                    ·{' '}
-                                                    {formatMultiplier(
-                                                        result.rates
-                                                            ?.zone_multiplier,
-                                                    )}
-                                                </small>
+                                                {simulation.outOfGauge ? (
+                                                    <>
+                                                        <strong>
+                                                            1. Transport et
+                                                            manutention à la
+                                                            pièce
+                                                        </strong>
+                                                        {result.out_of_gauge_items?.map(
+                                                            (item) => (
+                                                                <small
+                                                                    key={
+                                                                        item.code
+                                                                    }
+                                                                >
+                                                                    {catalogueItems.find(
+                                                                        (
+                                                                            entry,
+                                                                        ) =>
+                                                                            entry.code ===
+                                                                            item.code,
+                                                                    )?.label ??
+                                                                        item.code}
+                                                                    {' · '}
+                                                                    {
+                                                                        item.quantity
+                                                                    }{' '}
+                                                                    ×{' '}
+                                                                    {formatFcfa(
+                                                                        item.unit_price_fcfa,
+                                                                    )}
+                                                                    {' = '}
+                                                                    {formatFcfa(
+                                                                        item.total_fcfa,
+                                                                    )}
+                                                                </small>
+                                                            ),
+                                                        )}
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <strong>
+                                                            1. Transport (
+                                                            {simulation.weight ||
+                                                                '0'}{' '}
+                                                            kg)
+                                                        </strong>
+                                                        <small>
+                                                            Base nationale{' '}
+                                                            {formatFcfa(
+                                                                matchedWeightTier?.amount_fcfa,
+                                                            )}{' '}
+                                                            ·{' '}
+                                                            {formatMultiplier(
+                                                                result.rates
+                                                                    ?.zone_multiplier,
+                                                            )}
+                                                        </small>
+                                                    </>
+                                                )}
                                             </div>
                                             <span className="pt-breakdown-amount">
                                                 {formatFcfa(

@@ -143,7 +143,7 @@ test('a cross-border parcel towards Côte d’Ivoire is tagged with zone C', fun
         ->assertJsonPath('data.goods_category', 'electronics_valuables');
 });
 
-test('an out-of-gauge parcel is held out of the standard tariff and requires a dedicated quote', function (): void {
+test('an out-of-gauge parcel uses the versioned catalogue instead of the standard weight tariff', function (): void {
     $fixture = tariffFixture('CI');
     Sanctum::actingAs($fixture['sender']);
     $this->postJson('/api/v1/parcels', tariffPayload([
@@ -152,13 +152,17 @@ test('an out-of-gauge parcel is held out of the standard tariff and requires a d
         'declared_value' => 120000,
         'goods_category' => 'personal_goods',
         'is_out_of_gauge' => true,
-        'out_of_gauge_item' => 'Vélo',
-    ]))->assertConflict()->assertJsonPath('message', 'Un colis hors gabarit nécessite un devis dédié.');
+        'out_of_gauge_items' => [
+            ['code' => 'MOTO-P', 'quantity' => 1, 'registration_number' => 'CI-456-BJ', 'fuel_drained' => true],
+        ],
+    ]))->assertCreated()
+        ->assertJsonPath('data.out_of_gauge.is_out_of_gauge', true)
+        ->assertJsonPath('data.out_of_gauge.items.0.code', 'MOTO-P');
 
-    expect(Parcel::query()->count())->toBe(0);
+    expect(Parcel::query()->count())->toBe(1);
 });
 
-test('an out-of-gauge parcel must name the item', function (): void {
+test('an out-of-gauge parcel must select at least one catalogue item', function (): void {
     $fixture = tariffFixture('BJ');
     Sanctum::actingAs($fixture['sender']);
 
@@ -166,7 +170,8 @@ test('an out-of-gauge parcel must name the item', function (): void {
         'deposit_hub_uuid' => $fixture['origin']->uuid,
         'destination_hub_uuid' => $fixture['destination']->uuid,
         'is_out_of_gauge' => true,
-    ]))->assertUnprocessable()->assertJsonValidationErrors(['out_of_gauge_item']);
+        'out_of_gauge_items' => null,
+    ]))->assertUnprocessable()->assertJsonValidationErrors(['out_of_gauge_items']);
 });
 
 test('a negative declared value is refused with a French message', function (): void {

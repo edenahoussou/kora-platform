@@ -20,6 +20,8 @@ Un seul moteur serveur calcule le prix pour la simulation, le devis et la confir
 
 Pour un colis standard, le calcul distingue le transport selon le poids mesuré, la majoration de valeur et, à l’international, la provision douane. Le coefficient de zone s’applique au transport. La majoration et la provision prennent chacune pour assiette la valeur déclarée entière, selon leurs règles respectives.
 
+Les montants de la grille et les composantes calculées sont TTC, forfait retour compris. Le total à payer est leur somme. Pour les composantes relevant du même taux de TVA, le moteur calcule le HT en divisant le TTC par `1 + taux / 100` et l’arrondit au franc. La TVA incluse est la différence entre le TTC et le HT.
+
 Le système propose le taux de majoration de la tranche. L’agent peut le réduire jusqu’au plancher configuré, avec un motif enregistré. Une baisse sous ce plancher ou une hausse au-dessus du taux de référence exige un accord du Responsable d’Agence. Le plafond réseau de la tranche s’impose aussi au responsable. Au-delà du seuil de forte valeur, tout taux exige un accord. Le responsable peut approuver sa propre demande, avec mention de l’auto-validation dans l’historique. Une tranche sans majoration donne un taux de 0 %.
 
 L’accord porte sur le dossier, les données de calcul, le taux demandé et la version tarifaire. Un changement de ces éléments invalide l’accord. Le taux retenu ne modifie pas la valeur déclarée.

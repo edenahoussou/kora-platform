@@ -67,6 +67,7 @@ test('the administration screen exposes the policy, its catalogue and its pendin
         ->assertJsonPath('data.values.ready', false)
         ->assertJsonPath('data.permissions.canManage', true)
         ->assertJsonPath('data.values.catalogue.zones', ['national', 'A', 'B', 'C'])
+        ->assertJsonCount(16, 'data.values.catalogue.out_of_gauge_items')
         ->assertJsonStructure(['data' => ['values' => ['rules' => ['weight_tier', 'zone_multiplier', 'value_surcharge', 'customs_provision', 'out_of_gauge']]]]);
 });
 
@@ -160,4 +161,126 @@ test('an unknown rule kind is rejected', function (): void {
         ]))
         ->assertStatus(422)
         ->assertJsonValidationErrors('rules.0.kind');
+});
+
+test('the administration exposes the out-of-gauge catalogue and can add a priced item', function (): void {
+    $admin = tariffPolicyUser('system_admin');
+    $draft = app(ParcelTariffVersionManager::class)->describe()['selected_version'];
+
+    $response = $this->actingAs($admin, 'web')
+        ->postJson('/parcels/data/tariff-policy/out-of-gauge-items', [
+            'version_uuid' => $draft['uuid'],
+            'code' => 'PIANO',
+            'label' => 'Piano droit',
+            'family' => 'mobilier',
+            'handling_label' => 'Position debout, ne pas basculer',
+            'prices' => ['national' => 12000, 'A' => 18000, 'B' => 25000, 'C' => 40000],
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.item.code', 'PIANO');
+
+    expect($response->json('data.values.catalogue.out_of_gauge_items'))->toBeArray();
+    expect(ParcelTariffRule::query()
+        ->where('kind', 'out_of_gauge')
+        ->where('item_code', 'PIANO')
+        ->where('scope', 'C')
+        ->value('amount_fcfa'))->toBe(40000);
+});
+
+test('a catalogue article can be registered before its prices are set', function (): void {
+    $this->actingAs(tariffPolicyUser('system_admin'), 'web')
+        ->postJson('/parcels/data/tariff-policy/out-of-gauge-items', [
+            'version_uuid' => tariffPolicyPayload()['version_uuid'],
+            'code' => 'PIANO',
+            'label' => 'Piano droit',
+            'prices' => (object) [],
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.item.code', 'PIANO');
+
+    expect(ParcelTariffRule::query()->where('item_code', 'PIANO')->exists())->toBeFalse();
+});
+
+test('archiving an out-of-gauge item removes it from the editable draft only', function (): void {
+    $admin = tariffPolicyUser('system_admin');
+    $draft = app(ParcelTariffVersionManager::class)->describe()['selected_version'];
+    $manager = app(ParcelTariffVersionManager::class);
+    $manager->saveDraft(tariffPolicyPayload([
+        'version_uuid' => $draft['uuid'],
+        'rules' => [
+            ['kind' => 'out_of_gauge', 'item_code' => 'VELO', 'scope' => 'national', 'amount_fcfa' => 2500],
+        ],
+    ]), $admin);
+
+    $this->actingAs($admin, 'web')
+        ->postJson('/parcels/data/tariff-policy/out-of-gauge-items/VELO/archive', [
+            'version_uuid' => $draft['uuid'],
+        ])
+        ->assertSuccessful();
+
+    expect(ParcelTariffRule::query()->where('kind', 'out_of_gauge')->where('item_code', 'VELO')->count())->toBe(0);
+});
+
+test('the administration can create a blank draft or duplicate the selected published grid', function (): void {
+    $source = activeParcelTariffForTest();
+    $before = $source->rules()->count();
+    $admin = tariffPolicyUser('system_admin');
+
+    $blank = $this->actingAs($admin, 'web')
+        ->postJson('/parcels/data/tariff-policy/versions', ['blank' => true])
+        ->assertCreated()
+        ->assertJsonPath('data.values.selected_version.status', 'draft')
+        ->assertJsonCount(0, 'data.values.rules.weight_tier')
+        ->assertJsonCount(0, 'data.values.rules.out_of_gauge');
+
+    $copy = $this->postJson('/parcels/data/tariff-policy/versions', ['source_uuid' => $source->uuid])
+        ->assertCreated()
+        ->assertJsonPath('data.values.selected_version.status', 'draft')
+        ->assertJsonCount(48, 'data.values.rules.out_of_gauge');
+
+    $draft = ParcelTariffVersion::query()->where('uuid', $copy->json('data.values.selected_version.uuid'))->firstOrFail();
+    expect($draft->copied_from_version_id)->toBe($source->id)
+        ->and($draft->rules()->count())->toBe($before)
+        ->and($source->rules()->count())->toBe($before)
+        ->and($draft->version_number)->toBe($blank->json('data.values.selected_version.version_number') + 1);
+});
+
+test('the tariff simulator prices a catalogue lot by zone and signals missing national rates', function (): void {
+    $version = activeParcelTariffForTest();
+    $payload = [
+        'version_uuid' => $version->uuid,
+        'zone' => 'A',
+        'is_out_of_gauge' => true,
+        'declared_value' => 100000,
+        'goods_category' => 'personal_goods',
+        'out_of_gauge_items' => [['code' => 'VELO', 'quantity' => 1], ['code' => 'SIEGE', 'quantity' => 2]],
+    ];
+
+    $this->actingAs(tariffPolicyUser('system_admin'), 'web')
+        ->postJson('/parcels/data/tariff-policy/simulate', $payload)
+        ->assertOk()
+        ->assertJsonPath('data.components.transport', 11000)
+        ->assertJsonPath('data.out_of_gauge_items.1.unit_price_fcfa', 4000)
+        ->assertJsonPath('data.out_of_gauge_items.1.total_fcfa', 8000)
+        ->assertJsonPath('data.total', 38000)
+        ->assertJsonPath('data.charge_created', false);
+
+    $this->postJson('/parcels/data/tariff-policy/simulate', [...$payload, 'zone' => 'national'])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'incomplete')
+        ->assertJsonPath('data.missing.0', 'Tarif hors gabarit manquant pour VELO (national) : devis dédié requis.')
+        ->assertJsonMissingPath('data.total');
+
+    $this->postJson('/parcels/data/tariff-policy/simulate', [
+        ...$payload,
+        'zone' => 'national',
+        'declared_value' => 0,
+        'out_of_gauge_items' => [['code' => 'VELO', 'quantity' => 2]],
+        'rules' => [['kind' => 'out_of_gauge', 'scope' => 'national', 'item_code' => 'VELO', 'amount_fcfa' => 3100]],
+    ])->assertOk()->assertJsonPath('data.total', 6200);
+
+    $this->postJson('/parcels/data/tariff-policy/simulate', [
+        ...$payload,
+        'out_of_gauge_items' => [['code' => 'VELO', 'quantity' => 0]],
+    ])->assertUnprocessable()->assertJsonValidationErrors('out_of_gauge_items.0.quantity');
 });

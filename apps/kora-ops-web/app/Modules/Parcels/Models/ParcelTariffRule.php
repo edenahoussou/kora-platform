@@ -16,7 +16,7 @@ use App\Modules\Support\Models\KoraModel;
 class ParcelTariffRule extends KoraModel
 {
     protected $fillable = [
-        'tariff_version_id', 'kind', 'scope', 'from_grams', 'to_grams',
+        'tariff_version_id', 'kind', 'scope', 'item_code', 'from_grams', 'to_grams',
         'from_value_fcfa', 'to_value_fcfa', 'amount_fcfa', 'basis_points',
         'minimum_basis_points', 'maximum_basis_points', 'multiplier', 'active', 'notes',
     ];

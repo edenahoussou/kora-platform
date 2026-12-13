@@ -4,7 +4,9 @@ namespace App\Modules\Parcels\Services;
 
 use App\Models\User;
 use App\Modules\Parcels\Data\ParcelTariffRuleKind;
+use App\Modules\Parcels\Data\ParcelTariffVersionStatus;
 use App\Modules\Parcels\Models\ParcelGoodsCategoryRecord;
+use App\Modules\Parcels\Models\ParcelOutOfGaugeItem;
 use App\Modules\Parcels\Models\ParcelTariffRule;
 use App\Modules\Parcels\Models\ParcelTariffVersion;
 use Carbon\CarbonImmutable;
@@ -28,18 +30,23 @@ class ParcelTariffVersionManager
         }
 
         $selected = $selectedUuid === null
-            ? $activeVersion ?? $versions->first(fn (ParcelTariffVersion $version): bool => $version->status === 'draft') ?? $versions->first()
+            ? $activeVersion ?? $versions->first(fn (ParcelTariffVersion $version): bool => $version->status === ParcelTariffVersionStatus::Draft) ?? $versions->first()
             : $versions->firstWhere('uuid', $selectedUuid);
 
         abort_unless($selected instanceof ParcelTariffVersion, 404);
 
         $rules = $selected->rules()->where('active', true)->orderBy('kind')->orderBy('from_grams')->orderBy('from_value_fcfa')->orderBy('scope')->get();
         $activeCategoryCodes = ParcelGoodsCategoryRecord::query()->where('active', true)->pluck('code')->all();
-        if ($selected->status === 'draft') {
-            $rules = $rules->filter(fn (ParcelTariffRule $rule): bool => $rule->kind !== ParcelTariffRuleKind::CustomsProvision || in_array($rule->scope, $activeCategoryCodes, true));
+        $activeItemCodes = ParcelOutOfGaugeItem::query()->where('active', true)->pluck('code')->all();
+        if ($selected->status === ParcelTariffVersionStatus::Draft) {
+            $rules = $rules->filter(fn (ParcelTariffRule $rule): bool => ($rule->kind !== ParcelTariffRuleKind::CustomsProvision || in_array($rule->scope, $activeCategoryCodes, true))
+                && ($rule->kind !== ParcelTariffRuleKind::OutOfGauge || in_array($rule->item_code, $activeItemCodes, true)));
         }
-        $historicalCategoryCodes = $selected->status === 'published'
+        $historicalCategoryCodes = $selected->status === ParcelTariffVersionStatus::Published
             ? $rules->filter(fn (ParcelTariffRule $rule): bool => $rule->kind === ParcelTariffRuleKind::CustomsProvision)->pluck('scope')->all()
+            : [];
+        $historicalItemCodes = $selected->status === ParcelTariffVersionStatus::Published
+            ? $rules->filter(fn (ParcelTariffRule $rule): bool => $rule->kind === ParcelTariffRuleKind::OutOfGauge)->pluck('item_code')->unique()->values()->all()
             : [];
         $categories = ParcelGoodsCategoryRecord::query()
             ->where(function (Builder $query) use ($historicalCategoryCodes): void {
@@ -50,6 +57,16 @@ class ParcelTariffVersionManager
             })
             ->orderBy('label')
             ->get(['uuid', 'code', 'label', 'active']);
+        $outOfGaugeItems = ParcelOutOfGaugeItem::query()
+            ->where(function (Builder $query) use ($historicalItemCodes): void {
+                $query->where('active', true);
+                if ($historicalItemCodes !== []) {
+                    $query->orWhereIn('code', $historicalItemCodes);
+                }
+            })
+            ->orderBy('sort_order')
+            ->orderBy('label')
+            ->get();
         $grouped = collect(ParcelTariffRuleKind::values())
             ->mapWithKeys(fn (string $kind): array => [
                 $kind => $rules->filter(fn (ParcelTariffRule $rule): bool => $rule->kind->value === $kind)
@@ -70,21 +87,37 @@ class ParcelTariffVersionManager
                     'label' => $category->label,
                     'active' => $category->active,
                 ])->values()->all(),
+                'out_of_gauge_items' => $outOfGaugeItems->map(fn (ParcelOutOfGaugeItem $item): array => [
+                    'uuid' => $item->uuid,
+                    'code' => $item->code,
+                    'label' => $item->label,
+                    'family' => $item->family,
+                    'handling_label' => $item->handling_label,
+                    'requires_registration_number' => $item->requires_registration_number,
+                    'requires_fuel_drained' => $item->requires_fuel_drained,
+                    'active' => $item->active,
+                ])->values()->all(),
             ],
         ];
     }
 
-    public function createDraft(?string $sourceUuid, User $actor): ParcelTariffVersion
+    public function createDraft(?string $sourceUuid, User $actor, bool $blank = false): ParcelTariffVersion
     {
-        return DB::transaction(function () use ($sourceUuid, $actor): ParcelTariffVersion {
-            $source = $sourceUuid === null
-                ? ParcelTariffVersion::query()->where('status', 'published')->orderByDesc('effective_at')->orderByDesc('version_number')->first()
-                : ParcelTariffVersion::query()->where('uuid', $sourceUuid)->firstOrFail();
+        return DB::transaction(function () use ($sourceUuid, $actor, $blank): ParcelTariffVersion {
+            if (DB::getDriverName() === 'pgsql') {
+                DB::statement('LOCK TABLE parcel_tariff_versions IN EXCLUSIVE MODE');
+            }
 
-            $nextVersion = ((int) ParcelTariffVersion::query()->lockForUpdate()->max('version_number')) + 1;
+            $source = match (true) {
+                $blank => null,
+                $sourceUuid !== null => ParcelTariffVersion::query()->where('uuid', $sourceUuid)->firstOrFail(),
+                default => ParcelTariffVersion::query()->where('status', ParcelTariffVersionStatus::Published)->orderByDesc('effective_at')->orderByDesc('version_number')->first(),
+            };
+
+            $nextVersion = ((int) ParcelTariffVersion::query()->max('version_number')) + 1;
             $draft = ParcelTariffVersion::query()->create([
                 'version_number' => $nextVersion,
-                'status' => 'draft',
+                'status' => ParcelTariffVersionStatus::Draft,
                 'high_value_threshold_fcfa' => $source->high_value_threshold_fcfa ?? 300000,
                 'return_amount_fcfa' => $source?->return_amount_fcfa,
                 'created_by' => $actor->id,
@@ -94,7 +127,7 @@ class ParcelTariffVersionManager
             if ($source instanceof ParcelTariffVersion) {
                 foreach ($source->rules()->where('active', true)->get() as $rule) {
                     $values = $rule->only([
-                        'kind', 'scope', 'from_grams', 'to_grams', 'from_value_fcfa',
+                        'kind', 'scope', 'item_code', 'from_grams', 'to_grams', 'from_value_fcfa',
                         'to_value_fcfa', 'amount_fcfa', 'basis_points', 'minimum_basis_points',
                         'maximum_basis_points', 'multiplier', 'active', 'notes',
                     ]);
@@ -144,6 +177,7 @@ class ParcelTariffVersionManager
                 $version->rules()->create([
                     'kind' => $rule['kind'],
                     'scope' => $rule['scope'] ?? null,
+                    'item_code' => $rule['item_code'] ?? null,
                     'from_grams' => $rule['from_grams'] ?? null,
                     'to_grams' => $rule['to_grams'] ?? null,
                     'from_value_fcfa' => $rule['from_value_fcfa'] ?? null,
@@ -185,6 +219,55 @@ class ParcelTariffVersionManager
         });
     }
 
+    /** @param array{version_uuid:string, code:string, label:string, family:?string, handling_label:?string, requires_registration_number:bool, requires_fuel_drained:bool, prices:array<string, int|null>} $data */
+    public function addOutOfGaugeItem(array $data, User $actor): ParcelOutOfGaugeItem
+    {
+        return DB::transaction(function () use ($data, $actor): ParcelOutOfGaugeItem {
+            $version = ParcelTariffVersion::query()->where('uuid', $data['version_uuid'])->lockForUpdate()->firstOrFail();
+            $this->assertDraft($version);
+            $item = ParcelOutOfGaugeItem::query()->create([
+                'code' => $data['code'],
+                'label' => $data['label'],
+                'family' => $data['family'] ?: 'divers',
+                'handling_label' => $data['handling_label'],
+                'requires_registration_number' => $data['requires_registration_number'],
+                'requires_fuel_drained' => $data['requires_fuel_drained'],
+                'sort_order' => ((int) ParcelOutOfGaugeItem::query()->max('sort_order')) + 10,
+                'active' => true,
+                'created_by' => $actor->id,
+            ]);
+
+            foreach ($data['prices'] as $zone => $amount) {
+                if ($amount === null) {
+                    continue;
+                }
+
+                $version->rules()->create([
+                    'kind' => ParcelTariffRuleKind::OutOfGauge,
+                    'item_code' => $item->code,
+                    'scope' => $zone,
+                    'amount_fcfa' => $amount,
+                    'active' => true,
+                ]);
+            }
+
+            return $item;
+        });
+    }
+
+    public function archiveOutOfGaugeItem(string $code, string $versionUuid): void
+    {
+        DB::transaction(function () use ($code, $versionUuid): void {
+            $version = ParcelTariffVersion::query()->where('uuid', $versionUuid)->lockForUpdate()->firstOrFail();
+            $this->assertDraft($version);
+            $item = ParcelOutOfGaugeItem::query()->where('code', $code)->lockForUpdate()->firstOrFail();
+            $item->active = false;
+            $item->archived_at = now();
+            $item->save();
+            $version->rules()->where('kind', ParcelTariffRuleKind::OutOfGauge->value)->where('item_code', $code)->delete();
+        });
+    }
+
     public function archiveCategory(string $code, string $versionUuid): void
     {
         DB::transaction(function () use ($code, $versionUuid): void {
@@ -208,7 +291,7 @@ class ParcelTariffVersionManager
                 throw ValidationException::withMessages(['version_uuid' => 'Publication impossible : '.$pending[0]]);
             }
 
-            $version->status = 'published';
+            $version->status = ParcelTariffVersionStatus::Published;
             $version->effective_at = CarbonImmutable::instance($effectiveAt ?? now());
             $version->published_at = now();
             $version->published_by = $actor->id;
@@ -297,7 +380,7 @@ class ParcelTariffVersionManager
 
     public function assertDraft(ParcelTariffVersion $version): void
     {
-        abort_unless($version->status === 'draft', 409, 'Cette version est publiée et ne peut plus être modifiée.');
+        abort_unless($version->status === ParcelTariffVersionStatus::Draft, 409, 'Cette version est publiée et ne peut plus être modifiée.');
     }
 
     private function ensureDraft(): void
@@ -308,7 +391,7 @@ class ParcelTariffVersionManager
             }
             ParcelTariffVersion::query()->create([
                 'version_number' => 1,
-                'status' => 'draft',
+                'status' => ParcelTariffVersionStatus::Draft,
                 'high_value_threshold_fcfa' => 300000,
             ]);
         });
@@ -371,7 +454,7 @@ class ParcelTariffVersionManager
         return [
             'uuid' => $version->uuid,
             'version_number' => $version->version_number,
-            'status' => $version->status,
+            'status' => $version->status->value,
             'high_value_threshold_fcfa' => $version->high_value_threshold_fcfa,
             'return_amount_fcfa' => $version->return_amount_fcfa,
             'effective_at' => $version->effective_at?->toIso8601String(),
@@ -384,6 +467,7 @@ class ParcelTariffVersionManager
     {
         return [
             'scope' => $rule->scope,
+            'item_code' => $rule->item_code,
             'from_grams' => $rule->from_grams,
             'to_grams' => $rule->to_grams,
             'from_value_fcfa' => $rule->from_value_fcfa,

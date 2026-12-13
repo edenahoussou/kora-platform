@@ -3,7 +3,9 @@
 namespace Database\Seeders;
 
 use App\Modules\Parcels\Data\ParcelTariffRuleKind;
+use App\Modules\Parcels\Data\ParcelTariffVersionStatus;
 use App\Modules\Parcels\Models\ParcelGoodsCategoryRecord;
+use App\Modules\Parcels\Models\ParcelOutOfGaugeItem;
 use App\Modules\Parcels\Models\ParcelTariffVersion;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +54,26 @@ class ParcelTariffV2Seeder extends Seeder
         'C' => 1.30,
     ];
 
+    /** @var array<string, array{A:int, B:int, C:int}> */
+    private const OUT_OF_GAUGE_PRICES = [
+        'ENV' => ['A' => 1_500, 'B' => 3_000, 'C' => 5_000],
+        'VELO' => ['A' => 3_000, 'B' => 4_500, 'C' => 6_000],
+        'MOTO-P' => ['A' => 10_000, 'B' => 20_000, 'C' => 60_000],
+        'MOTO-G' => ['A' => 15_000, 'B' => 30_000, 'C' => 80_000],
+        'FRIGO-P' => ['A' => 15_000, 'B' => 20_000, 'C' => 30_000],
+        'FRIGO-G' => ['A' => 20_000, 'B' => 25_000, 'C' => 40_000],
+        'TV-MEUBLE' => ['A' => 6_000, 'B' => 15_000, 'C' => 30_000],
+        'SIEGE' => ['A' => 4_000, 'B' => 6_000, 'C' => 8_000],
+        'MATELAS-P' => ['A' => 5_000, 'B' => 10_000, 'C' => 20_000],
+        'MATELAS-G' => ['A' => 7_000, 'B' => 15_000, 'C' => 20_000],
+        'GROUPE' => ['A' => 10_000, 'B' => 15_000, 'C' => 20_000],
+        'COUTURE' => ['A' => 5_000, 'B' => 10_000, 'C' => 15_000],
+        'CEREALES-P' => ['A' => 5_000, 'B' => 7_500, 'C' => 10_000],
+        'CEREALES-G' => ['A' => 8_000, 'B' => 12_000, 'C' => 16_000],
+        'FRIPERIE-P' => ['A' => 6_000, 'B' => 9_000, 'C' => 12_000],
+        'FRIPERIE-G' => ['A' => 10_000, 'B' => 15_000, 'C' => 20_000],
+    ];
+
     public function run(): void
     {
         DB::transaction(function (): void {
@@ -75,7 +97,7 @@ class ParcelTariffV2Seeder extends Seeder
                 ['version_number' => self::VERSION_NUMBER],
                 [
                     'uuid' => (string) Str::uuid(),
-                    'status' => 'draft',
+                    'status' => ParcelTariffVersionStatus::Draft,
                     'high_value_threshold_fcfa' => self::HIGH_VALUE_THRESHOLD_FCFA,
                 ],
             );
@@ -106,6 +128,20 @@ class ParcelTariffV2Seeder extends Seeder
                     'scope' => $category['code'],
                     'basis_points' => $category['basis_points'],
                 ]);
+            }
+
+            foreach (self::OUT_OF_GAUGE_PRICES as $itemCode => $prices) {
+                if (! ParcelOutOfGaugeItem::query()->where('code', $itemCode)->where('active', true)->exists()) {
+                    continue;
+                }
+
+                foreach ($prices as $zone => $amount) {
+                    $this->createRule($version, ParcelTariffRuleKind::OutOfGauge, [
+                        'item_code' => $itemCode,
+                        'scope' => $zone,
+                        'amount_fcfa' => $amount,
+                    ]);
+                }
             }
 
             $this->command?->info('La grille tarifaire initiale est prête en brouillon. Complétez les champs encore indéfinis avant publication.');

@@ -12,7 +12,7 @@ class ParcelTariffCalculator
 {
     public function __construct(private readonly GeneralSettings $generalSettings) {}
 
-    /** @param array{weight_grams:int, zone:string, declared_value:int, goods_category:?string, surcharge_basis_points:?int, high_value_threshold_fcfa?:?int, rules?:?list<array<string, mixed>>} $input
+    /** @param array{weight_grams:int, zone:string, declared_value:int, goods_category:?string, surcharge_basis_points:?int, high_value_threshold_fcfa?:?int, is_out_of_gauge?:bool, out_of_gauge_items?:list<array<string, mixed>>, rules?:?list<array<string, mixed>>} $input
      * @return array<string, mixed>
      */
     public function simulate(ParcelTariffVersion $version, array $input): array
@@ -20,9 +20,10 @@ class ParcelTariffCalculator
         $rules = isset($input['rules'])
             ? collect($input['rules'])->filter(fn (array $rule): bool => $this->isUsableRule($rule))->values()
             : $version->rules()->where('active', true)->get()->map(fn (ParcelTariffRule $rule): array => $this->normalize($rule));
+        $outOfGauge = $input['is_out_of_gauge'] ?? false;
         $weight = $this->matching($rules, ParcelTariffRuleKind::WeightTier, 'from_grams', 'to_grams', $input['weight_grams']);
         $international = $input['zone'] !== 'national';
-        $zoneRule = $international
+        $zoneRule = $international && ! $outOfGauge
             ? $rules->first(fn (array $rule): bool => $rule['kind'] === ParcelTariffRuleKind::ZoneMultiplier->value && $rule['scope'] === $input['zone'])
             : null;
         $declaredValue = $input['declared_value'];
@@ -34,7 +35,30 @@ class ParcelTariffCalculator
             : null;
 
         $missing = [];
-        if ($weight === null) {
+        $pricedItems = [];
+        if ($outOfGauge) {
+            $items = $input['out_of_gauge_items'] ?? [];
+            if ($items === []) {
+                $missing[] = 'Sélectionnez au moins un article hors gabarit.';
+            }
+            foreach ($items as $item) {
+                $rule = $rules->first(fn (array $rule): bool => $rule['kind'] === ParcelTariffRuleKind::OutOfGauge->value
+                    && $rule['item_code'] === $item['code'] && $rule['scope'] === $input['zone']);
+                if ($rule === null) {
+                    $missing[] = "Tarif hors gabarit manquant pour {$item['code']} ({$input['zone']}) : devis dédié requis.";
+
+                    continue;
+                }
+                $unitPrice = (int) $rule['amount_fcfa'];
+                $quantity = (int) $item['quantity'];
+                $pricedItems[] = [
+                    'code' => $item['code'],
+                    'quantity' => $quantity,
+                    'unit_price_fcfa' => $unitPrice,
+                    'total_fcfa' => $unitPrice * $quantity,
+                ];
+            }
+        } elseif ($weight === null) {
             $maximumStandardWeight = $rules
                 ->filter(fn (array $rule): bool => $rule['kind'] === ParcelTariffRuleKind::WeightTier->value && ($rule['to_grams'] ?? null) !== null)
                 ->max('to_grams');
@@ -46,7 +70,7 @@ class ParcelTariffCalculator
                 $missing[] = 'Tarif de base manquant pour ce poids';
             }
         }
-        if ($international && $zoneRule === null) {
+        if ($international && ! $outOfGauge && $zoneRule === null) {
             $missing[] = "Coefficient de transport pour la zone {$input['zone']}";
         }
         if ($international && $declaredValue === 0) {
@@ -71,9 +95,10 @@ class ParcelTariffCalculator
             ];
         }
 
-        $base = (int) $weight['amount_fcfa'];
-        $multiplier = $international ? (float) $zoneRule['multiplier'] : 1.0;
-        $transport = $this->roundHalfUp($base * $multiplier);
+        $multiplier = $zoneRule === null ? 1.0 : (float) $zoneRule['multiplier'];
+        $transport = $outOfGauge
+            ? array_sum(array_column($pricedItems, 'total_fcfa'))
+            : $this->roundHalfUp((int) $weight['amount_fcfa'] * $multiplier);
         $referenceRate = $valueRule !== null ? (int) $valueRule['basis_points'] : 0;
         $appliedRate = $input['surcharge_basis_points'] ?? $referenceRate;
         $surcharge = $declaredValue > 0 ? $this->roundHalfUp($declaredValue * $appliedRate / 10000) : 0;
@@ -101,6 +126,7 @@ class ParcelTariffCalculator
             'weight_grams' => $input['weight_grams'],
             'zone' => $input['zone'],
             'currency' => $this->generalSettings->currency,
+            ...($outOfGauge ? ['pricing_mode' => 'out_of_gauge', 'out_of_gauge_items' => $pricedItems] : []),
             'components' => [
                 'transport' => $transport,
                 'value_surcharge' => $surcharge,
@@ -139,6 +165,7 @@ class ParcelTariffCalculator
         return [
             'kind' => $rule->kind->value,
             'scope' => $rule->scope,
+            'item_code' => $rule->item_code,
             'from_grams' => $rule->from_grams,
             'to_grams' => $rule->to_grams,
             'from_value_fcfa' => $rule->from_value_fcfa,
@@ -159,6 +186,7 @@ class ParcelTariffCalculator
             ParcelTariffRuleKind::ZoneMultiplier->value => isset($rule['scope'], $rule['multiplier']),
             ParcelTariffRuleKind::ValueSurcharge->value => isset($rule['from_value_fcfa'], $rule['basis_points']),
             ParcelTariffRuleKind::CustomsProvision->value => isset($rule['scope'], $rule['basis_points']),
+            ParcelTariffRuleKind::OutOfGauge->value => isset($rule['scope'], $rule['item_code'], $rule['amount_fcfa']),
             default => false,
         };
     }

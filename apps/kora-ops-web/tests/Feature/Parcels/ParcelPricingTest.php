@@ -6,6 +6,8 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
+use App\Modules\Parcels\Data\ParcelStatus;
+use App\Modules\Parcels\Data\ParcelTariffVersionStatus;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelCharge;
 use App\Modules\Parcels\Models\ParcelHub;
@@ -104,7 +106,7 @@ test('the grid gives the same price at a partner point and an agency', function 
 test('a scheduled version cannot replace the grid in force yet', function (): void {
     $fixture = pricingFixture();
     ParcelTariffVersion::query()->create([
-        'version_number' => 3, 'status' => 'published', 'effective_at' => now()->addDay(),
+        'version_number' => 3, 'status' => ParcelTariffVersionStatus::Published, 'effective_at' => now()->addDay(),
         'high_value_threshold_fcfa' => 300000,
     ]);
     expect(app(ParcelPricing::class)->calculate($fixture['origin'], $fixture['destination'], 5000)['tariff_version'])->toBe(2);
@@ -126,6 +128,7 @@ test('OPS and API expose the same public quote detail', function (): void {
         'deposit_hub_uuid' => $fixture['origin']->uuid,
         'destination_hub_uuid' => $fixture['destination']->uuid,
         'weight_grams' => 5001,
+        'declared_value' => 150000,
     ])->assertOk()->json('data');
 
     $ops = $this->actingAs($fixture['agent'], 'web')
@@ -133,11 +136,19 @@ test('OPS and API expose the same public quote detail', function (): void {
             'deposit_hub_uuid' => $fixture['origin']->uuid,
             'destination_hub_uuid' => $fixture['destination']->uuid,
             'weight_grams' => 5001,
+            'declared_value' => 150000,
+            'is_out_of_gauge' => false,
+            'out_of_gauge_items' => null,
         ])->assertOk()->json('data');
 
     expect($ops)->toBe($api)
-        ->and($api['total'])->toBe(3000)
+        ->and($api['total'])->toBe(6000)
+        ->and($api['net'])->toBe(5085)
+        ->and($api['tax'])->toBe(915)
         ->and($api['components']['transport'])->toBe(3000)
+        ->and($api['components']['value_surcharge'])->toBe(3000)
+        ->and($api['rates']['value_reference_basis_points'])->toBe(200)
+        ->and($api['rates']['value_applied_basis_points'])->toBe(200)
         ->and($api['estimated'])->toBeTrue();
 });
 
@@ -149,7 +160,7 @@ test('publishing a tariff creates a new version and leaves historical charges un
         'deposit_hub_id' => $fixture['origin']->id,
         'selling_agency_id' => $fixture['originAgency']->id,
         'idempotency_key' => (string) Str::uuid(),
-        'status' => 'weighed',
+        'status' => ParcelStatus::Weighed,
         'sender_name' => 'Pricing Sender',
         'sender_phone' => '+2290191000000',
         'recipient_name' => 'Pricing Recipient',
@@ -221,7 +232,10 @@ test('a role without the intake permission cannot request an OPS quote', functio
 test('a return only uses the forfait published on the effective grid', function (): void {
     $fixture = pricingFixture();
     $pricing = app(ParcelPricing::class);
-    expect($pricing->calculate($fixture['origin'], $fixture['destination'], 5000, return: true)['total'])->toBe(600);
+    $quote = $pricing->calculate($fixture['origin'], $fixture['destination'], 5000, return: true);
+    expect($quote['total'])->toBe(600)
+        ->and($quote['net'])->toBe(508)
+        ->and($quote['tax'])->toBe(92);
 
     $fixture['version']->update(['return_amount_fcfa' => null]);
     expect(fn () => $pricing->calculate($fixture['origin'], $fixture['destination'], 5000, return: true))
@@ -238,6 +252,7 @@ test('the international quote shows the customs provision but does not create a 
 
     expect($quote['total'])->toBe(109900)
         ->and($quote['components']['customs_provision'])->toBe(100000)
+        ->and($quote['net'])->toBeNull()
         ->and($quote['tax'])->toBeNull();
     expect(fn () => $pricing->calculate($fixture['origin'], $fixture['destination'], 10000, $input, actor: $fixture['agent']))
         ->toThrow(HttpException::class, 'La ventilation fiscale');
@@ -255,4 +270,54 @@ test('a high-value shipment requires a recorded agency manager decision on the a
 
     expect($quote['pricing_snapshot']['approval']['actor_id'])->toBe($manager->id)
         ->and($quote['tariff_version_id'])->toBe($fixture['version']->id);
+});
+
+test('the out-of-gauge catalogue prices a documented zone A mixed lot', function (): void {
+    $fixture = pricingFixture();
+    $fixture['destinationStop']->update(['country' => 'TG']);
+
+    $quote = app(ParcelPricing::class)->calculate($fixture['origin'], $fixture['destination'], 25000, [
+        'is_out_of_gauge' => true,
+        'declared_value' => 100000,
+        'goods_category' => 'personal_goods',
+        'out_of_gauge_items' => [
+            ['code' => 'VELO', 'quantity' => 1],
+            ['code' => 'SIEGE', 'quantity' => 2],
+        ],
+    ]);
+
+    expect($quote['total'])->toBe(38000)
+        ->and($quote['pricing_snapshot']['pricing_mode'])->toBe('out_of_gauge')
+        ->and($quote['pricing_snapshot']['components'])->toMatchArray([
+            'transport' => 11000,
+            'value_surcharge' => 2000,
+            'customs_provision' => 25000,
+        ])
+        ->and($quote['pricing_snapshot']['out_of_gauge_items'])->toHaveCount(2);
+});
+
+test('a motorcycle requires its registration number and fuel confirmation', function (): void {
+    $fixture = pricingFixture();
+    $fixture['destinationStop']->update(['country' => 'TG']);
+
+    expect(fn () => app(ParcelPricing::class)->calculate($fixture['origin'], $fixture['destination'], 90000, [
+        'is_out_of_gauge' => true,
+        'declared_value' => 100000,
+        'goods_category' => 'personal_goods',
+        'out_of_gauge_items' => [
+            ['code' => 'MOTO-P', 'quantity' => 1],
+        ],
+    ]))->toThrow(ValidationException::class);
+
+    $quote = app(ParcelPricing::class)->calculate($fixture['origin'], $fixture['destination'], 90000, [
+        'is_out_of_gauge' => true,
+        'declared_value' => 100000,
+        'goods_category' => 'personal_goods',
+        'out_of_gauge_items' => [
+            ['code' => 'MOTO-P', 'quantity' => 1, 'registration_number' => 'RB-1234-AA', 'fuel_drained' => true],
+        ],
+    ]);
+
+    expect($quote['pricing_snapshot']['components']['transport'])->toBe(10000)
+        ->and($quote['pricing_snapshot']['out_of_gauge_items'][0]['registration_number'])->toBe('RB-1234-AA');
 });

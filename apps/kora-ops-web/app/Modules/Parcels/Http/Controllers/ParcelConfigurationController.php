@@ -13,6 +13,7 @@ use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
 use App\Modules\Parcels\Http\Requests\ParcelConfigurationRequest;
 use App\Modules\Parcels\Http\Requests\ParcelGoodsCategoryRequest;
+use App\Modules\Parcels\Http\Requests\ParcelOutOfGaugeItemRequest;
 use App\Modules\Parcels\Http\Requests\ParcelSettingsRequest;
 use App\Modules\Parcels\Http\Requests\ParcelTariffPolicyRequest;
 use App\Modules\Parcels\Http\Requests\ParcelTariffSimulationRequest;
@@ -118,7 +119,7 @@ class ParcelConfigurationController extends Controller
                 : [],
             'stops' => Stop::query()
                 ->where('status', 'active')
-                ->whereHas('line', fn ($query) => $query->where('status', 'active'))
+                ->whereHas('line', fn ($query) => $query->where('status', LineStatus::Active))
                 ->when(! $canNetwork, fn ($query) => $query->whereIn('id', $visibleStopIds))
                 ->with('line')
                 ->orderBy('country')
@@ -231,7 +232,8 @@ class ParcelConfigurationController extends Controller
         $this->access->require($request->user(), 'parcels.configure');
         abort_unless($request->user()?->can('parcels.tariffs'), 403);
         $data = $request->validate([
-            'source_uuid' => ['nullable', 'uuid', 'exists:parcel_tariff_versions,uuid'],
+            'blank' => ['sometimes', 'boolean'],
+            'source_uuid' => ['exclude_if:blank,true', 'nullable', 'uuid', 'exists:parcel_tariff_versions,uuid'],
         ], [
             'source_uuid.uuid' => 'La version à copier est invalide. Actualisez la page et réessayez.',
             'source_uuid.exists' => 'La version à copier n’est plus disponible. Actualisez la page et réessayez.',
@@ -239,7 +241,7 @@ class ParcelConfigurationController extends Controller
             'source_uuid' => 'version à copier',
         ]);
         $actor = $request->user();
-        $draft = $versions->createDraft($data['source_uuid'] ?? null, $actor);
+        $draft = $versions->createDraft($data['source_uuid'] ?? null, $actor, $request->boolean('blank'));
 
         return response()->json(['data' => ['values' => $versions->describe($draft->uuid)]], 201);
     }
@@ -284,7 +286,9 @@ class ParcelConfigurationController extends Controller
         $version = ParcelTariffVersion::query()->where('uuid', $selectedUuid)->firstOrFail();
 
         return response()->json(['data' => $calculator->simulate($version, [
-            'weight_grams' => $data['weight_grams'],
+            'weight_grams' => (int) ($data['weight_grams'] ?? 0),
+            'is_out_of_gauge' => $request->boolean('is_out_of_gauge'),
+            'out_of_gauge_items' => $data['out_of_gauge_items'] ?? [],
             'zone' => $data['zone'],
             'declared_value' => $data['declared_value'],
             'goods_category' => $data['goods_category'] ?? null,
@@ -311,6 +315,51 @@ class ParcelConfigurationController extends Controller
                 'values' => $versions->describe($request->validated('version_uuid')),
             ],
         ], 201);
+    }
+
+    public function createOutOfGaugeItem(ParcelOutOfGaugeItemRequest $request, ParcelTariffVersionManager $versions): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $data = $request->validated();
+        $item = $versions->addOutOfGaugeItem([
+            'version_uuid' => $data['version_uuid'],
+            'code' => strtoupper($data['code']),
+            'label' => $data['label'],
+            'family' => $data['family'] ?? null,
+            'handling_label' => $data['handling_label'] ?? null,
+            'requires_registration_number' => filter_var($data['requires_registration_number'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'requires_fuel_drained' => filter_var($data['requires_fuel_drained'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'prices' => $data['prices'],
+        ], $actor);
+
+        return response()->json([
+            'data' => [
+                'item' => [
+                    'uuid' => $item->uuid,
+                    'code' => $item->code,
+                    'label' => $item->label,
+                    'family' => $item->family,
+                    'handling_label' => $item->handling_label,
+                    'requires_registration_number' => $item->requires_registration_number,
+                    'requires_fuel_drained' => $item->requires_fuel_drained,
+                    'active' => true,
+                ],
+                'values' => $versions->describe($data['version_uuid']),
+            ],
+        ], 201);
+    }
+
+    public function archiveOutOfGaugeItem(Request $request, string $code, ParcelTariffVersionManager $versions): JsonResponse
+    {
+        $this->access->require($request->user(), 'parcels.configure');
+        abort_unless($request->user()?->can('parcels.tariffs'), 403);
+        $data = $request->validate([
+            'version_uuid' => ['required', 'uuid', 'exists:parcel_tariff_versions,uuid'],
+        ]);
+        $versions->archiveOutOfGaugeItem($code, $data['version_uuid']);
+
+        return response()->json(['data' => ['values' => $versions->describe($data['version_uuid'])]]);
     }
 
     public function archiveGoodsCategory(Request $request, string $code, ParcelTariffVersionManager $versions): JsonResponse
