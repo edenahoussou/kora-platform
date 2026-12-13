@@ -5,17 +5,25 @@ type Props = {
     supportEmail: string;
     company: {
         name: string;
+        director: string;
+        rccm: string | null;
         address: string;
     };
 };
 
 const sections = [
-    ['localisation', 'Localisation pendant un trajet'],
-    ['donnees', 'Autres données utilisées'],
-    ['acces', 'Accès et partage des données'],
-    ['conservation', 'Conservation et sécurité'],
-    ['droits', 'Vos droits et contact'],
+    ['responsable', '1. Responsable et périmètre'],
+    ['localisation', '2. Géolocalisation'],
+    ['donnees', '3. Autres données et finalités'],
+    ['acces', '4. Destinataires et prestataires'],
+    ['conservation', '5. Conservation et effacement'],
+    ['securite', '6. Sécurité'],
+    ['droits', '7. Droits et réclamations'],
+    ['mises-a-jour', '8. Modifications de la politique'],
 ] as const;
+
+const documentDate = '2026-12-13';
+const documentDateLabel = '13 décembre 2026';
 
 export default function OpsPrivacyPolicy({ supportEmail, company }: Props) {
     return (
@@ -30,13 +38,28 @@ export default function OpsPrivacyPolicy({ supportEmail, company }: Props) {
                     <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
                         Politique de confidentialité de KORA OPS
                     </h1>
-                    <p className="mt-4 text-slate-700 dark:text-slate-300">
-                        {company.name} est responsable du traitement des données
-                        de KORA OPS, l’application utilisée par les chauffeurs
-                        et convoyeurs autorisés pour l’embarquement et le suivi
-                        des trajets qui leur sont affectés. Cette politique ne
-                        concerne pas l’application KORA Passager.
-                    </p>
+                    <dl className="mt-5 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+                        <Metadata label="Version">
+                            0.2 · Projet pour validation
+                        </Metadata>
+                        <Metadata label="Éditeur">{company.name}</Metadata>
+                        <Metadata label="Première rédaction">
+                            <time dateTime={documentDate}>
+                                {documentDateLabel}
+                            </time>
+                        </Metadata>
+                        <Metadata label="Dernière mise à jour">
+                            <time dateTime={documentDate}>
+                                {documentDateLabel}
+                            </time>
+                        </Metadata>
+                        <Metadata label="Rédaction">
+                            Dot, pour l’équipe projet KORA OPS
+                        </Metadata>
+                        <Metadata label="Entrée en vigueur">
+                            À fixer par {company.name} lors de la publication
+                        </Metadata>
+                    </dl>
                 </header>
 
                 <nav
@@ -57,16 +80,41 @@ export default function OpsPrivacyPolicy({ supportEmail, company }: Props) {
                     </ul>
                 </nav>
 
-                <Section
-                    id="localisation"
-                    title="Localisation pendant un trajet"
-                >
+                <Section id="responsable" title="1. Responsable et périmètre">
+                    <p>
+                        Le responsable du traitement est{' '}
+                        <strong>{company.name}</strong>, représentée par{' '}
+                        {company.director}. KORA OPS est réservée aux
+                        chauffeurs, convoyeurs et autres agents habilités pour
+                        gérer leurs tournées, contrôler l’embarquement et suivre
+                        les trajets affectés. Les comptes sont provisionnés par
+                        KORA. L’application KORA Passager a sa propre politique.
+                    </p>
+                    <dl className="grid gap-2 text-sm">
+                        <Metadata label="Adresse">{company.address}</Metadata>
+                        {company.rccm && (
+                            <Metadata label="RCCM">{company.rccm}</Metadata>
+                        )}
+                        <Metadata label="Contact confidentialité">
+                            <a
+                                className="underline underline-offset-2"
+                                href={`mailto:${supportEmail}`}
+                            >
+                                {supportEmail}
+                            </a>
+                        </Metadata>
+                    </dl>
+                </Section>
+
+                <Section id="localisation" title="2. Géolocalisation">
                     <p>
                         Lorsque le suivi d’un trajet affecté est actif et que
                         vous avez accordé les autorisations Android, KORA OPS
                         accède à la position précise ou approximative du
                         terminal pour permettre aux équipes habilitées de suivre
-                        le véhicule et la progression du trajet.
+                        le véhicule et la progression du trajet. Les points
+                        disponibles servent aussi à estimer la distance
+                        réellement parcourue pour les rapports d’exploitation.
                     </p>
                     <p>
                         Pendant cette session, la collecte peut continuer
@@ -88,84 +136,157 @@ export default function OpsPrivacyPolicy({ supportEmail, company }: Props) {
                         conservés temporairement sur l’appareil, puis envoyés au
                         serveur KORA au retour de la connexion.
                     </p>
-                </Section>
-
-                <Section id="donnees" title="Autres données utilisées">
-                    <ul className="list-disc space-y-2 pl-5">
-                        <li>
-                            Identité professionnelle, rôle, affectations,
-                            informations de session et identifiants du terminal
-                            pour contrôler l’accès et sécuriser le compte.
-                        </li>
-                        <li>
-                            Données de billet et de manifeste nécessaires au
-                            contrôle, résultat et heure de l’embarquement. La
-                            caméra sert à lire le QR code du billet, lorsqu’elle
-                            est utilisée pour le scan.
-                        </li>
-                        <li>
-                            Jeton de notification et données techniques de
-                            fonctionnement pour envoyer les alertes et
-                            diagnostiquer les erreurs.
-                        </li>
-                    </ul>
-                </Section>
-
-                <Section id="acces" title="Accès et partage des données">
                     <p>
-                        Les agents KORA habilités peuvent accéder aux données
-                        nécessaires à leurs fonctions. Le suivi de flotte dans
-                        KORA OPS Web est réservé aux utilisateurs disposant des
+                        Lorsque vous signalez un incident, l’application peut
+                        aussi ajouter une position ponctuelle au signalement si
+                        Android l’autorise et qu’une position est disponible. Le
+                        signalement reste possible sans position.
+                    </p>
+                </Section>
+
+                <Section id="donnees" title="3. Autres données et finalités">
+                    <dl className="grid gap-4">
+                        <Metadata label="Identité professionnelle et accès">
+                            Identité, coordonnées associées au compte, rôle,
+                            affectations, informations de session et
+                            identifiants du terminal pour authentifier les
+                            agents, gérer leurs accès et sécuriser le service.
+                        </Metadata>
+                        <Metadata label="Manifeste et embarquement">
+                            Informations de billet et de manifeste mises à
+                            disposition des agents du départ concerné, résultat
+                            et heure des contrôles, descentes et changements
+                            opérationnels. La caméra sert à lire les QR codes ;
+                            les données décodées servent à vérifier le billet et
+                            à tracer l’embarquement. Des données du manifeste
+                            peuvent être accessibles hors connexion pendant la
+                            tournée.
+                        </Metadata>
+                        <Metadata label="Carnet de bord, incidents et assistance">
+                            Relevés de kilométrage, opérations et dépenses
+                            déclarées dans le carnet de bord ; type, contenu,
+                            date et trajet d’un signalement ; contenu des
+                            échanges avec le support lorsque cette fonction est
+                            utilisée. Ces données servent au suivi opérationnel
+                            et au traitement des incidents ou demandes.
+                        </Metadata>
+                        <Metadata label="Notifications et fonctionnement">
+                            Jeton de notification, informations de version et de
+                            terminal, état de synchronisation et données
+                            techniques nécessaires aux alertes, à la
+                            compatibilité et au diagnostic.
+                        </Metadata>
+                    </dl>
+                </Section>
+
+                <Section id="acces" title="4. Destinataires et prestataires">
+                    <p>
+                        Les agents KORA habilités accèdent aux données
+                        nécessaires à leurs fonctions. Dans KORA OPS Web, le
+                        suivi de flotte est réservé aux personnes ayant les
                         droits correspondants, selon leur périmètre agence ou
-                        réseau.
+                        réseau. La géolocalisation décrite ici est utilisée pour
+                        l’exploitation des trajets, pas pour le ciblage
+                        publicitaire.
                     </p>
                     <p>
-                        Les prestataires techniques interviennent pour les
-                        services dont ils ont la charge, notamment l’hébergement
-                        de la plateforme et Google Firebase pour l’envoi des
-                        notifications. Le suivi de position sert à
-                        l’exploitation des trajets, pas à la publicité.
-                    </p>
-                </Section>
-
-                <Section id="conservation" title="Conservation et sécurité">
-                    <p>
-                        Sur l’appareil, les relevés déjà synchronisés et vieux
-                        de plus de deux jours sont supprimés lors du nettoyage
-                        de la file de synchronisation. Les relevés côté serveur
-                        sont distincts de cette file locale. Leur conservation
-                        est liée aux besoins du suivi opérationnel, à la
-                        traçabilité des trajets et, le cas échéant, aux
-                        obligations applicables. Vous pouvez contacter KORA pour
-                        connaître la durée qui s’applique à vos données.
-                    </p>
-                    <p>
-                        L’accès aux données professionnelles est protégé par
-                        l’authentification et par les droits attribués aux
-                        utilisateurs.
+                        Les prestataires d’hébergement interviennent pour le
+                        fonctionnement de la plateforme. Google Firebase Cloud
+                        Messaging intervient pour l’acheminement des
+                        notifications. Leurs accès dépendent du service fourni.
                     </p>
                 </Section>
 
-                <Section id="droits" title="Vos droits et contact">
+                <Section
+                    id="conservation"
+                    title="5. Conservation et effacement"
+                >
                     <p>
-                        Pour demander l’accès, la rectification ou l’effacement
-                        de vos données, ou poser une question sur cet usage,
+                        Sur le terminal, les relevés GPS déjà synchronisés et
+                        vieux de plus de deux jours sont supprimés lors du
+                        nettoyage de la file locale. Les relevés en attente de
+                        transmission, ainsi que les relevés déjà reçus par le
+                        serveur, sont distincts de ces copies locales
+                        synchronisées.
+                    </p>
+                    <p>
+                        Les données de compte servent à gérer les habilitations.
+                        Les traces d’exploitation, d’embarquement et d’incident
+                        servent à la gestion et à la traçabilité des trajets.
+                        Une demande d’effacement est examinée en tenant compte
+                        des données encore nécessaires et des obligations
+                        applicables.
+                    </p>
+                    <p>
+                        <strong>À confirmer avant publication :</strong> durées
+                        ou critères de conservation par catégorie côté serveur,
+                        y compris les historiques GPS et les sauvegardes, et
+                        modalités effectives de suppression ou d’anonymisation.
+                    </p>
+                </Section>
+
+                <Section id="securite" title="6. Sécurité">
+                    <p>
+                        L’accès à KORA OPS requiert un compte autorisé. Les
+                        droits limitent l’accès aux informations selon le rôle
+                        et le périmètre de l’agent. Le serveur vérifie
+                        l’affectation du départ avant d’accepter les relevés de
+                        suivi. Si vous perdez un terminal professionnel,
+                        avertissez votre responsable ou le support KORA.
+                    </p>
+                </Section>
+
+                <Section id="droits" title="7. Droits et réclamations">
+                    <p>
+                        Pour exercer un droit d’accès, de rectification ou
+                        d’effacement, ou poser une question sur un traitement,
                         écrivez à{' '}
                         <a
                             className="underline underline-offset-2"
                             href={`mailto:${supportEmail}`}
                         >
                             {supportEmail}
-                        </a>
-                        . Certaines données peuvent être conservées lorsque les
-                        obligations applicables l’exigent.
+                        </a>{' '}
+                        en précisant que votre demande concerne KORA OPS. Vous
+                        pouvez aussi retirer les permissions de localisation
+                        dans les réglages Android. Ce retrait n’efface pas les
+                        relevés déjà transmis.
                     </p>
                     <p>
-                        {company.name} · {company.address}
+                        Vous pouvez adresser une réclamation à l’{' '}
+                        <a
+                            className="underline underline-offset-2"
+                            href="https://apdp.bj/"
+                        >
+                            Autorité de protection des données personnelles du
+                            Bénin (APDP)
+                        </a>
+                        .
+                    </p>
+                </Section>
+
+                <Section
+                    id="mises-a-jour"
+                    title="8. Modifications de la politique"
+                >
+                    <p>
+                        La version et la date de dernière mise à jour figurent
+                        en haut de cette page. Si l’utilisation des données
+                        évolue, la présente politique doit être mise à jour pour
+                        décrire les pratiques de KORA OPS.
                     </p>
                 </Section>
             </article>
         </>
+    );
+}
+
+function Metadata({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div>
+            <dt className="font-semibold">{label}</dt>
+            <dd className="text-slate-700 dark:text-slate-300">{children}</dd>
+        </div>
     );
 }
 
