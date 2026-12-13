@@ -94,8 +94,20 @@ Application mobile future pour les conducteurs Ride/VTC/moto/keke. Elle est hors
 _Avoid_: Utiliser ce nom pour les chauffeurs de bus
 
 **KORA Colis**:
-Extension post-MVP des envois de hub KORA a hub KORA sur un depart Bus direct, couvrant la demande d'envoi, la pesee, la tarification, les charges payables et la garde du colis jusqu'a sa remise. La collecte et la livraison a domicile relevent de la phase VTC ; le depot et le retrait en KORA POINT sont une livraison ulterieure.
-_Avoid_: Livraison a domicile dans la phase Colis, module Colis autonome hors Bus
+Extension post-MVP des envois de hub KORA a hub KORA achemines sur des departs Bus programmés, en direct ou avec correspondances entre points d'arret physiques partages. Elle couvre la demande d'envoi, la pesee, la tarification, les charges payables, l'affectation de soute et la garde du colis jusqu'a sa remise. Les departs et horaires restent geres par le module Bus. La collecte et la livraison a domicile relevent de la phase VTC ; le depot et le retrait en KORA POINT sont une livraison ulterieure.
+_Avoid_: Livraison a domicile dans la phase Colis, gerer les departs Bus depuis Colis
+
+**Itineraire Colis**:
+Suite ordonnee et horodatee de troncons de departs Bus reliant les points d'arret physiques d'origine et de destination d'un colis. Un changement de ligne est permis a un point physique partage ; une correspondance ne requiert pas de hub Colis.
+_Avoid_: Itineraire voyageur base sur les sieges ou le tarif Bus, liaison directe obligatoire
+
+**Proposition d'itineraire**:
+Suggestion calculee lors de l'enregistrement du colis. Elle contient les troncons et leurs horaires, mais ne reserve aucune capacite et ne devient visible au client qu'apres confirmation operationnelle.
+_Avoid_: Reservation de soute implicite, itineraire client confirmé avant affectation
+
+**Affectation multi-troncon**:
+Confirmation operationnelle d'un itineraire apres pesee et paiement. Toutes les capacites des departs retenus sont verifiees et reservees atomiquement ; la garde intermediaire est rattachee au point d'arret physique partage.
+_Avoid_: Reservation partielle d'un parcours, considérer un déchargement de correspondance comme une arrivée
 
 **Depart**:
 Rotation planifiee d'un bus sur une ligne, a une date et une heure donnees.
@@ -480,6 +492,15 @@ Lieu KORA habilité pour le dépôt et le retrait de colis. Il relie une agence 
 
 **Acheminement Colis**:
 Transport d’un colis entre deux hubs sur un départ Bus direct. L’aller et le retour constituent deux acheminements distincts.
+
+**Tronçon de départ**:
+Portion d’un départ Bus entre deux arrêts consécutifs effectivement desservis.
+
+**Réserve bagages passagers**:
+Part de la charge protégée pour les bagages accompagnés des passagers ayant un billet ou pouvant encore acheter une place sur un tronçon.
+
+**Capacité Colis disponible**:
+Poids supplémentaire de colis pouvant être affecté à un trajet compte tenu de la réserve passagers, des colis déjà affectés et des limites du bus et de sa soute sur chaque tronçon traversé.
 
 **Garde du colis**:
 Responsabilité physique du colis exercée par le hub qui le détient ou par l’équipage du départ qui le transporte.

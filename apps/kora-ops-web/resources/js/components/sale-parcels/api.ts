@@ -9,30 +9,28 @@ import type {
     ParcelQuoteBreakdown,
 } from './types';
 
-export interface ApiStop {
+export interface ApiParcelItinerary {
     uuid: string;
-    name: string;
-    city: string;
-    country: string | null;
-    stop_order: number;
-    position: number;
-    arrival_at: string | null;
-    departure_at: string | null;
-    timezone: string;
-    is_origin: boolean;
-    is_destination: boolean;
-}
-
-export interface ApiDeparture {
-    uuid: string;
-    line_code: string | null;
-    line_name: string | null;
     departure_at: string;
-    status: string;
-    capacity_grams: number | null;
-    reserved_grams: number;
-    available_grams: number | null;
-    stops: ApiStop[];
+    arrival_at: string;
+    connections_count: number;
+    capacity_status: 'available' | 'unknown' | 'insufficient';
+    assignable: boolean;
+    transfer_wait_minutes: number[];
+    legs: Array<{
+        departure_uuid: string;
+        line_code: string | null;
+        line_name: string | null;
+        departure_at: string;
+        arrival_at: string;
+        origin_name: string;
+        origin_city: string;
+        destination_name: string;
+        destination_city: string;
+        capacity_grams: number | null;
+        available_grams: number | null;
+        capacity_status: 'available' | 'unknown' | 'insufficient';
+    }>;
 }
 
 export interface ApiHub {
@@ -54,13 +52,7 @@ export interface ApiHub {
 export interface ParcelConfiguration {
     currency: string;
     hubs: ApiHub[];
-    corridors: Array<{
-        uuid: string;
-        origin_hub_uuid: string;
-        origin_hub_kind: string;
-        destination_hub_uuid: string;
-        enabled: boolean;
-    }>;
+    routes: Array<{ origin_hub_uuid: string; destination_hub_uuid: string }>;
     options: {
         stops: Array<{
             uuid: string;
@@ -78,25 +70,22 @@ export interface ParcelConfiguration {
         agency_name: string | null;
         is_partner: boolean;
         hub_uuid: string | null;
+        ambiguous: boolean;
     };
 }
 
 export interface ApiQuote {
     weight_grams: number;
     currency: string;
-    base_amount: number;
-    step_amount: number;
-    step_grams: number;
-    extra_steps: number;
-    tiers: Array<{
-        label?: string;
-        from?: number;
-        to?: number;
-        amount: number;
-    }>;
+    components: {
+        transport: number;
+        value_surcharge: number;
+        customs_provision: number;
+    };
+    approval_required: boolean;
     total: number;
-    net: number;
-    tax: number;
+    net: number | null;
+    tax: number | null;
     tax_rate: string;
     estimated: boolean;
 }
@@ -133,6 +122,7 @@ export interface ParcelApiRecord {
     weight_grams: number;
     quote: {
         uuid: string;
+        components: ApiQuote['components'] | null;
         total: number;
         currency: string;
         net: number;
@@ -335,25 +325,37 @@ export async function fetchConfiguration(): Promise<ParcelConfiguration> {
     return payload.data;
 }
 
+export async function fetchGoodsCategories(): Promise<
+    Array<{ code: string; label: string }>
+> {
+    const payload = await request<{
+        data: Array<{ code: string; label: string }>;
+    }>('/parcels/data/goods-categories');
+
+    return payload.data;
+}
+
 export async function fetchRouting(
     originHubUuid: string,
     destinationHubUuid: string,
-): Promise<ApiDeparture[]> {
+): Promise<ApiParcelItinerary[]> {
     const query = new URLSearchParams({
         origin_hub_uuid: originHubUuid,
         destination_hub_uuid: destinationHubUuid,
     });
-    const payload = await request<{ data: { departures: ApiDeparture[] } }>(
-        `/parcels/data/routing/departures?${query.toString()}`,
-    );
+    const payload = await request<{
+        data: { itineraries: ApiParcelItinerary[] };
+    }>(`/parcels/data/routing/departures?${query.toString()}`);
 
-    return payload.data.departures;
+    return payload.data.itineraries;
 }
 
 export async function fetchQuote(input: {
     deposit_hub_uuid: string;
     destination_hub_uuid: string;
     weight_grams: number;
+    declared_value: number;
+    goods_category: ParcelGoodsCategory | null;
 }): Promise<ApiQuote> {
     const payload = await request<{ data: ApiQuote }>('/parcels/data/quote', {
         method: 'POST',
@@ -374,6 +376,7 @@ export async function createParcel(input: {
     contents: string;
     declared_value: number | null;
     goods_category: ParcelGoodsCategory | null;
+    itinerary_departure_uuids?: string[];
     idempotency_key: string;
 }): Promise<ParcelApiRecord> {
     const payload = await request<{ data: ParcelApiRecord }>('/parcels/data', {
@@ -490,69 +493,83 @@ function dayOffset(iso: string): 0 | 1 {
 }
 
 export function departureToItinerary(
-    departure: ApiDeparture,
+    departure: ApiParcelItinerary,
     destinationUuid: string,
 ): ParcelItinerary {
-    const first = departure.stops[0];
-    const last = departure.stops[departure.stops.length - 1];
-    const origin = departure.stops.find((stop) => stop.is_origin) ?? first;
-    const destination =
-        departure.stops.find((stop) => stop.is_destination) ?? last;
-    const availableKg =
-        departure.available_grams === null
-            ? 9999
-            : Math.floor(departure.available_grams / 1000);
+    const first = departure.legs[0];
+    const last = departure.legs[departure.legs.length - 1];
+    const availableKg = Math.min(
+        ...departure.legs.map((leg) =>
+            leg.available_grams === null
+                ? 9999
+                : Math.floor(leg.available_grams / 1000),
+        ),
+    );
     const offset = dayOffset(departure.departure_at);
 
     return {
         uuid: departure.uuid,
         dayOffset: offset,
         dayLabel: offset === 0 ? "Aujourd'hui" : 'Demain',
-        originCity: origin?.city ?? '',
+        originCity: first?.origin_city ?? '',
         destinationHubUuid: destinationUuid,
-        destinationCity: destination?.city ?? '',
-        legs: [
-            {
-                uuid: departure.uuid,
-                departureRef: departure.line_code ?? 'BUS',
-                lineCode: departure.line_code ?? 'BUS',
-                originCity: origin?.city ?? '',
-                originHubName: origin?.name ?? '',
-                destinationCity: destination?.city ?? '',
-                destinationHubName: destination?.name ?? '',
-                departureTime: clockLabel(
-                    origin?.departure_at ?? departure.departure_at,
-                    origin?.timezone,
-                ),
-                arrivalTime: clockLabel(
-                    destination?.arrival_at ?? departure.departure_at,
-                    destination?.timezone,
-                ),
-                busRegistration: departure.line_name ?? '',
-                busModel: '',
-                driverName: '',
-                availableCargoKg: availableKg,
-                totalCargoKg:
-                    departure.capacity_grams === null
-                        ? 9999
-                        : Math.floor(departure.capacity_grams / 1000),
-                status:
-                    departure.status === 'boarding'
-                        ? 'boarding'
-                        : departure.status === 'ready'
-                          ? 'ready'
-                          : 'scheduled',
-            },
-        ],
-        stops: departure.stops,
-        totalDurationLabel: durationLabel(origin, destination),
+        destinationCity: last?.destination_city ?? '',
+        transferHubCity:
+            departure.legs.length > 1
+                ? departure.legs[0]?.destination_city
+                : undefined,
+        transferWaitMinutes: departure.transfer_wait_minutes[0],
+        legs: departure.legs.map((leg) => ({
+            uuid: leg.departure_uuid,
+            departureRef: leg.line_code ?? 'BUS',
+            lineCode: leg.line_code ?? 'BUS',
+            originCity: leg.origin_city,
+            originHubName: leg.origin_name,
+            destinationCity: leg.destination_city,
+            destinationHubName: leg.destination_name,
+            departureTime: clockLabel(leg.departure_at),
+            arrivalTime: clockLabel(leg.arrival_at),
+            busRegistration: leg.line_name ?? '',
+            busModel: '',
+            driverName: '',
+            availableCargoKg:
+                leg.available_grams === null
+                    ? 9999
+                    : Math.floor(leg.available_grams / 1000),
+            totalCargoKg:
+                leg.capacity_grams === null
+                    ? 9999
+                    : Math.floor(leg.capacity_grams / 1000),
+            status: 'scheduled' as const,
+        })),
+        totalDurationLabel: elapsedLabel(
+            departure.departure_at,
+            departure.arrival_at,
+        ),
         minAvailableCargoKg: availableKg,
         isNextDeparture: false,
         tariffMultiplier: 1,
     };
 }
 
-function clockLabel(iso: string, timezone?: string): string {
+function elapsedLabel(start: string, end: string): string {
+    const minutes = Math.max(
+        0,
+        Math.round(
+            (new Date(end).getTime() - new Date(start).getTime()) / 60000,
+        ),
+    );
+
+    return minutes < 60
+        ? `${minutes} min`
+        : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+function clockLabel(iso: string | null, timezone?: string): string {
+    if (iso === null) {
+        return 'À confirmer';
+    }
+
     return new Intl.DateTimeFormat('fr-FR', {
         hour: '2-digit',
         minute: '2-digit',
@@ -561,40 +578,12 @@ function clockLabel(iso: string, timezone?: string): string {
     }).format(new Date(iso));
 }
 
-function durationLabel(
-    origin: ApiStop | undefined,
-    destination: ApiStop | undefined,
-): string {
-    const start = origin?.departure_at;
-    const end = destination?.arrival_at;
-
-    if (!start || !end) {
-        return '';
-    }
-
-    const minutes = Math.max(
-        0,
-        Math.round(
-            (new Date(end).getTime() - new Date(start).getTime()) / 60000,
-        ),
-    );
-
-    if (minutes < 60) {
-        return `${minutes} min`;
-    }
-
-    const hours = Math.floor(minutes / 60);
-    const rest = minutes % 60;
-
-    return rest === 0 ? `${hours} h` : `${hours} h ${rest}`;
-}
-
 export function quoteToBreakdown(quote: ApiQuote): ParcelQuoteBreakdown {
     return {
-        basePrice: quote.base_amount,
+        basePrice: quote.components.transport,
         chargeableWeight: quote.weight_grams / 1000,
-        weightSurcharge: quote.step_amount * quote.extra_steps,
-        transferFee: 0,
+        weightSurcharge: quote.components.value_surcharge,
+        transferFee: quote.components.customs_provision,
         subtotalHt: quote.net,
         vat18: quote.tax,
         totalTtc: quote.total,

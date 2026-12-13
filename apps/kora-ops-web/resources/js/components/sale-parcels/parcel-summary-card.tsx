@@ -210,31 +210,31 @@ export function ParcelSummaryCard({
 
                 <div className="space-y-1.5 pt-1 text-[11px]">
                     <div className="flex justify-between text-muted-foreground">
-                        <span>Forfait corridor</span>
+                        <span>Transport</span>
                         <span className="font-semibold text-foreground">
                             {quote.basePrice.toLocaleString('fr-FR')} FCFA
                         </span>
                     </div>
                     <div className="flex justify-between text-muted-foreground">
-                        <span>
-                            Poids ({quote.chargeableWeight.toFixed(1)} kg sup.)
-                        </span>
+                        <span>Majoration sur la valeur déclarée</span>
                         <span className="font-semibold text-foreground">
                             {quote.weightSurcharge.toLocaleString('fr-FR')} FCFA
                         </span>
                     </div>
                     {quote.transferFee > 0 && (
                         <div className="flex justify-between text-muted-foreground">
-                            <span>Transbordement escale</span>
+                            <span>Provision douanière</span>
                             <span className="font-semibold text-foreground">
                                 {quote.transferFee.toLocaleString('fr-FR')} FCFA
                             </span>
                         </div>
                     )}
                     <div className="flex justify-between text-muted-foreground">
-                        <span>TVA (18 % MECeF)</span>
+                        <span>Taxes</span>
                         <span className="font-semibold text-foreground">
-                            {quote.vat18.toLocaleString('fr-FR')} FCFA
+                            {quote.vat18 === null
+                                ? 'À confirmer'
+                                : `${quote.vat18.toLocaleString('fr-FR')} FCFA`}
                         </span>
                     </div>
                 </div>

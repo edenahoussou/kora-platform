@@ -26,12 +26,15 @@ class Ticket extends KoraModel
         'short_code',
         'status',
         'issued_at',
+        'baggage_allowance_grams',
+        'baggage_excess_per_kg_fcfa',
     ];
 
     protected function casts(): array
     {
         return [
-            'status' => TicketStatus::class,
+            'baggage_allowance_grams' => 'integer',
+            'baggage_excess_per_kg_fcfa' => 'integer',            'status' => TicketStatus::class,
             'issued_at' => 'datetime',
         ];
     }

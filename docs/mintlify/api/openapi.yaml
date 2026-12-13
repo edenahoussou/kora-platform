@@ -390,21 +390,6 @@ components:
             tariff_version:
               type: integer
               example: 2
-            deposit_kind:
-              type: string
-              example: agency
-            base_amount:
-              type: integer
-              example: 1500
-            step_amount:
-              type: integer
-              example: 0
-            step_grams:
-              type: integer
-              example: 1000
-            maximum_grams:
-              type: integer
-              example: 30000
         timeline:
           type: array
           description: 'Présent uniquement lorsque la relation events est chargée.'
@@ -425,39 +410,6 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/Parcel'
-    CorridorResponse:
-      type: object
-      required:
-        - data
-      properties:
-        data:
-          type: array
-          items:
-            type: object
-            properties:
-              uuid:
-                type: string
-                format: uuid
-              origin:
-                type: object
-                properties:
-                  uuid:
-                    type: string
-                    format: uuid
-                  city:
-                    type: string
-                  name:
-                    type: string
-              destination:
-                type: object
-                properties:
-                  uuid:
-                    type: string
-                    format: uuid
-                  city:
-                    type: string
-                  name:
-                    type: string
     ParcelCollectionResponse:
       type: object
       required:
@@ -594,47 +546,29 @@ components:
               format: uuid
             tariff_version:
               type: integer
-            deposit_kind:
-              type: string
-              enum:
-                - agency
-                - partner_point
             weight_grams:
               type: integer
             currency:
               type: string
-            maximum_grams:
-              type: integer
-            base_amount:
-              type: integer
-            step_amount:
-              type: integer
-            step_grams:
-              type: integer
-            extra_steps:
-              type: integer
-            tiers:
-              type: array
-              items:
-                type: object
-                properties:
-                  kind:
-                    type: string
-                    enum:
-                      - base
-                      - step
-                  from_grams:
-                    type: integer
-                  to_grams:
-                    type: integer
-                  amount:
-                    type: integer
+            components:
+              type: object
+              properties:
+                transport:
+                  type: integer
+                value_surcharge:
+                  type: integer
+                customs_provision:
+                  type: integer
+            approval_required:
+              type: boolean
             total:
               type: integer
             net:
               type: integer
+              nullable: true
             tax:
               type: integer
+              nullable: true
             tax_code:
               type: string
               nullable: true
@@ -888,10 +822,6 @@ components:
               nullable: true
             destination:
               type: string
-              nullable: true
-            corridor_uuid:
-              type: string
-              format: uuid
               nullable: true
         parcel:
           type: object
@@ -6486,15 +6416,15 @@ paths:
         required: true
         schema:
           type: string
-  /api/v1/parcels/corridors:
+  /api/v1/parcels/routes:
     get:
-      summary: 'Lister les corridors Colis ouverts.'
-      operationId: listerLesCorridorsColisOuverts
-      description: "Retourne uniquement les corridors activés, dont les hubs de départ et d’arrivée sont actifs et non archivés.\nLes hubs sont filtrés par disponibilité opérationnelle. Aucun identifiant interne ni donnée personnelle n’est exposé."
+      summary: 'Liste les trajets ouverts entre deux lieux de dépôt actifs.'
+      operationId: listeLesTrajetsOuvertsEntreDeuxLieuxDeDptActifs
+      description: 'Point d’entrée public du parcours d’envoi : les UUID retournés alimentent le devis et le pré-enregistrement.'
       parameters: []
       responses:
         '200':
-          description: 'Corridor Colis ouvert renvoyé'
+          description: 'Trajets desservis par un départ programmé'
           content:
             application/json:
               schema:
@@ -6502,59 +6432,54 @@ paths:
                 example:
                   data:
                     -
-                      uuid: 00000000-0000-4000-8000-000000000001
                       origin:
                         uuid: 00000000-0000-4000-8000-000000000002
                         city: Cotonou
-                        name: 'Guichet Dantokpa'
+                        name: 'Cotonou · Dantokpa'
                         counter_label: 'Guichet Dantokpa'
-                        address: 'Rue 12.045, Dantokpa'
-                        phone: '+229 97 00 00 01'
+                        address: 'Marché Dantokpa, Cotonou'
+                        phone: '+22901000000'
                         hours:
-                          weekday: '08h00 – 19h00'
-                          weekend: '09h00 – 14h00'
+                          weekday: '08:00 - 18:00'
+                          weekend: '09:00 - 14:00'
                       destination:
                         uuid: 00000000-0000-4000-8000-000000000003
-                        city: Parakou
-                        name: 'Parakou · Gare centrale'
-                        counter_label: null
-                        address: null
-                        phone: null
+                        city: Porto-Novo
+                        name: 'Porto-Novo · Gare centrale'
+                        counter_label: 'Guichet Gare centrale'
+                        address: 'Gare centrale, Porto-Novo'
+                        phone: '+22901000001'
                         hours:
-                          weekday: null
+                          weekday: '08:00 - 18:00'
                           weekend: null
                 properties:
                   data:
                     type: array
                     example:
                       -
-                        uuid: 00000000-0000-4000-8000-000000000001
                         origin:
                           uuid: 00000000-0000-4000-8000-000000000002
                           city: Cotonou
-                          name: 'Guichet Dantokpa'
+                          name: 'Cotonou · Dantokpa'
                           counter_label: 'Guichet Dantokpa'
-                          address: 'Rue 12.045, Dantokpa'
-                          phone: '+229 97 00 00 01'
+                          address: 'Marché Dantokpa, Cotonou'
+                          phone: '+22901000000'
                           hours:
-                            weekday: '08h00 – 19h00'
-                            weekend: '09h00 – 14h00'
+                            weekday: '08:00 - 18:00'
+                            weekend: '09:00 - 14:00'
                         destination:
                           uuid: 00000000-0000-4000-8000-000000000003
-                          city: Parakou
-                          name: 'Parakou · Gare centrale'
-                          counter_label: null
-                          address: null
-                          phone: null
+                          city: Porto-Novo
+                          name: 'Porto-Novo · Gare centrale'
+                          counter_label: 'Guichet Gare centrale'
+                          address: 'Gare centrale, Porto-Novo'
+                          phone: '+22901000001'
                           hours:
-                            weekday: null
+                            weekday: '08:00 - 18:00'
                             weekend: null
                     items:
                       type: object
                       properties:
-                        uuid:
-                          type: string
-                          example: 00000000-0000-4000-8000-000000000000
                         origin:
                           type: object
                           properties:
@@ -6566,25 +6491,25 @@ paths:
                               example: Cotonou
                             name:
                               type: string
-                              example: 'Guichet Dantokpa'
+                              example: 'Cotonou · Dantokpa'
                             counter_label:
                               type: string
                               example: 'Guichet Dantokpa'
                             address:
                               type: string
-                              example: 'Rue 12.045, Dantokpa'
+                              example: 'Marché Dantokpa, Cotonou'
                             phone:
                               type: string
-                              example: '+229 97 00 00 01'
+                              example: '+22901000000'
                             hours:
                               type: object
                               properties:
                                 weekday:
                                   type: string
-                                  example: '08h00 – 19h00'
+                                  example: '08:00 - 18:00'
                                 weekend:
                                   type: string
-                                  example: '09h00 – 14h00'
+                                  example: '09:00 - 14:00'
                         destination:
                           type: object
                           properties:
@@ -6593,29 +6518,25 @@ paths:
                               example: 00000000-0000-4000-8000-000000000000
                             city:
                               type: string
-                              example: Parakou
+                              example: Porto-Novo
                             name:
                               type: string
-                              example: 'Parakou · Gare centrale'
+                              example: 'Porto-Novo · Gare centrale'
                             counter_label:
                               type: string
-                              example: null
-                              nullable: true
+                              example: 'Guichet Gare centrale'
                             address:
                               type: string
-                              example: null
-                              nullable: true
+                              example: 'Gare centrale, Porto-Novo'
                             phone:
                               type: string
-                              example: null
-                              nullable: true
+                              example: '+22901000001'
                             hours:
                               type: object
                               properties:
                                 weekday:
                                   type: string
-                                  example: null
-                                  nullable: true
+                                  example: '08:00 - 18:00'
                                 weekend:
                                   type: string
                                   example: null
@@ -6623,26 +6544,25 @@ paths:
               example:
                 data:
                   -
-                    uuid: 00000000-0000-4000-8000-000000000001
                     origin:
                       uuid: 00000000-0000-4000-8000-000000000002
                       city: Cotonou
-                      name: 'Guichet Dantokpa'
+                      name: 'Cotonou · Dantokpa'
                       counter_label: 'Guichet Dantokpa'
-                      address: 'Rue 12.045, Dantokpa'
-                      phone: '+229 97 00 00 01'
+                      address: 'Marché Dantokpa, Cotonou'
+                      phone: '+22901000000'
                       hours:
-                        weekday: '08h00 – 19h00'
-                        weekend: '09h00 – 14h00'
+                        weekday: '08:00 - 18:00'
+                        weekend: '09:00 - 14:00'
                     destination:
                       uuid: 00000000-0000-4000-8000-000000000003
-                      city: Parakou
-                      name: 'Parakou · Gare centrale'
-                      counter_label: null
-                      address: null
-                      phone: null
+                      city: Porto-Novo
+                      name: 'Porto-Novo · Gare centrale'
+                      counter_label: 'Guichet Gare centrale'
+                      address: 'Gare centrale, Porto-Novo'
+                      phone: '+22901000001'
                       hours:
-                        weekday: null
+                        weekday: '08:00 - 18:00'
                         weekend: null
         '429':
           description: 'Quota de requêtes atteint'
@@ -6661,8 +6581,8 @@ paths:
       security: []
   /api/v1/parcels/quote:
     post:
-      summary: 'Estime le prix TTC à partir du corridor et du poids déclaré, avant dépôt.'
-      operationId: estimeLePrixTTCPartirDuCorridorEtDuPoidsDclarAvantDpt
+      summary: 'Estime le prix TTC à partir des lieux et du poids déclaré, avant dépôt.'
+      operationId: estimeLePrixTTCPartirDesLieuxEtDuPoidsDclarAvantDpt
       description: 'Le calcul est autoritatif côté serveur : le client ne doit jamais envoyer un montant.'
       parameters: []
       responses:
@@ -6695,7 +6615,7 @@ paths:
                       total:
                         type: integer
                         example: 1500
-                        description: 'Montant total TTC à régler, en devise du corridor.'
+                        description: 'Montant total TTC à régler, en devise du trajet.'
                       net:
                         type: integer
                         example: 1271
@@ -6707,7 +6627,7 @@ paths:
                       currency:
                         type: string
                         example: XOF
-                        description: 'Code devise ISO du corridor (ex. XOF).'
+                        description: 'Code devise ISO du trajet (ex. XOF).'
               example:
                 data:
                   estimated: true
@@ -6717,19 +6637,19 @@ paths:
                   tax: 229
                   currency: XOF
         '409':
-          description: 'Aucune grille tarifaire publiée ou corridor fermé'
+          description: 'Aucune grille tarifaire publiée ou trajet fermé'
           content:
             application/json:
               schema:
                 type: object
                 example:
-                  message: 'Opération incompatible avec l’état du colis ou du corridor.'
+                  message: 'Opération incompatible avec l’état du colis ou du trajet.'
                 properties:
                   message:
                     type: string
-                    example: 'Opération incompatible avec l’état du colis ou du corridor.'
+                    example: 'Opération incompatible avec l’état du colis ou du trajet.'
         '422':
-          description: 'Corridor ou poids invalide'
+          description: 'Trajet ou poids invalide'
           content:
             application/json:
               schema:
@@ -6761,20 +6681,73 @@ paths:
             schema:
               type: object
               properties:
-                corridor_uuid:
+                deposit_hub_uuid:
                   type: string
-                  description: 'UUID public du corridor retourné par GET /parcels/corridors. Le champ value doit être un UUID valide.'
+                  description: 'UUID du lieu de dépôt. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000000
+                destination_hub_uuid:
+                  type: string
+                  description: 'UUID du lieu de destination. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000000
                 weight_grams:
                   type: integer
                   description: 'Poids déclaré en grammes, entre 1 et 1 000 000. Le prix est calculé par le serveur. Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 1000000.'
                   example: 5000
+                declared_value:
+                  type: integer
+                  description: 'Le champ value doit être compris entre 0 et 1000000000.'
+                  example: 0
+                  nullable: true
+                goods_category:
+                  type: string
+                  description: 'Must match an existing stored value.'
+                  example: architecto
+                  nullable: true
+                is_out_of_gauge:
+                  type: boolean
+                  description: ''
+                  example: false
+                  nullable: true
+                out_of_gauge_items:
+                  type: array
+                  description: 'This field is required when <code>is_out_of_gauge</code> is <code>1</code> or <code>true</code>. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 20 éléments.'
+                  example: null
+                  items:
+                    type: object
+                    nullable: true
+                    properties:
+                      code:
+                        type: string
+                        description: 'Must match an existing stored value. Le champ value ne doit pas dépasser 32 caractères.'
+                        example: 'n'
+                      quantity:
+                        type: integer
+                        description: 'Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 99.'
+                        example: 7
+                      registration_number:
+                        type: string
+                        description: 'Le champ value ne doit pas dépasser 80 caractères.'
+                        example: z
+                        nullable: true
+                      fuel_drained:
+                        type: boolean
+                        description: ''
+                        example: false
+                        nullable: true
+                    required:
+                      - code
+                      - quantity
               required:
-                - corridor_uuid
+                - deposit_hub_uuid
+                - destination_hub_uuid
                 - weight_grams
             example:
-              corridor_uuid: 00000000-0000-4000-8000-000000000000
+              deposit_hub_uuid: 00000000-0000-4000-8000-000000000000
+              destination_hub_uuid: 00000000-0000-4000-8000-000000000000
               weight_grams: 5000
+              declared_value: 0
+              goods_category: architecto
+              is_out_of_gauge: false
       security: []
   '/api/v1/parcels/tracking/{reference}':
     get:
@@ -7445,7 +7418,7 @@ paths:
                       pricing_zone:
                         type: string
                         example: null
-                        description: 'Bande de distance du corridor (A, B ou C). Null pour un envoi national ou hors gabarit.'
+                        description: 'Bande de distance du trajet (A, B ou C). Null pour un envoi national ou hors gabarit.'
                       out_of_gauge:
                         type: object
                         properties:
@@ -7507,17 +7480,17 @@ paths:
                     type: string
                     example: 'This action is unauthorized.'
         '409':
-          description: 'Corridor ou état de colis incompatible'
+          description: 'Trajet ou état de colis incompatible'
           content:
             application/json:
               schema:
                 type: object
                 example:
-                  message: 'Opération incompatible avec l’état du colis ou du corridor.'
+                  message: 'Opération incompatible avec l’état du colis ou du trajet.'
                 properties:
                   message:
                     type: string
-                    example: 'Opération incompatible avec l’état du colis ou du corridor.'
+                    example: 'Opération incompatible avec l’état du colis ou du trajet.'
         '422':
           description: 'Données de pré-enregistrement invalides'
           content:
@@ -7563,18 +7536,13 @@ paths:
             schema:
               type: object
               properties:
-                corridor_uuid:
-                  type: string
-                  description: 'UUID public du corridor. Obligatoire sauf si deposit_hub_uuid et destination_hub_uuid sont fournis. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000000
-                  nullable: true
                 deposit_hub_uuid:
                   type: string
-                  description: 'UUID public du hub de dépôt, utilisé avec destination_hub_uuid quand aucun corridor n’est fourni. This field is required when <code>corridor_uuid</code> is not present. Le champ value doit être un UUID valide.'
+                  description: 'UUID du lieu de dépôt retourné par GET /parcels/routes. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000000
                 destination_hub_uuid:
                   type: string
-                  description: 'UUID public du hub d’arrivée, utilisé avec deposit_hub_uuid quand aucun corridor n’est fourni. This field is required when <code>corridor_uuid</code> is not present. Le champ value doit être un UUID valide.'
+                  description: 'UUID du lieu de destination retourné par GET /parcels/routes. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000000
                 idempotency_key:
                   type: string
@@ -7620,20 +7588,58 @@ paths:
                   description: 'Vrai pour un envoi hors gabarit, facturé à la pièce.'
                   example: false
                   nullable: true
+                out_of_gauge_items:
+                  type: array
+                  description: 'This field is required when <code>is_out_of_gauge</code> is <code>1</code> or <code>true</code>. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 20 éléments.'
+                  example: null
+                  items:
+                    type: object
+                    nullable: true
+                    properties:
+                      code:
+                        type: string
+                        description: 'Must match an existing stored value. Le champ value ne doit pas dépasser 32 caractères.'
+                        example: m
+                      quantity:
+                        type: integer
+                        description: 'Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 99.'
+                        example: 15
+                      registration_number:
+                        type: string
+                        description: 'Le champ value ne doit pas dépasser 80 caractères.'
+                        example: 'y'
+                        nullable: true
+                      fuel_drained:
+                        type: boolean
+                        description: ''
+                        example: false
+                        nullable: true
+                    required:
+                      - code
+                      - quantity
                 out_of_gauge_item:
                   type: string
                   description: 'Désignation de l’objet hors gabarit, obligatoire quand is_out_of_gauge est vrai.'
                   example: Vélo
                   nullable: true
+                itinerary_departure_uuids:
+                  type: array
+                  description: 'Le champ value doit être un UUID valide. Must match an existing stored value.'
+                  example:
+                    - 6b72fe4a-5b40-307c-bc24-f79acf9a1bb9
+                  items:
+                    type: string
               required:
+                - deposit_hub_uuid
+                - destination_hub_uuid
                 - idempotency_key
                 - weight_grams
                 - sender_name
                 - recipient_name
                 - recipient_phone
                 - contents
+                - itinerary_departure_uuids
             example:
-              corridor_uuid: 00000000-0000-4000-8000-000000000000
               deposit_hub_uuid: 00000000-0000-4000-8000-000000000000
               destination_hub_uuid: 00000000-0000-4000-8000-000000000000
               idempotency_key: 00000000-0000-4000-8000-000000000000
@@ -7647,6 +7653,8 @@ paths:
               goods_category: personal_goods
               is_out_of_gauge: false
               out_of_gauge_item: Vélo
+              itinerary_departure_uuids:
+                - 6b72fe4a-5b40-307c-bc24-f79acf9a1bb9
   '/api/v1/parcels/{uuid}':
     get:
       summary: 'Détail d’un colis du titulaire ou d’un destinataire vérifié.'
@@ -8366,11 +8374,11 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'Opération incompatible avec l’état du colis ou du corridor.'
+                  message: 'Opération incompatible avec l’état du colis ou du trajet.'
                 properties:
                   message:
                     type: string
-                    example: 'Opération incompatible avec l’état du colis ou du corridor.'
+                    example: 'Opération incompatible avec l’état du colis ou du trajet.'
         '401':
           description: Unauthenticated
           content:
@@ -8598,13 +8606,13 @@ paths:
           type: string
   '/api/v1/parcels/{parcel_uuid}/payment-methods':
     get:
-      summary: 'Liste les moyens de paiement autorisés pour le corridor du colis.'
-      operationId: listeLesMoyensDePaiementAutorissPourLeCorridorDuColis
-      description: "Réservé à l’expéditeur propriétaire. Les prestataires sont filtrés par pays et les capacités Wallet par corridor.\nAucun secret ni payload prestataire n’est exposé."
+      summary: 'Liste les moyens de paiement autorisés pour le trajet du colis.'
+      operationId: listeLesMoyensDePaiementAutorissPourLeTrajetDuColis
+      description: "Réservé à l’expéditeur propriétaire. Les prestataires sont filtrés par pays et les capacités Wallet selon les réglages Colis.\nAucun secret ni payload prestataire n’est exposé."
       parameters: []
       responses:
         '200':
-          description: 'Moyens de paiement autorisés pour le corridor'
+          description: 'Moyens de paiement autorisés pour le trajet'
           content:
             application/json:
               schema:
@@ -8644,7 +8652,7 @@ paths:
                       country:
                         type: string
                         example: BJ
-                        description: 'Pays ISO du corridor, qui filtre les prestataires disponibles.'
+                        description: 'Pays ISO du trajet, qui filtre les prestataires disponibles.'
                       currency:
                         type: string
                         example: XOF
@@ -8807,7 +8815,7 @@ paths:
                       amount:
                         type: integer
                         example: 1500
-                        description: 'Montant réellement débité, en devise du corridor.'
+                        description: 'Montant réellement débité, en devise du trajet.'
                       currency:
                         type: string
                         example: XOF
@@ -8893,7 +8901,7 @@ paths:
                       amount:
                         type: integer
                         example: 1500
-                        description: 'Montant réellement débité, en devise du corridor.'
+                        description: 'Montant réellement débité, en devise du trajet.'
                       currency:
                         type: string
                         example: XOF
@@ -9154,7 +9162,7 @@ paths:
                   example: 1500
                 provider:
                   type: string
-                  description: 'Prestataire souhaité, facultatif. Le serveur retient un prestataire autorisé pour le pays du corridor. Le champ value ne doit pas dépasser 32 caractères.'
+                  description: 'Prestataire souhaité, facultatif. Le serveur retient un prestataire autorisé pour le pays du trajet. Le champ value ne doit pas dépasser 32 caractères.'
                   example: fedapay
                   nullable: true
                 mobile_money_network:
@@ -9169,7 +9177,7 @@ paths:
                   nullable: true
                 points_amount:
                   type: integer
-                  description: 'Nombre de points de fidélité appliqués, facultatif. Borné par le minimum du corridor. Le champ value doit être au moins 0.'
+                  description: 'Nombre de points de fidélité appliqués, facultatif. Borné par le minimum du trajet. Le champ value doit être au moins 0.'
                   example: 100
                   nullable: true
                 cash_received_amount:

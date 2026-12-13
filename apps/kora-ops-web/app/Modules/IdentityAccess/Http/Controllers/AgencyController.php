@@ -4,6 +4,7 @@ namespace App\Modules\IdentityAccess\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\Cash\Actions\ChangeCashRegisterStatusAction;
 use App\Modules\Cash\Actions\CreateCashRegisterAction;
 use App\Modules\Cash\Actions\EnsureAgencyCashRegistersAction;
@@ -68,8 +69,24 @@ class AgencyController extends Controller
             ])
             ->values();
 
+        $counts = Agency::query()
+            ->selectRaw('COUNT(*) AS total, COUNT(DISTINCT UPPER(country)) AS countries')
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) AS active', [AgencyStatus::Active->value])
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) AS draft', [AgencyStatus::Draft->value])
+            ->toBase()
+            ->first();
+
         return inertia('agencies', [
             'agencies' => $agencies,
+            'stats' => [
+                'total' => (int) $counts?->total,
+                'active' => (int) $counts?->active,
+                'draft' => (int) $counts?->draft,
+                'countries' => (int) $counts?->countries,
+            ],
+            'stopCities' => fn () => PhysicalStop::query()->active()
+                ->select(['country', 'city'])->distinct()->orderBy('country')->orderBy('city')
+                ->toBase()->get(),
             'statuses' => AgencyStatus::options(),
             'headCandidates' => $headCandidates,
             'permissions' => [

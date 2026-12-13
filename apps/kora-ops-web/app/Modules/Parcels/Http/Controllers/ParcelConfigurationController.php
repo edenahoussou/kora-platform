@@ -4,7 +4,6 @@ namespace App\Modules\Parcels\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use App\Modules\Booking\Services\DepartureStopTimeResolver;
 use App\Modules\BusNetwork\Data\LineStatus;
 use App\Modules\BusNetwork\Data\StopStatus;
 use App\Modules\BusNetwork\Models\Stop;
@@ -13,26 +12,28 @@ use App\Modules\IdentityAccess\Data\AgencyStatus;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
 use App\Modules\Parcels\Http\Requests\ParcelConfigurationRequest;
+use App\Modules\Parcels\Http\Requests\ParcelGoodsCategoryRequest;
+use App\Modules\Parcels\Http\Requests\ParcelOutOfGaugeItemRequest;
 use App\Modules\Parcels\Http\Requests\ParcelSettingsRequest;
 use App\Modules\Parcels\Http\Requests\ParcelTariffPolicyRequest;
-use App\Modules\Parcels\Models\ParcelCorridor;
+use App\Modules\Parcels\Http\Requests\ParcelTariffSimulationRequest;
+use App\Modules\Parcels\Models\ParcelGoodsCategoryRecord;
 use App\Modules\Parcels\Models\ParcelHub;
-use App\Modules\Parcels\Models\ParcelTariffRule;
+use App\Modules\Parcels\Models\ParcelTariffVersion;
 use App\Modules\Parcels\Services\ParcelAccess;
-use App\Modules\Parcels\Services\ParcelPricing;
+use App\Modules\Parcels\Services\ParcelDepartureCapacity;
 use App\Modules\Parcels\Services\ParcelRouting;
-use App\Modules\Parcels\Services\ParcelTariffPolicy;
+use App\Modules\Parcels\Services\ParcelTariffCalculator;
+use App\Modules\Parcels\Services\ParcelTariffVersionManager;
 use App\Modules\Parcels\Services\ParcelTransport;
-use App\Modules\Parcels\Settings\ParcelTariffSettings;
 use App\Modules\Settings\Contracts\SettingsCoordinator;
 use App\Modules\Settings\Settings\GeneralSettings;
-use App\Modules\Settings\Settings\IntegrationsSettings;
 use App\Modules\Settings\Settings\OperationsSettings;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 /** @group KORA OPS Paramètres Colis */
 class ParcelConfigurationController extends Controller
@@ -40,14 +41,14 @@ class ParcelConfigurationController extends Controller
     public function __construct(private ParcelAccess $access) {}
 
     /**
-     * Consulter les hubs, corridors et tarifs.
+     * Consulter les lieux de dépôt et les trajets desservis.
      *
      * @authenticated
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
      */
-    public function index(Request $request, GeneralSettings $settings): JsonResponse
+    public function index(Request $request, GeneralSettings $settings, ParcelRouting $routing): JsonResponse
     {
         $this->access->require($request->user(), 'parcels.view');
         $actor = $request->user();
@@ -57,37 +58,33 @@ class ParcelConfigurationController extends Controller
         $canConfigureNetwork = $canConfigure && $canNetwork;
         abort_if(! $canNetwork && $actor->agency_id === null, 403);
 
-        $corridors = ParcelCorridor::query()
-            ->with(['originHub', 'destinationHub', 'tariffs'])
-            ->when(! $canNetwork, fn ($query) => $query->where(fn ($scope) => $scope
-                ->whereRelation('originHub', 'agency_id', $actor->agency_id)
-                ->orWhereRelation('destinationHub', 'agency_id', $actor->agency_id)))
-            ->get();
-        $visibleHubIds = $canNetwork ? null : $corridors
-            ->flatMap(fn (ParcelCorridor $corridor): array => [$corridor->origin_hub_id, $corridor->destination_hub_id])
-            ->merge(ParcelHub::query()->where('agency_id', $actor->agency_id)->pluck('id'))
-            ->filter()->unique()->values();
-        $hubModels = ParcelHub::query()
-            ->with(['agency', 'koraPoint', 'stop'])
-            ->when($visibleHubIds !== null, fn ($query) => $query->whereIn('id', $visibleHubIds))
-            ->get();
+        $hubModels = ParcelHub::query()->with(['agency', 'koraPoint', 'stop'])->get();
+        $routes = $routing->activeRoutes($hubModels)
+            ->filter(fn (array $route): bool => $canNetwork || $this->access->canViewHub($actor, $route['origin'])
+                || $this->access->canViewHub($actor, $route['destination']))->values();
+        if (! $canNetwork) {
+            $linkedIds = $routes->flatMap(fn (array $route): array => [$route['origin']->id, $route['destination']->id]);
+            $hubModels = $hubModels->filter(fn (ParcelHub $hub): bool => $hub->agency_id === $actor->agency_id || $linkedIds->contains($hub->id))->values();
+        }
+        $isPartner = $actor->isKoraPointUser();
+        $counterHubs = $hubModels->filter(fn (ParcelHub $hub): bool => $actor->agency_id !== null
+            && $hub->agency_id === $actor->agency_id
+            && $hub->agency?->status === AgencyStatus::Active
+            && $hub->isActive()
+            && $hub->stop !== null
+            && ($isPartner
+                ? $hub->kind === ParcelHub::KIND_PARTNER_POINT && $hub->koraPoint?->status === 'active'
+                : $hub->kind === ParcelHub::KIND_AGENCY));
+        $counterHub = $counterHubs->count() === 1 ? $counterHubs->first() : null;
         $visibleStopIds = $hubModels->pluck('stop_id')->filter()->unique()->values();
         $hubs = $hubModels->map(fn (ParcelHub $hub): array => [
             'uuid' => $hub->uuid, 'enabled' => $hub->enabled, 'supports_weighing' => $hub->supports_weighing, 'kind' => $hub->kind,
             'agency_uuid' => $hub->agency?->uuid, 'kora_point_uuid' => $hub->koraPoint?->uuid, 'stop_uuid' => $hub->stop?->uuid,
-            'name' => $hub->agency?->name, 'city' => $hub->stop?->city, 'country' => $hub->stop?->country,
+            'name' => $hub->counter_label ?: ($hub->agency->name ?? $hub->displayName()), 'city' => $hub->stop?->city, 'country' => $hub->stop?->country,
             'address' => $hub->stop?->name,
             'archived_at' => $hub->archived_at?->toIso8601String(),
             'deposit_allowed' => $actor->can('parcels.intake') && $this->access->canViewHub($actor, $hub),
         ]);
-        $corridors = $corridors->map(fn (ParcelCorridor $corridor): array => [
-            'uuid' => $corridor->uuid, 'origin_hub_uuid' => $corridor->originHub?->uuid, 'origin_hub_kind' => $corridor->originHub?->kind, 'destination_hub_uuid' => $corridor->destinationHub?->uuid,
-            ...$corridor->only(['enabled', 'wallet_cash_enabled']),
-            'tariffs' => $corridor->tariffs->sortByDesc('id')->when(! $canNetwork, fn ($tariffs) => $tariffs->take(1))->values()->map(fn ($tariff) => $tariff->only([
-                'uuid', 'deposit_kind', 'version', 'base_amount', 'step_amount', 'step_grams', 'maximum_grams', 'return_amount', 'created_at',
-            ])),
-        ]);
-
         $options = [
             'internal_agencies' => $canConfigureNetwork
                 ? Agency::query()
@@ -122,7 +119,7 @@ class ParcelConfigurationController extends Controller
                 : [],
             'stops' => Stop::query()
                 ->where('status', 'active')
-                ->whereHas('line', fn ($query) => $query->where('status', 'active'))
+                ->whereHas('line', fn ($query) => $query->where('status', LineStatus::Active))
                 ->when(! $canNetwork, fn ($query) => $query->whereIn('id', $visibleStopIds))
                 ->with('line')
                 ->orderBy('country')
@@ -144,13 +141,17 @@ class ParcelConfigurationController extends Controller
         return response()->json(['data' => [
             'currency' => $settings->currency,
             'hubs' => $hubs,
-            'corridors' => $corridors,
+            'routes' => $routes->map(fn (array $route): array => [
+                'origin_hub_uuid' => $route['origin']->uuid,
+                'destination_hub_uuid' => $route['destination']->uuid,
+            ]),
             'options' => $options,
             'counter' => [
                 'agency_uuid' => $actor->agency?->uuid,
                 'agency_name' => $actor->agency?->name,
-                'is_partner' => $actor->isKoraPointUser(),
-                'hub_uuid' => $hubModels->firstWhere('agency_id', $actor->agency_id)?->uuid,
+                'is_partner' => $isPartner,
+                'hub_uuid' => $counterHub?->uuid,
+                'ambiguous' => $counterHubs->count() > 1,
             ],
             'permissions' => [
                 'canConfigure' => $canConfigure,
@@ -200,84 +201,199 @@ class ParcelConfigurationController extends Controller
         ]]);
     }
 
-    /**
-     * Consulter la politique tarifaire éditable.
-     *
-     * Une décision non arbitrée n'a simplement pas de règle : elle revient dans
-     * `pending`, jamais à zéro.
-     *
-     * @authenticated
-     *
-     * @response 200 {"data":{"values":{},"pending":[]}}
-     * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     */
-    public function tariffPolicy(Request $request, ParcelTariffPolicy $policy): JsonResponse
+    public function tariffPolicy(Request $request, ParcelTariffVersionManager $versions): JsonResponse
     {
         $this->access->require($request->user(), 'parcels.view');
         $actor = $request->user();
 
         return response()->json(['data' => [
-            'values' => $policy->describe(),
+            'values' => $versions->describe($request->query('version_uuid')),
             'permissions' => [
                 'canManage' => $actor?->can('parcels.configure') === true && $actor->can('parcels.tariffs') === true,
             ],
         ]]);
     }
 
-    /**
-     * Enregistrer la politique tarifaire.
-     *
-     * Le moteur ne peut pas être activé tant qu'il reste une décision en
-     * attente ; il est alors désactivé et la requête est refusée.
-     *
-     * @authenticated
-     *
-     * @response 200 {"data":{"values":{},"pending":[]}}
-     * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 422 {"message":"La politique tarifaire est incomplète."}
-     */
-    public function saveTariffPolicy(ParcelTariffPolicyRequest $request, ParcelTariffPolicy $policy): JsonResponse
+    public function saveTariffPolicy(ParcelTariffPolicyRequest $request, ParcelTariffVersionManager $versions): JsonResponse
     {
         $this->access->require($request->user(), 'parcels.configure');
-
-        DB::transaction(function () use ($request): void {
-            ParcelTariffRule::query()->delete();
-
-            foreach ($request->input('rules', []) as $rule) {
-                ParcelTariffRule::query()->create([
-                    'kind' => $rule['kind'],
-                    'scope' => $rule['scope'] ?? null,
-                    'from_grams' => $rule['from_grams'] ?? null,
-                    'to_grams' => $rule['to_grams'] ?? null,
-                    'amount_fcfa' => $rule['amount_fcfa'] ?? null,
-                    'basis_points' => $rule['basis_points'] ?? null,
-                    'multiplier' => $rule['multiplier'] ?? null,
-                    'active' => true,
-                    'notes' => $rule['notes'] ?? null,
-                ]);
-            }
-
-            $settings = app(ParcelTariffSettings::class);
-            $settings->outOfGaugeMode = (string) $request->input('out_of_gauge_mode');
-            $settings->arbitrationNote = $request->input('arbitration_note');
-            $settings->engineEnabled = $request->boolean('engine_enabled');
-            $settings->save();
-        });
-
-        if ($request->boolean('engine_enabled') && $policy->pending() !== []) {
-            $settings = app(ParcelTariffSettings::class);
-            $settings->engineEnabled = false;
-            $settings->save();
-
-            throw ValidationException::withMessages([
-                'engine_enabled' => __('parcels.tariff_policy_incomplete'),
-            ]);
-        }
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $version = $versions->saveDraft($request->validated(), $actor);
 
         return response()->json(['data' => [
-            'values' => $policy->describe(),
+            'values' => $versions->describe($version->uuid),
             'permissions' => ['canManage' => true],
         ]]);
+    }
+
+    public function createTariffDraft(Request $request, ParcelTariffVersionManager $versions): JsonResponse
+    {
+        $this->access->require($request->user(), 'parcels.configure');
+        abort_unless($request->user()?->can('parcels.tariffs'), 403);
+        $data = $request->validate([
+            'blank' => ['sometimes', 'boolean'],
+            'source_uuid' => ['exclude_if:blank,true', 'nullable', 'uuid', 'exists:parcel_tariff_versions,uuid'],
+        ], [
+            'source_uuid.uuid' => 'La version à copier est invalide. Actualisez la page et réessayez.',
+            'source_uuid.exists' => 'La version à copier n’est plus disponible. Actualisez la page et réessayez.',
+        ], [
+            'source_uuid' => 'version à copier',
+        ]);
+        $actor = $request->user();
+        $draft = $versions->createDraft($data['source_uuid'] ?? null, $actor, $request->boolean('blank'));
+
+        return response()->json(['data' => ['values' => $versions->describe($draft->uuid)]], 201);
+    }
+
+    public function deleteTariffDraft(Request $request, string $versionUuid, ParcelTariffVersionManager $versions): Response
+    {
+        $this->access->require($request->user(), 'parcels.configure');
+        abort_unless($request->user()?->can('parcels.tariffs'), 403);
+        $versions->deleteDraft($versionUuid);
+
+        return response()->noContent();
+    }
+
+    public function publishTariffVersion(Request $request, ParcelTariffVersionManager $versions): JsonResponse
+    {
+        $this->access->require($request->user(), 'parcels.configure');
+        abort_unless($request->user()?->can('parcels.tariffs'), 403);
+        $data = $request->validate([
+            'version_uuid' => ['required', 'uuid', 'exists:parcel_tariff_versions,uuid'],
+            'effective_at' => ['nullable', 'date', 'after_or_equal:now'],
+        ], [
+            'version_uuid.required' => 'Sélectionnez la grille à publier.',
+            'version_uuid.uuid' => 'La version sélectionnée est invalide. Actualisez la page et réessayez.',
+            'version_uuid.exists' => 'Cette grille n’est plus disponible. Actualisez la page et réessayez.',
+            'effective_at.date' => 'La date d’entrée en vigueur doit être une date valide.',
+            'effective_at.after_or_equal' => 'La date d’entrée en vigueur ne peut pas être dans le passé.',
+        ], [
+            'version_uuid' => 'version de la grille',
+            'effective_at' => 'date d’entrée en vigueur',
+        ]);
+        $actor = $request->user();
+        $effectiveAt = isset($data['effective_at']) ? CarbonImmutable::parse($data['effective_at']) : null;
+        $version = $versions->publish($data['version_uuid'], $effectiveAt, $actor);
+
+        return response()->json(['data' => ['values' => $versions->describe($version->uuid)]]);
+    }
+
+    public function simulateTariff(ParcelTariffSimulationRequest $request, ParcelTariffVersionManager $versions, ParcelTariffCalculator $calculator): JsonResponse
+    {
+        $data = $request->validated();
+        $selectedUuid = $data['version_uuid'] ?? $versions->describe()['selected_version']['uuid'];
+        $version = ParcelTariffVersion::query()->where('uuid', $selectedUuid)->firstOrFail();
+
+        return response()->json(['data' => $calculator->simulate($version, [
+            'weight_grams' => (int) ($data['weight_grams'] ?? 0),
+            'is_out_of_gauge' => $request->boolean('is_out_of_gauge'),
+            'out_of_gauge_items' => $data['out_of_gauge_items'] ?? [],
+            'zone' => $data['zone'],
+            'declared_value' => $data['declared_value'],
+            'goods_category' => $data['goods_category'] ?? null,
+            'surcharge_basis_points' => $data['surcharge_basis_points'] ?? null,
+            'high_value_threshold_fcfa' => $data['high_value_threshold_fcfa'] ?? null,
+            'rules' => $data['rules'] ?? null,
+        ])]);
+    }
+
+    public function createGoodsCategory(ParcelGoodsCategoryRequest $request, ParcelTariffVersionManager $versions): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $category = $versions->addCategory([
+            'version_uuid' => $request->string('version_uuid')->toString(),
+            'code' => $request->string('code')->toString(),
+            'label' => $request->string('label')->toString(),
+            'provision_basis_points' => $request->integer('provision_basis_points'),
+        ], $actor);
+
+        return response()->json([
+            'data' => [
+                'category' => ['uuid' => $category->uuid, 'code' => $category->code, 'label' => $category->label, 'active' => true],
+                'values' => $versions->describe($request->validated('version_uuid')),
+            ],
+        ], 201);
+    }
+
+    public function createOutOfGaugeItem(ParcelOutOfGaugeItemRequest $request, ParcelTariffVersionManager $versions): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $data = $request->validated();
+        $item = $versions->addOutOfGaugeItem([
+            'version_uuid' => $data['version_uuid'],
+            'code' => strtoupper($data['code']),
+            'label' => $data['label'],
+            'family' => $data['family'] ?? null,
+            'handling_label' => $data['handling_label'] ?? null,
+            'requires_registration_number' => filter_var($data['requires_registration_number'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'requires_fuel_drained' => filter_var($data['requires_fuel_drained'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'prices' => $data['prices'],
+        ], $actor);
+
+        return response()->json([
+            'data' => [
+                'item' => [
+                    'uuid' => $item->uuid,
+                    'code' => $item->code,
+                    'label' => $item->label,
+                    'family' => $item->family,
+                    'handling_label' => $item->handling_label,
+                    'requires_registration_number' => $item->requires_registration_number,
+                    'requires_fuel_drained' => $item->requires_fuel_drained,
+                    'active' => true,
+                ],
+                'values' => $versions->describe($data['version_uuid']),
+            ],
+        ], 201);
+    }
+
+    public function archiveOutOfGaugeItem(Request $request, string $code, ParcelTariffVersionManager $versions): JsonResponse
+    {
+        $this->access->require($request->user(), 'parcels.configure');
+        abort_unless($request->user()?->can('parcels.tariffs'), 403);
+        $data = $request->validate([
+            'version_uuid' => ['required', 'uuid', 'exists:parcel_tariff_versions,uuid'],
+        ]);
+        $versions->archiveOutOfGaugeItem($code, $data['version_uuid']);
+
+        return response()->json(['data' => ['values' => $versions->describe($data['version_uuid'])]]);
+    }
+
+    public function archiveGoodsCategory(Request $request, string $code, ParcelTariffVersionManager $versions): JsonResponse
+    {
+        $this->access->require($request->user(), 'parcels.configure');
+        abort_unless($request->user()?->can('parcels.tariffs'), 403);
+        $data = $request->validate([
+            'version_uuid' => ['required', 'uuid', 'exists:parcel_tariff_versions,uuid'],
+        ], [
+            'version_uuid.required' => 'Sélectionnez la grille à modifier.',
+            'version_uuid.uuid' => 'La version sélectionnée est invalide. Actualisez la page et réessayez.',
+            'version_uuid.exists' => 'Cette grille n’est plus disponible. Actualisez la page et réessayez.',
+        ], [
+            'version_uuid' => 'version de la grille',
+        ]);
+        $versions->archiveCategory($code, $data['version_uuid']);
+
+        return response()->json(['data' => ['values' => $versions->describe($data['version_uuid'])]]);
+    }
+
+    public function goodsCategories(Request $request): JsonResponse
+    {
+        $this->access->require($request->user(), 'parcels.view');
+
+        $categories = ParcelGoodsCategoryRecord::query()
+            ->where('active', true)
+            ->orderBy('label')
+            ->get(['code', 'label'])
+            ->map(fn (ParcelGoodsCategoryRecord $category): array => [
+                'code' => $category->code,
+                'label' => $category->label,
+            ])->values();
+
+        return response()->json(['data' => $categories]);
     }
 
     /** @return array<string, int|bool> */
@@ -294,7 +410,15 @@ class ParcelConfigurationController extends Controller
             'parcelHandoffMaxAttempts' => $settings->parcelHandoffMaxAttempts,
             'parcelFiscalAlertHours' => $settings->parcelFiscalAlertHours,
             'parcelRoutingHorizonDays' => $settings->parcelRoutingHorizonDays,
+            'parcelRoutingMaxLegs' => $settings->parcelRoutingMaxLegs,
+            'parcelRoutingConnectionMarginMinutes' => $settings->parcelRoutingConnectionMarginMinutes,
+            'parcelRoutingMaxWaitHours' => $settings->parcelRoutingMaxWaitHours,
             'parcelIdentityOverrideEnabled' => $settings->parcelIdentityOverrideEnabled,
+            'parcelWalletCashEnabled' => $settings->parcelWalletCashEnabled,
+            'parcelCapacityPersonWeightGrams' => $settings->parcelCapacityPersonWeightGrams,
+            'parcelCapacitySafetyMarginGrams' => $settings->parcelCapacitySafetyMarginGrams,
+            'parcelPassengerBaggageAllowanceGrams' => $settings->parcelPassengerBaggageAllowanceGrams,
+            'parcelPassengerBaggageExcessPerKgFcfa' => $settings->parcelPassengerBaggageExcessPerKgFcfa,
         ];
     }
 
@@ -413,7 +537,7 @@ class ParcelConfigurationController extends Controller
     }
 
     /**
-     * List the departures that can actually carry a parcel from one hub to another.
+     * Search time-feasible direct and connecting parcel itineraries.
      *
      * @authenticated
      *
@@ -421,222 +545,100 @@ class ParcelConfigurationController extends Controller
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
      * @response 409 {"message":"Corridor is not configured or enabled."}
      */
-    public function routing(ParcelConfigurationRequest $request, ParcelRouting $routing, DepartureStopTimeResolver $stopTimes): JsonResponse
+    public function routing(ParcelConfigurationRequest $request, ParcelRouting $routing): JsonResponse
     {
         $this->access->require($request->user(), 'parcels.view');
         $origin = ParcelHub::query()->where('uuid', $request->validated('origin_hub_uuid'))->with(['agency', 'stop'])->firstOrFail();
         $destination = ParcelHub::query()->where('uuid', $request->validated('destination_hub_uuid'))->with(['agency', 'stop'])->firstOrFail();
         abort_unless($this->access->canViewHub($request->user(), $origin) || $this->access->canViewHub($request->user(), $destination), 403);
 
-        $corridor = ParcelCorridor::query()
-            ->where('origin_hub_id', $origin->id)->where('destination_hub_id', $destination->id)->first();
-        abort_if($corridor === null || ! $corridor->enabled || ! $routing->isActiveHub($origin) || ! $routing->isActiveHub($destination), 409, __('parcels.corridor_not_enabled'));
-
-        $availability = $routing->availability($origin, $destination);
-        $originStop = $origin->stop;
-        $destinationStop = $destination->stop;
+        $routing->assertStructurallyRoutable($origin, $destination);
+        $itineraries = $routing->search($origin, $destination, $request->integer('weight_grams'));
 
         return response()->json(['data' => [
             'origin_hub_uuid' => $origin->uuid,
             'destination_hub_uuid' => $destination->uuid,
             'horizon_days' => $routing->horizonDays(),
-            'departures' => $availability->map(fn (array $row): array => [
-                'uuid' => $row['departure']->uuid,
-                'line_code' => $row['departure']->line?->code,
-                'line_name' => $row['departure']->line?->name,
-                'departure_at' => $row['departure']->scheduledDepartureAt()->toIso8601String(),
-                'status' => $row['departure']->status,
-                'capacity_grams' => $row['capacity_grams'],
-                'reserved_grams' => $row['reserved_grams'],
-                'available_grams' => $row['capacity_grams'] === null ? null : max(0, $row['capacity_grams'] - $row['reserved_grams']),
-                'stops' => $this->departureStops($row['departure'], $originStop, $destinationStop, $stopTimes),
+            'itineraries' => $itineraries->map(fn (array $itinerary): array => [
+                'uuid' => $itinerary['uuid'],
+                'departure_at' => $itinerary['departure_at']->toIso8601String(),
+                'arrival_at' => $itinerary['arrival_at']?->toIso8601String(),
+                'connections_count' => $itinerary['connections_count'],
+                'capacity_status' => $itinerary['capacity_status'],
+                'assignable' => $itinerary['assignable'],
+                'transfer_wait_minutes' => $itinerary['transfer_wait_minutes'],
+                'legs' => array_map(fn (array $leg): array => [
+                    'departure_uuid' => $leg['departure']->uuid,
+                    'line_code' => $leg['departure']->line?->code,
+                    'line_name' => $leg['departure']->line?->name,
+                    'bus_registration' => $leg['departure']->bus?->registration_number,
+                    'departure_at' => $leg['departure_at']->toIso8601String(),
+                    'arrival_at' => $leg['arrival_at']?->toIso8601String(),
+                    'origin_stop_uuid' => $leg['origin_stop']->uuid,
+                    'origin_physical_stop_uuid' => $leg['origin_stop']->physicalStop?->uuid,
+                    'origin_name' => $leg['origin_stop']->name,
+                    'origin_city' => $leg['origin_stop']->city,
+                    'destination_stop_uuid' => $leg['destination_stop']->uuid,
+                    'destination_physical_stop_uuid' => $leg['destination_stop']->physicalStop?->uuid,
+                    'destination_name' => $leg['destination_stop']->name,
+                    'destination_city' => $leg['destination_stop']->city,
+                    'capacity_grams' => $leg['capacity_grams'],
+                    'reserved_grams' => $leg['reserved_grams'],
+                    'available_grams' => $leg['available_grams'],
+                    'capacity_status' => $leg['capacity_status'],
+                ], $itinerary['legs']),
             ]),
         ]]);
     }
 
     /**
-     * The ordered stops actually served by this departure, with local hours.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function departureStops(Departure $departure, ?Stop $origin, ?Stop $destination, DepartureStopTimeResolver $stopTimes): array
-    {
-        $stops = $departure->tripStops()->values();
-        $originIndex = $origin === null ? null : $stops->search(fn (Stop $stop): bool => $stop->is($origin));
-        $destinationIndex = $destination === null ? null : $stops->search(fn (Stop $stop): bool => $stop->is($destination));
-
-        if ($originIndex !== false && $originIndex !== null && $destinationIndex !== false && $destinationIndex !== null && $destinationIndex >= $originIndex) {
-            $stops = $stops->slice($originIndex, $destinationIndex - $originIndex + 1)->values();
-        }
-
-        return array_values($stops->map(function (Stop $stop, int $index) use ($departure, $origin, $destination, $stopTimes): array {
-            $arrival = $stopTimes->arrivalAt($departure, $stop);
-            $departureAt = $stopTimes->departureAt($departure, $stop);
-            $timezone = $stopTimes->timezoneFor($departure, $stop);
-
-            return [
-                'uuid' => $stop->uuid,
-                'name' => $stop->name,
-                'city' => $stop->city,
-                'country' => $stop->country,
-                'stop_order' => $stop->stop_order,
-                'position' => $index + 1,
-                'arrival_at' => $arrival?->setTimezone($timezone)->toIso8601String(),
-                'departure_at' => $departureAt?->setTimezone($timezone)->toIso8601String(),
-                'timezone' => $timezone,
-                'is_origin' => $origin !== null && $stop->is($origin),
-                'is_destination' => $destination !== null && $stop->is($destination),
-            ];
-        })->all());
-    }
-
-    /**
-     * Lister la capacité des départs des corridors actifs.
+     * Lister la capacité des départs desservant des lieux de dépôt actifs.
      *
      * @authenticated
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
      */
-    public function capacityIndex(Request $request, ParcelRouting $routing): JsonResponse
+    public function capacityIndex(Request $request, ParcelRouting $routing, ParcelDepartureCapacity $calculator): JsonResponse
     {
         $this->access->require($request->user(), 'parcels.network');
 
-        $corridors = ParcelCorridor::query()
-            ->where('enabled', true)
-            ->with(['originHub.stop', 'destinationHub.stop'])
-            ->get();
-        $available = $routing->filterOperationallyAvailable($corridors);
-        $rows = [];
-
-        foreach ($available as $corridor) {
-            if ($corridor->originHub === null || $corridor->destinationHub === null) {
-                continue;
-            }
-
-            foreach ($routing->availability($corridor->originHub, $corridor->destinationHub) as $row) {
+        $date = $request->validate(['date' => ['sometimes', 'required', 'date_format:Y-m-d']])['date'] ?? today(app(GeneralSettings::class)->timezone)->toDateString();
+        $departures = $routing->activeHubDepartures($date)
+            ->map(function (array $row) use ($calculator): array {
                 $departure = $row['departure'];
-                $uuid = $departure->uuid;
+                $budget = $row['budget'];
+                $limit = $row['capacity_grams'];
+                $estimate = $calculator->estimate($departure, $budget?->authorized_weight_grams, $budget?->empty_weight_grams);
+                $maximum = $estimate['estimated_maximum_grams'];
 
-                if (! isset($rows[$uuid])) {
-                    $rows[$uuid] = [
-                        'uuid' => $uuid,
-                        'line_code' => $departure->line?->code,
-                        'line_name' => $departure->line?->name,
-                        'departure_at' => $departure->scheduledDepartureAt()->toIso8601String(),
-                        'status' => $departure->status,
-                        'capacity_grams' => $row['capacity_grams'],
-                        'reserved_grams' => $row['reserved_grams'],
-                        'available_grams' => $row['capacity_grams'] === null ? null : max(0, $row['capacity_grams'] - $row['reserved_grams']),
-                        'corridor_uuids' => [],
-                    ];
-                }
-
-                $rows[$uuid]['corridor_uuids'][] = $corridor->uuid;
-            }
-        }
-
-        $departures = collect($rows)
-            ->map(function (array $row): array {
-                $row['corridor_uuids'] = array_values(array_unique($row['corridor_uuids']));
-
-                return $row;
+                return [
+                    'uuid' => $departure->uuid,
+                    'line_code' => $departure->line?->code,
+                    'line_name' => $departure->line?->name,
+                    'bus_registration' => $departure->bus?->registration_number,
+                    'departure_at' => $departure->scheduledDepartureAt()->toIso8601String(),
+                    'status' => $departure->status,
+                    'capacity_grams' => $budget?->capacity_grams,
+                    'reserved_grams' => $row['reserved_grams'],
+                    'available_grams' => $limit === null || $maximum === null ? null : max(0, $limit - $row['reserved_grams']),
+                    'review_required' => $limit !== null && (
+                        $maximum === null
+                        || $estimate['estimated_loaded_weight_grams'] > $estimate['authorized_weight_grams']
+                        || $budget->capacity_grams > $maximum
+                        || $row['reserved_grams'] > $limit
+                    ),
+                    ...$estimate,
+                ];
             })
             ->sortBy(fn (array $row): string => $row['departure_at'])
             ->values();
 
         return response()->json(['data' => [
+            'date' => $date,
             'horizon_days' => $routing->horizonDays(),
             'departures' => $departures,
         ]]);
-    }
-
-    /**
-     * Configurer et activer un corridor Colis.
-     *
-     * @authenticated
-     *
-     * @response 200 {"data":{}}
-     * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
-     */
-    public function corridor(
-        ParcelConfigurationRequest $request,
-        ParcelPricing $pricing,
-        ParcelRouting $routing,
-        IntegrationsSettings $integrations,
-    ): JsonResponse {
-        $this->access->require($request->user(), 'parcels.configure');
-        $origin = ParcelHub::query()->where('uuid', $request->validated('origin_hub_uuid'))->with('stop')->firstOrFail();
-        $destination = ParcelHub::query()->where('uuid', $request->validated('destination_hub_uuid'))->with('stop')->firstOrFail();
-        abort_unless($origin->stop !== null && $destination->stop !== null
-            && ($origin->stop->city !== $destination->stop->city || $origin->stop->country !== $destination->stop->country), 422);
-
-        return DB::transaction(function () use ($request, $origin, $destination, $pricing, $routing, $integrations): JsonResponse {
-            $keys = ['origin_hub_id' => $origin->id, 'destination_hub_id' => $destination->id];
-            $corridor = ParcelCorridor::query()->where($keys)->lockForUpdate()->first() ?? new ParcelCorridor($keys);
-            $corridor->fill(Arr::except($request->validated(), ['origin_hub_uuid', 'destination_hub_uuid']));
-            if ($corridor->enabled) {
-                $routing->assertStructurallyRoutable($origin, $destination);
-                abort_unless($corridor->exists, 409, __('parcels.corridor_tariff_before_activation'));
-                $pricing->ensureOpen($corridor);
-                $fiscalCountry = strtoupper(trim($integrations->emecfCountry));
-                abort_if($fiscalCountry === '', 409, __('parcels.no_fiscal_country'));
-                abort_unless(
-                    strtoupper((string) $origin->agency?->country) === $fiscalCountry,
-                    409,
-                    __('parcels.fiscal_provider_unsupported'),
-                );
-                $pricing->calculate($corridor, 1);
-            }
-            $corridor->save();
-            activity('parcels')->performedOn($corridor)->causedBy($request->user())->withProperties($request->validated())->log('parcel_corridor_configured');
-
-            return response()->json(['data' => ['uuid' => $corridor->uuid, 'enabled' => $corridor->enabled, 'routing' => $routing->isStructurallyRoutable($origin, $destination)]]);
-        });
-    }
-
-    /**
-     * Publier une version de tarif.
-     *
-     * @authenticated
-     *
-     * @response 201 {"data":{}}
-     * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     */
-    public function tariff(ParcelConfigurationRequest $request, ParcelCorridor $corridor): JsonResponse
-    {
-        $this->access->require($request->user(), 'parcels.tariffs');
-
-        return DB::transaction(function () use ($request, $corridor): JsonResponse {
-            $corridor = ParcelCorridor::query()->with('originHub')->lockForUpdate()->findOrFail($corridor->id);
-            $depositKind = (string) $corridor->originHub?->kind;
-            abort_if($depositKind === '', 409, __('parcels.deposit_kind_incomplete'));
-            $requestedKind = $request->validated('deposit_kind');
-
-            if (is_string($requestedKind) && $requestedKind !== $depositKind) {
-                throw ValidationException::withMessages([
-                    'deposit_kind' => 'La grille tarifaire doit correspondre au type de lieu de dépôt du corridor.',
-                ]);
-            }
-
-            $version = (int) $corridor->tariffs()
-                ->where('deposit_kind', $depositKind)
-                ->max('version') + 1;
-            $attributes = $request->safe()->except('deposit_kind') + [
-                'deposit_kind' => $depositKind,
-                'version' => $version,
-                'created_by' => $request->user()->id,
-            ];
-            $tariff = $corridor->tariffs()->create($attributes);
-            activity('parcels')->performedOn($tariff)->causedBy($request->user())->withProperties($attributes)->log('parcel_tariff_published');
-
-            return response()->json(['data' => [
-                'uuid' => $tariff->uuid,
-                'deposit_kind' => $tariff->deposit_kind,
-                'version' => $tariff->version,
-            ]], 201);
-        });
     }
 
     /**
@@ -646,12 +648,17 @@ class ParcelConfigurationController extends Controller
      *
      * @response 200 {"data":{}}
      * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du corridor."}
+     * @response 409 {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      */
     public function capacity(ParcelConfigurationRequest $request, Departure $departure, ParcelTransport $transport): JsonResponse
     {
         $this->access->require($request->user(), 'parcels.configure');
-        $budget = $transport->capacity($departure, $request->integer('capacity_grams'));
+        $budget = $transport->capacity(
+            $departure,
+            $request->integer('capacity_grams'),
+            $request->integer('authorized_weight_grams'),
+            $request->integer('empty_weight_grams'),
+        );
         activity('parcels')->performedOn($budget)->causedBy($request->user())->withProperties($request->validated())->log('parcel_capacity_configured');
 
         return response()->json(['data' => ['departure_uuid' => $departure->uuid, 'capacity_grams' => $budget->capacity_grams]]);

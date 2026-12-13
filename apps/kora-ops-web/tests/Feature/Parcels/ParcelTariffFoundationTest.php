@@ -10,9 +10,7 @@ use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Parcels\Data\ParcelPricingZone;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
-use App\Modules\Parcels\Services\ParcelIntake;
 use App\Modules\Parcels\Services\ParcelZoneResolver;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Str;
@@ -62,16 +60,7 @@ function tariffFixture(string $destinationCountry = 'BJ'): array
         'enabled' => true,
     ]);
 
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id,
-        'destination_hub_id' => $destination->id,
-        'enabled' => true,
-    ]);
-    $corridor->tariffs()->create([
-        'base_amount' => 1500,
-        'return_amount' => 600,
-        'created_by' => User::factory()->create()->id,
-    ]);
+    activeParcelTariffForTest();
     TaxRule::query()->create([
         'service_type' => 'parcel', 'scope' => 'BJ', 'tax_code' => 'COLIS-BJ', 'tax_rate' => 18,
         'starts_on' => now()->subDay()->toDateString(), 'status' => 'active',
@@ -82,7 +71,7 @@ function tariffFixture(string $destinationCountry = 'BJ'): array
 
     tariffDeparture($line->id, $originStop->uuid, $destinationStop->uuid);
 
-    return compact('line', 'originStop', 'destinationStop', 'origin', 'destination', 'corridor', 'agent', 'sender');
+    return compact('line', 'originStop', 'destinationStop', 'origin', 'destination', 'agent', 'sender');
 }
 
 function tariffDeparture(int $lineId, string $originStopUuid, string $destinationStopUuid): Departure
@@ -135,7 +124,7 @@ test('a national parcel stores the declared value and goods category without any
 
     $parcel = Parcel::query()->latest('id')->firstOrFail();
     expect($parcel->declared_value)->toBe(75000);
-    expect($parcel->goods_category?->value)->toBe('personal_goods');
+    expect($parcel->goods_category)->toBe('personal_goods');
     expect($parcel->pricing_zone)->toBeNull();
 });
 
@@ -154,27 +143,26 @@ test('a cross-border parcel towards Côte d’Ivoire is tagged with zone C', fun
         ->assertJsonPath('data.goods_category', 'electronics_valuables');
 });
 
-test('an out-of-gauge parcel keeps its item and drops the distance band', function (): void {
+test('an out-of-gauge parcel uses the versioned catalogue instead of the standard weight tariff', function (): void {
     $fixture = tariffFixture('CI');
-    $parcel = app(ParcelIntake::class)->createForDeposit(
-        $fixture['origin'],
-        $fixture['destination'],
-        $fixture['agent'],
-        tariffPayload([
-            'declared_value' => 120000,
-            'goods_category' => 'personal_goods',
-            'is_out_of_gauge' => true,
-            'out_of_gauge_item' => 'Vélo',
-        ]),
-        true,
-    );
+    Sanctum::actingAs($fixture['sender']);
+    $this->postJson('/api/v1/parcels', tariffPayload([
+        'deposit_hub_uuid' => $fixture['origin']->uuid,
+        'destination_hub_uuid' => $fixture['destination']->uuid,
+        'declared_value' => 120000,
+        'goods_category' => 'personal_goods',
+        'is_out_of_gauge' => true,
+        'out_of_gauge_items' => [
+            ['code' => 'MOTO-P', 'quantity' => 1, 'registration_number' => 'CI-456-BJ', 'fuel_drained' => true],
+        ],
+    ]))->assertCreated()
+        ->assertJsonPath('data.out_of_gauge.is_out_of_gauge', true)
+        ->assertJsonPath('data.out_of_gauge.items.0.code', 'MOTO-P');
 
-    expect($parcel->is_out_of_gauge)->toBeTrue();
-    expect($parcel->out_of_gauge_item)->toBe('Vélo');
-    expect($parcel->pricing_zone)->toBeNull();
+    expect(Parcel::query()->count())->toBe(1);
 });
 
-test('an out-of-gauge parcel must name the item', function (): void {
+test('an out-of-gauge parcel must select at least one catalogue item', function (): void {
     $fixture = tariffFixture('BJ');
     Sanctum::actingAs($fixture['sender']);
 
@@ -182,7 +170,8 @@ test('an out-of-gauge parcel must name the item', function (): void {
         'deposit_hub_uuid' => $fixture['origin']->uuid,
         'destination_hub_uuid' => $fixture['destination']->uuid,
         'is_out_of_gauge' => true,
-    ]))->assertUnprocessable()->assertJsonValidationErrors(['out_of_gauge_item']);
+        'out_of_gauge_items' => null,
+    ]))->assertUnprocessable()->assertJsonValidationErrors(['out_of_gauge_items']);
 });
 
 test('a negative declared value is refused with a French message', function (): void {

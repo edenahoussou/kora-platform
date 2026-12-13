@@ -1006,6 +1006,20 @@ export default function SettingsPage({
         key: string,
     ): FormScalar | string[] | number[] | Record<string, number> | undefined =>
         form.data.values[key];
+    const weightHint = (key: string, description: string): string => {
+        const grams = value(key);
+
+        if (typeof grams !== 'number' || grams < 1000) {
+            return description;
+        }
+
+        const inTonnes = grams >= 1_000_000;
+        const converted = new Intl.NumberFormat('fr-FR', {
+            maximumFractionDigits: inTonnes ? 6 : 3,
+        }).format(grams / (inTonnes ? 1_000_000 : 1000));
+
+        return `${description} Équivalent : ${converted} ${inTonnes ? 't' : 'kg'}.`;
+    };
     const error = (key: string): string | undefined => {
         const errors = form.errors as Record<string, string | undefined>;
 
@@ -2211,6 +2225,105 @@ export default function SettingsPage({
                     description="Délais, poids, retraits et politique identité du réseau Colis. Ces valeurs sont lues à chaque exécution et auditées à chaque changement."
                 >
                     <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                        <SettingsToggle
+                            label="Paiement Colis par le solde en espèces du Wallet"
+                            hint="Autorise le solde en espèces dans les pays où ce moyen de paiement est disponible."
+                            icon={Coins}
+                            checked={Boolean(value('parcelWalletCashEnabled'))}
+                            disabled={!permissions.canManage}
+                            onChange={(checked) =>
+                                setValue('parcelWalletCashEnabled', checked)
+                            }
+                        />
+                        <SettingsField
+                            label="Poids de référence par personne"
+                            hint={weightHint(
+                                'parcelCapacityPersonWeightGrams',
+                                'Poids estimé d’un passager ou d’un membre de l’équipage pour le calcul Colis.',
+                            )}
+                            value={
+                                value(
+                                    'parcelCapacityPersonWeightGrams',
+                                ) as number
+                            }
+                            type="number"
+                            suffix="g"
+                            disabled={!permissions.canManage}
+                            error={error('parcelCapacityPersonWeightGrams')}
+                            onChange={(nextValue) =>
+                                setNumber(
+                                    'parcelCapacityPersonWeightGrams',
+                                    nextValue,
+                                )
+                            }
+                        />
+                        <SettingsField
+                            label="Marge de charge"
+                            hint={weightHint(
+                                'parcelCapacitySafetyMarginGrams',
+                                'Poids réservé en plus de la charge estimée du bus.',
+                            )}
+                            value={
+                                value(
+                                    'parcelCapacitySafetyMarginGrams',
+                                ) as number
+                            }
+                            type="number"
+                            suffix="g"
+                            disabled={!permissions.canManage}
+                            error={error('parcelCapacitySafetyMarginGrams')}
+                            onChange={(nextValue) =>
+                                setNumber(
+                                    'parcelCapacitySafetyMarginGrams',
+                                    nextValue,
+                                )
+                            }
+                        />
+                        <SettingsField
+                            label="Franchise bagage par passager"
+                            hint={weightHint(
+                                'parcelPassengerBaggageAllowanceGrams',
+                                'Poids inclus pour l’ensemble des bagages accompagnés.',
+                            )}
+                            value={
+                                value(
+                                    'parcelPassengerBaggageAllowanceGrams',
+                                ) as number
+                            }
+                            type="number"
+                            suffix="g"
+                            disabled={!permissions.canManage}
+                            error={error(
+                                'parcelPassengerBaggageAllowanceGrams',
+                            )}
+                            onChange={(nextValue) =>
+                                setNumber(
+                                    'parcelPassengerBaggageAllowanceGrams',
+                                    nextValue,
+                                )
+                            }
+                        />
+                        <SettingsField
+                            label="Prix du kilo excédentaire entamé"
+                            hint="Montant appliqué pour chaque kilo ou fraction de kilo au-delà de la franchise."
+                            value={
+                                value(
+                                    'parcelPassengerBaggageExcessPerKgFcfa',
+                                ) as number
+                            }
+                            type="number"
+                            suffix="FCFA"
+                            disabled={!permissions.canManage}
+                            error={error(
+                                'parcelPassengerBaggageExcessPerKgFcfa',
+                            )}
+                            onChange={(nextValue) =>
+                                setNumber(
+                                    'parcelPassengerBaggageExcessPerKgFcfa',
+                                    nextValue,
+                                )
+                            }
+                        />
                         <SettingsField
                             label="Expiration intake"
                             hint="Délai avant expiration d’un colis pré-enregistré ou pesé, non payé."
@@ -2233,6 +2346,54 @@ export default function SettingsPage({
                             error={error('parcelRoutingHorizonDays')}
                             onChange={(nextValue) =>
                                 setNumber('parcelRoutingHorizonDays', nextValue)
+                            }
+                        />
+                        <SettingsField
+                            label="Départs maximum par parcours"
+                            hint="Nombre de cars successifs autorisés pour acheminer un colis."
+                            value={value('parcelRoutingMaxLegs') as number}
+                            type="number"
+                            suffix="départs"
+                            disabled={!permissions.canManage}
+                            error={error('parcelRoutingMaxLegs')}
+                            onChange={(nextValue) =>
+                                setNumber('parcelRoutingMaxLegs', nextValue)
+                            }
+                        />
+                        <SettingsField
+                            label="Délai minimal de transfert"
+                            hint="Temps minimum prévu entre l’arrivée d’un car et le départ suivant."
+                            value={
+                                value(
+                                    'parcelRoutingConnectionMarginMinutes',
+                                ) as number
+                            }
+                            type="number"
+                            suffix="min"
+                            disabled={!permissions.canManage}
+                            error={error(
+                                'parcelRoutingConnectionMarginMinutes',
+                            )}
+                            onChange={(nextValue) =>
+                                setNumber(
+                                    'parcelRoutingConnectionMarginMinutes',
+                                    nextValue,
+                                )
+                            }
+                        />
+                        <SettingsField
+                            label="Attente maximale au transfert"
+                            hint="Durée maximale entre deux cars successifs d’un même parcours colis."
+                            value={value('parcelRoutingMaxWaitHours') as number}
+                            type="number"
+                            suffix="h"
+                            disabled={!permissions.canManage}
+                            error={error('parcelRoutingMaxWaitHours')}
+                            onChange={(nextValue) =>
+                                setNumber(
+                                    'parcelRoutingMaxWaitHours',
+                                    nextValue,
+                                )
                             }
                         />
                         <SettingsField

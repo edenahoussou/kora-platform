@@ -1,16 +1,20 @@
 ---
 title: Estimer le prix d’un envoi
-description: "POST /api/v1/parcels/quote calcule un devis TTC autoritatif pour un corridor et un poids déclaré."
+description: "POST /api/v1/parcels/quote calcule un devis TTC autoritatif pour deux lieux et un poids déclaré."
 api: POST /api/v1/parcels/quote
 authMethod: none
 ---
 
-Endpoint public de devis. Le client envoie un corridor et un poids ; il ne doit jamais envoyer un montant. Le serveur retourne les paliers, la TVA et le total TTC.
+Endpoint public de devis. Le client envoie les deux lieux et le poids déclaré. Le serveur retourne le détail tarifaire et le total estimé.
 
 ## Paramètres
 
-<ParamField body="corridor_uuid" type="UUID" required>
-  Corridor retourné par `GET /api/v1/parcels/corridors`.
+<ParamField body="deposit_hub_uuid" type="UUID" required>
+  UUID du lieu de dépôt, champ `origin.uuid` dans la liste des trajets.
+</ParamField>
+
+<ParamField body="destination_hub_uuid" type="UUID" required>
+  UUID du lieu de destination, champ `destination.uuid` dans la liste des trajets.
 </ParamField>
 
 <ParamField body="weight_grams" type="integer" required>
@@ -25,12 +29,13 @@ Endpoint public de devis. Le client envoie un corridor et un poids ; il ne doit 
 curl -X POST 'https://staging.koraexpress.app/api/v1/parcels/quote' \
   -H 'Accept: application/json' \
   -H 'Content-Type: application/json' \
-  --data '{"corridor_uuid":"00000000-0000-4000-8000-000000000001","weight_grams":5000}'
+  --data '{"deposit_hub_uuid":"00000000-0000-4000-8000-000000000001","destination_hub_uuid":"00000000-0000-4000-8000-000000000002","weight_grams":5000}'
 ```
 
 ```dart Dart
 final response = await dio.post('/api/v1/parcels/quote', data: {
-  'corridor_uuid': corridorUuid,
+  'deposit_hub_uuid': depositHubUuid,
+  'destination_hub_uuid': destinationHubUuid,
   'weight_grams': 5000,
 });
 final quote = response.data['data'];
@@ -47,46 +52,14 @@ final quote = response.data['data'];
   "data": {
     "tariff_uuid": "00000000-0000-4000-8000-000000000101",
     "tariff_version": 2,
-    "deposit_kind": "agency",
     "weight_grams": 5000,
     "currency": "XOF",
-    "maximum_grams": 30000,
-    "base_amount": 1500,
-    "step_amount": 0,
-    "step_grams": 1000,
-    "extra_steps": 4,
-    "tiers": [
-      {
-        "kind": "base",
-        "from_grams": 1,
-        "to_grams": 1000,
-        "amount": 1500
-      },
-      {
-        "kind": "step",
-        "from_grams": 1001,
-        "to_grams": 2000,
-        "amount": 0
-      },
-      {
-        "kind": "step",
-        "from_grams": 2001,
-        "to_grams": 3000,
-        "amount": 0
-      },
-      {
-        "kind": "step",
-        "from_grams": 3001,
-        "to_grams": 4000,
-        "amount": 0
-      },
-      {
-        "kind": "step",
-        "from_grams": 4001,
-        "to_grams": 5000,
-        "amount": 0
-      }
-    ],
+    "components": {
+      "transport": 1500,
+      "value_surcharge": 0,
+      "customs_provision": 0
+    },
+    "approval_required": false,
     "total": 1500,
     "net": 1500,
     "tax": 0,
@@ -103,8 +76,8 @@ final quote = response.data['data'];
 ## Règles
 
 - `total`, `net` et `tax` sont calculés côté serveur ; le client ne peut pas les imposer.
-- Les paliers `tiers` permettent d’afficher le détail du prix sans recalcul local.
-- Un poids `0` renvoie `422` ; un corridor fermé ou sans tarif renvoie `409`.
+- Le champ `components` détaille le transport, la majoration et la provision douanière. Les champs `net` et `tax` sont à `null` si la provision douanière attend sa ventilation fiscale.
+- Un poids `0` renvoie `422` ; un trajet indisponible ou sans tarif renvoie `409`.
 - Le devis est un aperçu avant dépôt. Le montant collectible final est créé après pesée et inspection.
 
 ## Codes de réponse
@@ -112,7 +85,7 @@ final quote = response.data['data'];
 | Code | Corps / message |
 |---|---|
 | `200` | Devis calculé. |
-| `409` | `{"message":"Parcel corridor is unavailable."}` |
+| `409` | `{"message":"Le trajet est indisponible."}` |
 | `422` | `{"message":"Le champ weight grams doit être au moins 1.","errors":{"weight_grams":["Le champ weight grams doit être au moins 1."]}}` |
 | `429` | `{"message":"Too Many Attempts."}` |
 

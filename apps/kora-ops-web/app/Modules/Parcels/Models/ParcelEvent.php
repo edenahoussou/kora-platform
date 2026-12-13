@@ -3,6 +3,7 @@
 namespace App\Modules\Parcels\Models;
 
 use App\Models\User;
+use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\Support\Models\KoraModel;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ParcelEvent extends KoraModel
 {
-    protected $fillable = ['parcel_id', 'actor_id', 'terminal_id', 'hub_id', 'assignment_id', 'kind', 'operation_uuid', 'channel', 'observed_at', 'details'];
+    protected $fillable = ['parcel_id', 'actor_id', 'terminal_id', 'hub_id', 'physical_stop_id', 'assignment_id', 'kind', 'operation_uuid', 'channel', 'observed_at', 'details'];
 
     protected static function booted(): void
     {
@@ -45,5 +46,11 @@ class ParcelEvent extends KoraModel
     public function hub(): BelongsTo
     {
         return $this->belongsTo(ParcelHub::class, 'hub_id');
+    }
+
+    /** @return BelongsTo<PhysicalStop, $this> */
+    public function physicalStop(): BelongsTo
+    {
+        return $this->belongsTo(PhysicalStop::class);
     }
 }

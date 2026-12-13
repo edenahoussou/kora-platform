@@ -15,9 +15,9 @@ use App\Modules\Fiscalization\Services\FiscalSyncAttemptRecorder;
 use App\Modules\IdentityAccess\Data\OtpPurpose;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\IdentityAccess\Models\TerminalP501;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelOutbox;
 use App\Modules\Parcels\Services\ParcelHandoff;
@@ -51,20 +51,20 @@ function parcelScenario(): array
     $destinationAgency = Agency::factory()->create(['country' => 'BJ']);
     $origin = ParcelHub::query()->create(['agency_id' => $originAgency->id, 'stop_id' => $originStop->id, 'enabled' => true]);
     $destination = ParcelHub::query()->create(['agency_id' => $destinationAgency->id, 'stop_id' => $destinationStop->id, 'enabled' => true]);
-    $corridor = ParcelCorridor::query()->create(['origin_hub_id' => $origin->id, 'destination_hub_id' => $destination->id, 'enabled' => true]);
     $ops = User::factory()->create()->assignRole('operations_director');
     $agent = User::factory()->create(['agency_id' => $originAgency->id])->assignRole('agency_agent');
     $receiver = User::factory()->create(['agency_id' => $destinationAgency->id])->assignRole('agency_agent');
     $conductor = User::factory()->create()->assignRole('conductor');
     $sender = User::factory()->create(['phone' => '+2290191000000'])->assignRole('passenger');
-    $corridor->tariffs()->create(['base_amount' => 1500, 'return_amount' => 600, 'created_by' => $ops->id]);
+    activeParcelTariffForTest();
     TaxRule::query()->create([
         'service_type' => 'parcel', 'scope' => 'BJ', 'tax_code' => 'COLIS-BJ', 'tax_rate' => 18,
         'starts_on' => now()->subDay()->toDateString(), 'status' => 'active',
     ]);
+    $mainDepartureAt = now()->addHours(3);
     $departure = Departure::query()->create([
         'line_id' => $line->id, 'bus_id' => Bus::query()->create(['registration_number' => 'COLIS-'.Str::random(8), 'brand' => 'KORA', 'model' => 'Coach', 'seat_count' => 50, 'status' => 'active'])->id, 'conductor_id' => $conductor->id,
-        'departure_date' => now()->toDateString(), 'departure_time' => '12:00', 'status' => DepartureStatus::Boarding,
+        'departure_date' => $mainDepartureAt->toDateString(), 'departure_time' => $mainDepartureAt->format('H:i'), 'estimated_arrival_at' => $mainDepartureAt->copy()->addHours(6), 'status' => DepartureStatus::Boarding,
     ]);
     Departure::query()->create([
         'line_id' => $line->id, 'bus_id' => Bus::query()->create(['registration_number' => 'INTAKE-'.Str::random(8), 'brand' => 'KORA', 'model' => 'Coach', 'seat_count' => 50, 'status' => 'active'])->id, 'conductor_id' => $conductor->id,
@@ -74,31 +74,32 @@ function parcelScenario(): array
     $session = CashSession::factory()->create(['agent_id' => $agent->id, 'agency_id' => $originAgency->id]);
     $ledger = CashLedger::factory()->create(['cash_session_id' => $session->id]);
 
-    return compact('corridor', 'agent', 'receiver', 'sender', 'ops', 'conductor', 'departure', 'originStop', 'destinationStop', 'ledger');
+    return compact('origin', 'destination', 'agent', 'receiver', 'sender', 'ops', 'conductor', 'departure', 'originStop', 'destinationStop', 'ledger');
 }
 
-function parcelIntakePayload(ParcelCorridor $corridor): array
+function parcelIntakePayload(array $route): array
 {
     return [
-        'corridor_uuid' => $corridor->uuid, 'idempotency_key' => (string) Str::uuid(),
+        'deposit_hub_uuid' => $route['origin']->uuid, 'destination_hub_uuid' => $route['destination']->uuid, 'idempotency_key' => (string) Str::uuid(),
         'sender_name' => 'Expéditeur privé', 'sender_phone' => '+2290191000000',
         'recipient_name' => 'Destinataire privé', 'recipient_phone' => '+2290191000001',
         'contents' => 'Livres', 'weight_grams' => 5000,
     ];
 }
 
-it('prices a started weight bracket and rejects a closed corridor', function (int $grams, int $total): void {
-    $corridor = parcelScenario()['corridor'];
-    $this->postJson('/api/v1/parcels/quote', ['corridor_uuid' => $corridor->uuid, 'weight_grams' => $grams])
+it('prices a weight bracket with the shared grid and rejects a closed deposit location', function (int $grams, int $total): void {
+    $route = parcelScenario();
+    $this->postJson('/api/v1/parcels/quote', ['deposit_hub_uuid' => $route['origin']->uuid, 'destination_hub_uuid' => $route['destination']->uuid, 'weight_grams' => $grams])
         ->assertOk()->assertJsonPath('data.total', $total)->assertJsonPath('data.estimated', true);
-    $corridor->update(['enabled' => false]);
-    $this->postJson('/api/v1/parcels/quote', ['corridor_uuid' => $corridor->uuid, 'weight_grams' => $grams])->assertConflict();
-})->with([[5000, 1500], [5001, 3000], [10000, 3000], [30000, 9000]]);
+    $route['origin']->update(['enabled' => false]);
+    $this->postJson('/api/v1/parcels/quote', ['deposit_hub_uuid' => $route['origin']->uuid, 'destination_hub_uuid' => $route['destination']->uuid, 'weight_grams' => $grams])->assertConflict();
+})->with([[5000, 1500], [5001, 3000], [10000, 3000], [30000, 6000]]);
 
 it('keeps the payment, custody, offline replay and withdrawal consistent across the hub to hub flow', function (): void {
-    extract(parcelScenario());
+    $route = parcelScenario();
+    extract($route);
     Sanctum::actingAs($sender);
-    $uuid = $this->postJson('/api/v1/parcels', parcelIntakePayload($corridor))->assertSuccessful()->json('data.uuid');
+    $uuid = $this->postJson('/api/v1/parcels', parcelIntakePayload($route))->assertSuccessful()->json('data.uuid');
     $parcel = Parcel::query()->where('uuid', $uuid)->firstOrFail();
     $web = '/parcels/data/'.$uuid;
     $this->actingAs($receiver, 'web')->postJson($web.'/inspect', ['weight_grams' => 5001, 'category' => 'allowed'])->assertForbidden();
@@ -111,7 +112,7 @@ it('keeps the payment, custody, offline replay and withdrawal consistent across 
     $this->postJson($web.'/pay', $payment)->assertSuccessful();
     expect(CashMovement::query()->count())->toBe(1)
         ->and(FiscalInvoice::query()->count())->toBe(1)
-        ->and($parcel->refresh()->status)->toBe('registered')
+        ->and($parcel->refresh()->status)->toBe(ParcelStatus::Registered)
         ->and($parcel->reference)->toBe($referenceAtIntake);
     $tracking = $this->getJson('/api/v1/parcels/tracking/'.$parcel->reference)->assertOk()
         ->assertJsonPath('data.status', 'registered')
@@ -137,9 +138,10 @@ it('keeps the payment, custody, offline replay and withdrawal consistent across 
     $this->postJson($web.'/ready')->assertOk()->assertJsonPath('data.status', 'ready');
 
     $capacity = '/parcels/data/departures/'.$departure->uuid.'/capacity';
-    $this->actingAs($ops, 'web')->putJson($capacity, ['capacity_grams' => 5000])->assertOk();
+    $weightInputs = ['authorized_weight_grams' => 8_000_000, 'empty_weight_grams' => 6_000_000];
+    $this->actingAs($ops, 'web')->putJson($capacity, $weightInputs + ['capacity_grams' => 5000])->assertOk();
     $this->postJson($web.'/assign', ['departure_uuid' => $departure->uuid])->assertConflict();
-    $this->putJson($capacity, ['capacity_grams' => 5001])->assertOk();
+    $this->putJson($capacity, $weightInputs + ['capacity_grams' => 5001])->assertOk();
     $this->postJson($web.'/assign', ['departure_uuid' => $departure->uuid])->assertOk();
 
     $terminal = TerminalP501::factory()->active()->create();
@@ -147,7 +149,7 @@ it('keeps the payment, custody, offline replay and withdrawal consistent across 
     $observedAt = now();
     $this->travel(10)->seconds();
     $departure->update(['status' => DepartureStatus::Departed, 'departed_at' => $departedAt]);
-    expect($parcel->refresh()->status)->toBe('assigned');
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Assigned);
 
     $batch = app(ProcessSyncBatchAction::class);
     $scan = [
@@ -159,7 +161,7 @@ it('keeps the payment, custody, offline replay and withdrawal consistent across 
         [...$scan, 'operation_uuid' => (string) Str::uuid()],
     ])->summary['rejected'])->toBe(1);
     expect($batch->execute($terminal, $conductor, (string) Str::uuid(), [$scan])->summary['accepted'])->toBe(1)
-        ->and($parcel->refresh()->status)->toBe('in_transit');
+        ->and($parcel->refresh()->status)->toBe(ParcelStatus::InTransit);
     expect($batch->execute($terminal, $conductor, (string) Str::uuid(), [$scan])->summary['accepted'])->toBe(1);
     $unload = [
         ...$scan, 'operation_uuid' => (string) Str::uuid(), 'operation_type' => 'parcel.unload',
@@ -172,7 +174,8 @@ it('keeps the payment, custody, offline replay and withdrawal consistent across 
     $this->postJson($web.'/release', ['code' => '000000'])->assertUnprocessable();
     expect($parcel->refresh()->handoff_attempts)->toBe(1);
     $message = ParcelOutbox::query()->where('kind', 'withdrawal_code')->firstOrFail()->payload['message'];
-    $code = substr($message, -7, 6);
+    preg_match('/code (\d{6})/', $message, $codeMatch);
+    $code = $codeMatch[1];
     $this->postJson($web.'/release', ['code' => $code])->assertOk()->assertJsonPath('data.status', 'withdrawn');
     $this->postJson($web.'/release', ['code' => $code])->assertConflict();
     expect($parcel->refresh()->handoff_hash)->toBeNull()
@@ -182,9 +185,10 @@ it('keeps the payment, custody, offline replay and withdrawal consistent across 
 });
 
 it('records a refusal and sends a late provider confirmation to reconciliation', function (): void {
-    extract(parcelScenario());
+    $route = parcelScenario();
+    extract($route);
     $this->actingAs($agent, 'web');
-    $uuid = $this->postJson('/parcels/data', parcelIntakePayload($corridor))->assertSuccessful()->json('data.uuid');
+    $uuid = $this->postJson('/parcels/data', parcelIntakePayload($route))->assertSuccessful()->json('data.uuid');
     $web = '/parcels/data/'.$uuid;
     $this->postJson($web.'/inspect', ['weight_grams' => 5000, 'category' => 'allowed'])->assertOk();
     $parcel = Parcel::query()->where('uuid', $uuid)->firstOrFail();
@@ -202,38 +206,51 @@ it('records a refusal and sends a late provider confirmation to reconciliation',
 });
 
 it('releases unloaded cargo on departure cancellation and opens a single overdue return', function (): void {
-    extract(parcelScenario());
+    $route = parcelScenario();
+    extract($route);
     $this->actingAs($agent, 'web');
-    $uuid = $this->postJson('/parcels/data', parcelIntakePayload($corridor))->assertSuccessful()->json('data.uuid');
+    $uuid = $this->postJson('/parcels/data', parcelIntakePayload($route))->assertSuccessful()->json('data.uuid');
     $web = '/parcels/data/'.$uuid;
     $this->postJson($web.'/inspect', ['weight_grams' => 5000, 'category' => 'allowed'])->assertOk();
     $this->postJson($web.'/pay', ['method' => 'cash', 'amount' => 1500, 'cash_received_amount' => 1500, 'idempotency_key' => (string) Str::uuid()])->assertSuccessful();
     $this->postJson($web.'/ready')->assertOk();
-    $this->actingAs($ops, 'web')->putJson('/parcels/data/departures/'.$departure->uuid.'/capacity', ['capacity_grams' => 5000])->assertOk();
+    $this->actingAs($ops, 'web')->putJson('/parcels/data/departures/'.$departure->uuid.'/capacity', [
+        'authorized_weight_grams' => 8_000_000,
+        'empty_weight_grams' => 6_000_000,
+        'capacity_grams' => 5000,
+    ])->assertOk();
     $this->postJson($web.'/assign', ['departure_uuid' => $departure->uuid])->assertOk();
     $parcel = Parcel::query()->where('uuid', $uuid)->firstOrFail();
     $departure->update(['status' => DepartureStatus::Cancelled]);
-    expect($parcel->refresh()->status)->toBe('ready')
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Ready)
         ->and($parcel->assignments()->firstOrFail()->released_at)->not->toBeNull()
-        ->and($parcel->custody_hub_id)->toBe($corridor->origin_hub_id);
+        ->and($parcel->custody_hub_id)->toBe($route['origin']->id);
 
     $parcel->update([
-        'status' => 'available', 'custody_hub_id' => $corridor->destination_hub_id,
+        'status' => 'available', 'custody_hub_id' => $route['destination']->id,
         'available_at' => now()->subDays(30), 'return_due_at' => now()->subSecond(),
     ]);
     $handoff = app(ParcelHandoff::class);
     $handoff->advanceDueParcels();
     $handoff->advanceDueParcels();
-    expect($parcel->refresh()->status)->toBe('return_pending')
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::ReturnPending)
         ->and($parcel->events()->where('kind', 'return_pending')->count())->toBe(1);
     $this->actingAs($receiver, 'web')->postJson($web.'/release', ['code' => '000000'])->assertConflict();
 
+    $reverseAt = now()->addHours(4);
     $reverse = Departure::query()->create([
         'line_id' => $departure->line_id, 'bus_id' => $departure->bus_id, 'conductor_id' => $conductor->id,
-        'departure_date' => now()->toDateString(), 'departure_time' => '14:00', 'status' => DepartureStatus::Boarding,
-        'stop_times' => [['stop_uuid' => $destinationStop->uuid], ['stop_uuid' => $originStop->uuid]],
+        'departure_date' => $reverseAt->toDateString(), 'departure_time' => $reverseAt->format('H:i'), 'estimated_arrival_at' => $reverseAt->copy()->addHours(6), 'status' => DepartureStatus::Boarding,
+        'stop_times' => [
+            ['stop_uuid' => $destinationStop->uuid, 'departure_minutes' => 0],
+            ['stop_uuid' => $originStop->uuid, 'arrival_minutes' => 360],
+        ],
     ]);
-    $this->actingAs($ops, 'web')->putJson('/parcels/data/departures/'.$reverse->uuid.'/capacity', ['capacity_grams' => 5000])->assertOk();
+    $this->actingAs($ops, 'web')->putJson('/parcels/data/departures/'.$reverse->uuid.'/capacity', [
+        'authorized_weight_grams' => 8_000_000,
+        'empty_weight_grams' => 6_000_000,
+        'capacity_grams' => 5000,
+    ])->assertOk();
     $this->postJson($web.'/assign', ['departure_uuid' => $reverse->uuid])->assertOk();
     $terminal = TerminalP501::factory()->active()->create();
     $transport = app(ParcelTransport::class);
@@ -245,7 +262,8 @@ it('releases unloaded cargo on departure cancellation and opens a single overdue
     $this->postJson($web.'/return-charge')->assertOk();
     expect($parcel->charges()->where('return_leg', true)->count())->toBe(1);
     $message = ParcelOutbox::query()->where('kind', 'return_code')->firstOrFail()->payload['message'];
-    $code = substr($message, -7, 6);
+    preg_match('/code (\d{6})/', $message, $codeMatch);
+    $code = $codeMatch[1];
     $this->postJson($web.'/release', ['code' => $code])->assertConflict();
     $this->postJson($web.'/pay', [
         'method' => 'cash', 'amount' => 600, 'cash_received_amount' => 600, 'idempotency_key' => (string) Str::uuid(),
@@ -255,9 +273,10 @@ it('releases unloaded cargo on departure cancellation and opens a single overdue
 });
 
 it('separates finance approval from a completed restitution and keeps the HT export balanced', function (): void {
-    extract(parcelScenario());
+    $route = parcelScenario();
+    extract($route);
     $this->actingAs($agent, 'web');
-    $uuid = $this->postJson('/parcels/data', parcelIntakePayload($corridor))->assertSuccessful()->json('data.uuid');
+    $uuid = $this->postJson('/parcels/data', parcelIntakePayload($route))->assertSuccessful()->json('data.uuid');
     $web = '/parcels/data/'.$uuid;
     $this->postJson($web.'/inspect', ['weight_grams' => 5000, 'category' => 'allowed'])->assertOk();
     $paymentUuid = $this->postJson($web.'/pay', [
@@ -279,8 +298,9 @@ it('separates finance approval from a completed restitution and keeps the HT exp
 });
 
 it('verifies the provider amount, currency and correlation before settling an online parcel payment', function (): void {
-    extract(parcelScenario());
-    $uuid = $this->actingAs($agent, 'web')->postJson('/parcels/data', parcelIntakePayload($corridor))->assertSuccessful()->json('data.uuid');
+    $route = parcelScenario();
+    extract($route);
+    $uuid = $this->actingAs($agent, 'web')->postJson('/parcels/data', parcelIntakePayload($route))->assertSuccessful()->json('data.uuid');
     $this->postJson('/parcels/data/'.$uuid.'/inspect', ['weight_grams' => 5000, 'category' => 'allowed'])->assertOk();
     $parcel = Parcel::query()->where('uuid', $uuid)->firstOrFail();
     $charge = $parcel->charges()->firstOrFail();
@@ -295,19 +315,20 @@ it('verifies the provider amount, currency and correlation before settling an on
     foreach ([['amount' => 1499], ['currency' => 'EUR'], ['partnerId' => (string) Str::uuid()]] as $mismatch) {
         expect($service->confirmResponse($payment, $response(array_replace($verified, $mismatch)))->status)->toBe(PaymentStatus::Pending);
     }
-    expect($parcel->refresh()->status)->toBe('weighed');
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Weighed);
     $service->confirmResponse($payment, $response($verified));
     $service->confirmResponse($payment, $response($verified));
-    expect($parcel->refresh()->status)->toBe('registered')
+    expect($parcel->refresh()->status)->toBe(ParcelStatus::Registered)
         ->and($charge->refresh()->settled_payment_id)->toBe($payment->id)
         ->and(FiscalInvoice::query()->count())->toBe(1)
         ->and(CashMovement::query()->count())->toBe(0);
 });
 
 it('debits points only once when the sender pays the measured quote from Wallet', function (): void {
-    extract(parcelScenario());
+    $route = parcelScenario();
+    extract($route);
     Sanctum::actingAs($sender);
-    $uuid = $this->postJson('/api/v1/parcels', parcelIntakePayload($corridor))->assertSuccessful()->json('data.uuid');
+    $uuid = $this->postJson('/api/v1/parcels', parcelIntakePayload($route))->assertSuccessful()->json('data.uuid');
     $this->actingAs($agent, 'web')->postJson('/parcels/data/'.$uuid.'/inspect', ['weight_grams' => 5000, 'category' => 'allowed'])->assertOk();
     $wallet = app(FindOrCreateWalletAction::class)->handle($sender);
     $wallet->update(['points_balance' => 1500, 'points_expires_at' => now()->addMonth()]);
@@ -321,8 +342,9 @@ it('debits points only once when the sender pays the measured quote from Wallet'
 });
 
 it('only discloses parcel details to a recipient with a consumed verification for their current phone', function (): void {
-    extract(parcelScenario());
-    $uuid = $this->actingAs($agent, 'web')->postJson('/parcels/data', parcelIntakePayload($corridor))->assertSuccessful()->json('data.uuid');
+    $route = parcelScenario();
+    extract($route);
+    $uuid = $this->actingAs($agent, 'web')->postJson('/parcels/data', parcelIntakePayload($route))->assertSuccessful()->json('data.uuid');
     $this->postJson('/parcels/data/'.$uuid.'/inspect', ['weight_grams' => 5000, 'category' => 'allowed'])->assertOk();
     $this->postJson('/parcels/data/'.$uuid.'/pay', [
         'method' => 'cash', 'amount' => 1500, 'cash_received_amount' => 1500, 'idempotency_key' => (string) Str::uuid(),
@@ -340,8 +362,9 @@ it('only discloses parcel details to a recipient with a consumed verification fo
 });
 
 it('resumes a submitted fiscal invoice after an outage and prints only the certified receipt', function (): void {
-    extract(parcelScenario());
-    $uuid = $this->actingAs($agent, 'web')->postJson('/parcels/data', parcelIntakePayload($corridor))->assertSuccessful()->json('data.uuid');
+    $route = parcelScenario();
+    extract($route);
+    $uuid = $this->actingAs($agent, 'web')->postJson('/parcels/data', parcelIntakePayload($route))->assertSuccessful()->json('data.uuid');
     $web = '/parcels/data/'.$uuid;
     $this->postJson($web.'/inspect', ['weight_grams' => 5000, 'category' => 'allowed'])->assertOk();
     $this->postJson($web.'/pay', [
@@ -379,17 +402,18 @@ it('resumes a submitted fiscal invoice after an outage and prints only the certi
 });
 
 it('requires reception before handoff and keeps the pickup code secret, single-use and reissuable', function (): void {
-    extract(parcelScenario());
+    $route = parcelScenario();
+    extract($route);
     $this->actingAs($agent, 'web');
-    $uuid = $this->postJson('/parcels/data', parcelIntakePayload($corridor))->assertSuccessful()->json('data.uuid');
+    $uuid = $this->postJson('/parcels/data', parcelIntakePayload($route))->assertSuccessful()->json('data.uuid');
     $web = '/parcels/data/'.$uuid;
     $this->postJson($web.'/inspect', ['weight_grams' => 5000, 'category' => 'allowed'])->assertOk();
     $this->postJson($web.'/pay', [
         'method' => 'cash', 'amount' => 1500, 'cash_received_amount' => 1500, 'idempotency_key' => (string) Str::uuid(),
     ])->assertSuccessful();
     $parcel = Parcel::query()->where('uuid', $uuid)->firstOrFail();
-    $parcel->update(['status' => 'arrived', 'custody_hub_id' => $corridor->destination_hub_id, 'available_at' => null, 'return_due_at' => null]);
-    $parcel->record('arrived', $conductor, ParcelHub::query()->findOrFail($corridor->destination_hub_id));
+    $parcel->update(['status' => 'arrived', 'custody_hub_id' => $route['destination']->id, 'available_at' => null, 'return_due_at' => null]);
+    $parcel->record('arrived', $conductor, ParcelHub::query()->findOrFail($route['destination']->id));
 
     $this->actingAs($receiver, 'web');
     $this->postJson($web.'/release', ['code' => '000000'])->assertConflict();
@@ -397,7 +421,8 @@ it('requires reception before handoff and keeps the pickup code secret, single-u
     $this->getJson('/parcels/data/indicators')->assertOk()
         ->assertJsonPath('meta.available', 1)->assertJsonPath('meta.total', 1);
 
-    $code = substr(ParcelOutbox::query()->where('kind', 'withdrawal_code')->firstOrFail()->payload['message'], -7, 6);
+    preg_match('/code (\d{6})/', ParcelOutbox::query()->where('kind', 'withdrawal_code')->firstOrFail()->payload['message'], $codeMatch);
+    $code = $codeMatch[1];
     $parcel->refresh();
     expect($parcel->handoff_hash)->not->toBeNull()
         ->and($parcel->handoff_hash)->not->toBe($code)
@@ -411,7 +436,8 @@ it('requires reception before handoff and keeps the pickup code secret, single-u
     expect($parcel->refresh()->handoff_attempts)->toBe(5);
 
     $this->actingAs($ops, 'web')->postJson($web.'/reissue-code')->assertOk();
-    $newCode = substr(ParcelOutbox::query()->where('kind', 'withdrawal_code')->whereNull('completed_at')->firstOrFail()->payload['message'], -7, 6);
+    preg_match('/code (\d{6})/', ParcelOutbox::query()->where('kind', 'withdrawal_code')->whereNull('completed_at')->firstOrFail()->payload['message'], $newCodeMatch);
+    $newCode = $newCodeMatch[1];
     expect($newCode)->not->toBe($code)->and($parcel->refresh()->handoff_attempts)->toBe(0);
 
     $this->actingAs($receiver, 'web');
@@ -434,16 +460,17 @@ it('requires reception before handoff and keeps the pickup code secret, single-u
 });
 
 it('allows an audited identity override only with the override permission', function (): void {
-    extract(parcelScenario());
+    $route = parcelScenario();
+    extract($route);
     $this->actingAs($agent, 'web');
-    $uuid = $this->postJson('/parcels/data', parcelIntakePayload($corridor))->assertSuccessful()->json('data.uuid');
+    $uuid = $this->postJson('/parcels/data', parcelIntakePayload($route))->assertSuccessful()->json('data.uuid');
     $web = '/parcels/data/'.$uuid;
     $this->postJson($web.'/inspect', ['weight_grams' => 5000, 'category' => 'allowed'])->assertOk();
     $this->postJson($web.'/pay', [
         'method' => 'cash', 'amount' => 1500, 'cash_received_amount' => 1500, 'idempotency_key' => (string) Str::uuid(),
     ])->assertSuccessful();
     $parcel = Parcel::query()->where('uuid', $uuid)->firstOrFail();
-    $parcel->update(['status' => 'arrived', 'custody_hub_id' => $corridor->destination_hub_id]);
+    $parcel->update(['status' => 'arrived', 'custody_hub_id' => $route['destination']->id]);
     $this->actingAs($receiver, 'web')->postJson($web.'/receive')->assertOk();
     $this->postJson($web.'/release', [
         'identity_type' => 'national_id', 'reason' => 'Code non reçu par la destinataire',

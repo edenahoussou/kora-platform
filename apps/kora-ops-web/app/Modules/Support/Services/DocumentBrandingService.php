@@ -36,14 +36,15 @@ class DocumentBrandingService
                 $this->generalSettings->supportCallPhone,
             ])),
             'ifu' => $settings->emecfDefaultIfu,
+            'rccm' => $settings->emecfRccm,
             'nim' => $settings->emecfNim,
         ];
     }
 
-    public function logoDataUri(): string
+    public function logoDataUri(string $filename = 'kora-logo-sidebar.png'): string
     {
         return 'data:image/png;base64,'.base64_encode(
-            (string) file_get_contents(public_path('kora-logo-sidebar.png')),
+            (string) file_get_contents(public_path($filename)),
         );
     }
 }

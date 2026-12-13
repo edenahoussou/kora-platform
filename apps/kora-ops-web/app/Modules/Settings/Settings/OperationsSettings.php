@@ -119,7 +119,23 @@ final class OperationsSettings extends Settings
 
     public int $parcelRoutingHorizonDays = 30;
 
+    public int $parcelRoutingMaxLegs = 3;
+
+    public int $parcelRoutingConnectionMarginMinutes = 45;
+
+    public int $parcelRoutingMaxWaitHours = 12;
+
     public bool $parcelIdentityOverrideEnabled = true;
+
+    public bool $parcelWalletCashEnabled = false;
+
+    public int $parcelCapacityPersonWeightGrams = 80_000;
+
+    public int $parcelCapacitySafetyMarginGrams = 200_000;
+
+    public int $parcelPassengerBaggageAllowanceGrams = 25_000;
+
+    public int $parcelPassengerBaggageExcessPerKgFcfa = 150;
 
     public static function group(): string
     {

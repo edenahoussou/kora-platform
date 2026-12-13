@@ -84,6 +84,90 @@
     --shadow-kora: var(--shadow-kora);
 }
 
+/* Guichet Colis — typographie et transitions. */
+.font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+@keyframes parcel-workflow-stage-enter {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes parcel-workflow-step-current {
+    from {
+        box-shadow: 0 0 0 0 rgba(246, 176, 0, 0);
+        transform: scale(0.99);
+    }
+
+    55% {
+        box-shadow: 0 0 0 4px rgba(246, 176, 0, 0.12);
+    }
+
+    to {
+        box-shadow: 0 0 0 0 rgba(246, 176, 0, 0);
+        transform: scale(1);
+    }
+}
+
+@keyframes parcel-workflow-check-in {
+    from {
+        opacity: 0;
+        transform: scale(0.65);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.parcel-workflow-stage-enter {
+    animation: parcel-workflow-stage-enter 240ms cubic-bezier(0.2, 0.7, 0.2, 1)
+        both;
+}
+
+.parcel-workflow-step-current {
+    animation: parcel-workflow-step-current 320ms cubic-bezier(0.2, 0.7, 0.2, 1)
+        both;
+}
+
+.parcel-workflow-check-in {
+    animation: parcel-workflow-check-in 180ms cubic-bezier(0.2, 0.7, 0.2, 1)
+        both;
+}
+
+.parcel-workflow-stage-enter button,
+.parcel-workflow-stage-enter a {
+    transition:
+        color 150ms ease,
+        background-color 150ms ease,
+        border-color 150ms ease,
+        box-shadow 150ms ease,
+        transform 150ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .parcel-workflow-stage-enter,
+    .parcel-workflow-step-current,
+    .parcel-workflow-check-in {
+        animation: none;
+    }
+
+    .parcel-workflow-stage-enter button,
+    .parcel-workflow-stage-enter a {
+        transition: none;
+    }
+}
+
 /* Confirmation de vente — composition alignée sur la maquette KORA OPS. */
 @layer kora-sale-receipt {
     .sale-success {
@@ -11167,27 +11251,1257 @@
     }
 }
 
-/* Carte de suivi Colis — info-bulles discrètes, sans dépendance thème. */
+/* Carte de suivi Colis */
 .leaflet-container img.leaflet-tile {
     opacity: 1 !important;
 }
 
 .kora-parcel-tracking-tooltip,
-.kora-parcel-tracking-popup {
+.kora-parcel-tracking-popup .leaflet-popup-content-wrapper {
     padding: 8px 10px;
-    border: 1px solid rgba(0, 29, 78, 0.12);
+    border: 1px solid var(--border);
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.98);
+    background: var(--popover);
     box-shadow: 0 12px 30px -16px rgba(0, 29, 78, 0.55);
-    color: #0f172a;
+    color: var(--popover-foreground);
 }
 
-.kora-parcel-tracking-tooltip::before,
-.kora-parcel-tracking-popup::before {
-    border-top-color: rgba(0, 29, 78, 0.12);
+.kora-parcel-tracking-tooltip.leaflet-tooltip-top::before {
+    border-top-color: var(--popover);
+}
+
+.kora-parcel-tracking-popup .leaflet-popup-tip {
+    background: var(--popover);
+}
+
+.dark .parcel-route-map .leaflet-tile-pane {
+    filter: brightness(0.57) contrast(1.12) saturate(0.75);
+}
+
+.dark .parcel-route-map .leaflet-bar a,
+.dark .parcel-route-map .leaflet-control-attribution {
+    background: var(--popover);
+    color: var(--popover-foreground);
+}
+
+.dark .parcel-route-map .leaflet-control-attribution a {
+    color: var(--popover-foreground);
+    text-decoration: underline;
 }
 
 .kora-parcel-tracking-tooltip .leaflet-tooltip-content,
 .kora-parcel-tracking-popup .leaflet-popup-content {
     margin: 0;
+}
+
+/* =========================================================================
+   Administration Colis — Tarification (alignement prototype)
+   Styles scopés au panneau de grille tarifaire versionnée.
+   ========================================================================= */
+@layer kora-parcel-tariff {
+    .parcel-tariff {
+        --pt-emerald: #059669;
+        --pt-emerald-bg: rgba(5, 150, 105, 0.12);
+        --pt-emerald-ink: #065f46;
+        --pt-amber: #d97706;
+        --pt-amber-bg: rgba(245, 158, 11, 0.14);
+        --pt-amber-ink: #92400e;
+        --pt-destructive: #dc2626;
+        --pt-destructive-bg: rgba(220, 38, 38, 0.1);
+        --pt-destructive-ink: #991b1b;
+        --pt-blue-bg: rgba(0, 87, 184, 0.1);
+        --pt-blue-ink: #004494;
+        --pt-border-strong: rgba(0, 29, 78, 0.2);
+        --pt-surface: #ffffff;
+
+        display: grid;
+        gap: 16px;
+    }
+
+    .dark .parcel-tariff {
+        --pt-emerald: #34d399;
+        --pt-emerald-bg: rgba(16, 185, 129, 0.18);
+        --pt-emerald-ink: #6ee7b7;
+        --pt-amber: #f59e0b;
+        --pt-amber-bg: rgba(245, 158, 11, 0.2);
+        --pt-amber-ink: #fcd34d;
+        --pt-destructive: #ef4444;
+        --pt-destructive-bg: rgba(239, 68, 68, 0.2);
+        --pt-destructive-ink: #fca5a5;
+        --pt-blue-bg: rgba(79, 142, 220, 0.2);
+        --pt-blue-ink: #93c5fd;
+        --pt-border-strong: rgba(244, 246, 248, 0.26);
+        --pt-surface: var(--card);
+    }
+
+    /* Badges ------------------------------------------------------------- */
+    .parcel-tariff .pt-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+
+    .parcel-tariff .pt-badge-navy {
+        background: var(--kora);
+        color: #ffffff;
+    }
+
+    .parcel-tariff .pt-badge-gold {
+        background: rgba(246, 176, 0, 0.22);
+        color: #6b4700;
+        border: 1px solid rgba(246, 176, 0, 0.45);
+    }
+
+    .dark .parcel-tariff .pt-badge-gold {
+        color: var(--gold);
+    }
+
+    .parcel-tariff .pt-badge-gold-solid {
+        background: var(--gold);
+        color: var(--kora);
+        font-weight: 900;
+    }
+
+    .parcel-tariff .pt-badge-emerald {
+        background: var(--pt-emerald-bg);
+        color: var(--pt-emerald-ink);
+    }
+
+    .parcel-tariff .pt-badge-amber {
+        background: var(--pt-amber-bg);
+        color: var(--pt-amber-ink);
+        border: 1px dashed rgba(217, 119, 6, 0.45);
+    }
+
+    .parcel-tariff .pt-badge-blue {
+        background: var(--pt-blue-bg);
+        color: var(--pt-blue-ink);
+    }
+
+    .parcel-tariff .pt-badge-destructive {
+        background: var(--pt-destructive-bg);
+        color: var(--pt-destructive-ink);
+        border: 1px solid rgba(220, 38, 38, 0.28);
+    }
+
+    .parcel-tariff .pt-badge-muted {
+        background: var(--muted);
+        color: var(--muted-foreground);
+        border: 1px solid var(--border);
+    }
+
+    /* Barre de gestion des versions --------------------------------------- */
+    .parcel-tariff .pt-version-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 14px 18px;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        background: var(--card);
+        box-shadow: var(--shadow-kora);
+    }
+
+    .parcel-tariff .pt-version-bar-left {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    .parcel-tariff .pt-version-pills {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 4px;
+        border-radius: 12px;
+        background: var(--muted);
+        border: 1px solid var(--border);
+    }
+
+    .parcel-tariff .pt-version-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border-radius: 9px;
+        border: 0;
+        background: transparent;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--muted-foreground);
+        transition:
+            background-color 0.15s,
+            color 0.15s,
+            box-shadow 0.15s;
+    }
+
+    .parcel-tariff .pt-version-pill:hover:not(.is-selected) {
+        color: var(--foreground);
+        background: rgba(0, 29, 78, 0.05);
+    }
+
+    .parcel-tariff .pt-version-pill.is-selected {
+        background: var(--card);
+        color: var(--brand-ink);
+        box-shadow: 0 2px 8px rgba(0, 29, 78, 0.1);
+    }
+
+    .parcel-tariff .pt-version-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        font-size: 12px;
+        color: var(--muted-foreground);
+    }
+
+    .parcel-tariff .pt-version-bar-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .parcel-tariff .pt-save-feedback {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--pt-emerald-ink);
+    }
+
+    /* Bandeau de statut de version ---------------------------------------- */
+    .parcel-tariff .pt-status-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        font-size: 12px;
+    }
+
+    .parcel-tariff .pt-status-banner.is-draft {
+        background: rgba(246, 176, 0, 0.13);
+        border-color: rgba(246, 176, 0, 0.55);
+        border-left: 4px solid var(--gold);
+    }
+
+    .parcel-tariff .pt-status-banner.is-active {
+        background: var(--card);
+        border-left: 4px solid var(--pt-emerald);
+    }
+
+    .parcel-tariff .pt-status-banner.is-scheduled {
+        background: var(--card);
+        border-left: 4px solid var(--digital);
+    }
+
+    .parcel-tariff .pt-status-banner-main {
+        display: flex;
+        align-items: flex-start;
+        gap: 11px;
+        min-width: 0;
+    }
+
+    .parcel-tariff .pt-status-banner-icon {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+    }
+
+    .parcel-tariff .pt-status-banner.is-draft .pt-status-banner-icon {
+        background: var(--gold);
+        color: var(--kora);
+    }
+
+    .parcel-tariff .pt-status-banner.is-active .pt-status-banner-icon {
+        background: var(--pt-emerald-bg);
+        color: var(--pt-emerald-ink);
+    }
+
+    .parcel-tariff .pt-status-banner.is-scheduled .pt-status-banner-icon {
+        background: var(--pt-blue-bg);
+        color: var(--pt-blue-ink);
+    }
+
+    .parcel-tariff .pt-status-banner-copy strong {
+        display: block;
+        font-size: 13px;
+        color: var(--foreground);
+    }
+
+    .parcel-tariff .pt-status-banner-copy p {
+        margin: 2px 0 0;
+        color: var(--muted-foreground);
+        font-size: 12px;
+        max-width: 68ch;
+    }
+
+    .parcel-tariff .pt-status-banner-copy ul {
+        margin: 6px 0 0;
+        padding-left: 18px;
+        color: var(--muted-foreground);
+        font-size: 12px;
+        display: grid;
+        gap: 3px;
+    }
+
+    .parcel-tariff .pt-status-banner-aside {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    /* Bascule mobile éditeur / simulateur ---------------------------------- */
+    .parcel-tariff .pt-mobile-switcher {
+        display: none;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        padding: 6px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        box-shadow: var(--shadow-kora);
+    }
+
+    .parcel-tariff .pt-mobile-tab {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 42px;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: 0;
+        background: transparent;
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--muted-foreground);
+    }
+
+    .parcel-tariff .pt-mobile-tab.is-active {
+        background: var(--kora);
+        color: #ffffff;
+    }
+
+    .parcel-tariff .pt-mobile-tab .tab-pill-val {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: var(--gold);
+        color: var(--kora);
+    }
+
+    /* Espace de travail en deux colonnes ----------------------------------- */
+    .parcel-tariff .pt-workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1.45fr) minmax(360px, 0.9fr);
+        gap: 18px;
+        align-items: start;
+    }
+
+    .parcel-tariff .pt-editor-column,
+    .parcel-tariff .pt-simulator-column {
+        min-width: 0;
+    }
+
+    .parcel-tariff .pt-panel-card {
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        background: var(--card);
+        box-shadow: var(--shadow-kora);
+        overflow: hidden;
+    }
+
+    /* Onglets de l'éditeur ------------------------------------------------- */
+    .parcel-tariff .pt-tabs-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border);
+        flex-wrap: wrap;
+    }
+
+    .parcel-tariff .pt-tablist {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .parcel-tariff .pt-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 38px;
+        padding: 0 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--foreground);
+        transition: all 0.15s ease;
+    }
+
+    .parcel-tariff .pt-tab:hover:not([aria-selected='true']) {
+        background: var(--muted);
+        border-color: var(--pt-border-strong);
+    }
+
+    .parcel-tariff .pt-tab[aria-selected='true'] {
+        background: var(--kora);
+        color: #ffffff;
+        border-color: var(--kora);
+    }
+
+    .parcel-tariff .pt-tab-alert {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        font-family: var(--font-mono);
+        font-size: 10px;
+        font-weight: 800;
+        background: var(--pt-amber-bg);
+        color: var(--pt-amber-ink);
+    }
+
+    .parcel-tariff .pt-tab[aria-selected='true'] .pt-tab-alert {
+        background: var(--gold);
+        color: var(--kora);
+    }
+
+    .parcel-tariff .pt-editor-body {
+        padding: 18px;
+        display: grid;
+        gap: 18px;
+    }
+
+    .parcel-tariff .pt-section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .parcel-tariff .pt-section-head h3 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--brand-ink);
+    }
+
+    .parcel-tariff .pt-section-head p {
+        margin: 4px 0 0;
+        font-size: 12px;
+        color: var(--muted-foreground);
+        max-width: 62ch;
+    }
+
+    /* Encadrés d'information ------------------------------------------------ */
+    .parcel-tariff .pt-callout {
+        display: flex;
+        align-items: flex-start;
+        gap: 11px;
+        padding: 12px 14px;
+        border-radius: 13px;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .parcel-tariff .pt-callout-amber {
+        background: var(--pt-amber-bg);
+        border: 1px solid rgba(217, 119, 6, 0.35);
+        color: var(--foreground);
+    }
+
+    .parcel-tariff .pt-callout-amber .pt-callout-icon {
+        color: var(--pt-amber-ink);
+    }
+
+    .parcel-tariff .pt-callout-blue {
+        background: var(--pt-blue-bg);
+        border: 1px solid rgba(0, 87, 184, 0.25);
+        color: var(--foreground);
+    }
+
+    .parcel-tariff .pt-callout-blue .pt-callout-icon {
+        color: var(--digital);
+    }
+
+    .parcel-tariff .pt-callout-icon {
+        flex-shrink: 0;
+        margin-top: 2px;
+    }
+
+    /* Tableaux de paramétrage ---------------------------------------------- */
+    .parcel-tariff .pt-table-wrap {
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        overflow-x: auto;
+        background: var(--card);
+    }
+
+    .parcel-tariff .pt-table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+        font-size: 12px;
+    }
+
+    .parcel-tariff .pt-table thead {
+        background: var(--muted);
+    }
+
+    .parcel-tariff .pt-table th {
+        padding: 10px 9px;
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted-foreground);
+        white-space: nowrap;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .parcel-tariff .pt-table td {
+        padding: 10px 9px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: middle;
+    }
+
+    .parcel-tariff .pt-table tbody tr:last-child td {
+        border-bottom: 0;
+    }
+
+    .parcel-tariff .pt-table tbody tr:hover {
+        background: rgba(0, 29, 78, 0.025);
+    }
+
+    .parcel-tariff .pt-table tbody tr.is-row-uncalibrated {
+        background: rgba(245, 158, 11, 0.06);
+    }
+
+    .parcel-tariff .pt-table tbody tr.is-row-highlighted {
+        background: rgba(246, 176, 0, 0.11);
+        box-shadow: inset 3px 0 0 var(--gold);
+    }
+
+    .parcel-tariff .cell-input {
+        width: 100%;
+        min-width: 60px;
+        height: 34px;
+        padding: 0 8px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: var(--pt-surface);
+        color: var(--foreground);
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .parcel-tariff .cell-input:focus {
+        border-color: var(--gold);
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(246, 176, 0, 0.18);
+    }
+
+    .parcel-tariff .cell-input:disabled {
+        background: var(--muted);
+        color: var(--muted-foreground);
+        cursor: not-allowed;
+    }
+
+    .parcel-tariff .cell-input.is-missing {
+        border-style: dashed;
+        border-color: var(--pt-amber);
+        background: rgba(245, 158, 11, 0.08);
+    }
+
+    .parcel-tariff .pt-uncalibrated-cell {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .parcel-tariff .pt-uncalibrated-inline {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: nowrap;
+    }
+
+    .parcel-tariff .btn-danger-ghost {
+        background: transparent;
+        color: var(--muted-foreground);
+        border-color: transparent;
+    }
+
+    .parcel-tariff .btn-danger-ghost:hover:not(:disabled) {
+        color: var(--destructive);
+        background: var(--pt-destructive-bg);
+    }
+
+    /* Boîtes de paramètres sous les tableaux -------------------------------- */
+    .parcel-tariff .pt-sub-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .parcel-tariff .pt-sub-box {
+        padding: 14px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--mist);
+        display: grid;
+        gap: 6px;
+    }
+
+    .parcel-tariff .pt-sub-box label {
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--brand-ink);
+    }
+
+    .parcel-tariff .pt-sub-box small {
+        font-size: 11px;
+        color: var(--muted-foreground);
+    }
+
+    /* Rappel des règles de délégation (onglet Valeur) ------------------------ */
+    .parcel-tariff .pt-rules-legend {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .parcel-tariff .pt-rule-tile {
+        padding: 11px 13px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        display: grid;
+        gap: 4px;
+    }
+
+    .parcel-tariff .pt-rule-tile strong {
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--brand-ink);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .parcel-tariff .pt-rule-tile span {
+        font-size: 11px;
+        color: var(--muted-foreground);
+        line-height: 1.45;
+    }
+
+    /* Colonne simulateur ---------------------------------------------------- */
+    .parcel-tariff .pt-simulator-column {
+        position: sticky;
+        top: 90px;
+        display: grid;
+        gap: 16px;
+    }
+
+    .parcel-tariff .pt-sim-head {
+        padding: 16px 18px;
+        background: var(--kora);
+        color: #ffffff;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .parcel-tariff .pt-sim-head .kicker {
+        display: block;
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 3px;
+    }
+
+    .parcel-tariff .pt-sim-head h3 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        color: #ffffff;
+    }
+
+    .parcel-tariff .pt-sim-head p {
+        margin: 3px 0 0;
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.72);
+    }
+
+    .parcel-tariff .pt-sim-body {
+        padding: 16px 18px 18px;
+        display: grid;
+        gap: 16px;
+    }
+
+    .parcel-tariff .pt-scenario-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .parcel-tariff .pt-scenario-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--mist);
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--foreground);
+        transition: all 0.15s;
+    }
+
+    .parcel-tariff .pt-scenario-chip:hover {
+        border-color: var(--gold);
+    }
+
+    .parcel-tariff .pt-scenario-chip.is-active {
+        background: var(--kora);
+        color: #ffffff;
+        border-color: var(--kora);
+    }
+
+    .parcel-tariff .pt-sim-form {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 11px;
+    }
+
+    .parcel-tariff .pt-field {
+        display: grid;
+        gap: 5px;
+    }
+
+    .parcel-tariff .pt-field.is-full {
+        grid-column: 1 / -1;
+    }
+
+    .parcel-tariff .pt-field label {
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--brand-ink);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+    }
+
+    .parcel-tariff .pt-field label small {
+        font-weight: 600;
+        color: var(--muted-foreground);
+    }
+
+    .parcel-tariff .pt-control {
+        width: 100%;
+        height: 40px;
+        padding: 0 11px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--pt-surface);
+        color: var(--foreground);
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .parcel-tariff .pt-control:hover {
+        border-color: var(--pt-border-strong);
+    }
+
+    .parcel-tariff .pt-control:focus {
+        border-color: var(--gold);
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(246, 176, 0, 0.18);
+    }
+
+    .parcel-tariff .pt-control.is-invalid {
+        border-color: var(--destructive);
+        background: var(--pt-destructive-bg);
+    }
+
+    .parcel-tariff .pt-adjustment-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+
+    /* État de la simulation -------------------------------------------------- */
+    .parcel-tariff .pt-sim-status {
+        padding: 13px 14px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        display: grid;
+        gap: 8px;
+    }
+
+    .parcel-tariff .pt-sim-status.state-ok {
+        background: var(--pt-emerald-bg);
+        border-color: rgba(5, 150, 105, 0.35);
+    }
+
+    .parcel-tariff .pt-sim-status.state-reason {
+        background: var(--pt-blue-bg);
+        border-color: rgba(0, 87, 184, 0.3);
+    }
+
+    .parcel-tariff .pt-sim-status.state-approval {
+        background: var(--pt-amber-bg);
+        border-color: rgba(217, 119, 6, 0.45);
+        border-left: 4px solid var(--pt-amber);
+    }
+
+    .parcel-tariff .pt-sim-status.state-blocked,
+    .parcel-tariff .pt-sim-status.state-missing {
+        background: var(--pt-destructive-bg);
+        border-color: rgba(220, 38, 38, 0.35);
+        border-left: 4px solid var(--pt-destructive);
+    }
+
+    .parcel-tariff .pt-sim-status-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .parcel-tariff .pt-sim-status-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--foreground);
+    }
+
+    .parcel-tariff .pt-sim-status-desc {
+        margin: 0;
+        font-size: 12px;
+        color: var(--foreground);
+        line-height: 1.45;
+    }
+
+    .parcel-tariff .pt-missing-list {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 12px;
+        display: grid;
+        gap: 4px;
+    }
+
+    /* Détail du calcul ------------------------------------------------------ */
+    .parcel-tariff .pt-breakdown {
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--mist);
+        padding: 14px;
+        display: grid;
+        gap: 10px;
+    }
+
+    .parcel-tariff .pt-breakdown-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .parcel-tariff .pt-breakdown-lines {
+        display: grid;
+        gap: 8px;
+    }
+
+    .parcel-tariff .pt-breakdown-line {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 8px;
+        border-bottom: 1px dashed var(--border);
+    }
+
+    .parcel-tariff .pt-breakdown-line:last-child {
+        padding-bottom: 0;
+        border-bottom: 0;
+    }
+
+    .parcel-tariff .pt-breakdown-line strong {
+        display: block;
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--foreground);
+    }
+
+    .parcel-tariff .pt-breakdown-line small {
+        display: block;
+        font-size: 11px;
+        color: var(--muted-foreground);
+        margin-top: 2px;
+    }
+
+    .parcel-tariff .pt-breakdown-amount {
+        font-family: var(--font-mono);
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--brand-ink);
+        white-space: nowrap;
+    }
+
+    .parcel-tariff .pt-breakdown-total {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--kora);
+        color: #ffffff;
+    }
+
+    .parcel-tariff .pt-breakdown-total span {
+        display: block;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--gold);
+    }
+
+    .parcel-tariff .pt-breakdown-total small {
+        display: block;
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.72);
+    }
+
+    .parcel-tariff .pt-breakdown-total strong {
+        font-family: var(--font-mono);
+        font-size: 22px;
+        font-weight: 900;
+        letter-spacing: -0.04em;
+        color: #ffffff;
+        white-space: nowrap;
+    }
+
+    /* Comparaison de versions ------------------------------------------------ */
+    .parcel-tariff .pt-compare-box {
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        overflow: hidden;
+    }
+
+    .parcel-tariff .pt-compare-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 11px 14px;
+        background: var(--muted);
+        border-bottom: 1px solid var(--border);
+        flex-wrap: wrap;
+    }
+
+    .parcel-tariff .pt-compare-head strong {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--brand-ink);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .parcel-tariff .pt-compare-select {
+        height: 32px;
+        padding: 0 8px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--foreground);
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .parcel-tariff .pt-compare-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 11px;
+    }
+
+    .parcel-tariff .pt-compare-table th,
+    .parcel-tariff .pt-compare-table td {
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border);
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .parcel-tariff .pt-compare-table th:first-child,
+    .parcel-tariff .pt-compare-table td:first-child {
+        text-align: left;
+        font-weight: 700;
+        color: var(--foreground);
+        white-space: normal;
+    }
+
+    .parcel-tariff .pt-compare-table thead th {
+        font-size: 10px;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted-foreground);
+    }
+
+    .parcel-tariff .pt-compare-table tbody tr:last-child td {
+        border-bottom: 0;
+        font-weight: 800;
+        background: rgba(0, 29, 78, 0.03);
+    }
+
+    .parcel-tariff .delta-up {
+        color: var(--pt-amber-ink);
+        font-weight: 800;
+    }
+
+    .parcel-tariff .delta-down {
+        color: var(--pt-emerald-ink);
+        font-weight: 800;
+    }
+
+    .parcel-tariff .delta-flat {
+        color: var(--muted-foreground);
+    }
+
+    /* Formulaire inline d'ajout (catégorie) ---------------------------------- */
+    .parcel-tariff .pt-inline-form {
+        border-radius: 14px;
+        border: 1px dashed var(--pt-border-strong);
+        background: var(--muted);
+        padding: 14px;
+        display: grid;
+        gap: 10px;
+    }
+
+    .parcel-tariff .pt-inline-form-grid {
+        display: grid;
+        grid-template-columns: 1fr 1.4fr 1fr auto;
+        gap: 10px;
+        align-items: end;
+    }
+
+    /* Tiroir Historique ----------------------------------------------------- */
+    .parcel-tariff .pt-drawer-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        background: rgba(0, 19, 54, 0.55);
+        backdrop-filter: blur(4px);
+        display: flex;
+        justify-content: flex-end;
+    }
+
+    .parcel-tariff .pt-drawer-panel {
+        width: min(520px, 100vw);
+        height: 100%;
+        background: var(--card);
+        color: var(--foreground);
+        border-left: 1px solid var(--border);
+        box-shadow: -24px 0 60px rgba(0, 29, 78, 0.24);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .parcel-tariff .pt-drawer-head {
+        padding: 18px 20px;
+        background: var(--kora);
+        color: #ffffff;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .parcel-tariff .pt-drawer-head h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 800;
+        color: #ffffff;
+    }
+
+    .parcel-tariff .pt-drawer-head p {
+        margin: 4px 0 0;
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.72);
+    }
+
+    .parcel-tariff .pt-drawer-close {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(255, 255, 255, 0.08);
+        color: #ffffff;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        cursor: pointer;
+    }
+
+    .parcel-tariff .pt-drawer-body {
+        padding: 18px 20px;
+        overflow-y: auto;
+        display: grid;
+        gap: 18px;
+    }
+
+    .parcel-tariff .pt-timeline {
+        display: grid;
+        gap: 12px;
+    }
+
+    .parcel-tariff .pt-timeline-item {
+        position: relative;
+        width: 100%;
+        padding: 13px 14px 13px 16px;
+        border-radius: 13px;
+        border: 1px solid var(--border);
+        background: var(--mist);
+        display: grid;
+        gap: 5px;
+        text-align: left;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        transition:
+            border-color 0.15s ease,
+            box-shadow 0.15s ease;
+    }
+
+    .parcel-tariff .pt-timeline-item:hover {
+        border-color: var(--pt-border-strong);
+        box-shadow: var(--shadow-kora);
+    }
+
+    .parcel-tariff .pt-timeline-item.is-pending {
+        border-left: 4px solid var(--pt-amber);
+        background: var(--pt-amber-bg);
+    }
+
+    .parcel-tariff .pt-timeline-item.is-resolved {
+        border-left: 4px solid var(--pt-emerald);
+    }
+
+    .parcel-tariff .pt-timeline-item.is-current {
+        border-color: var(--kora);
+        box-shadow: 0 0 0 1px var(--kora);
+    }
+
+    .parcel-tariff .pt-timeline-item-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .parcel-tariff .pt-timeline-item-head strong {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--foreground);
+    }
+
+    .parcel-tariff .pt-timeline-item p {
+        margin: 0;
+        font-size: 12px;
+        color: var(--foreground);
+    }
+
+    .parcel-tariff .pt-timeline-item small {
+        font-size: 10.5px;
+        color: var(--muted-foreground);
+    }
+
+    /* Responsive ------------------------------------------------------------ */
+    @media (max-width: 1120px) {
+        .parcel-tariff .pt-workspace {
+            grid-template-columns: 1fr;
+        }
+
+        .parcel-tariff .pt-simulator-column {
+            position: static;
+        }
+
+        .parcel-tariff .pt-mobile-switcher {
+            display: grid;
+        }
+
+        .parcel-tariff
+            .pt-workspace[data-mobile-pane='editor']
+            .pt-simulator-column {
+            display: none;
+        }
+
+        .parcel-tariff
+            .pt-workspace[data-mobile-pane='simulator']
+            .pt-editor-column {
+            display: none;
+        }
+    }
+
+    @media (max-width: 680px) {
+        .parcel-tariff .pt-sim-form,
+        .parcel-tariff .pt-sub-grid,
+        .parcel-tariff .pt-rules-legend,
+        .parcel-tariff .pt-inline-form-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .parcel-tariff .pt-compare-table th,
+        .parcel-tariff .pt-compare-table td {
+            padding: 7px 6px;
+            font-size: 10px;
+        }
+    }
 }

@@ -12,6 +12,7 @@ use App\Modules\Cash\Models\CashMovement;
 use App\Modules\Cash\Models\CashSession;
 use App\Modules\IdentityAccess\Data\AgencyStatus;
 use App\Modules\Notifications\Services\OpsNotifier;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Exceptions\ParcelPaymentException;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelCharge;
@@ -60,7 +61,7 @@ class ParcelPayments
     {
         $payment = DB::transaction(function () use ($parcel, $actor, $input, $counter): Payment {
             $parcel = Parcel::query()->lockForUpdate()->findOrFail($parcel->id);
-            $hub = $parcel->corridor->originHub;
+            $hub = $parcel->depositHub;
             if ($counter) {
                 $this->access->atHub($actor, $hub, 'parcels.intake');
             } else {
@@ -68,7 +69,7 @@ class ParcelPayments
                 abort_unless($parcel->sender_user_id === $actor->id, 404);
             }
 
-            $charge = $parcel->charges()->where('return_leg', $parcel->status === 'returned')->whereNull('superseded_at')->latest('id')->first();
+            $charge = $parcel->charges()->where('return_leg', $parcel->status === ParcelStatus::Returned)->whereNull('superseded_at')->latest('id')->first();
             if ($charge === null) {
                 throw ParcelPaymentException::parcelNoCollectibleQuote();
             }
@@ -95,7 +96,7 @@ class ParcelPayments
             $method = PaymentMethod::from($input['method']);
             $walletAmount = (int) ($input['wallet_amount'] ?? 0);
             $points = (int) ($input['points_amount'] ?? 0);
-            abort_if($walletAmount > 0 && ! $parcel->corridor->wallet_cash_enabled, 422, __('parcels.wallet_disabled'));
+            abort_if($walletAmount > 0 && ! app(OperationsSettings::class)->parcelWalletCashEnabled, 422, __('parcels.wallet_disabled'));
             $funding = WalletPurchaseFunding::purchase((int) $charge->total, $walletAmount, $points, $this->walletSettings->pointValueFcfa);
             $provider = $input['provider'] ?? '';
             $network = MobileMoneyNetwork::tryFrom($input['mobile_money_network'] ?? '');
@@ -141,7 +142,7 @@ class ParcelPayments
             }
 
             if ($counter || $method === PaymentMethod::Wallet) {
-                $this->settle($parcel, $charge, $payment, $payment->provider_reference, [], $actor);
+                $this->settle($parcel, $charge, $payment, $payment->provider_reference, [], $actor, $input['depositor_name'] ?? null);
             }
 
             return $payment;
@@ -325,20 +326,19 @@ class ParcelPayments
 
     private function isPayable(Parcel $parcel, ParcelCharge $charge): bool
     {
-        $corridor = $parcel->corridor;
-        $intakeOpen = $corridor?->enabled && $corridor->originHub?->enabled && $corridor->destinationHub?->enabled
-            && $corridor->originHub->agency?->status === AgencyStatus::Active
-            && $corridor->destinationHub->agency?->status === AgencyStatus::Active;
+        $intakeOpen = $parcel->depositHub?->isActive() && $parcel->destinationHub?->isActive()
+            && $parcel->depositHub->agency?->status === AgencyStatus::Active
+            && $parcel->destinationHub->agency?->status === AgencyStatus::Active;
 
         return $charge->superseded_at === null && $charge->settled_payment_id === null
             && ! $parcel->incidents()->where('blocking', true)->whereNull('resolved_at')->exists()
             && ($charge->return_leg
-                ? $parcel->status === 'returned' && $parcel->return_handed_over_at === null
-                : $intakeOpen && $parcel->status === 'weighed' && $parcel->expires_at->isFuture());
+                ? $parcel->status === ParcelStatus::Returned && $parcel->return_handed_over_at === null
+                : $intakeOpen && $parcel->status === ParcelStatus::Weighed && $parcel->expires_at->isFuture());
     }
 
     /** @param array<string, mixed> $payload */
-    private function settle(Parcel $parcel, ParcelCharge $charge, Payment $payment, ?string $reference, array $payload, ?User $actor = null): void
+    private function settle(Parcel $parcel, ParcelCharge $charge, Payment $payment, ?string $reference, array $payload, ?User $actor = null, ?string $depositorName = null): void
     {
         $hold = WalletHold::query()->where('payment_id', $payment->id)->lockForUpdate()->first();
         $funding = WalletPurchaseFunding::fromPayment($payment);
@@ -364,7 +364,7 @@ class ParcelPayments
             $this->capture->handle($hold, $payment);
         }
         $charge->update(['settled_payment_id' => $payment->id]);
-        $hub = $parcel->corridor->originHub;
+        $hub = $parcel->depositHub;
         if (! $charge->return_leg) {
             $this->register($parcel, (int) $hub?->id);
             if ($parcel->sender_user_id !== null && $this->walletSettings->walletPointsEnabled) {
@@ -373,8 +373,11 @@ class ParcelPayments
                 $this->walletLedger->creditPointsWithCompensation($wallet, $earned, WalletTransactionReason::PointsEarn,
                     'parcel:'.$payment->uuid.':earn', reference: $payment);
             }
-            $parcel->record('registered', $actor, $hub, channel: $actor === null ? 'payment' : 'ops');
-            $this->notifications->milestone($parcel, 'registered');
+            $parcel->record('registered', $actor, $hub, details: array_filter([
+                'depositor_name' => $depositorName,
+                'registered_by_name' => $actor?->name,
+            ]), channel: $actor === null ? 'payment' : 'ops');
+            $this->notifications->registrationPaid($parcel, $payment);
         } else {
             $parcel->record('return_fee_paid', $actor, $hub, channel: $actor === null ? 'payment' : 'ops');
         }
@@ -391,7 +394,7 @@ class ParcelPayments
             app(ParcelReference::class)->assign($parcel);
         }
 
-        $parcel->update(['status' => 'registered', 'custody_hub_id' => $hubId]);
+        $parcel->update(['status' => ParcelStatus::Registered, 'custody_hub_id' => $hubId]);
     }
 
     /**

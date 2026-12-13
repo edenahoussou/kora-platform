@@ -2,6 +2,7 @@
 
 namespace App\Modules\Parcels\Models;
 
+use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\Support\Models\KoraModel;
 use Carbon\CarbonImmutable;
@@ -15,7 +16,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ParcelAssignment extends KoraModel
 {
-    protected $fillable = ['parcel_id', 'departure_id', 'bus_id', 'return_leg', 'loaded_at', 'transported_at', 'unloaded_at', 'released_at'];
+    protected $fillable = [
+        'parcel_id', 'itinerary_leg_id', 'departure_id', 'bus_id', 'origin_stop_id', 'destination_stop_id',
+        'return_leg', 'loaded_at', 'transported_at', 'unloaded_at', 'released_at',
+    ];
 
     protected function casts(): array
     {
@@ -38,5 +42,23 @@ class ParcelAssignment extends KoraModel
     public function departure(): BelongsTo
     {
         return $this->belongsTo(Departure::class);
+    }
+
+    /** @return BelongsTo<ParcelItineraryLeg, $this> */
+    public function itineraryLeg(): BelongsTo
+    {
+        return $this->belongsTo(ParcelItineraryLeg::class, 'itinerary_leg_id');
+    }
+
+    /** @return BelongsTo<Stop, $this> */
+    public function originStop(): BelongsTo
+    {
+        return $this->belongsTo(Stop::class, 'origin_stop_id');
+    }
+
+    /** @return BelongsTo<Stop, $this> */
+    public function destinationStop(): BelongsTo
+    {
+        return $this->belongsTo(Stop::class, 'destination_stop_id');
     }
 }

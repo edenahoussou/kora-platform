@@ -8,7 +8,6 @@ use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelEvent;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Services\ParcelIntake;
@@ -25,6 +24,7 @@ beforeEach(function (): void {
 /** @return array<string, mixed> */
 function opsTrackingFixture(): array
 {
+    activeParcelTariffForTest();
     [$line, $originStop, $destinationStop] = lineWithStops();
 
     $originStop->update(['latitude' => 6.3654, 'longitude' => 2.4183]);
@@ -42,11 +42,6 @@ function opsTrackingFixture(): array
     $destination = ParcelHub::query()->create([
         'agency_id' => $destinationAgency->id,
         'stop_id' => $destinationStop->id,
-        'enabled' => true,
-    ]);
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id,
-        'destination_hub_id' => $destination->id,
         'enabled' => true,
     ]);
 
@@ -69,16 +64,11 @@ function opsTrackingFixture(): array
         'departure_time' => '08:00',
         'status' => DepartureStatus::Scheduled,
         'stop_times' => [
-            ['stop_uuid' => $originStop->uuid],
-            ['stop_uuid' => $destinationStop->uuid],
+            ['stop_uuid' => $originStop->uuid, 'departure_minutes' => 0, 'arrival_minutes' => null],
+            ['stop_uuid' => $destinationStop->uuid, 'departure_minutes' => null, 'arrival_minutes' => 240],
         ],
     ]);
 
-    $corridor->tariffs()->create([
-        'base_amount' => 1500,
-        'return_amount' => 600,
-        'created_by' => $ops->id,
-    ]);
     TaxRule::query()->create([
         'service_type' => 'parcel',
         'scope' => 'BJ',
@@ -100,7 +90,7 @@ function opsTrackingFixture(): array
 
     return compact(
         'line', 'originStop', 'destinationStop', 'originAgency',
-        'destinationAgency', 'origin', 'destination', 'corridor',
+        'destinationAgency', 'origin', 'destination',
         'ops', 'agent', 'conductor', 'bus', 'departure', 'parcel',
     );
 }
@@ -171,6 +161,35 @@ it('does not expose personal data or handoff secrets', function (): void {
         ->not->toContain('+2290191000100')
         ->not->toContain('+2290191000101')
         ->not->toContain('Carton suivi');
+});
+
+it('includes phones only in the private detail for authorized operators', function (): void {
+    $fixture = opsTrackingFixture();
+    $detail = '/parcels/data/'.$fixture['parcel']->uuid;
+
+    $this->actingAs($fixture['agent'], 'web')
+        ->getJson($detail)
+        ->assertOk()
+        ->assertJsonPath('contacts.sender_phone', '+2290191000100')
+        ->assertJsonPath('contacts.recipient_phone', '+2290191000101');
+
+    $this->getJson('/parcels/data')
+        ->assertOk()
+        ->assertDontSee('+2290191000100')
+        ->assertDontSee('+2290191000101');
+
+    $destinationAgent = User::factory()->create(['agency_id' => $fixture['destinationAgency']->id])->assignRole('agency_agent');
+    $this->actingAs($destinationAgent, 'web')->getJson($detail)
+        ->assertOk()
+        ->assertJsonPath('contacts.recipient_phone', '+2290191000101');
+
+    $viewer = User::factory()->create()->assignRole('general_management');
+    $this->actingAs($viewer, 'web')->getJson($detail)
+        ->assertOk()
+        ->assertJsonPath('contacts', null);
+
+    $otherAgent = User::factory()->create(['agency_id' => Agency::factory()->create()->id])->assignRole('agency_agent');
+    $this->actingAs($otherAgent, 'web')->getJson($detail)->assertNotFound();
 });
 
 it('computes progress from named stops even without coordinates', function (): void {

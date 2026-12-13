@@ -30,6 +30,8 @@ class IssueCounterSaleTicketsAction
                     'short_code' => $this->shortCode(),
                     'status' => TicketStatus::Issued,
                     'issued_at' => now(),
+                    'baggage_allowance_grams' => $reservation->baggage_allowance_grams,
+                    'baggage_excess_per_kg_fcfa' => $reservation->baggage_excess_per_kg_fcfa,
                 ],
             );
 

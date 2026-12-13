@@ -18,6 +18,7 @@ import {
     departureToItinerary,
     describeApiError,
     fetchConfiguration,
+    fetchGoodsCategories,
     fetchPaymentOptions,
     fetchParcel,
     fetchQuote,
@@ -28,7 +29,6 @@ import {
     quoteToBreakdown,
 } from '@/components/sale-parcels/api';
 import type {
-    ApiDeparture,
     ParcelConfiguration,
     ParcelPaymentOptions,
 } from '@/components/sale-parcels/api';
@@ -46,6 +46,7 @@ import type {
     ParcelItinerary,
     ParcelQuoteBreakdown,
 } from '@/components/sale-parcels/types';
+import { parcels } from '@/routes';
 import type { BreadcrumbItem } from '@/types';
 
 const EMPTY_HUB: ParcelHub = {
@@ -136,6 +137,9 @@ export default function SaleParcelsPage() {
     const [maxReachedStep, setMaxReachedStep] = useState<number>(1);
     const [configuration, setConfiguration] =
         useState<ParcelConfiguration | null>(null);
+    const [goodsCategories, setGoodsCategories] = useState<
+        Array<{ code: string; label: string }>
+    >([]);
     const [originHub, setOriginHub] = useState<ParcelHub>(EMPTY_HUB);
     const [draft, setDraft] = useState<ParcelIntakeDraft>(
         emptyDraft(EMPTY_HUB),
@@ -164,28 +168,23 @@ export default function SaleParcelsPage() {
     useEffect(() => {
         let active = true;
 
-        fetchConfiguration()
-            .then((config) => {
+        Promise.all([fetchConfiguration(), fetchGoodsCategories()])
+            .then(([config, categories]) => {
                 if (!active) {
                     return;
                 }
 
-                const hubFromCounter =
-                    config.hubs.find(
-                        (hub) =>
-                            hub.uuid === config.counter.hub_uuid &&
-                            hub.deposit_allowed,
-                    ) ??
-                    config.hubs.find(
-                        (hub) =>
-                            hub.deposit_allowed &&
-                            hub.agency_uuid === config.counter.agency_uuid,
-                    ) ??
-                    config.hubs.find((hub) => hub.deposit_allowed);
+                const hubFromCounter = config.hubs.find(
+                    (hub) =>
+                        hub.uuid === config.counter.hub_uuid &&
+                        hub.deposit_allowed,
+                );
 
                 if (!hubFromCounter) {
                     setFlowError(
-                        'Aucun guichet Colis actif n’est rattaché à votre agence.',
+                        config.counter.ambiguous
+                            ? 'Plusieurs lieux de dépôt sont actifs pour votre guichet. Contactez l’administration pour vérifier le rattachement.'
+                            : 'Aucun lieu de dépôt Colis actif n’est rattaché à votre guichet.',
                     );
 
                     return;
@@ -211,6 +210,7 @@ export default function SaleParcelsPage() {
                 } as ParcelHub;
 
                 setConfiguration(config);
+                setGoodsCategories(categories);
                 setOriginHub(mapped);
                 setDraft((previous) => ({
                     ...previous,
@@ -262,12 +262,8 @@ export default function SaleParcelsPage() {
             return [];
         }
 
-        const destinationUuids = configuration.corridors
-            .filter(
-                (corridor) =>
-                    corridor.enabled &&
-                    corridor.origin_hub_uuid === originHub.uuid,
-            )
+        const destinationUuids = configuration.routes
+            .filter((corridor) => corridor.origin_hub_uuid === originHub.uuid)
             .map((corridor) => corridor.destination_hub_uuid);
 
         return [...new Set(destinationUuids)]
@@ -337,12 +333,10 @@ export default function SaleParcelsPage() {
 
             try {
                 const departures = await fetchRouting(originHub.uuid, hub.uuid);
-                const mapped = departures.map(
-                    (departure: ApiDeparture, index: number) => ({
-                        ...departureToItinerary(departure, hub.uuid),
-                        isNextDeparture: index === 0,
-                    }),
-                );
+                const mapped = departures.map((departure, index: number) => ({
+                    ...departureToItinerary(departure, hub.uuid),
+                    isNextDeparture: index === 0,
+                }));
                 const today = mapped.filter(
                     (itinerary) => itinerary.dayOffset === 0,
                 );
@@ -411,12 +405,16 @@ export default function SaleParcelsPage() {
                 recipientPhone: draft.recipientPhone,
                 notes: draft.notes,
                 nature: draft.nature,
+                declaredValue: draft.declaredValueFcfa,
+                goodsCategory: draft.goodsCategory,
             });
 
             const freshQuote = await fetchQuote({
                 deposit_hub_uuid: originHub.uuid,
                 destination_hub_uuid: draft.destinationHub.uuid,
                 weight_grams: weightGrams,
+                declared_value: Math.round(draft.declaredValueFcfa),
+                goods_category: draft.goodsCategory || null,
             });
             setQuote(quoteToBreakdown(freshQuote));
 
@@ -434,6 +432,9 @@ export default function SaleParcelsPage() {
                         `${draft.nature} — ${draft.weightKg} kg`,
                     declared_value: Math.round(draft.declaredValueFcfa),
                     goods_category: draft.goodsCategory || null,
+                    itinerary_departure_uuids:
+                        draft.selectedItinerary?.legs.map((leg) => leg.uuid) ??
+                        [],
                     idempotency_key: crypto.randomUUID(),
                 });
                 intakeRef.current = {
@@ -446,7 +447,20 @@ export default function SaleParcelsPage() {
                 throw new Error('Le colis n’a pas pu être préparé.');
             }
 
-            await inspectParcel(intakeRef.current.parcelUuid, weightGrams);
+            const inspected = await inspectParcel(
+                intakeRef.current.parcelUuid,
+                weightGrams,
+            );
+
+            if (inspected.quote?.components) {
+                setQuote(
+                    quoteToBreakdown({
+                        ...freshQuote,
+                        ...inspected.quote,
+                        components: inspected.quote.components,
+                    }),
+                );
+            }
 
             const options = await fetchPaymentOptions(
                 intakeRef.current.parcelUuid,
@@ -625,7 +639,7 @@ export default function SaleParcelsPage() {
                     <p className="mt-2 leading-relaxed text-foreground">
                         {flowError}
                     </p>
-                    <Link href="/sale/parcels" className="btn btn-ghost mt-4">
+                    <Link href={parcels.url()} className="btn btn-ghost mt-4">
                         <ArrowLeft className="size-4" /> Retour à la liste
                     </Link>
                 </div>
@@ -654,7 +668,7 @@ export default function SaleParcelsPage() {
                         action={
                             <div className="flex flex-wrap items-center gap-2">
                                 <Link
-                                    href="/sale/parcels"
+                                    href={parcels.url()}
                                     className="btn btn-ghost btn-sm"
                                 >
                                     <ArrowLeft className="size-3.5 text-gold" />
@@ -772,13 +786,13 @@ export default function SaleParcelsPage() {
                         </p>
                         <div className="mt-4 flex justify-center gap-2">
                             <Link
-                                href={
-                                    lookupQuery.trim() === ''
-                                        ? '/sale/parcels'
-                                        : `/sale/parcels?reference=${encodeURIComponent(
-                                              lookupQuery.trim().toUpperCase(),
-                                          )}`
-                                }
+                                href={parcels.url({
+                                    query: {
+                                        reference:
+                                            lookupQuery.trim().toUpperCase() ||
+                                            null,
+                                    },
+                                })}
                                 className="btn btn-primary btn-sm"
                             >
                                 Ouvrir le registre
@@ -826,6 +840,7 @@ export default function SaleParcelsPage() {
                             {step === 2 && (
                                 <ParcelStepDetailsWeighing
                                     draft={draft}
+                                    goodsCategories={goodsCategories}
                                     itineraries={itineraries}
                                     knownClients={[]}
                                     onChange={handleUpdateDraft}
@@ -887,7 +902,7 @@ export default function SaleParcelsPage() {
 SaleParcelsPage.layout = {
     breadcrumbs: [
         { title: 'Vente', href: '/sale' },
-        { title: 'Colis', href: '/sale/parcels' },
-        { title: 'Enregistrer un colis', href: '/sale/parcels/new' },
+        { title: 'Colis envoyés', href: parcels.url() },
+        { title: 'Enregistrer un colis', href: '/kora-point/parcels' },
     ] as BreadcrumbItem[],
 };

@@ -2,8 +2,10 @@
 
 namespace App\Modules\Parcels\Services;
 
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Settings\Settings\GeneralSettings;
+use App\Modules\Support\Services\DocumentBrandingService;
 use App\Modules\Ticketing\Actions\GenerateTicketQrCodeAction;
 
 /**
@@ -22,24 +24,27 @@ class ParcelLabelDocument
      * de sortie du flux aller (`withdrawn`, `return_*`, `returned`), les refus,
      * annulations, expirations et annulations en attente sont aussi exclus.
      *
-     * @var list<string>
+     * @var list<ParcelStatus>
      */
     public const PRINTABLE_STATUSES = [
-        'weighed',
-        'registered',
-        'ready',
-        'assigned',
-        'loaded',
-        'in_transit',
-        'arrived',
-        'available',
+        ParcelStatus::Weighed,
+        ParcelStatus::Registered,
+        ParcelStatus::Ready,
+        ParcelStatus::Assigned,
+        ParcelStatus::Loaded,
+        ParcelStatus::InTransit,
+        ParcelStatus::Arrived,
+        ParcelStatus::Available,
     ];
 
-    public function __construct(private readonly GenerateTicketQrCodeAction $qrCode) {}
+    public function __construct(
+        private readonly GenerateTicketQrCodeAction $qrCode,
+        private readonly DocumentBrandingService $branding,
+    ) {}
 
-    public static function statusAllowsPrinting(?string $status): bool
+    public static function statusAllowsPrinting(?ParcelStatus $status): bool
     {
-        return is_string($status) && in_array($status, self::PRINTABLE_STATUSES, true);
+        return $status !== null && in_array($status, self::PRINTABLE_STATUSES, true);
     }
 
     /** @return array<string, mixed> */
@@ -48,14 +53,15 @@ class ParcelLabelDocument
         abort_if($parcel->reference === null || $parcel->reference === '', 409, __('parcels.parcel_no_reference'));
         abort_unless(self::statusAllowsPrinting($parcel->status), 409, __('parcels.label_status_forbidden'));
         $parcel->loadMissing([
-            'corridor.originHub.stop',
-            'corridor.destinationHub.stop',
             'depositHub.stop',
+            'depositHub.agency',
+            'destinationHub.stop',
+            'registrationEvent.actor',
             'custodyHub.stop',
         ]);
 
-        $originHub = $parcel->corridor?->originHub;
-        $destinationHub = $parcel->corridor?->destinationHub;
+        $originHub = $parcel->depositHub;
+        $destinationHub = $parcel->destinationHub;
         $trackingUrl = route('api.v1.parcels.tracking', ['reference' => $parcel->reference]);
         $brand = trim((string) app(GeneralSettings::class)->displayName);
         if ($brand === '') {
@@ -64,6 +70,8 @@ class ParcelLabelDocument
 
         return [
             'brand' => $brand,
+            'company' => $this->branding->company(),
+            'logoDataUri' => $this->branding->logoDataUri('kora-logo-invoice.png'),
             'document_title' => 'Bordereau d’envoi',
             'reference' => $parcel->reference,
             'tracking_url' => $trackingUrl,
@@ -73,13 +81,15 @@ class ParcelLabelDocument
                 'destination' => $destinationHub?->stop?->city,
             ],
             'origin_hub' => [
-                'name' => $originHub?->stop?->name,
+                'name' => $originHub?->displayName(),
+                'agency' => $originHub?->agency?->name,
                 'city' => $originHub?->stop?->city,
             ],
             'destination_hub' => [
                 'name' => $destinationHub?->stop?->name,
                 'city' => $destinationHub?->stop?->city,
             ],
+            'registered_by' => $parcel->registrationEvent?->details['registered_by_name'] ?? $parcel->registrationEvent?->actor?->name,
             'sender_name' => $parcel->sender_name,
             'recipient_name' => $parcel->recipient_name,
             'contents' => $parcel->contents,

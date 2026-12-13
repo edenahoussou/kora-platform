@@ -9,7 +9,7 @@ import {
     X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { CorridorCountrySelect } from '@/components/agencies/corridor-country-select';
+import { CORRIDOR_COUNTRIES } from '@/components/corridor-flags';
 import { cn } from '@/lib/utils';
 import agencies from '@/routes/agencies';
 
@@ -40,10 +40,16 @@ export type HeadCandidate = {
     name: string;
 };
 
+export type StopCityOption = {
+    country: string;
+    city: string;
+};
+
 type AgencyFormDialogProps = {
     open: boolean;
     agency?: AgencyRecord | null;
     statuses: Record<string, string>;
+    stopCities: StopCityOption[];
     headCandidates: HeadCandidate[];
     onOpenChange: (open: boolean) => void;
 };
@@ -59,6 +65,7 @@ export function AgencyFormDialog({
     open,
     agency,
     statuses,
+    stopCities,
     headCandidates,
     onOpenChange,
 }: AgencyFormDialogProps) {
@@ -70,6 +77,35 @@ export function AgencyFormDialog({
     const form = isEditing
         ? agencies.update.form({ agency: agency!.uuid })
         : agencies.store.form();
+
+    const existingCountry = agency?.country.toUpperCase() ?? '';
+    const [country, setCountry] = useState(existingCountry);
+    const [city, setCity] = useState(agency?.city ?? '');
+    const countries = new Map<string, string>(
+        CORRIDOR_COUNTRIES.map(({ code, name }) => [code, name]),
+    );
+
+    for (const location of stopCities) {
+        if (!countries.has(location.country)) {
+            countries.set(location.country, location.country);
+        }
+    }
+
+    if (existingCountry !== '' && !countries.has(existingCountry)) {
+        countries.set(existingCountry, existingCountry);
+    }
+
+    const cities = stopCities
+        .filter((location) => location.country === country)
+        .map((location) => location.city);
+
+    if (
+        agency &&
+        country === existingCountry &&
+        !cities.includes(agency.city)
+    ) {
+        cities.unshift(agency.city);
+    }
 
     const [createStatus, setCreateStatus] = useState<'active' | 'draft'>(
         'active',
@@ -281,60 +317,95 @@ export function AgencyFormDialog({
                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                     <label className="field">
                                         <span>
+                                            Pays du corridor{' '}
+                                            <b className="font-black text-destructive">
+                                                *
+                                            </b>
+                                        </span>
+                                        <select
+                                            className="control"
+                                            name="country"
+                                            value={country}
+                                            onChange={(event) => {
+                                                setCountry(event.target.value);
+                                                setCity('');
+                                            }}
+                                            required
+                                            aria-invalid={!!errors.country}
+                                        >
+                                            <option value="">
+                                                Choisir un pays
+                                            </option>
+                                            {Array.from(
+                                                countries,
+                                                ([code, name]) => (
+                                                    <option
+                                                        key={code}
+                                                        value={code}
+                                                    >
+                                                        {name}
+                                                    </option>
+                                                ),
+                                            )}
+                                        </select>
+                                        {errors.country && (
+                                            <small className="field-error-text">
+                                                {errors.country}
+                                            </small>
+                                        )}
+                                    </label>
+
+                                    <label className="field">
+                                        <span>
                                             Ville{' '}
                                             <b className="font-black text-destructive">
                                                 *
                                             </b>
                                         </span>
-                                        <input
+                                        <select
                                             className="control"
                                             name="city"
-                                            defaultValue={agency?.city ?? ''}
+                                            value={city}
+                                            onChange={(event) =>
+                                                setCity(event.target.value)
+                                            }
                                             required
-                                            placeholder="ex: Cotonou"
+                                            disabled={
+                                                country === '' ||
+                                                cities.length === 0
+                                            }
                                             aria-invalid={!!errors.city}
-                                        />
+                                        >
+                                            <option value="">
+                                                Choisir une ville
+                                            </option>
+                                            {cities.map((option) => (
+                                                <option
+                                                    key={option}
+                                                    value={option}
+                                                >
+                                                    {option}
+                                                </option>
+                                            ))}
+                                        </select>
                                         {errors.city ? (
                                             <small className="field-error-text">
                                                 {errors.city}
                                             </small>
+                                        ) : country !== '' &&
+                                          cities.length === 0 ? (
+                                            <small>
+                                                Aucun point d’arrêt actif dans
+                                                ce pays. Ajoutez d’abord le
+                                                point d’arrêt dans Exploitation.
+                                            </small>
                                         ) : (
                                             <small>
-                                                Ville principale d'implantation.
+                                                Villes des points d’arrêt actifs
+                                                du pays choisi.
                                             </small>
                                         )}
                                     </label>
-
-                                    <div className="field">
-                                        <label
-                                            htmlFor="agency-country"
-                                            className="font-medium"
-                                        >
-                                            <span>
-                                                Pays du corridor{' '}
-                                                <b className="font-black text-destructive">
-                                                    *
-                                                </b>
-                                            </span>
-                                        </label>
-                                        <CorridorCountrySelect
-                                            id="agency-country"
-                                            name="country"
-                                            defaultValue={
-                                                agency?.country ?? 'BJ'
-                                            }
-                                        />
-                                        {errors.country ? (
-                                            <small className="field-error-text">
-                                                {errors.country}
-                                            </small>
-                                        ) : (
-                                            <small className="text-[11px] text-muted-foreground">
-                                                Pays du corridor KORA de
-                                                rattachement.
-                                            </small>
-                                        )}
-                                    </div>
                                 </div>
                             </div>
 
@@ -669,7 +740,9 @@ export function AgencyFormDialog({
                             </button>
                             <button
                                 type="submit"
-                                disabled={processing}
+                                disabled={
+                                    processing || country === '' || city === ''
+                                }
                                 className="btn btn-primary"
                             >
                                 <Check className="size-4" />

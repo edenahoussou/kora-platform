@@ -10,10 +10,29 @@ use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Data\OtpPurpose;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
+use App\Modules\Parcels\Models\ParcelTariffVersion;
+use Database\Seeders\ParcelTariffV2Seeder;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+
+function activeParcelTariffForTest(): ParcelTariffVersion
+{
+    if (($version = ParcelTariffVersion::effective()) !== null) {
+        return $version;
+    }
+
+    app(ParcelTariffV2Seeder::class)->run();
+    $version = ParcelTariffVersion::query()->where('version_number', 2)->firstOrFail();
+    $version->update([
+        'status' => 'published',
+        'effective_at' => now()->subMinute(),
+        'published_at' => now(),
+        'return_amount_fcfa' => 600,
+    ]);
+
+    return $version;
+}
 
 /**
  * Scénario partagé des tests d’API Colis : corridor Cotonou → Parakou, agent de
@@ -23,16 +42,15 @@ use Laravel\Sanctum\Sanctum;
  */
 function apiParcelScenario(): array
 {
+    activeParcelTariffForTest();
     [$line, $originStop, $destinationStop] = lineWithStops();
     $originAgency = Agency::factory()->create(['country' => 'BJ']);
     $destinationAgency = Agency::factory()->create(['country' => 'BJ']);
     $origin = ParcelHub::query()->create(['agency_id' => $originAgency->id, 'stop_id' => $originStop->id, 'enabled' => true]);
     $destination = ParcelHub::query()->create(['agency_id' => $destinationAgency->id, 'stop_id' => $destinationStop->id, 'enabled' => true]);
-    $corridor = ParcelCorridor::query()->create(['origin_hub_id' => $origin->id, 'destination_hub_id' => $destination->id, 'enabled' => true]);
     $ops = User::factory()->create()->assignRole('operations_director');
     $agent = User::factory()->create(['agency_id' => $originAgency->id])->assignRole('agency_agent');
     $sender = User::factory()->create(['phone' => '+2290191000000'])->assignRole('passenger');
-    $corridor->tariffs()->create(['base_amount' => 1500, 'return_amount' => 600, 'created_by' => $ops->id]);
     TaxRule::query()->create([
         'service_type' => 'parcel', 'scope' => 'BJ', 'tax_code' => 'COLIS-BJ', 'tax_rate' => 18,
         'starts_on' => now()->subDay()->toDateString(), 'status' => 'active',
@@ -57,14 +75,14 @@ function apiParcelScenario(): array
     $session = CashSession::factory()->create(['agent_id' => $agent->id, 'agency_id' => $originAgency->id]);
     $ledger = CashLedger::factory()->create(['cash_session_id' => $session->id]);
 
-    return compact('corridor', 'agent', 'sender', 'ops', 'departure', 'ledger', 'originStop', 'destinationStop');
+    return compact('origin', 'destination', 'agent', 'sender', 'ops', 'departure', 'ledger', 'originStop', 'destinationStop');
 }
 
 /** @return array<string, mixed> */
-function apiParcelPayload(ParcelCorridor $corridor, array $overrides = []): array
+function apiParcelPayload(array $route, array $overrides = []): array
 {
     return $overrides + [
-        'corridor_uuid' => $corridor->uuid,
+        'deposit_hub_uuid' => $route['origin']->uuid, 'destination_hub_uuid' => $route['destination']->uuid,
         'idempotency_key' => (string) Str::uuid(),
         'sender_name' => 'Expéditeur privé',
         'sender_phone' => '+2290191000000',
@@ -78,10 +96,10 @@ function apiParcelPayload(ParcelCorridor $corridor, array $overrides = []): arra
 /**
  * Crée un colis par l’API passager, le pèse au guichet puis l’encaisse en espèces.
  */
-function apiCreatePaidParcel($test, ParcelCorridor $corridor, User $agent, User $sender, array $overrides = []): Parcel
+function apiCreatePaidParcel($test, array $route, User $agent, User $sender, array $overrides = []): Parcel
 {
     Sanctum::actingAs($sender);
-    $uuid = $test->postJson('/api/v1/parcels', apiParcelPayload($corridor, $overrides))
+    $uuid = $test->postJson('/api/v1/parcels', apiParcelPayload($route, $overrides))
         ->assertCreated()->json('data.uuid');
     $test->actingAs($agent, 'web')->postJson('/parcels/data/'.$uuid.'/inspect', [
         'weight_grams' => 5000, 'category' => 'allowed',

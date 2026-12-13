@@ -26,9 +26,10 @@ it('requires authentication to download the parcel receipt', function (): void {
 });
 
 it('shows the intake timeline before the parcel has any public tracking call', function (): void {
-    extract(apiParcelScenario());
+    $route = apiParcelScenario();
+    extract($route);
     Sanctum::actingAs($sender);
-    $uuid = $this->postJson('/api/v1/parcels', apiParcelPayload($corridor))->assertCreated()->json('data.uuid');
+    $uuid = $this->postJson('/api/v1/parcels', apiParcelPayload($route))->assertCreated()->json('data.uuid');
 
     $payload = $this->getJson('/api/v1/parcels/'.$uuid)->assertOk()->json('data');
 
@@ -40,12 +41,13 @@ it('shows the intake timeline before the parcel has any public tracking call', f
 });
 
 it('orders the timeline and keeps internal events out of it', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
 
     ParcelEvent::query()->create([
         'parcel_id' => $parcel->id,
-        'hub_id' => $corridor->destinationHub->id,
+        'hub_id' => $route['destination']->id,
         'kind' => 'arrived',
         'channel' => 'ops',
         'observed_at' => now()->addMinute(),
@@ -71,12 +73,13 @@ it('orders the timeline and keeps internal events out of it', function (): void 
 });
 
 it('serves the parcel timeline and last seen city from the list', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
 
     ParcelEvent::query()->create([
         'parcel_id' => $parcel->id,
-        'hub_id' => $corridor->destinationHub->id,
+        'hub_id' => $route['destination']->id,
         'kind' => 'arrived',
         'channel' => 'ops',
         'observed_at' => now()->addMinute(),
@@ -103,8 +106,9 @@ it('serves the parcel timeline and last seen city from the list', function (): v
 });
 
 it('returns the same public timeline on the list and on the detail', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
     Sanctum::actingAs($sender);
 
     $listStep = $this->getJson('/api/v1/parcels')->assertOk()->json('data.0.timeline');
@@ -116,8 +120,9 @@ it('returns the same public timeline on the list and on the detail', function ()
 });
 
 it('derives the direction from server-side access rules', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
 
     Sanctum::actingAs($sender);
     $asSender = $this->getJson('/api/v1/parcels/'.$parcel->uuid)->assertOk()->json('data.direction');
@@ -133,8 +138,9 @@ it('derives the direction from server-side access rules', function (): void {
 });
 
 it('exposes the minimal live tracking fields without operations data', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
     ParcelAssignment::query()->create([
         'parcel_id' => $parcel->id,
         'departure_id' => $departure->id,
@@ -144,7 +150,7 @@ it('exposes the minimal live tracking fields without operations data', function 
     ]);
     ParcelEvent::query()->create([
         'parcel_id' => $parcel->id,
-        'hub_id' => $corridor->destinationHub->id,
+        'hub_id' => $route['destination']->id,
         'kind' => 'arrived',
         'channel' => 'ops',
         'observed_at' => now()->addMinute(),
@@ -168,8 +174,9 @@ it('exposes the minimal live tracking fields without operations data', function 
 });
 
 it('returns the generated receipt PDF with mobile download headers', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
     $content = '%PDF-1.4 KORA receipt';
 
     $this->mock(GenerateParcelReceiptPdfAction::class)
@@ -199,9 +206,10 @@ it('returns the generated receipt PDF with mobile download headers', function ()
 });
 
 it('answers 422 when the receipt is not available yet', function (): void {
-    extract(apiParcelScenario());
+    $route = apiParcelScenario();
+    extract($route);
     Sanctum::actingAs($sender);
-    $uuid = $this->postJson('/api/v1/parcels', apiParcelPayload($corridor))->assertCreated()->json('data.uuid');
+    $uuid = $this->postJson('/api/v1/parcels', apiParcelPayload($route))->assertCreated()->json('data.uuid');
 
     $this->mock(GenerateParcelReceiptPdfAction::class)->shouldReceive('render')->never();
 
@@ -212,8 +220,9 @@ it('answers 422 when the receipt is not available yet', function (): void {
 });
 
 it('forbids the receipt to a verified recipient', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
     $recipient = apiVerifiedRecipient('+2290191000001');
 
     $this->mock(GenerateParcelReceiptPdfAction::class)->shouldReceive('render')->never();
@@ -225,8 +234,9 @@ it('forbids the receipt to a verified recipient', function (): void {
 });
 
 it('returns not found for a parcel outside the caller perimeter', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
     $stranger = User::factory()->create()->assignRole('passenger');
 
     $this->mock(GenerateParcelReceiptPdfAction::class)->shouldReceive('render')->never();
@@ -236,8 +246,9 @@ it('returns not found for a parcel outside the caller perimeter', function (): v
 });
 
 it('returns the label PDF to the sender only', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
 
     $this->mock(GenerateParcelLabelPdfAction::class)
         ->shouldReceive('render')
@@ -256,8 +267,9 @@ it('returns the label PDF to the sender only', function (): void {
 });
 
 it('builds the receipt payload from the same service as the counter', function (): void {
-    extract(apiParcelScenario());
-    $parcel = apiCreatePaidParcel($this, $corridor, $agent, $sender);
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
 
     $payload = app(ParcelReceipts::class)->build($parcel, 'receipt');
 

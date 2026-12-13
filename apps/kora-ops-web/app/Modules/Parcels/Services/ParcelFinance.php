@@ -16,6 +16,7 @@ use App\Modules\Fiscalization\Data\FiscalInvoiceDocumentKind;
 use App\Modules\Fiscalization\Data\FiscalInvoiceStatus;
 use App\Modules\Fiscalization\Models\FiscalInvoice;
 use App\Modules\Notifications\Services\OpsNotifier;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Jobs\FiscalizeParcelInvoiceJob;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelCharge;
@@ -75,7 +76,7 @@ class ParcelFinance
             $late = $charge->settled_payment_id !== $payment->id;
             $funding = WalletPurchaseFunding::fromPayment($payment);
             $maximum = $late ? $funding->providerAmount : $payment->amount;
-            $beforeTransport = ! $charge->return_leg && ! $late && $parcel->status === 'registered';
+            $beforeTransport = ! $charge->return_leg && ! $late && $parcel->status === ParcelStatus::Registered;
             abort_if($beforeTransport && $amount !== $maximum, 422, __('parcels.refund_full_before_validation'));
             abort_if($payment->refunds()->where('status', PaymentRefundStatus::Pending)->exists(), 409);
             $already = (int) $payment->refunds()->where('status', PaymentRefundStatus::Completed)->sum('amount');
@@ -89,7 +90,7 @@ class ParcelFinance
                 'metadata' => ['reason' => $reason, 'authorized_by' => $actor->id, 'authorized_at' => now()->toIso8601String(), 'fiscal_quantity' => $fiscalQuantity],
             ]);
             if ($beforeTransport) {
-                $parcel->update(['status' => 'cancellation_pending']);
+                $parcel->update(['status' => ParcelStatus::CancellationPending]);
             }
             $parcel->record('refund_authorized', $actor, details: ['refund_uuid' => $refund->uuid, 'reason' => $reason]);
 
@@ -151,8 +152,8 @@ class ParcelFinance
             if ($cumulative === ($settled ? $payment->amount : $funding->providerAmount)) {
                 $payment->update(['status' => PaymentStatus::Refunded]);
             }
-            if ($parcel->status === 'cancellation_pending') {
-                $parcel->update(['status' => 'cancelled', 'custody_hub_id' => null]);
+            if ($parcel->status === ParcelStatus::CancellationPending) {
+                $parcel->update(['status' => ParcelStatus::Cancelled, 'custody_hub_id' => null]);
             }
             $parcel->record('refund_completed', $actor, details: ['refund_uuid' => $refund->uuid]);
 
@@ -164,7 +165,7 @@ class ParcelFinance
     {
         $ledger = CashLedger::query()->where('uuid', $ledgerUuid)->where('kind', CashLedgerKind::Cash)->firstOrFail();
         $session = CashSession::query()->whereKey($ledger->cash_session_id)
-            ->where('agency_id', $parcel->corridor?->originHub?->agency_id)
+            ->where('agency_id', $parcel->depositHub?->agency_id)
             ->where('status', CashSessionStatus::Open)->lockForUpdate()->firstOrFail();
         $ledger = CashLedger::query()->whereKey($ledger->id)->where('status', CashLedgerStatus::Open)->lockForUpdate()->firstOrFail();
         abort_if($ledger->expected_balance < $amount, 409, __('parcels.cash_balance_insufficient'));

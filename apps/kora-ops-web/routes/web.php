@@ -108,8 +108,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('sale/{reservation:uuid}/payment', [CounterSaleController::class, 'storePayment'])->name('sale.payment');
     Route::get('sale/wallet-lookup', OpsWalletLookupController::class)->name('sale.wallet-lookup');
     Route::post('sale/{reservation:uuid}/tickets/retry', [CounterSaleController::class, 'retryTicketIssuance'])->name('sale.tickets.retry');
-    Route::inertia('sale/parcels', 'parcels')->middleware('can:parcels.view')->name('sale.parcels');
-    Route::inertia('sale/parcels/new', 'sale-parcels')->middleware('can:parcels.intake')->name('sale.parcels.new');
+    Route::get('record/parcel', fn () => to_route('parcels', request()->query()))->middleware('can:parcels.view')->name('sale.parcels');
+    Route::get('sale/parcels', fn () => to_route('parcels', request()->query()))->middleware('can:parcels.view');
+    Route::get('record/parcel/new', fn () => to_route('sale.parcels.guichet', request()->query()))->name('sale.parcels.new');
+    Route::get('sale/parcels/new', fn () => to_route('sale.parcels.guichet', request()->query()));
+    Route::get('record/parcel/guichet', [OpsParcelController::class, 'counterView'])->name('sale.parcels.guichet');
+    Route::get('sale/parcels/guichet', fn () => redirect()->route('sale.parcels.guichet', request()->query()));
     Route::get('sale/{any}', function () {
         session()->reflash();
 
@@ -308,7 +312,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // =========================================================
     // V1 secondary — Colis & Wallet Lite (stubs)
     // =========================================================
-    Route::redirect('parcels', '/sale/parcels')->middleware('can:parcels.view')->name('parcels');
+    Route::get('parcels', [OpsParcelController::class, 'listView'])->middleware('can:parcels.view')->name('parcels');
     Route::get('kora-point/parcels', KoraPointParcelController::class)->middleware('can:parcels.view')->name('kora-point.parcels');
     Route::inertia('administration/parcels', 'admin-parcels')->middleware('can:parcels.network')->name('administration.parcels');
     Route::post('parcels/data/intake', [OpsParcelController::class, 'store'])
@@ -323,6 +327,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('parcels/{parcel:uuid}/label.pdf', [ParcelLabelController::class, 'pdf'])
         ->middleware(['can:parcels.view', 'can:parcels.intake'])
         ->name('parcels.label.pdf');
+    Route::get('parcels/{parcel:uuid}/receipt/thermal', [OpsParcelController::class, 'thermalReceipt'])
+        ->middleware(['can:parcels.view', 'can:parcels.intake'])
+        ->name('parcels.receipt.thermal');
 
     // =========================================================
     // V2 — Placeholders (coming-soon page)

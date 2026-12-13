@@ -78,6 +78,7 @@ export function CashOpeningDialog({
     const canSubmit =
         form.data.ledgers.every(
             (ledger) =>
+                ledger.opening_balance.trim() !== '' &&
                 Number.isInteger(Number(ledger.opening_balance)) &&
                 Number(ledger.opening_balance) >= 0 &&
                 ledger.evidence !== null &&
@@ -229,6 +230,7 @@ export function CashOpeningDialog({
                                             className="control"
                                             type="number"
                                             min="0"
+                                            required
                                             inputMode="numeric"
                                             value={ledger.opening_balance}
                                             onChange={(event) =>

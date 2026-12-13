@@ -16,6 +16,7 @@ import { AgencyFormDialog } from '@/components/agencies/agency-form-dialog';
 import type {
     AgencyRecord,
     HeadCandidate,
+    StopCityOption,
 } from '@/components/agencies/agency-form-dialog';
 import { CORRIDOR_COUNTRIES } from '@/components/corridor-flags';
 import { KoraFilterBar } from '@/components/kora-filter-bar';
@@ -46,6 +47,8 @@ type PaginatedData<T> = {
 type AgenciesPageProps = {
     agencies: PaginatedData<AgencyRecord>;
     statuses: Record<string, string>;
+    stats: { total: number; active: number; draft: number; countries: number };
+    stopCities: StopCityOption[];
     headCandidates: HeadCandidate[];
     permissions: {
         canCreate: boolean;
@@ -74,28 +77,26 @@ function KpiCard({
     label,
     hint,
     value,
-    tone = 'navy',
+    tone,
 }: {
     icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
     label: string;
     hint: string;
-    value: string | number;
-    tone: 'navy' | 'gold' | 'blue' | 'muted' | 'green' | 'rose';
+    value: number;
+    tone: 'navy' | 'gold' | 'blue' | 'green';
 }) {
     const toneStyles = {
-        navy: 'bg-kora text-white',
-        gold: 'bg-gold/15 text-gold',
-        blue: 'bg-digital/10 text-digital',
-        muted: 'bg-muted text-muted-foreground',
-        green: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
-        rose: 'bg-destructive/10 text-destructive',
+        navy: 'cash-ledger-card-kpi-navy',
+        gold: 'cash-ledger-card-kpi-gold',
+        blue: 'cash-ledger-card-kpi-digital',
+        green: 'cash-ledger-card-kpi-emerald',
     };
 
     return (
-        <article className="cash-ledger-card cash-ledger-card-cash">
+        <article className={cn('cash-ledger-card', toneStyles[tone])}>
             <div className="cash-ledger-head">
                 <div className="cash-ledger-identity">
-                    <span className={cn('cash-ledger-brand', toneStyles[tone])}>
+                    <span className="cash-ledger-brand">
                         <Icon className="size-4" strokeWidth={1.8} />
                     </span>
                     <div>
@@ -115,6 +116,8 @@ function KpiCard({
 export default function AgenciesPage({
     agencies,
     statuses,
+    stats,
+    stopCities,
     headCandidates,
     permissions,
 }: AgenciesPageProps) {
@@ -122,21 +125,6 @@ export default function AgenciesPage({
     const [selectedAgency, setSelectedAgency] = useState<AgencyRecord | null>(
         null,
     );
-
-    const stats = useMemo(() => {
-        const data = agencies.data;
-        const active = data.filter((a) => a.status === 'active').length;
-        const draft = data.filter((a) => a.status === 'draft').length;
-        const countries = new Set(data.map((a) => a.country.toUpperCase()))
-            .size;
-
-        return {
-            total: agencies.total,
-            active,
-            draft,
-            countries: Math.max(countries, 1),
-        };
-    }, [agencies]);
 
     const filterConfigs: FilterConfig[] = useMemo(
         () => [
@@ -368,7 +356,7 @@ export default function AgenciesPage({
                 )}
             </div>
 
-            <section className="mb-6 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+            <section className="mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
                 <KpiCard
                     icon={Building2}
                     label="Agences"
@@ -392,8 +380,8 @@ export default function AgenciesPage({
                 />
                 <KpiCard
                     icon={Globe}
-                    label="Corridors"
-                    hint="Pays desservis"
+                    label="Pays"
+                    hint="Pays d’implantation"
                     value={stats.countries}
                     tone="blue"
                 />
@@ -406,6 +394,7 @@ export default function AgenciesPage({
             />
 
             <KoraTable
+                variant="cash"
                 title="Référentiel des agences"
                 subtitle={`${agencies.total} agence${agencies.total > 1 ? 's' : ''} au total`}
                 icon={Building2}
@@ -421,13 +410,17 @@ export default function AgenciesPage({
                 pagination={pagination}
             />
 
-            <AgencyFormDialog
-                open={dialogOpen}
-                agency={selectedAgency}
-                statuses={statuses}
-                headCandidates={headCandidates}
-                onOpenChange={setDialogOpen}
-            />
+            {dialogOpen && (
+                <AgencyFormDialog
+                    key={selectedAgency?.uuid ?? 'create'}
+                    open={dialogOpen}
+                    agency={selectedAgency}
+                    statuses={statuses}
+                    stopCities={stopCities}
+                    headCandidates={headCandidates}
+                    onOpenChange={setDialogOpen}
+                />
+            )}
         </>
     );
 }

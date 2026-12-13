@@ -7,9 +7,10 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
+use App\Modules\Parcels\Data\ParcelItineraryStatus;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Http\Resources\ParcelResource;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelSouteBudget;
 use App\Modules\Parcels\Services\ParcelAccess;
@@ -54,16 +55,7 @@ function counterIntakeFixture(bool $partnerPoint = false, bool $withDeparture = 
         'stop_id' => $destinationStop->id,
         'enabled' => true,
     ]);
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id,
-        'destination_hub_id' => $destination->id,
-        'enabled' => true,
-    ]);
-    $corridor->tariffs()->create([
-        'base_amount' => 1500,
-        'return_amount' => 600,
-        'created_by' => User::factory()->create()->id,
-    ]);
+    activeParcelTariffForTest();
     TaxRule::query()->create([
         'service_type' => 'parcel', 'scope' => 'BJ', 'tax_code' => 'COLIS-BJ', 'tax_rate' => 18,
         'starts_on' => now()->subDay()->toDateString(), 'status' => 'active',
@@ -77,7 +69,7 @@ function counterIntakeFixture(bool $partnerPoint = false, bool $withDeparture = 
 
     return compact(
         'line', 'originStop', 'destinationStop', 'originAgency', 'destinationAgency',
-        'origin', 'destination', 'corridor', 'agent', 'sender', 'point',
+        'origin', 'destination', 'agent', 'sender', 'point',
     );
 }
 
@@ -126,7 +118,7 @@ test('counter intake creates a preregistered parcel with a reference and frozen 
         $fixture['origin'], $fixture['destination'], $fixture['agent'], counterIntakePayload(), true,
     );
 
-    expect($parcel->status)->toBe('preregistered');
+    expect($parcel->status)->toBe(ParcelStatus::Preregistered);
     expect($parcel->reference)->toMatch('/^KC-\d{8}-\d{5}$/');
     expect($parcel->deposit_hub_id)->toBe($fixture['origin']->id);
     expect($parcel->selling_agency_id)->toBe($fixture['originAgency']->id);
@@ -167,13 +159,17 @@ test('a deposit location without a scheduled departure is refused', function ():
     ))->toThrow(HttpException::class);
 });
 
-test('a departure without enough soute capacity is refused', function (): void {
+test('a parcel can be registered when a scheduled departure has insufficient capacity', function (): void {
     $fixture = counterIntakeFixture(withDeparture: false);
     counterDeparture($fixture['line']->id, $fixture['originStop']->uuid, $fixture['destinationStop']->uuid, 1000);
 
-    expect(fn (): Parcel => app(ParcelIntake::class)->createForDeposit(
+    $parcel = app(ParcelIntake::class)->createForDeposit(
         $fixture['origin'], $fixture['destination'], $fixture['agent'], counterIntakePayload(), true,
-    ))->toThrow(HttpException::class);
+    );
+
+    expect($parcel->status)->toBe(ParcelStatus::Preregistered)
+        ->and($parcel->itineraries()->firstOrFail()->status)->toBe(ParcelItineraryStatus::Proposed)
+        ->and($parcel->itineraries()->firstOrFail()->legs()->firstOrFail()->capacity_status)->toBe('insufficient');
 });
 
 test('replaying the same idempotency key returns the existing parcel', function (): void {
@@ -239,12 +235,12 @@ test('the database rejects a duplicate idempotency key for the same agency', fun
     app(ParcelIntake::class)->createForDeposit($fixture['origin'], $fixture['destination'], $fixture['agent'], $payload, true);
 
     expect(fn (): Parcel => Parcel::query()->create([
-        'corridor_id' => $fixture['corridor']->id,
         'deposit_hub_id' => $fixture['origin']->id,
+        'destination_hub_id' => $fixture['destination']->id,
         'selling_agency_id' => $fixture['origin']->agency_id,
         'idempotency_key' => $payload['idempotency_key'],
         'intake_fingerprint' => str_repeat('a', 64),
-        'status' => 'preregistered',
+        'status' => ParcelStatus::Preregistered,
         'sender_name' => 'Duplicate',
         'sender_phone' => '+2290191000000',
         'recipient_name' => 'Duplicate',

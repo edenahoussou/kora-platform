@@ -2,7 +2,6 @@
 
 use App\Modules\Parcels\Http\Controllers\OpsParcelController;
 use App\Modules\Parcels\Http\Controllers\ParcelConfigurationController;
-use App\Modules\Parcels\Http\Controllers\ParcelSupervisionController;
 use Illuminate\Support\Facades\Route;
 
 Route::controller(ParcelConfigurationController::class)->group(function (): void {
@@ -11,25 +10,28 @@ Route::controller(ParcelConfigurationController::class)->group(function (): void
     Route::put('settings', 'saveSettings')->middleware(['can:parcels.network', 'can:parcels.configure'])->name('settings.update');
     Route::get('tariff-policy', 'tariffPolicy')->middleware('can:parcels.view')->name('tariff-policy.show');
     Route::put('tariff-policy', 'saveTariffPolicy')->middleware('can:parcels.configure')->name('tariff-policy.update');
+    Route::post('tariff-policy/versions', 'createTariffDraft')->middleware('can:parcels.configure')->name('tariff-policy.versions.store');
+    Route::delete('tariff-policy/versions/{versionUuid}', 'deleteTariffDraft')->middleware('can:parcels.configure')->name('tariff-policy.versions.destroy');
+    Route::post('tariff-policy/publish', 'publishTariffVersion')->middleware('can:parcels.configure')->name('tariff-policy.publish');
+    Route::post('tariff-policy/simulate', 'simulateTariff')->middleware('can:parcels.view')->name('tariff-policy.simulate');
+    Route::post('tariff-policy/categories', 'createGoodsCategory')->middleware('can:parcels.configure')->name('tariff-policy.categories.store');
+    Route::post('tariff-policy/categories/{code}/archive', 'archiveGoodsCategory')->middleware('can:parcels.configure')->name('tariff-policy.categories.archive');
+    Route::post('tariff-policy/out-of-gauge-items', 'createOutOfGaugeItem')->middleware('can:parcels.configure')->name('tariff-policy.out-of-gauge-items.store');
+    Route::post('tariff-policy/out-of-gauge-items/{code}/archive', 'archiveOutOfGaugeItem')->middleware('can:parcels.configure')->name('tariff-policy.out-of-gauge-items.archive');
+    Route::get('goods-categories', 'goodsCategories')->middleware('can:parcels.view')->name('goods-categories.index');
     Route::put('hubs', 'hub')->middleware(['can:parcels.network', 'can:parcels.configure'])->name('hubs.update');
     Route::post('hubs/{hub:uuid}/archive', 'archive')->middleware(['can:parcels.network', 'can:parcels.configure'])->name('hubs.archive');
     Route::get('routing/departures', 'routing')->middleware('can:parcels.view')->name('routing.departures');
     Route::get('capacity', 'capacityIndex')->middleware('can:parcels.network')->name('capacity.index');
-    Route::put('corridors', 'corridor')->middleware('can:parcels.configure')->name('corridors.update');
-    Route::post('corridors/{corridor:uuid}/tariffs', 'tariff')->middleware('can:parcels.tariffs')->name('tariffs.store');
     Route::put('departures/{departure:uuid}/capacity', 'capacity')->middleware('can:parcels.configure')->name('capacity.update');
-});
-
-Route::controller(ParcelSupervisionController::class)->group(function (): void {
-    Route::get('supervision', 'index')->middleware('can:parcels.view')->name('supervision.index');
-    Route::get('supervision/export', 'export')->middleware('can:parcels.view')->name('supervision.export');
 });
 
 Route::controller(OpsParcelController::class)->group(function (): void {
     Route::get('/', 'list')->middleware('can:parcels.view')->name('index');
     Route::get('indicators', 'indicators')->middleware('can:parcels.view')->name('indicators');
     Route::post('/', 'store')->middleware('can:parcels.intake')->name('store');
-    Route::post('quote', 'quote')->middleware('can:parcels.intake')->name('quote');
+    Route::post('direct-sale', 'directSale')->middleware('can:parcels.intake')->name('direct-sale');
+    Route::post('quote', 'quote')->name('quote');
     Route::get('deposit-locations', 'depositLocations')->middleware('can:parcels.intake')->name('deposit-locations');
     Route::get('departures/{departure:uuid}/manifest', 'manifest')->name('departures.manifest');
     Route::get('{parcel:uuid}', 'show')->middleware('can:parcels.view')->name('show');
@@ -39,6 +41,7 @@ Route::controller(OpsParcelController::class)->group(function (): void {
     Route::post('{parcel:uuid}/cancel', 'cancel')->middleware('can:parcels.intake')->name('cancel');
     Route::post('{parcel:uuid}/pay', 'pay')->middleware('can:parcels.intake')->name('pay');
     Route::get('{parcel:uuid}/payment-options', 'paymentOptions')->middleware('can:parcels.intake')->name('payment-options');
+    Route::post('{parcel:uuid}/notify-recipient', 'notifyRecipient')->middleware('can:parcels.intake')->name('notify-recipient');
     Route::get('{parcel:uuid}/receipt', 'receipt')->middleware('can:parcels.intake')->name('receipt');
     Route::post('{parcel:uuid}/fiscalization/retry', 'retryFiscalization')->middleware('can:parcels.finance')->name('fiscalization.retry');
     Route::post('{parcel:uuid}/ready', 'ready')->middleware('can:parcels.intake')->name('ready');

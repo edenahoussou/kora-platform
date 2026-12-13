@@ -146,13 +146,24 @@ test('deposit location configuration requires the configure permission', functio
     ])->assertForbidden();
 });
 
-test('parcel configuration page renders for an operator with network permission', function (): void {
+test('the parcel list is canonical and legacy links preserve the reference filter', function (): void {
     ['ops' => $ops] = depositLocationFixtures();
 
     $this->actingAs($ops, 'web')
-        ->get('/sale/parcels')
+        ->get('/parcels')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('parcels'));
+
+    foreach (['/record/parcel', '/sale/parcels'] as $legacyPath) {
+        $this->get($legacyPath.'?reference=COLIS-TEST')
+            ->assertRedirect('/parcels?reference=COLIS-TEST');
+    }
+
+    foreach (['/record/parcel/new', '/sale/parcels/new'] as $legacyPath) {
+        $this->get($legacyPath)->assertRedirect('/record/parcel/guichet');
+    }
+
+    $this->get('/record/parcel/mock')->assertNotFound();
 });
 
 test('configuration exposes eligible deposit options without exposing numeric identifiers', function (): void {

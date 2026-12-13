@@ -4,20 +4,16 @@ description: "POST /api/v1/parcels crée un colis en dépôt direct, avec idempo
 api: POST /api/v1/parcels
 ---
 
-Crée un colis en dépôt direct. Fournir soit un `corridor_uuid`, soit la paire `deposit_hub_uuid` + `destination_hub_uuid`. `idempotency_key` est obligatoire : le rejeu exact renvoie `200` avec le même colis ; un rejeu avec un poids différent renvoie `409`.
+Crée un colis en dépôt direct. Fournir les deux champs `deposit_hub_uuid` et `destination_hub_uuid`. `idempotency_key` est obligatoire : le rejeu exact renvoie `200` avec le même colis ; un rejeu avec un poids différent renvoie `409`.
 
 ## Paramètres
 
-<ParamField body="corridor_uuid" type="UUID">
-  Corridor ouvert pour le trajet. Alternative : fournir `deposit_hub_uuid` et `destination_hub_uuid`.
+<ParamField body="deposit_hub_uuid" type="UUID" required>
+  UUID du lieu de dépôt.
 </ParamField>
 
-<ParamField body="deposit_hub_uuid" type="UUID">
-  Hub de dépôt, requis si `corridor_uuid` est absent.
-</ParamField>
-
-<ParamField body="destination_hub_uuid" type="UUID">
-  Hub de destination, requis si `corridor_uuid` est absent.
+<ParamField body="destination_hub_uuid" type="UUID" required>
+  UUID du lieu de destination.
 </ParamField>
 
 <ParamField body="idempotency_key" type="UUID" required>
@@ -57,12 +53,13 @@ curl -X POST 'https://staging.koraexpress.app/api/v1/parcels' \
   -H 'Authorization: Bearer $KORA_TOKEN' \
   -H 'Accept: application/json' \
   -H 'Content-Type: application/json' \
-  --data '{"corridor_uuid":"00000000-0000-4000-8000-000000000001","idempotency_key":"00000000-0000-4000-8000-000000000099","weight_grams":5000,"sender_name":"Expéditeur Exemple","sender_phone":"+22900000000","recipient_name":"Destinataire Exemple","recipient_phone":"+22900000001","contents":"Documents"}'
+  --data '{"deposit_hub_uuid":"00000000-0000-4000-8000-000000000001","destination_hub_uuid":"00000000-0000-4000-8000-000000000002","idempotency_key":"00000000-0000-4000-8000-000000000099","weight_grams":5000,"sender_name":"Expéditeur Exemple","sender_phone":"+22900000000","recipient_name":"Destinataire Exemple","recipient_phone":"+22900000001","contents":"Documents"}'
 ```
 
 ```dart Dart
 final response = await dio.post('/api/v1/parcels', data: {
-  'corridor_uuid': corridorUuid,
+  'deposit_hub_uuid': depositHubUuid,
+  'destination_hub_uuid': destinationHubUuid,
   'idempotency_key': idempotencyKey,
   'weight_grams': 5000,
   'sender_name': 'Expéditeur Exemple',
@@ -233,7 +230,7 @@ final parcel = response.data['data'];
 
 ## Règles
 
-- Fournir soit `corridor_uuid`, soit `deposit_hub_uuid` + `destination_hub_uuid`. La paire de hubs permet un dépôt direct sans corridor préexistant.
+- Choisir les deux lieux dans les trajets proposés par `GET /api/v1/parcels/routes`.
 - `201` à la création ; `200` si la même clé est rejouée avec exactement le même contenu.
 - Un rejeu avec un poids différent renvoie `409` et ne crée pas de second colis.
 - Le colis est créé au statut `preregistered` ; il n’est pas encore pesé ni payé.

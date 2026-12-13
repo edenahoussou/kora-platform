@@ -1,0 +1,66 @@
+---
+title: Lister les trajets Colis ouverts
+description: "GET /api/v1/parcels/routes liste les trajets desservis entre deux lieux de dépôt actifs."
+api: GET /api/v1/parcels/routes
+authMethod: none
+---
+
+Endpoint public. Il ne retourne que les trajets desservis par un départ programmé et dont les lieux de dépôt et de destination sont actifs. Chaque lieu expose son UUID public et les informations affichées au client.
+
+## Requête
+
+<RequestExample>
+
+```bash cURL
+curl -X GET 'https://staging.koraexpress.app/api/v1/parcels/routes' \
+  -H 'Accept: application/json'
+```
+
+```dart Dart
+final response = await dio.get('/api/v1/parcels/routes');
+final trajets = response.data['data'] as List;
+```
+
+</RequestExample>
+
+## Réponse
+
+<ResponseExample>
+
+```json 200
+{
+  "data": [
+    {
+      "origin": {
+        "uuid": "00000000-0000-4000-8000-000000000002",
+        "city": "Cotonou",
+        "name": "Cotonou · Dantokpa"
+      },
+      "destination": {
+        "uuid": "00000000-0000-4000-8000-000000000003",
+        "city": "Porto-Novo",
+        "name": "Porto-Novo · Gare centrale"
+      }
+    }
+  ]
+}
+```
+
+</ResponseExample>
+
+## Règles
+
+- Un trajet disparaît de la liste si aucun départ ne le dessert ou si un de ses lieux est archivé.
+- Les UUID exposés sont publics et peuvent être réutilisés pour `POST /quote` et `POST /parcels`.
+- La réponse est publique et ne contient aucune donnée personnelle.
+
+## Codes de réponse
+
+| Code | Corps / message |
+|---|---|
+| `200` | Liste de trajets, éventuellement vide. |
+| `429` | `{"message":"Too Many Attempts."}` |
+
+## Sécurité
+
+Aucune authentification. La réponse expose les informations publiques des guichets, dont leurs coordonnées lorsqu’elles sont renseignées. Limité à 30 requêtes par minute.

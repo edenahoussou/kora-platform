@@ -4,6 +4,7 @@ namespace App\Modules\Parcels\Services;
 
 use App\Models\User;
 use App\Modules\IdentityAccess\Models\TerminalP501;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\Parcel;
 use Illuminate\Support\Facades\DB;
 
@@ -15,8 +16,8 @@ class ParcelDocuments
     public function render(Parcel $parcel, string $kind, ?User $actor = null, ?TerminalP501 $terminal = null): array
     {
         abort_if($parcel->reference === null, 409, __('parcels.parcel_no_reference'));
-        $parcel->loadMissing(['corridor.originHub.stop', 'corridor.destinationHub.stop']);
-        $route = $parcel->corridor?->originHub?->stop?->city.' > '.$parcel->corridor?->destinationHub?->stop?->city;
+        $parcel->loadMissing(['depositHub.stop', 'destinationHub.stop']);
+        $route = $parcel->depositHub?->stop?->city.' > '.$parcel->destinationHub?->stop?->city;
         $result = ['kind' => $kind, 'width_mm' => 58, 'reference' => $parcel->reference];
         if ($kind === 'label') {
             $trackingUrl = route('api.v1.parcels.tracking', ['reference' => $parcel->reference]);
@@ -61,8 +62,8 @@ class ParcelDocuments
     {
         $this->access->require($actor, 'parcels.view');
         abort_if($parcel->reference === null, 409, __('parcels.parcel_no_reference'));
-        abort_unless(in_array($parcel->status, ['withdrawn', 'returned'], true), 409, __('parcels.parcel_not_handed_over'));
-        $parcel->loadMissing(['corridor.originHub.stop', 'corridor.destinationHub.stop']);
+        abort_unless(in_array($parcel->status, [ParcelStatus::Withdrawn, ParcelStatus::Returned], true), 409, __('parcels.parcel_not_handed_over'));
+        $parcel->loadMissing(['depositHub.stop', 'destinationHub.stop']);
         $delivered = $parcel->events()->whereIn('kind', ['withdrawn', 'return_handed_over'])
             ->with(['actor', 'hub.stop'])->latest('id')->first();
         abort_if($delivered === null || $delivered->hub === null, 409, __('parcels.parcel_no_handoff'));
@@ -71,8 +72,8 @@ class ParcelDocuments
             ->with('actor')->latest('id')->first();
         $returned = $delivered->kind === 'return_handed_over';
         $route = [
-            'origin' => $parcel->corridor?->originHub?->stop?->city,
-            'destination' => $parcel->corridor?->destinationHub?->stop?->city,
+            'origin' => $parcel->depositHub?->stop?->city,
+            'destination' => $parcel->destinationHub?->stop?->city,
         ];
         $identityType = $delivered->details['identity_type'] ?? null;
         $lines = [

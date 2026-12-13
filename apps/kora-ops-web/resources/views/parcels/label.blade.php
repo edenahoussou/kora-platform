@@ -258,13 +258,9 @@
             font-size: 10.5pt;
         }
 
-        .sticky-footer {
-            margin-top: auto;
-            padding-top: 3mm;
-            border-top: 0.4mm solid var(--navy);
-        }
-
         .scan-note {
+            margin-top: auto;
+            margin-bottom: 2.5mm;
             display: flex;
             align-items: center;
             gap: 2.2mm;
@@ -378,7 +374,7 @@
         .stub-fields {
             margin-top: 4mm;
             display: grid;
-            gap: 2.1mm;
+            gap: 1.25mm;
         }
 
         .signature-zone {
@@ -391,7 +387,7 @@
         }
 
         .signature-line {
-            height: 15mm;
+            height: 12mm;
             border-bottom: 0.35mm dashed #8d99aa;
         }
 
@@ -404,18 +400,30 @@
             text-transform: uppercase;
         }
 
-        .stub-footer {
+        .billing-footer {
             margin-top: 3mm;
-            display: flex;
-            align-items: flex-end;
-            justify-content: space-between;
+            padding-top: 2.5mm;
+            border-top: 0.35mm solid var(--navy);
+            display: grid;
+            grid-template-columns: 22mm minmax(0, 1fr);
+            align-items: center;
             gap: 4mm;
+            flex-shrink: 0;
             color: var(--muted);
-            font-size: 6.5pt;
-            line-height: 1.4;
+            font-size: 8pt;
+            line-height: 1.3;
+            overflow-wrap: anywhere;
         }
 
-        .stub-footer strong {
+        .billing-footer img {
+            display: block;
+            width: 22mm;
+            max-height: 10mm;
+            object-fit: contain;
+            object-position: left center;
+        }
+
+        .billing-footer strong {
             color: var(--navy);
         }
 
@@ -451,6 +459,7 @@
     $origin = $route['origin'] ?? '—';
     $destination = $route['destination'] ?? '—';
     $weight = $weight_grams === null ? '—' : str_replace(',', ' ', number_format((int) $weight_grams, 0, ',', ' ')).' g';
+    $depositHub = implode(' · ', array_unique(array_filter([$origin_hub['agency'] ?? null, $origin_hub['name'] ?? null])));
     $destinationHub = trim(implode(' · ', array_unique(array_filter([
         $destination_hub['name'] ?? null,
         $destination_hub['city'] ?? null,
@@ -499,6 +508,10 @@
 
         <dl class="field-list">
             <div class="field">
+                <dt>Agence / point de dépôt</dt>
+                <dd>{{ $depositHub !== '' ? $depositHub : '—' }}</dd>
+            </div>
+            <div class="field">
                 <dt>Hub destination</dt>
                 <dd class="strong">{{ $destinationHub !== '' ? $destinationHub : '—' }}</dd>
             </div>
@@ -512,12 +525,11 @@
             </div>
         </dl>
 
-        <div class="sticky-footer">
-            <div class="scan-note">
-                <span class="scan-icon" aria-hidden="true">QR</span>
-                <span>Scanner au départ, au chargement et à chaque étape du trajet.</span>
-            </div>
+        <div class="scan-note">
+            <span class="scan-icon" aria-hidden="true">QR</span>
+            <span>Scanner au départ, au chargement et à chaque étape du trajet.</span>
         </div>
+        @include('parcels.partials.label-billing-footer')
     </section>
 
     <div class="cut" aria-hidden="true">
@@ -553,6 +565,10 @@
 
         <dl class="stub-fields">
             <div class="field">
+                <dt>Agence / point de dépôt</dt>
+                <dd>{{ $depositHub !== '' ? $depositHub : '—' }}</dd>
+            </div>
+            <div class="field">
                 <dt>Expéditeur</dt>
                 <dd>{{ $sender_name }}</dd>
             </div>
@@ -567,6 +583,10 @@
             <div class="field">
                 <dt>Poids</dt>
                 <dd>{{ $weight }}</dd>
+            </div>
+            <div class="field">
+                <dt>Enregistré par</dt>
+                <dd>{{ $registered_by ?? '—' }}</dd>
             </div>
             <div class="field">
                 <dt>Généré le</dt>
@@ -585,10 +605,7 @@
             </div>
         </div>
 
-        <div class="stub-footer">
-            <span>Document généré par <strong>{{ $brand }}</strong>.<br>Conserver cette souche pour le classement et le contrôle.</span>
-            <span>{{ $generated_at_label }}</span>
-        </div>
+        @include('parcels.partials.label-billing-footer')
     </section>
 </main>
 </body>

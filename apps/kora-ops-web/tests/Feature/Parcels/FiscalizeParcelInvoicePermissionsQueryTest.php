@@ -42,7 +42,7 @@ function runFiscalizationFailure(array $scenario, int $recipients): array
     $settings->emecfDefaultIfu = '0000000000000';
     $settings->save();
 
-    apiCreatePaidParcel(test(), $scenario['corridor'], $scenario['agent'], $scenario['sender']);
+    apiCreatePaidParcel(test(), $scenario, $scenario['agent'], $scenario['sender']);
 
     $created = [];
     for ($i = 0; $i < $recipients; $i++) {

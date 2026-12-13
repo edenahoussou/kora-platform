@@ -1,0 +1,2209 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#001D4E">
+  <title>Capacité des départs — Administration Colis · KORA OPS Web</title>
+  <style>
+    /* =========================================================================
+       KORA OPS Web — Design Tokens & Foundations (aligné tokens.css & app.css)
+       ========================================================================= */
+    :root {
+      --kora: #001d4e;
+      --kora-deep: #001336;
+      --brand-ink: #001d4e;
+      --gold: #f6b000;
+      --gold-hover: #ffc329;
+      --digital: #0057b8;
+      --mist: #f4f6f8;
+      --graphite: #111827;
+
+      --background: #f4f6f8;
+      --surface: #ffffff;
+      --card: #ffffff;
+      --muted: #eef2f6;
+      --muted-foreground: rgba(17, 24, 39, 0.64);
+      --foreground: #111827;
+      --border: rgba(0, 29, 78, 0.11);
+      --border-strong: rgba(0, 29, 78, 0.2);
+
+      --emerald: #059669;
+      --emerald-bg: rgba(5, 150, 105, 0.12);
+      --emerald-ink: #065f46;
+
+      --amber: #d97706;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --amber-ink: #92400e;
+
+      --destructive: #dc2626;
+      --destructive-bg: rgba(220, 38, 38, 0.1);
+      --destructive-ink: #991b1b;
+
+      --blue-bg: rgba(0, 87, 184, 0.1);
+      --blue-ink: #004494;
+
+      --radius: 18px;
+      --radius-md: 12px;
+      --radius-sm: 9px;
+      --shadow-kora: 0 12px 34px rgba(0, 29, 78, 0.06);
+      --shadow-sticky: 0 20px 52px rgba(0, 29, 78, 0.11);
+      --font-sans: 'Geist Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+    }
+
+    html.dark {
+      --brand-ink: #f4f6f8;
+      --mist: #15213a;
+      --background: #061839;
+      --surface: #0d2348;
+      --card: #0d2348;
+      --muted: #15213a;
+      --muted-foreground: rgba(244, 246, 248, 0.68);
+      --foreground: #f4f6f8;
+      --border: rgba(244, 246, 248, 0.14);
+      --border-strong: rgba(244, 246, 248, 0.26);
+
+      --emerald-bg: rgba(16, 185, 129, 0.18);
+      --emerald-ink: #6ee7b7;
+
+      --amber-bg: rgba(245, 158, 11, 0.2);
+      --amber-ink: #fcd34d;
+
+      --destructive-bg: rgba(239, 68, 68, 0.2);
+      --destructive-ink: #fca5a5;
+
+      --blue-bg: rgba(79, 142, 220, 0.2);
+      --blue-ink: #93c5fd;
+
+      --shadow-kora: 0 18px 42px rgba(1, 8, 24, 0.34);
+      --shadow-sticky: 0 22px 55px rgba(1, 8, 24, 0.45);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-family: var(--font-sans);
+      background: var(--background);
+      color: var(--foreground);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      background: var(--background);
+      color: var(--foreground);
+      line-height: 1.5;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    a:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 3px solid rgba(246, 176, 0, 0.55);
+      outline-offset: 2px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* =========================================================================
+       Application Shell (KoraShell + KoraSidebar + KoraTopbar)
+       ========================================================================= */
+    .kora-shell {
+      display: grid;
+      grid-template-columns: 264px minmax(0, 1fr);
+      min-height: 100vh;
+      transition: grid-template-columns 0.25s ease;
+    }
+
+    .kora-shell.is-collapsed {
+      grid-template-columns: 84px minmax(0, 1fr);
+    }
+
+    .kora-sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      background: var(--kora);
+      color: #ffffff;
+      padding: 22px 16px;
+      border-right: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 4px 0 24px rgba(0, 0, 0, 0.18);
+      z-index: 40;
+    }
+
+    html.dark .kora-sidebar {
+      background: #04122b;
+    }
+
+    .side-brand {
+      position: relative;
+      margin: 0 4px 24px;
+      padding: 4px 0 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .side-brand::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      bottom: -1px;
+      width: 48px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--gold);
+    }
+
+    .brand-lockup {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      text-decoration: none;
+      color: #ffffff;
+      min-width: 0;
+    }
+
+    .brand-logo-svg {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--gold);
+      color: var(--kora);
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 16px;
+      letter-spacing: -0.04em;
+      flex-shrink: 0;
+      box-shadow: 0 8px 18px rgba(246, 176, 0, 0.25);
+    }
+
+    .brand-wordmark {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.05;
+    }
+
+    .brand-wordmark strong {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+
+    .brand-wordmark span {
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.2em;
+      color: rgba(255, 255, 255, 0.65);
+      text-transform: uppercase;
+      margin-top: 3px;
+    }
+
+    .collapse-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      border: 0;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.62);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: background-color 0.15s, color 0.15s;
+    }
+
+    .collapse-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+
+    .kora-shell.is-collapsed .brand-wordmark,
+    .kora-shell.is-collapsed .workspace-label,
+    .kora-shell.is-collapsed .nav-label,
+    .kora-shell.is-collapsed .nav-chevron,
+    .kora-shell.is-collapsed .nav-children,
+    .kora-shell.is-collapsed .side-user-copy,
+    .kora-shell.is-collapsed .side-version {
+      display: none;
+    }
+
+    .kora-shell.is-collapsed .side-brand {
+      flex-direction: column;
+      align-items: center;
+      border-bottom: 0;
+      margin-bottom: 16px;
+    }
+
+    .kora-shell.is-collapsed .side-brand::after {
+      display: none;
+    }
+
+    .workspace-label {
+      margin: 0 8px 10px;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.42);
+    }
+
+    .side-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      flex: 1;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-height: 41px;
+      padding: 0 11px;
+      border-radius: 11px;
+      border: 0;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      text-align: left;
+      width: 100%;
+      transition: background-color 0.15s, color 0.15s;
+    }
+
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+
+    .nav-item.is-group-open {
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+    }
+
+    .nav-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      background: rgba(246, 176, 0, 0.13);
+      color: var(--gold);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .nav-chevron {
+      margin-left: auto;
+      color: rgba(255, 255, 255, 0.45);
+      transition: transform 0.2s;
+    }
+
+    .nav-item.is-group-open .nav-chevron {
+      transform: rotate(180deg);
+    }
+
+    .nav-children {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin: 4px 0 6px 32px;
+    }
+
+    .nav-child {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 34px;
+      padding: 0 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.72);
+      text-decoration: none;
+      transition: background-color 0.15s, color 0.15s;
+    }
+
+    .nav-child:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+    }
+
+    .nav-child.is-active {
+      background: rgba(255, 255, 255, 0.13);
+      color: #ffffff;
+      box-shadow: inset 3px 0 0 var(--gold);
+    }
+
+    .nav-sub-tag {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: var(--kora);
+    }
+
+    .side-footer {
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      display: grid;
+      gap: 10px;
+    }
+
+    .side-user {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    .side-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: rgba(246, 176, 0, 0.18);
+      color: var(--gold);
+      border: 1px solid rgba(246, 176, 0, 0.35);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
+    .side-user-copy {
+      min-width: 0;
+    }
+
+    .side-user-copy strong {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .side-user-copy small {
+      display: block;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.58);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .side-version {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.42);
+      padding: 0 6px;
+    }
+
+    /* Main Column & Sticky Topbar */
+    .kora-main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      width: 100%;
+      min-height: 100vh;
+      overflow-x: clip;
+    }
+
+    .kora-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      height: 74px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 clamp(14px, 2.5vw, 28px);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    html.dark .kora-topbar {
+      background: rgba(6, 24, 57, 0.92);
+    }
+
+    .mobile-menu-btn {
+      display: none;
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--foreground);
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .topbar-search {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 40px;
+      min-width: 210px;
+      max-width: 340px;
+      flex: 1;
+      padding: 0 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--mist);
+      color: var(--muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      text-align: left;
+    }
+
+    .topbar-search kbd {
+      margin-left: auto;
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--foreground);
+    }
+
+    .topbar-spacer {
+      flex: 1;
+    }
+
+    .corridor-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 12px 0 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--foreground);
+      box-shadow: 0 2px 8px rgba(0, 29, 78, 0.04);
+    }
+
+    .flag-stack {
+      display: flex;
+      align-items: center;
+    }
+
+    .flag-chip {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 2px solid var(--card);
+      margin-left: -6px;
+      box-shadow: 0 1px 4px rgba(0, 29, 78, 0.15);
+    }
+
+    .flag-chip:first-child {
+      margin-left: 0;
+      border-color: var(--gold);
+      transform: scale(1.06);
+      z-index: 4;
+    }
+
+    .icon-btn {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted-foreground);
+      display: grid;
+      place-items: center;
+      transition: background-color 0.15s, color 0.15s;
+    }
+
+    .icon-btn:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+
+    .notif-dot {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--gold);
+      border: 2px solid var(--card);
+    }
+
+    .topbar-user {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 4px 8px 4px 4px;
+      border-radius: 12px;
+    }
+
+    .topbar-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--gold);
+      color: var(--kora);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 900;
+    }
+
+    .topbar-user-meta strong {
+      display: block;
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1.15;
+    }
+
+    .topbar-user-meta small {
+      display: block;
+      font-size: 10px;
+      color: var(--muted-foreground);
+    }
+
+    /* =========================================================================
+       Page Content, Breadcrumb, Admin Parcels Sub-nav, Buttons, Badges
+       ========================================================================= */
+    .kora-content {
+      flex: 1;
+      padding: clamp(16px, 2.4vw, 28px);
+      max-width: 1580px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .kora-breadcrumb {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted-foreground);
+      margin-bottom: 8px;
+    }
+
+    .kora-breadcrumb .is-current {
+      color: var(--foreground);
+      font-weight: 800;
+    }
+
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .page-head h1 {
+      margin: 0;
+      font-size: clamp(1.65rem, 2.5vw, 2.25rem);
+      font-weight: 800;
+      letter-spacing: -0.05em;
+      line-height: 1.05;
+      color: var(--brand-ink);
+    }
+
+    .page-head p {
+      margin: 6px 0 0;
+      font-size: 13px;
+      color: var(--muted-foreground);
+      max-width: 66ch;
+    }
+
+    /* Sibling Admin Parcels Navigation Strip */
+    .admin-section-nav {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      padding: 8px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--card);
+      margin-bottom: 18px;
+    }
+
+    .admin-section-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 13px;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      color: var(--foreground);
+      transition: background-color 0.15s;
+    }
+
+    .admin-section-item:hover:not(.is-active) {
+      background: var(--muted);
+    }
+
+    .admin-section-item.is-active {
+      background: var(--kora);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(0, 29, 78, 0.15);
+    }
+
+    .admin-section-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: var(--muted);
+      color: var(--muted-foreground);
+      flex-shrink: 0;
+    }
+
+    .admin-section-item.is-active .admin-section-icon {
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--gold);
+    }
+
+    .admin-section-item strong {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .admin-section-item small {
+      display: block;
+      font-size: 10px;
+      color: var(--muted-foreground);
+      margin-top: 2px;
+    }
+
+    .admin-section-item.is-active small {
+      color: rgba(255, 255, 255, 0.65);
+    }
+
+    /* Buttons (aligné .btn / .btn-primary / .btn-navy / .btn-ghost) */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-sm {
+      min-height: 31px;
+      padding: 0 10px;
+      font-size: 10px;
+      border-radius: 8px;
+    }
+
+    .btn-primary {
+      background: var(--gold);
+      color: var(--kora);
+      box-shadow: 0 6px 16px rgba(246, 176, 0, 0.22);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--gold-hover);
+    }
+
+    .btn-navy {
+      background: var(--kora);
+      color: #ffffff;
+    }
+
+    .btn-navy:hover:not(:disabled) {
+      background: var(--digital);
+    }
+
+    .btn-ghost {
+      background: var(--card);
+      color: var(--foreground);
+      border-color: var(--border);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      border-color: var(--gold);
+      background: var(--muted);
+    }
+
+    .btn-danger-ghost {
+      background: transparent;
+      color: var(--muted-foreground);
+      border-color: transparent;
+    }
+
+    .btn-danger-ghost:hover:not(:disabled) {
+      color: var(--destructive);
+      background: var(--destructive-bg);
+    }
+
+    /* Status Badges (aligné KoraStatusBadge — jamais couleur seule) */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .badge-navy {
+      background: var(--kora);
+      color: #ffffff;
+    }
+
+    .badge-gold {
+      background: rgba(246, 176, 0, 0.22);
+      color: #6b4700;
+      border: 1px solid rgba(246, 176, 0, 0.45);
+    }
+
+    html.dark .badge-gold {
+      color: var(--gold);
+    }
+
+    .badge-gold-solid {
+      background: var(--gold);
+      color: var(--kora);
+      font-weight: 900;
+    }
+
+    .badge-emerald {
+      background: var(--emerald-bg);
+      color: var(--emerald-ink);
+    }
+
+    .badge-amber {
+      background: var(--amber-bg);
+      color: var(--amber-ink);
+      border: 1px dashed rgba(217, 119, 6, 0.45);
+    }
+
+    .badge-blue {
+      background: var(--blue-bg);
+      color: var(--blue-ink);
+    }
+
+    .badge-destructive {
+      background: var(--destructive-bg);
+      color: var(--destructive-ink);
+      border: 1px solid rgba(220, 38, 38, 0.28);
+    }
+
+    .badge-muted {
+      background: var(--muted);
+      color: var(--muted-foreground);
+      border: 1px solid var(--border);
+    }
+
+    /* Callouts */
+    .callout {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 12px 14px;
+      border-radius: 13px;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .callout-amber {
+      background: var(--amber-bg);
+      border: 1px solid rgba(217, 119, 6, 0.35);
+      color: var(--foreground);
+    }
+
+    .callout-amber .callout-icon {
+      color: var(--amber-ink);
+    }
+
+    .callout-blue {
+      background: var(--blue-bg);
+      border: 1px solid rgba(0, 87, 184, 0.25);
+      color: var(--foreground);
+    }
+
+    .callout-blue .callout-icon {
+      color: var(--digital);
+    }
+
+    .callout-icon {
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    /* Simulator Form Fields */
+    .sim-form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 11px;
+    }
+
+    .field {
+      display: grid;
+      gap: 5px;
+    }
+
+    .field.is-full {
+      grid-column: 1 / -1;
+    }
+
+    .field label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--brand-ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .field label small {
+      font-weight: 600;
+      color: var(--muted-foreground);
+    }
+
+    .control {
+      width: 100%;
+      height: 40px;
+      padding: 0 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--foreground);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .control:hover {
+      border-color: var(--border-strong);
+    }
+
+    .control:focus {
+      border-color: var(--gold);
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(246, 176, 0, 0.18);
+    }
+
+    .control.is-invalid {
+      border-color: var(--destructive);
+      background: var(--destructive-bg);
+    }
+
+    .adjustment-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .timeline-item small {
+      font-size: 11px;
+      color: var(--muted-foreground);
+    }
+
+    .toast-region {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 90;
+      display: grid;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 15px;
+      border-radius: 13px;
+      background: var(--kora);
+      color: #ffffff;
+      border: 1px solid rgba(246, 176, 0, 0.45);
+      box-shadow: 0 14px 36px rgba(0, 29, 78, 0.28);
+      font-size: 12px;
+      font-weight: 700;
+      max-width: 380px;
+    }
+
+    .toast-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--gold);
+      flex-shrink: 0;
+    }
+
+    /* Mobile Sidebar Overlay */
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background: rgba(0, 19, 54, 0.55);
+    }
+
+    .sidebar-backdrop.is-open {
+      display: block;
+    }
+
+    /* Tables (aligné KoraTable) */
+    .table-wrap {
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      overflow-x: auto;
+      background: var(--card);
+    }
+
+    .kora-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 12px;
+    }
+
+    .kora-table thead {
+      background: var(--muted);
+    }
+
+    .kora-table th {
+      padding: 10px 9px;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .kora-table td {
+      padding: 10px 9px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .kora-table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .kora-table tbody tr:hover {
+      background: rgba(0, 29, 78, 0.025);
+    }
+
+    .kora-table tbody tr.is-row-uncalibrated {
+      background: rgba(245, 158, 11, 0.06);
+    }
+
+    .kora-table tbody tr.is-row-highlighted {
+      background: rgba(246, 176, 0, 0.11);
+      box-shadow: inset 3px 0 0 var(--gold);
+    }
+
+    .cell-input {
+      width: 100%;
+      min-width: 60px;
+      height: 34px;
+      padding: 0 8px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--foreground);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .cell-input:focus {
+      border-color: var(--gold);
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(246, 176, 0, 0.18);
+    }
+
+    .cell-input:disabled {
+      background: var(--muted);
+      color: var(--muted-foreground);
+      cursor: not-allowed;
+    }
+
+    .cell-input.is-missing {
+      border-style: dashed;
+      border-color: var(--amber);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .uncalibrated-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .uncalibrated-inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* Parameter Grid below tables */
+    /* =========================================================================
+       Écran Capacité des départs — estimation en direct & définition en modale
+       ========================================================================= */
+    [hidden] {
+      display: none !important;
+    }
+
+    .day-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .day-bar .day-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--brand-ink);
+      letter-spacing: -0.01em;
+    }
+
+    .day-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .day-controls .control {
+      width: auto;
+      height: 36px;
+    }
+
+    .dep-table .col-time {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 13px;
+      color: var(--brand-ink);
+      white-space: nowrap;
+    }
+
+    .dep-table .col-time small {
+      display: block;
+      font-weight: 600;
+      font-size: 10px;
+      color: var(--muted-foreground);
+      margin-top: 1px;
+    }
+
+    .dep-table .col-num {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .dep-table .col-num.is-reste {
+      color: var(--emerald-ink);
+      font-weight: 800;
+    }
+
+    .dep-table .col-num.is-zero {
+      color: var(--destructive-ink);
+    }
+
+    .dep-table .cell-na {
+      color: var(--muted-foreground);
+      font-weight: 600;
+      font-size: 11px;
+    }
+
+    .dep-table .cell-est {
+      color: var(--blue-ink);
+    }
+
+    .dep-table .col-pax {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .dep-table .col-pax small {
+      display: block;
+      font-family: var(--font-sans);
+      font-weight: 600;
+      font-size: 9.5px;
+      color: var(--muted-foreground);
+    }
+
+    .dep-table tbody tr.dep-row {
+      cursor: pointer;
+    }
+
+    .dep-table tbody tr.dep-row.is-blocked {
+      background: var(--amber-bg);
+    }
+
+    .dep-table tbody tr.dep-row.is-blocked:hover {
+      background: rgba(245, 158, 11, 0.18);
+    }
+
+    .dep-table tbody tr.dep-row.is-just-saved {
+      animation: row-flash 1.6s ease-out;
+    }
+
+    @keyframes row-flash {
+      0% { background: var(--emerald-bg); }
+      100% { background: transparent; }
+    }
+
+    .dep-state {
+      display: grid;
+      gap: 4px;
+      justify-items: start;
+    }
+
+    .dep-state .motif {
+      font-size: 10.5px;
+      line-height: 1.35;
+      color: var(--amber-ink);
+      font-weight: 700;
+      max-width: 250px;
+    }
+
+    .dep-state .gap-note {
+      font-size: 10.5px;
+      line-height: 1.35;
+      color: var(--amber-ink);
+      font-weight: 700;
+      max-width: 250px;
+    }
+
+    .dep-caret {
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      color: var(--muted-foreground);
+    }
+
+    .dep-row:hover .dep-caret {
+      background: var(--muted);
+      color: var(--brand-ink);
+    }
+
+    /* Modale de définition ------------------------------------------------- */
+    .cap-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(0, 19, 54, 0.55);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .cap-modal {
+      width: min(680px, 100%);
+      max-height: min(88vh, 900px);
+      background: var(--card);
+      color: var(--foreground);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 28px 70px rgba(0, 29, 78, 0.3);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .cap-modal-head {
+      padding: 16px 20px;
+      background: var(--kora);
+      color: #ffffff;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .cap-modal-head h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .cap-modal-head p {
+      margin: 4px 0 0;
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.72);
+    }
+
+    .cap-modal-close {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .cap-modal-body {
+      padding: 16px 20px;
+      overflow-y: auto;
+      display: grid;
+      gap: 14px;
+    }
+
+    .est-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--blue-ink);
+      background: var(--blue-bg);
+      border: 1px solid rgba(0, 87, 184, 0.3);
+      border-radius: 999px;
+      padding: 3px 9px;
+    }
+
+    .calc-box {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .calc-box-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 13px;
+      background: var(--muted);
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--brand-ink);
+    }
+
+    .calc-rows {
+      display: grid;
+    }
+
+    .calc-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 13px;
+      font-size: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .calc-row .cr-label {
+      color: var(--foreground);
+    }
+
+    .calc-row .cr-label small {
+      display: block;
+      font-size: 10px;
+      color: var(--muted-foreground);
+      font-weight: 600;
+    }
+
+    .calc-row .cr-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .calc-row.is-total {
+      background: var(--mist);
+      font-weight: 800;
+    }
+
+    .calc-row.is-total .cr-label,
+    .calc-row.is-total .cr-val {
+      font-weight: 800;
+      color: var(--brand-ink);
+    }
+
+    .calc-row.is-result {
+      background: var(--emerald-bg);
+    }
+
+    .calc-row.is-result .cr-label,
+    .calc-row.is-result .cr-val {
+      font-weight: 800;
+      color: var(--emerald-ink);
+    }
+
+    .calc-row.is-negative .cr-val {
+      color: var(--destructive-ink);
+    }
+
+    .calc-row.is-missing .cr-val {
+      color: var(--amber-ink);
+    }
+
+    .cap-section-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--brand-ink);
+    }
+
+    .cap-define {
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 13px 14px;
+      display: grid;
+      gap: 10px;
+      background: var(--card);
+    }
+
+    .cap-define .vf-row {
+      display: flex;
+      gap: 8px;
+      align-items: end;
+      flex-wrap: wrap;
+    }
+
+    .cap-define .vf-row .field {
+      flex: 1 1 200px;
+    }
+
+    .cap-error {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--destructive-ink);
+      background: var(--destructive-bg);
+      border: 1px solid rgba(220, 38, 38, 0.3);
+      border-radius: 9px;
+      padding: 8px 10px;
+    }
+
+    .gap-banner {
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--amber-ink);
+      background: var(--amber-bg);
+      border: 1px solid rgba(217, 119, 6, 0.4);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      line-height: 1.45;
+    }
+
+    .gap-banner svg {
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .sim-box {
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      display: grid;
+      gap: 9px;
+      background: var(--mist);
+    }
+
+    .sim-box .sim-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--muted-foreground);
+    }
+
+    .sim-box .sim-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .sim-box small {
+      font-size: 10.5px;
+      color: var(--muted-foreground);
+      line-height: 1.45;
+    }
+
+    .modal-foot {
+      padding: 13px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--mist);
+    }
+
+    .modal-foot small {
+      font-size: 10.5px;
+      color: var(--muted-foreground);
+      max-width: 44ch;
+      line-height: 1.4;
+    }
+
+    @media (max-width: 1120px) {
+      .admin-section-nav {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 1024px) {
+      .kora-shell,
+      .kora-shell.is-collapsed {
+        grid-template-columns: 1fr;
+      }
+
+      .kora-sidebar {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 264px;
+        z-index: 60;
+      }
+
+      .kora-sidebar.is-mobile-open {
+        display: flex;
+      }
+
+      .mobile-menu-btn {
+        display: grid;
+      }
+
+      .collapse-btn {
+        display: none;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .admin-section-nav {
+        grid-template-columns: 1fr;
+      }
+
+      .topbar-user-meta,
+      .corridor-pill-label {
+        display: none;
+      }
+
+      .topbar-search {
+        min-width: 40px;
+        max-width: 40px;
+        flex: 0 0 40px;
+        padding: 0;
+        justify-content: center;
+      }
+
+      .topbar-search span,
+      .topbar-search kbd {
+        display: none;
+      }
+
+      .corridor-pill {
+        padding: 0 8px;
+      }
+
+      .kora-topbar {
+        gap: 6px;
+      }
+
+      .cap-modal {
+        max-height: 94vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="kora-shell" id="kora-shell">
+    <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
+    <aside class="kora-sidebar" id="kora-sidebar" aria-label="Navigation latérale KORA OPS">
+      <div class="side-brand">
+        <a href="#top" class="brand-lockup">
+          <div class="brand-logo-svg">
+            <span class="brand-mark" aria-hidden="true">K</span>
+            <div class="brand-wordmark">
+              <strong>KORA EXPRESS</strong>
+              <span>KORA OPS</span>
+            </div>
+          </div>
+        </a>
+        <button type="button" class="collapse-btn" id="btn-collapse-sidebar" aria-label="Réduire le menu latéral" title="Réduire le menu">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>
+        </button>
+      </div>
+
+      <div class="workspace-label">Espace de travail</div>
+
+      <nav class="side-nav" aria-label="Navigation principale">
+        <a href="#top" class="nav-item" onclick="return false;">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+          </span>
+          <span class="nav-label">Accueil</span>
+        </a>
+        <a href="#vente" class="nav-item" onclick="return false;">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg>
+          </span>
+          <span class="nav-label">Vente (Guichet)</span>
+        </a>
+        <a href="#caisse" class="nav-item" onclick="return false;">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+          </span>
+          <span class="nav-label">Caisse</span>
+        </a>
+        <a href="#exploitation" class="nav-item" onclick="return false;">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></svg>
+          </span>
+          <span class="nav-label">Exploitation</span>
+        </a>
+        <div class="nav-group">
+          <button type="button" class="nav-item is-group-open" aria-expanded="true">
+            <span class="nav-icon" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+            </span>
+            <span class="nav-label">Administration</span>
+            <span class="nav-chevron" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+          </button>
+          <div class="nav-children">
+            <a href="#users" class="nav-child" onclick="return false;">Utilisateurs</a>
+            <a href="#roles" class="nav-child" onclick="return false;">Rôles et permissions</a>
+            <a href="#terminals" class="nav-child" onclick="return false;">Terminaux P501</a>
+            <a href="#colis-capacite" class="nav-child is-active" aria-current="page">Colis · Capacité des départs</a>
+            <a href="#settings" class="nav-child" onclick="return false;">Paramètres</a>
+          </div>
+        </div>
+      </nav>
+
+      <div class="side-footer">
+        <div class="side-user">
+          <div class="side-avatar" aria-hidden="true">AK</div>
+          <div class="side-user-copy">
+            <strong>Aminata KORA</strong>
+            <small>Exploitation Colis · Cotonou</small>
+          </div>
+        </div>
+        <div class="side-version">KORA OPS Web · Maquette</div>
+      </div>
+    </aside>
+
+    <div class="kora-main">
+      <header class="kora-topbar">
+        <button type="button" class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Ouvrir la navigation">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+        </button>
+
+        <button type="button" class="topbar-search" onclick="return false;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>Rechercher un écran…</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+
+        <div class="topbar-spacer"></div>
+
+        <div class="corridor-pill" title="Corridor transnational actif : Bénin · Togo · Ghana · Côte d'Ivoire">
+          <div class="flag-stack" aria-hidden="true">
+            <span class="flag-chip">
+              <svg viewBox="0 0 100 100" width="100%" height="100%"><rect x="0" y="0" width="100" height="50" fill="#FCD20F"/><rect x="0" y="50" width="100" height="50" fill="#E90929"/><rect x="0" y="0" width="40" height="100" fill="#008850"/></svg>
+            </span>
+            <span class="flag-chip">
+              <svg viewBox="0 0 100 100" width="100%" height="100%"><rect width="100" height="100" fill="#006A4D"/><rect y="20" width="100" height="20" fill="#FFCF00"/><rect y="60" width="100" height="20" fill="#FFCF00"/><rect width="60" height="60" fill="#D30731"/><polygon fill="#FFFFFF" points="30,13 34,24 46,24 36,32 40,44 30,36 20,44 24,32 14,24 26,24"/></svg>
+            </span>
+            <span class="flag-chip">
+              <svg viewBox="0 0 100 100" width="100%" height="100%"><rect width="100" height="33.4" fill="#CF0921"/><rect y="33.3" width="100" height="33.4" fill="#FCD20F"/><rect y="66.6" width="100" height="33.4" fill="#006B3D"/><polygon fill="#111827" points="50,33 54,44 66,44 56,52 60,64 50,56 40,64 44,52 34,44 46,44"/></svg>
+            </span>
+            <span class="flag-chip">
+              <svg viewBox="0 0 100 100" width="100%" height="100%"><rect width="33.4" height="100" fill="#F77F00"/><rect x="33.3" width="33.4" height="100" fill="#FFFFFF"/><rect x="66.6" width="33.4" height="100" fill="#009E60"/></svg>
+            </span>
+          </div>
+          <span class="corridor-pill-label mono"><span style="color:var(--gold)">BJ–CI</span> / Réseau</span>
+        </div>
+
+        <button type="button" class="icon-btn" id="btn-theme-toggle" aria-label="Basculer le thème clair/sombre" title="Mode clair / sombre">
+          <svg id="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg id="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        </button>
+
+        <div class="topbar-user">
+          <div class="topbar-avatar" aria-hidden="true">AK</div>
+          <div class="topbar-user-meta">
+            <strong>Aminata KORA</strong>
+            <small>admin@kora.express</small>
+          </div>
+        </div>
+      </header>
+
+      <main class="kora-content" id="top">
+        <nav class="kora-breadcrumb" aria-label="Fil d'Ariane">
+          <span>KORA OPS</span>
+          <span aria-hidden="true">/</span>
+          <span>Administration</span>
+          <span aria-hidden="true">/</span>
+          <span>Colis</span>
+          <span aria-hidden="true">/</span>
+          <span class="is-current">Capacité des départs</span>
+        </nav>
+
+        <div class="page-head">
+          <div>
+            <h1>Capacité des départs</h1>
+            <p>Suivi des départs du jour : estimation de charge, capacité Colis définie et reste disponible par départ.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <span class="badge badge-blue">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+              Maquette de conception
+            </span>
+          </div>
+        </div>
+
+        <div class="admin-section-nav" role="navigation" aria-label="Sections Administration Colis">
+          <a href="#overview" class="admin-section-item" onclick="return false;">
+            <span class="admin-section-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+            </span>
+            <span><strong>Vue d’ensemble</strong><small>Supervision et alertes</small></span>
+          </a>
+          <a href="#hubs" class="admin-section-item" onclick="return false;">
+            <span class="admin-section-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+            </span>
+            <span><strong>Lieux de dépôt</strong><small>Agences et KORA POINT</small></span>
+          </a>
+          <a href="#corridors" class="admin-section-item" onclick="return false;">
+            <span class="admin-section-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+            </span>
+            <span><strong>Corridors</strong><small>Desserte et statuts</small></span>
+          </a>
+          <a href="#tariff" class="admin-section-item" onclick="return false;">
+            <span class="admin-section-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+            </span>
+            <span><strong>Tarification</strong><small>Grille versionnée &amp; simulateur</small></span>
+          </a>
+          <span class="admin-section-item is-active" aria-current="page">
+            <span class="admin-section-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
+            </span>
+            <span><strong>Capacité des départs</strong><small>Soute disponible</small></span>
+          </span>
+        </div>
+
+        <div class="day-bar">
+          <div class="day-title">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
+            <span id="day-label">Départs du jour</span>
+          </div>
+          <div class="day-controls">
+            <input class="control" id="f-day" type="date" aria-label="Date des départs">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-day">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              Réinitialiser la journée
+            </button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="kora-table dep-table">
+            <thead>
+              <tr>
+                <th scope="col">Départ</th>
+                <th scope="col">Ligne</th>
+                <th scope="col">Tare bus</th>
+                <th scope="col">Passagers</th>
+                <th scope="col">Charge estimée</th>
+                <th scope="col">Max estimé Colis</th>
+                <th scope="col">Capacité définie</th>
+                <th scope="col">Colis affectés</th>
+                <th scope="col">Disponible</th>
+                <th scope="col">État</th>
+                <th scope="col"><span class="sr-only">Détail</span></th>
+              </tr>
+            </thead>
+            <tbody id="dep-rows"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+
+  <script>
+    /* -----------------------------------------------------------------------
+       Données de la maquette. Paramètres de l'estimation (fictifs, fournis
+       pour la démonstration — la franchise bagage est modifiable dans les
+       vrais paramètres, hors de cette maquette).
+       ----------------------------------------------------------------------- */
+    const CEILING_KG = 8000;   /* limite autorisée de référence pour cette simulation */
+    const PERSON_KG = 80;      /* poids de référence par personne */
+    const BAG_KG = 25;         /* franchise bagages par passager (exemple) */
+    const CREW_COUNT = 2;      /* équipage compté au poids de référence */
+    const MARGIN_KG = 200;     /* marge de sécurité fictive */
+
+    const KG = (n) => new Intl.NumberFormat('fr-FR').format(n) + ' kg';
+    const NA = '<span class="cell-na">Non renseigné</span>';
+    const fmtTime = (hhmm) => hhmm.replace(':', ' h ');
+
+    const INITIAL = [
+      {
+        id: 'pkc', time: '06:45', arrive: '11:30', line: 'Parakou → Cotonou',
+        stops: [['Parakou', '06:45'], ['Dassa-Zoumè', '09:20'], ['Bohicon', '10:05'], ['Cotonou', '11:30']],
+        bus: 'Yutong ZK6122H9 · RC-4481-BJ', tare: 4800,
+        attendus: 22, valides: 15, defined: 500, affecte: 210,
+      },
+      {
+        id: 'cbp', time: '07:30', arrive: '12:10', line: 'Cotonou → Parakou',
+        stops: [['Cotonou', '07:30'], ['Bohicon', '08:55'], ['Dassa-Zoumè', '09:40'], ['Parakou', '12:10']],
+        bus: 'Autocar MCV 600 · RC-5520-BJ', tare: 4800,
+        attendus: 18, valides: 12, defined: null, affecte: 0,
+      },
+      {
+        id: 'lab', time: '08:00', arrive: '14:45', line: 'Lomé → Abidjan',
+        stops: [['Lomé', '08:00'], ['Aného', '08:35'], ['Accra', '10:15'], ['Abidjan', '14:45']],
+        bus: 'King Long XMQ6127 · LT-2210-TG', tare: 4600,
+        attendus: 20, valides: 14, defined: 800, affecte: 640,
+      },
+      {
+        id: 'cac', time: '09:15', arrive: '13:30', line: 'Cotonou → Accra',
+        stops: [['Cotonou', '09:15'], ['Aflao', '10:20'], ['Lomé', '11:05'], ['Accra', '13:30']],
+        bus: 'Yutong ZK6122H9 · RC-4833-BJ', tare: 4900,
+        attendus: 34, valides: 34, defined: 200, affecte: 200,
+      },
+      {
+        id: 'cbp2', time: '14:00', arrive: '18:40', line: 'Cotonou → Parakou',
+        stops: [['Cotonou', '14:00'], ['Bohicon', '15:25'], ['Dassa-Zoumè', '16:10'], ['Parakou', '18:40']],
+        bus: 'Véhicule de remplacement · fiche incomplète', tare: null,
+        attendus: 12, valides: 7, defined: null, affecte: 0,
+      },
+      {
+        id: 'cac2', time: '16:30', arrive: '20:45', line: 'Cotonou → Accra',
+        stops: [['Cotonou', '16:30'], ['Aflao', '17:35'], ['Lomé', '18:20'], ['Accra', '20:45']],
+        bus: 'Autocar MCV 600 · RC-6198-BJ', tare: 4600,
+        attendus: 26, valides: 20, defined: 900, affecte: 280,
+      },
+    ];
+
+    let departures;
+    const state = { modalDep: null, justSaved: null };
+    const resetState = () => {
+      departures = INITIAL.map((d) => ({ ...d, stops: d.stops.map((s) => [...s]) }));
+    };
+    resetState();
+
+    /* Estimation : charge = tare + attendus × (personne + franchise bagages)
+       + équipage + marge. Les billets validés font déjà partie des attendus,
+       ils ne sont jamais ajoutés une seconde fois. */
+    function estimate(dep) {
+      if (dep.tare === null) return null;
+      const people = dep.attendus * PERSON_KG;
+      const bags = dep.attendus * BAG_KG;
+      const crew = CREW_COUNT * PERSON_KG;
+      const charge = dep.tare + people + bags + crew + MARGIN_KG;
+      return {
+        people, bags, crew, charge,
+        maxEst: Math.max(0, CEILING_KG - charge),
+      };
+    }
+
+    function summarize(dep) {
+      const est = estimate(dep);
+      if (est === null) {
+        return {
+          status: 'missing', est: null, defined: dep.defined, gap: 0,
+          effective: null, disponible: null,
+          motif: 'Tare du véhicule non renseignée : la charge ne peut pas être estimée.',
+        };
+      }
+      const defined = dep.defined;
+      const gap = defined !== null && defined > est.maxEst ? defined - est.maxEst : 0;
+      const effective = defined === null ? null : Math.min(defined, est.maxEst);
+      const disponible = effective === null ? Math.max(0, est.maxEst - dep.affecte) : Math.max(0, effective - dep.affecte);
+      let status = 'ok';
+      if (defined === null) status = 'undefined';
+      else if (disponible <= 0) status = 'full';
+      return { status, est, defined, gap, effective, disponible };
+    }
+
+    /* ------------------------- Tableau ------------------------- */
+    function renderTable() {
+      const dateLabel = new Intl.DateTimeFormat('fr-FR', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+      }).format(new Date(document.getElementById('f-day').value + 'T12:00:00'));
+      document.getElementById('day-label').textContent = 'Départs du ' + dateLabel;
+
+      const tbody = document.getElementById('dep-rows');
+      tbody.innerHTML = '';
+
+      for (const dep of departures) {
+        const s = summarize(dep);
+        const tr = document.createElement('tr');
+        tr.className = 'dep-row' + (s.status === 'missing' ? ' is-blocked' : '') +
+          (state.justSaved === dep.id ? ' is-just-saved' : '');
+        tr.dataset.dep = dep.id;
+        tr.setAttribute('aria-label', 'Départ ' + fmtTime(dep.time) + ' ' + dep.line + ' : ouvrir le détail et la définition de capacité');
+
+        const tareCell = dep.tare === null ? NA : KG(dep.tare);
+        const paxCell = dep.attendus + ' · ' + dep.valides + '<small>attendus · validés</small>';
+        const chargeCell = s.est === null ? NA : KG(s.est.charge);
+        const maxCell = s.est === null ? NA : '<span class="cell-est">' + KG(s.est.maxEst) + '</span>';
+        const definedCell = s.status === 'missing' ? NA
+          : s.defined === null ? '<span class="cell-na">À définir</span>' : KG(s.defined);
+        const affecteCell = KG(dep.affecte);
+        let dispoCell;
+        if (s.status === 'missing') dispoCell = NA;
+        else if (s.status === 'undefined') dispoCell = '<span class="cell-na">selon estimation</span>';
+        else dispoCell = '<span class="' + (s.disponible > 0 ? 'col-num is-reste' : 'col-num is-zero') + '">' + KG(s.disponible) + '</span>';
+
+        let stateCell;
+        if (s.status === 'missing') {
+          stateCell = '<div class="dep-state"><span class="badge badge-amber">Capacité manquante</span><span class="motif">' + s.motif + '</span></div>';
+        } else if (s.status === 'undefined') {
+          stateCell = '<div class="dep-state"><span class="badge badge-blue">À définir</span></div>';
+        } else if (s.status === 'full') {
+          stateCell = '<div class="dep-state"><span class="badge badge-destructive">Complet</span>' + gapNote(s) + '</div>';
+        } else {
+          stateCell = '<div class="dep-state"><span class="badge badge-emerald">Disponible</span>' + gapNote(s) + '</div>';
+        }
+
+        tr.innerHTML =
+          '<td class="col-time">' + fmtTime(dep.time) + '<small>arr. ' + fmtTime(dep.arrive) + '</small></td>' +
+          '<td>' + dep.line + '</td>' +
+          '<td class="col-num">' + tareCell + '</td>' +
+          '<td class="col-pax">' + paxCell + '</td>' +
+          '<td class="col-num">' + chargeCell + '</td>' +
+          '<td class="col-num">' + maxCell + '</td>' +
+          '<td class="col-num">' + definedCell + '</td>' +
+          '<td class="col-num">' + affecteCell + '</td>' +
+          '<td>' + dispoCell + '</td>' +
+          '<td>' + stateCell + '</td>' +
+          '<td><span class="dep-caret" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 18 6-6-6-6"/></svg></span></td>';
+        tr.addEventListener('click', () => openModal(dep.id));
+        tbody.appendChild(tr);
+      }
+      state.justSaved = null;
+    }
+
+    function gapNote(s) {
+      if (!s.gap) return '';
+      return '<span class="gap-note">Plafond saisi au-dessus du max estimé : écart de ' + KG(s.gap) + ', disponible borné.</span>';
+    }
+
+    /* ------------------------- Modale ------------------------- */
+    function openModal(id) {
+      state.modalDep = id;
+      renderModal();
+      document.getElementById('cap-modal-close').focus();
+    }
+
+    function closeModal() {
+      state.modalDep = null;
+      document.getElementById('modal-root').innerHTML = '';
+    }
+
+    function renderModal() {
+      const dep = departures.find((d) => d.id === state.modalDep);
+      if (!dep) { closeModal(); return; }
+      const s = summarize(dep);
+      const missing = s.est === null;
+
+      const calcRows = missing
+        ? row('Plafond autorisé de référence', KG(CEILING_KG), 'fourni pour cette simulation', '') +
+          row('Tare du bus', 'Non renseignée', dep.bus, 'is-missing') +
+          row('Passagers retenus pour l’estimation', dep.attendus + ' attendus', dep.valides + ' billets déjà validés inclus dans les attendus, pas de double comptage', '') +
+          row('Charge estimée', 'Non calculable', 'la tare est indispensable au calcul', 'is-missing') +
+          row('Maximum Colis estimable', 'Non calculable', 'capacité impossible à estimer sans tare', 'is-missing')
+        : row('Plafond autorisé de référence', KG(CEILING_KG), 'fourni pour cette simulation, pas une règle universelle', '') +
+          row('Tare du bus', KG(dep.tare), dep.bus, '') +
+          row('Passagers retenus pour l’estimation', dep.attendus + ' attendus', dep.valides + ' billets déjà validés inclus dans les attendus, pas de double comptage', '') +
+          row('Poids des passagers', dep.attendus + ' × ' + PERSON_KG + ' kg = ' + KG(s.est.people), 'poids de référence par personne', '') +
+          row('Bagages passagers', dep.attendus + ' × ' + BAG_KG + ' kg = ' + KG(s.est.bags), 'franchise d’exemple, modifiable dans les paramètres réels', '') +
+          row('Équipage', CREW_COUNT + ' × ' + PERSON_KG + ' kg = ' + KG(s.est.crew), 'compté au poids de référence', '') +
+          row('Marge de sécurité', KG(MARGIN_KG), 'marge fictive identifiable', '') +
+          row('Charge totale estimée', KG(s.est.charge), '', 'is-total') +
+          row('Capacité Colis maximale estimée', KG(s.est.maxEst), CEILING_KG - s.est.charge < 0 ? 'la charge estimée dépasse le plafond, ramenée à 0' : 'plafond autorisé moins charge estimée', 'is-result');
+
+      const root = document.getElementById('modal-root');
+      root.innerHTML =
+        '<div class="cap-modal-backdrop" role="presentation">' +
+          '<div class="cap-modal" role="dialog" aria-modal="true" aria-labelledby="cap-modal-title">' +
+            '<div class="cap-modal-head">' +
+              '<div>' +
+                '<h2 id="cap-modal-title">Capacité Colis · Départ ' + fmtTime(dep.time) + '</h2>' +
+                '<p>' + dep.line + ' · ' + dep.stops.map(([n, t]) => n + ' ' + fmtTime(t)).join(' · ') + '</p>' +
+              '</div>' +
+              '<button type="button" class="cap-modal-close" id="cap-modal-close" aria-label="Fermer">' +
+                '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>' +
+              '</button>' +
+            '</div>' +
+            '<div class="cap-modal-body">' +
+              '<div><span class="est-badge">Estimation, pas un relevé certifié</span></div>' +
+
+              '<div class="calc-box"><div class="calc-box-head"><span>Calcul du maximum estimable</span><span class="mono" style="font-size:10px">plafond ' + KG(CEILING_KG) + '</span></div>' +
+                '<div class="calc-rows">' + calcRows + '</div></div>' +
+
+              '<div class="cap-section-title"><span>Colis déjà affectés sur ce départ</span><span class="mono" style="font-size:12px">' + KG(dep.affecte) + '</span></div>' +
+
+              (s.gap > 0
+                ? '<div class="gap-banner"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>' +
+                  '<span>Écart actionnable : le plafond défini (' + KG(s.defined) + ') dépasse le maximum estimé (' + KG(s.est.maxEst) + ') de ' + KG(s.gap) + '. Le disponible est borné à ' + KG(s.disponible) + ' ; reprenez l’estimation ou abaissez la capacité.</span></div>'
+                : '') +
+
+              defineBlock(dep, s, missing) +
+              simBlock(dep) +
+            '</div>' +
+            '<div class="modal-foot">' +
+              '<small>Les valeurs sont fictives. La simulation passagers met à jour l’estimation et le tableau sans modifier le plafond saisi.</small>' +
+              '<button type="button" class="btn btn-ghost btn-sm" id="cap-modal-cancel">Fermer</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+
+      root.querySelector('.cap-modal-backdrop').addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeModal();
+      });
+      document.getElementById('cap-modal-close').addEventListener('click', closeModal);
+      document.getElementById('cap-modal-cancel').addEventListener('click', closeModal);
+
+      const reprendre = document.getElementById('cap-use-est');
+      if (reprendre) reprendre.addEventListener('click', () => {
+        document.getElementById('cap-input').value = s.est.maxEst;
+        clearCapError();
+      });
+      const save = document.getElementById('cap-save');
+      if (save) save.addEventListener('click', () => saveCapacity(dep, s));
+      const input = document.getElementById('cap-input');
+      if (input) input.addEventListener('input', clearCapError);
+      const clear = document.getElementById('cap-clear');
+      if (clear) clear.addEventListener('click', () => {
+        dep.defined = null;
+        state.justSaved = dep.id;
+        renderTable();
+        renderModal();
+      });
+
+      document.querySelectorAll('[data-sim]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const kind = btn.dataset.sim;
+          if (kind === 'attendus') dep.attendus += 5;
+          if (kind === 'valides' && dep.valides < dep.attendus) dep.valides += 1;
+          renderTable();
+          renderModal();
+        });
+      });
+    }
+
+    function row(label, val, sub, cls) {
+      return '<div class="calc-row ' + cls + '"><span class="cr-label">' + label +
+        (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="cr-val">' + val + '</span></div>';
+    }
+
+    function defineBlock(dep, s, missing) {
+      if (missing) {
+        return '<div class="cap-define"><div class="cap-section-title">Définir la capacité Colis</div>' +
+          '<div class="gap-banner"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>' +
+          '<span>Définition impossible : ' + s.motif + ' La fiche du véhicule se complète côté flotte Bus ; elle n’est pas saisissable dans cette maquette Colis.</span></div></div>';
+      }
+      return '<div class="cap-define">' +
+        '<div class="cap-section-title"><span>Capacité Colis définie par l’exploitant</span>' +
+          (s.defined !== null ? '<span class="badge badge-emerald">Définie · ' + KG(s.defined) + '</span>' : '<span class="badge badge-blue">À définir</span>') + '</div>' +
+        '<div class="vf-row">' +
+          '<div class="field"><label for="cap-input">Plafond Colis (kg) <small>≤ ' + KG(s.est.maxEst) + ' estimés, ≥ ' + KG(dep.affecte) + ' affectés</small></label>' +
+          '<input class="control" id="cap-input" type="number" min="0" step="10" inputmode="numeric" value="' + (s.defined !== null ? s.defined : s.est.maxEst) + '"></div>' +
+          '<button type="button" class="btn btn-ghost btn-sm" id="cap-use-est">Reprendre l’estimation</button>' +
+          '<button type="button" class="btn btn-navy btn-sm" id="cap-save">Enregistrer la capacité</button>' +
+        '</div>' +
+        '<div class="cap-error" id="cap-error" hidden></div>' +
+        (s.defined !== null
+          ? '<div><button type="button" class="btn btn-ghost btn-sm" id="cap-clear">Retirer le plafond saisi</button></div>'
+          : '') +
+      '</div>';
+    }
+
+    function simBlock(dep) {
+      return '<div class="sim-box">' +
+        '<div class="sim-title"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Simulation passagers (maquette)</div>' +
+        '<div class="sim-actions">' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-sim="attendus">+ 5 passagers attendus</button>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-sim="valides" ' + (dep.valides >= dep.attendus ? 'disabled title="Tous les attendus sont déjà validés"' : '') + '>+ 1 billet validé</button>' +
+        '</div>' +
+        '<small>Attendus : ' + dep.attendus + ' · Billets validés : ' + dep.valides + '. Chaque clic réestime la charge et le maximum Colis sur cette ligne et dans le tableau ; le plafond saisi n’est pas retouché.</small>' +
+      '</div>';
+    }
+
+    function clearCapError() {
+      const el = document.getElementById('cap-error');
+      if (el) { el.hidden = true; el.textContent = ''; }
+    }
+
+    function saveCapacity(dep, s) {
+      const input = document.getElementById('cap-input');
+      const error = document.getElementById('cap-error');
+      const value = Number(input.value);
+      const fail = (msg) => { error.textContent = msg; error.hidden = false; };
+
+      if (input.value === '' || Number.isNaN(value) || value < 0) {
+        return fail('Saisissez une capacité en kilogrammes (0 ou plus).');
+      }
+      if (value > s.est.maxEst) {
+        return fail('Refusé : ' + KG(value) + ' dépasse le maximum estimé de ' + KG(s.est.maxEst) + ' pour ce départ. Reprenez l’estimation ou saisissez une valeur inférieure.');
+      }
+      if (value < dep.affecte) {
+        return fail('Refusé : ' + KG(dep.affecte) + ' de colis sont déjà affectés sur ce départ, la capacité ne peut pas descendre en dessous.');
+      }
+      dep.defined = Math.round(value);
+      state.justSaved = dep.id;
+      renderTable();
+      renderModal();
+    }
+
+    /* ------------------------- Liaisons ------------------------- */
+    const today = new Date().toISOString().slice(0, 10);
+    document.getElementById('f-day').value = today;
+    document.getElementById('f-day').addEventListener('change', renderTable);
+    document.getElementById('btn-reset-day').addEventListener('click', () => {
+      resetState();
+      closeModal();
+      renderTable();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.modalDep) closeModal();
+    });
+    document.getElementById('btn-theme-toggle').addEventListener('click', () => {
+      const dark = document.documentElement.classList.toggle('dark');
+      document.getElementById('icon-moon').style.display = dark ? 'none' : '';
+      document.getElementById('icon-sun').style.display = dark ? '' : 'none';
+    });
+    document.getElementById('btn-collapse-sidebar').addEventListener('click', () => {
+      document.getElementById('kora-shell').classList.toggle('is-collapsed');
+    });
+    document.getElementById('btn-mobile-menu').addEventListener('click', () => {
+      document.getElementById('kora-sidebar').classList.add('is-mobile-open');
+      document.getElementById('sidebar-backdrop').classList.add('is-open');
+    });
+    document.getElementById('sidebar-backdrop').addEventListener('click', () => {
+      document.getElementById('kora-sidebar').classList.remove('is-mobile-open');
+      document.getElementById('sidebar-backdrop').classList.remove('is-open');
+    });
+
+    renderTable();
+  </script>
+</body>
+</html>

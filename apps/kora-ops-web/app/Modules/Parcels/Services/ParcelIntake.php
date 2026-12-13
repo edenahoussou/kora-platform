@@ -5,8 +5,8 @@ namespace App\Modules\Parcels\Services;
 use App\Models\User;
 use App\Modules\IdentityAccess\Contracts\PassengerIdentityResolver;
 use App\Modules\Parcels\Data\ParcelInspectionCategory;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Settings\Settings\OperationsSettings;
 use Illuminate\Support\Facades\DB;
@@ -24,33 +24,13 @@ class ParcelIntake
     ) {}
 
     /**
-     * Resolve a deposit location and destination from either an explicit hub pair
-     * or the legacy corridor UUID.
+     * Resolve the public identifiers of the two deposit locations.
      *
      * @param  array<string, mixed>  $input
-     * @return array{deposit: ParcelHub, destination: ParcelHub, corridor: ParcelCorridor}
+     * @return array{deposit: ParcelHub, destination: ParcelHub}
      */
     public function resolve(array $input): array
     {
-        $corridorUuid = $input['corridor_uuid'] ?? null;
-
-        if (is_string($corridorUuid) && $corridorUuid !== '') {
-            $corridor = ParcelCorridor::query()
-                ->where('uuid', $corridorUuid)
-                ->with(['originHub.stop', 'destinationHub.stop'])
-                ->firstOrFail();
-            $deposit = $corridor->originHub;
-            $destination = $corridor->destinationHub;
-            abort_if($deposit === null || $destination === null, 409, __('parcels.corridor_locations_incomplete'));
-
-            $requestedDeposit = $input['deposit_hub_uuid'] ?? null;
-            $requestedDestination = $input['destination_hub_uuid'] ?? null;
-            abort_if(is_string($requestedDeposit) && $requestedDeposit !== $deposit->uuid, 409, __('parcels.deposit_mismatch_corridor'));
-            abort_if(is_string($requestedDestination) && $requestedDestination !== $destination->uuid, 409, __('parcels.destination_mismatch_corridor'));
-
-            return ['deposit' => $deposit, 'destination' => $destination, 'corridor' => $corridor];
-        }
-
         $deposit = ParcelHub::query()
             ->where('uuid', (string) ($input['deposit_hub_uuid'] ?? ''))
             ->with('stop')
@@ -59,51 +39,30 @@ class ParcelIntake
             ->where('uuid', (string) ($input['destination_hub_uuid'] ?? ''))
             ->with('stop')
             ->firstOrFail();
-        $corridor = ParcelCorridor::query()
-            ->where('origin_hub_id', $deposit->id)
-            ->where('destination_hub_id', $destination->id)
-            ->with(['originHub.stop', 'destinationHub.stop'])
-            ->first();
-        abort_if($corridor === null, 409, __('parcels.no_corridor_for_route'));
 
-        return ['deposit' => $deposit, 'destination' => $destination, 'corridor' => $corridor];
-    }
-
-    /** @param array<string, mixed> $input */
-    public function create(ParcelCorridor $corridor, User $actor, array $input, bool $counter): Parcel
-    {
-        $corridor->loadMissing(['originHub', 'destinationHub']);
-        $deposit = $corridor->originHub;
-        $destination = $corridor->destinationHub;
-        abort_if($deposit === null || $destination === null, 409, __('parcels.corridor_locations_incomplete'));
-
-        return $this->createForDeposit($deposit, $destination, $actor, $input, $counter);
+        return ['deposit' => $deposit, 'destination' => $destination];
     }
 
     /** @param array<string, mixed> $input */
     public function createForDeposit(ParcelHub $depositHub, ParcelHub $destinationHub, User $actor, array $input, bool $counter): Parcel
     {
         return DB::transaction(function () use ($depositHub, $destinationHub, $actor, $input, $counter): Parcel {
-            $corridor = ParcelCorridor::query()
-                ->where('origin_hub_id', $depositHub->id)
-                ->where('destination_hub_id', $destinationHub->id)
-                ->lockForUpdate()
-                ->first();
-            abort_if($corridor === null, 409, __('parcels.no_corridor_for_route'));
-
             if ($counter) {
                 $this->access->atHub($actor, $depositHub, 'parcels.intake');
             } else {
                 $this->access->require($actor, 'parcels.customer');
             }
 
-            $this->pricing->ensureOpen($corridor);
+            $this->pricing->ensureLocationsOpen($depositHub, $destinationHub);
             abort_if(! $depositHub->isActive(), 409, __('parcels.deposit_not_open_intake'));
             abort_if(! $destinationHub->isActive(), 409, __('parcels.destination_not_open_intake'));
-            $this->routing->assertDepositMatchesCorridor($depositHub, $corridor);
             $this->routing->assertOperationallyAvailable($depositHub, $destinationHub, (int) $input['weight_grams']);
 
-            $this->pricing->calculate($corridor, (int) $input['weight_grams']);
+            $outOfGauge = filter_var($input['is_out_of_gauge'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            if ($outOfGauge) {
+                $input['out_of_gauge_items'] = $this->pricing->normalizeOutOfGaugeItems($input['out_of_gauge_items'] ?? null);
+            }
+            $this->pricing->calculate($depositHub, $destinationHub, (int) $input['weight_grams'], $input);
             $senderPhone = $this->normalize($counter ? (string) ($input['sender_phone'] ?? '') : (string) $actor->phone, 'sender_phone');
             $recipientPhone = $this->normalize((string) $input['recipient_phone'], 'recipient_phone');
             $sender = $counter ? User::query()->where('phone', $senderPhone)->first() : $actor;
@@ -111,18 +70,15 @@ class ParcelIntake
                 $sender = null;
             }
 
-            $outOfGauge = filter_var($input['is_out_of_gauge'] ?? false, FILTER_VALIDATE_BOOLEAN);
-            $pricingZone = $outOfGauge
-                ? null
-                : $this->zones->forCountries($depositHub->stop?->country, $destinationHub->stop?->country);
+            $pricingZone = $this->zones->forCountries($depositHub->stop?->country, $destinationHub->stop?->country);
 
             $fingerprint = $this->fingerprint($depositHub, $destinationHub, $input, $senderPhone, $recipientPhone);
             $attributes = [
-                'corridor_id' => $corridor->id,
+                'destination_hub_id' => $destinationHub->id,
                 'deposit_hub_id' => $depositHub->id,
                 'selling_agency_id' => $depositHub->agency_id,
                 'sender_user_id' => $sender?->id,
-                'status' => 'preregistered',
+                'status' => ParcelStatus::Preregistered,
                 'sender_name' => $input['sender_name'],
                 'sender_phone' => $senderPhone,
                 'recipient_name' => $input['recipient_name'],
@@ -134,7 +90,8 @@ class ParcelIntake
                 'goods_category' => $input['goods_category'] ?? null,
                 'pricing_zone' => $pricingZone?->value,
                 'is_out_of_gauge' => $outOfGauge,
-                'out_of_gauge_item' => $outOfGauge ? trim((string) ($input['out_of_gauge_item'] ?? '')) : null,
+                'out_of_gauge_item' => $outOfGauge ? (trim((string) ($input['out_of_gauge_item'] ?? '')) ?: $this->outOfGaugeSummary($input['out_of_gauge_items'])) : null,
+                'out_of_gauge_items' => $outOfGauge ? $input['out_of_gauge_items'] : null,
                 'intake_fingerprint' => $fingerprint,
                 'expires_at' => now()->addHours(app(OperationsSettings::class)->parcelIntakeExpiryHours),
             ];
@@ -157,6 +114,14 @@ class ParcelIntake
 
             $this->reference->assign($parcel);
             $parcel->record('preregistered', $actor, $depositHub, channel: $counter ? 'ops' : 'customer');
+            $this->routing->recordProposal(
+                $parcel,
+                $depositHub,
+                $destinationHub,
+                (int) $input['weight_grams'],
+                $actor,
+                isset($input['itinerary_departure_uuids']) ? array_values($input['itinerary_departure_uuids']) : null,
+            );
 
             return $parcel;
         });
@@ -167,23 +132,23 @@ class ParcelIntake
     {
         return DB::transaction(function () use ($parcel, $actor, $input): Parcel {
             $parcel = Parcel::query()
-                ->with(['corridor.originHub', 'depositHub'])
+                ->with(['depositHub', 'destinationHub'])
                 ->lockForUpdate()
                 ->findOrFail($parcel->id);
-            $corridor = $parcel->corridor;
-            $hub = $parcel->depositHub ?? $corridor?->originHub;
-            abort_if($corridor === null || $hub === null, 409, __('parcels.deposit_unavailable'));
+            $hub = $parcel->depositHub;
+            $destination = $parcel->destinationHub;
+            abort_if($hub === null || $destination === null, 409, __('parcels.deposit_unavailable'));
 
             $this->access->atHub($actor, $hub, 'parcels.intake');
             abort_unless(
-                in_array($parcel->status, ['preregistered', 'weighed'], true) && $parcel->expires_at->isFuture(),
+                in_array($parcel->status, Parcel::COUNTER_RESUMABLE_STATUSES, true) && $parcel->expires_at->isFuture(),
                 409,
                 __('parcels.parcel_not_open_inspection'),
             );
             abort_unless($hub->isActive(), 409, __('parcels.deposit_not_open_inspection'));
             abort_unless($hub->supports_weighing, 409, __('parcels.deposit_no_scale'));
 
-            $this->pricing->ensureOpen($corridor);
+            $this->pricing->ensureLocationsOpen($hub, $destination);
 
             $settings = app(OperationsSettings::class);
             $category = ParcelInspectionCategory::from((string) $input['category']);
@@ -218,7 +183,7 @@ class ParcelIntake
 
             if ($reasonCode !== null) {
                 $parcel->update([
-                    'status' => 'refused',
+                    'status' => ParcelStatus::Refused,
                     'weight_grams' => $weight ?? $previousWeight,
                     'inspection_category' => $category,
                     'inspection_refusal_reason' => $reason,
@@ -240,9 +205,15 @@ class ParcelIntake
                 return $parcel;
             }
 
-            $charge = $parcel->charges()->create($this->pricing->calculate($corridor, $weight));
+            $charge = $parcel->charges()->create($this->pricing->calculate($hub, $destination, $weight, [
+                ...$input,
+                'declared_value' => $parcel->declared_value,
+                'goods_category' => $parcel->goods_category,
+                'is_out_of_gauge' => $parcel->is_out_of_gauge,
+                'out_of_gauge_items' => $parcel->out_of_gauge_items ?? [],
+            ], actor: $actor));
             $parcel->update([
-                'status' => 'weighed',
+                'status' => ParcelStatus::Weighed,
                 'weight_grams' => $weight,
                 'inspection_category' => $category,
                 'inspection_refusal_reason' => null,
@@ -271,16 +242,24 @@ class ParcelIntake
         return DB::transaction(function () use ($parcel, $actor, $counter): Parcel {
             $parcel = Parcel::query()->lockForUpdate()->findOrFail($parcel->id);
             if ($counter) {
-                $this->access->atHub($actor, $parcel->corridor->originHub, 'parcels.intake');
+                $this->access->atHub($actor, $parcel->depositHub, 'parcels.intake');
             } else {
                 abort_unless($parcel->sender_user_id === $actor->id, 404);
             }
-            abort_unless(in_array($parcel->status, ['preregistered', 'weighed'], true), 409, 'Le colis ne peut pas être annulé dans son statut actuel.');
-            $parcel->update(['status' => 'cancelled']);
+            abort_unless(in_array($parcel->status, Parcel::COUNTER_RESUMABLE_STATUSES, true), 409, 'Le colis ne peut pas être annulé dans son statut actuel.');
+            $parcel->update(['status' => ParcelStatus::Cancelled]);
             $parcel->record('cancelled', $actor);
 
             return $parcel;
         });
+    }
+
+    /** @param list<array<string, mixed>> $items */
+    private function outOfGaugeSummary(array $items): string
+    {
+        return collect($items)
+            ->map(fn (array $item): string => ($item['quantity'] ?? 1).'× '.($item['label'] ?? $item['code'] ?? 'Article'))
+            ->implode(', ');
     }
 
     /** @param array<string, mixed> $input */
@@ -299,6 +278,7 @@ class ParcelIntake
             'goods_category' => $input['goods_category'] ?? null,
             'is_out_of_gauge' => filter_var($input['is_out_of_gauge'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'out_of_gauge_item' => $input['out_of_gauge_item'] ?? null,
+            'out_of_gauge_items' => $input['out_of_gauge_items'] ?? null,
         ];
 
         return hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));

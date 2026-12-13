@@ -188,7 +188,8 @@ export function DepositHubDialog({
                     <DialogTitle>Ajouter un lieu de dépôt</DialogTitle>
                     <DialogDescription>
                         Reliez une entité commerciale à un arrêt physique de
-                        ligne. Le lieu devient éligible aux corridors Colis.
+                        ligne. Le lieu devient éligible aux départs qui
+                        desservent cet arrêt.
                     </DialogDescription>
                     <ParcelRequiredNote />
                 </DialogHeader>
@@ -294,7 +295,7 @@ export function DepositHubDialog({
 
                 <div className="grid gap-4">
                     {kind === 'agency' ? (
-                        <div className="field">
+                        <div className="field min-w-0">
                             <ParcelFieldLabel
                                 htmlFor="deposit-agency"
                                 icon={Building2}
@@ -309,7 +310,7 @@ export function DepositHubDialog({
                                 onChange={(event) =>
                                     setAgencyUuid(event.target.value)
                                 }
-                                className="control"
+                                className="control w-full min-w-0"
                                 disabled={availableAgencies.length === 0}
                                 aria-required="true"
                             >
@@ -321,8 +322,10 @@ export function DepositHubDialog({
                                         key={agency.uuid}
                                         value={agency.uuid}
                                     >
-                                        {agency.name} · {agency.city ?? '—'} ·{' '}
-                                        {agency.country ?? '—'}
+                                        {agency.name} ·{' '}
+                                        {agency.city ?? 'Ville non renseignée'}{' '}
+                                        ·{' '}
+                                        {agency.country ?? 'Pays non renseigné'}
                                     </option>
                                 ))}
                             </select>
@@ -336,7 +339,7 @@ export function DepositHubDialog({
                             )}
                         </div>
                     ) : (
-                        <div className="field">
+                        <div className="field min-w-0">
                             <ParcelFieldLabel
                                 htmlFor="deposit-partner-point"
                                 icon={Store}
@@ -351,7 +354,7 @@ export function DepositHubDialog({
                                 onChange={(event) =>
                                     setPartnerPointUuid(event.target.value)
                                 }
-                                className="control"
+                                className="control w-full min-w-0"
                                 disabled={availablePartnerPoints.length === 0}
                                 aria-required="true"
                             >
@@ -378,7 +381,7 @@ export function DepositHubDialog({
                         </div>
                     )}
 
-                    <div className="field">
+                    <div className="field min-w-0">
                         <ParcelFieldLabel
                             htmlFor="deposit-stop"
                             icon={MapPin}
@@ -393,15 +396,17 @@ export function DepositHubDialog({
                             onChange={(event) =>
                                 setStopUuid(event.target.value)
                             }
-                            className="control"
+                            className="control w-full min-w-0"
                             disabled={eligibleStops.length === 0}
                             aria-required="true"
                         >
                             <option value="">Sélectionner un arrêt</option>
                             {eligibleStops.map((stop) => (
                                 <option key={stop.uuid} value={stop.uuid}>
-                                    {stop.line_code ?? '—'} · {stop.name} ·{' '}
-                                    {stop.city ?? '—'} · {stop.country ?? '—'}
+                                    {stop.line_code ?? 'Code non renseigné'} ·{' '}
+                                    {stop.name} ·{' '}
+                                    {stop.city ?? 'Ville non renseignée'} ·{' '}
+                                    {stop.country ?? 'Pays non renseigné'}
                                 </option>
                             ))}
                         </select>
@@ -603,7 +608,8 @@ export function DepositHubDialog({
                     </ul>
                     {selectedStop && (
                         <p className="mt-3 text-xs text-muted-foreground">
-                            Ligne : {selectedStop.line_code ?? '—'} ·{' '}
+                            Ligne :{' '}
+                            {selectedStop.line_code ?? 'Code non renseigné'} ·{' '}
                             {selectedStop.line_name ?? 'Ligne non renseignée'}
                         </p>
                     )}

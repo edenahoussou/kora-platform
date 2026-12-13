@@ -89,7 +89,7 @@ function payableParcelWithFedaPay($test): array
 {
     $scenario = apiParcelScenario();
     Sanctum::actingAs($scenario['sender']);
-    $uuid = $test->postJson('/api/v1/parcels', apiParcelPayload($scenario['corridor']))
+    $uuid = $test->postJson('/api/v1/parcels', apiParcelPayload($scenario))
         ->assertCreated()->json('data.uuid');
     $test->actingAs($scenario['agent'], 'web')
         ->postJson('/parcels/data/'.$uuid.'/inspect', ['weight_grams' => 5000, 'category' => 'allowed'])

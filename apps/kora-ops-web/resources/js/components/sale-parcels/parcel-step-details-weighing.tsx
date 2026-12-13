@@ -40,6 +40,7 @@ import type {
 
 interface Props {
     draft: ParcelIntakeDraft;
+    goodsCategories: Array<{ code: string; label: string }>;
     itineraries: ParcelItinerary[];
     knownClients: KnownParcelClient[];
     onChange: (updates: Partial<ParcelIntakeDraft>) => void;
@@ -61,6 +62,7 @@ type SenderPanelMode = 'search' | 'new_form' | 'summary';
 
 export function ParcelStepDetailsWeighing({
     draft,
+    goodsCategories,
     itineraries,
     knownClients,
     onChange,
@@ -1152,15 +1154,14 @@ export function ParcelStepDetailsWeighing({
                                     className="control"
                                 >
                                     <option value="">Non précisée</option>
-                                    <option value="staple_food">
-                                        Denrées de base
-                                    </option>
-                                    <option value="personal_goods">
-                                        Effets personnels
-                                    </option>
-                                    <option value="electronics_valuables">
-                                        Électronique et objets de valeur
-                                    </option>
+                                    {goodsCategories.map((category) => (
+                                        <option
+                                            key={category.code}
+                                            value={category.code}
+                                        >
+                                            {category.label}
+                                        </option>
+                                    ))}
                                 </select>
                                 <small className="text-[10px] leading-snug font-medium text-muted-foreground">
                                     Sert au calcul de la provision douane sur

@@ -37,8 +37,8 @@ class ParcelManifest
             ->where('departure_id', $departure->id)
             ->whereNull('released_at')
             ->where(function ($query) use ($user): void {
-                $query->whereHas('parcel.corridor.originHub', fn ($hub) => $hub->where('agency_id', $user->agency_id))
-                    ->orWhereHas('parcel.corridor.destinationHub', fn ($hub) => $hub->where('agency_id', $user->agency_id));
+                $query->whereHas('parcel.depositHub', fn ($hub) => $hub->where('agency_id', $user->agency_id))
+                    ->orWhereHas('parcel.destinationHub', fn ($hub) => $hub->where('agency_id', $user->agency_id));
             })
             ->exists();
     }
@@ -54,13 +54,12 @@ class ParcelManifest
             ->where('departure_id', $departure->id)
             ->where('bus_id', $departure->bus_id)
             ->whereNull('released_at')
-            ->with(['parcel.corridor.originHub.stop', 'parcel.corridor.destinationHub.stop'])
+            ->with(['parcel.depositHub.stop', 'parcel.destinationHub.stop'])
             ->get()
             ->map(function (ParcelAssignment $assignment) use ($order): array {
                 $parcel = $assignment->parcel;
-                $corridor = $parcel?->corridor;
-                $origin = $assignment->return_leg ? $corridor?->destinationHub?->stop : $corridor?->originHub?->stop;
-                $destination = $assignment->return_leg ? $corridor?->originHub?->stop : $corridor?->destinationHub?->stop;
+                $origin = $assignment->return_leg ? $parcel?->destinationHub?->stop : $parcel?->depositHub?->stop;
+                $destination = $assignment->return_leg ? $parcel?->depositHub?->stop : $parcel?->destinationHub?->stop;
                 $trackingUrl = $parcel?->reference
                     ? route('api.v1.parcels.tracking', ['reference' => $parcel->reference])
                     : null;

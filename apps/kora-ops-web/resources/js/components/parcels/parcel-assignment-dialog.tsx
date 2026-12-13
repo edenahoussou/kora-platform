@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ParcelButton } from '@/components/parcels/parcel-button';
 import type {
-    ParcelAssignmentDeparture,
+    ParcelAssignmentItinerary,
     ParcelAssignmentOptions,
     ParcelAssignmentOptionsResponse,
     ParcelListItem,
@@ -51,8 +51,12 @@ function formatGrams(value: number | null): string {
     return `${new Intl.NumberFormat('fr-FR').format(value)} g`;
 }
 
-function formatDate(value: string): string {
-    const parsed = new Date(`${value}T00:00:00`);
+function formatDateTime(value: string | null): string {
+    if (value === null) {
+        return 'Arrivée à confirmer';
+    }
+
+    const parsed = new Date(value);
 
     if (Number.isNaN(parsed.getTime())) {
         return value;
@@ -60,19 +64,21 @@ function formatDate(value: string): string {
 
     return new Intl.DateTimeFormat('fr-FR', {
         dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Africa/Porto-Novo',
     }).format(parsed);
 }
 
-function eligibilityLabel(departure: ParcelAssignmentDeparture): string {
-    if (departure.eligible) {
-        return 'Capacité disponible';
+function capacityLabel(itinerary: ParcelAssignmentItinerary): string {
+    if (itinerary.capacity_status === 'available') {
+        return 'Capacité disponible sur chaque tronçon';
     }
 
-    if (departure.reason === 'capacity_not_configured') {
-        return 'Soute non configurée';
+    if (itinerary.capacity_status === 'unknown') {
+        return 'Capacité à confirmer sur au moins un tronçon';
     }
 
-    return 'Soute insuffisante';
+    return 'Capacité insuffisante sur au moins un tronçon';
 }
 
 export function ParcelAssignmentDialog({
@@ -84,7 +90,7 @@ export function ParcelAssignmentDialog({
     const [options, setOptions] = useState<ParcelAssignmentOptions | null>(
         null,
     );
-    const [selected, setSelected] = useState<string>('');
+    const [selected, setSelected] = useState<string[]>([]);
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -101,7 +107,7 @@ export function ParcelAssignmentDialog({
         setLoading(true);
         setError(null);
         setOptions(null);
-        setSelected('');
+        setSelected([]);
 
         const load = async () => {
             try {
@@ -132,16 +138,18 @@ export function ParcelAssignmentDialog({
 
                 const data = (payload as ParcelAssignmentOptionsResponse).data;
                 setOptions(data);
-                const current = data.departures.find(
-                    (departure) => departure.is_current && departure.eligible,
+                const current = data.itineraries.find(
+                    (itinerary) =>
+                        itinerary.itinerary_uuid ===
+                        data.current_itinerary_uuid,
                 );
-                const firstEligible = data.departures.find(
-                    (departure) => departure.eligible,
+                const firstEligible = data.itineraries.find(
+                    (itinerary) => itinerary.eligible,
                 );
                 setSelected(
-                    current?.departure_uuid ??
-                        firstEligible?.departure_uuid ??
-                        '',
+                    current?.departure_uuids ??
+                        firstEligible?.departure_uuids ??
+                        [],
                 );
             } catch (reason) {
                 if (!cancelled) {
@@ -166,7 +174,7 @@ export function ParcelAssignmentDialog({
     }, [open, parcel]);
 
     const confirm = async () => {
-        if (parcel === null || selected === '') {
+        if (parcel === null || selected.length === 0) {
             return;
         }
 
@@ -184,7 +192,7 @@ export function ParcelAssignmentDialog({
                         'Content-Type': 'application/json',
                         'X-XSRF-TOKEN': xsrfToken(),
                     },
-                    body: JSON.stringify({ departure_uuid: selected }),
+                    body: JSON.stringify({ departure_uuids: selected }),
                 },
             );
             const payload = await response.json().catch(() => null);
@@ -198,7 +206,7 @@ export function ParcelAssignmentDialog({
                 );
             }
 
-            toast.success('Colis affecté au départ.');
+            toast.success('Itinéraire du colis confirmé.');
             onOpenChange(false);
             onAssigned();
         } catch (reason) {
@@ -212,8 +220,9 @@ export function ParcelAssignmentDialog({
         }
     };
 
-    const selectedDeparture = options?.departures.find(
-        (departure) => departure.departure_uuid === selected,
+    const selectedItinerary = options?.itineraries.find(
+        (itinerary) =>
+            itinerary.departure_uuids.join('|') === selected.join('|'),
     );
 
     return (
@@ -222,79 +231,101 @@ export function ParcelAssignmentDialog({
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Truck className="size-4 text-kora" />
-                        Affecter au départ Bus
+                        Confirmer l’itinéraire du colis
                     </DialogTitle>
                     <DialogDescription>
                         {parcel?.reference ?? '—'} ·{' '}
                         {formatGrams(options?.required_grams ?? null)} à
-                        réserver en soute. Seuls les départs réels compatibles
-                        avec le trajet et la capacité sont retenus.
+                        réserver. Choisissez un parcours complet ; chaque
+                        tronçon est contrôlé avant confirmation.
                     </DialogDescription>
                 </DialogHeader>
 
                 {loading ? (
                     <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" />
-                        Calcul des capacités de soute…
+                        Recherche des itinéraires et capacités…
                     </div>
                 ) : error !== null && options === null ? (
                     <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
                         {error}
                     </div>
-                ) : options === null || options.departures.length === 0 ? (
+                ) : options === null || options.itineraries.length === 0 ? (
                     <div className="rounded-xl border border-black/[0.06] bg-muted/30 px-4 py-5 text-sm text-muted-foreground">
-                        Aucun départ Bus compatible dans l’horizon de
-                        planification. Vérifiez la ligne, les arrêts et les
-                        départs programmés.
+                        Aucun itinéraire programmé ne relie ces lieux dans la
+                        fenêtre de planification.
                     </div>
                 ) : (
                     <div className="space-y-2">
-                        {options.departures.map((departure) => (
+                        {options.itineraries.map((itinerary) => (
                             <button
-                                key={departure.departure_uuid}
+                                key={itinerary.itinerary_uuid}
                                 type="button"
-                                disabled={!departure.eligible}
+                                disabled={!itinerary.eligible}
                                 onClick={() =>
-                                    setSelected(departure.departure_uuid)
+                                    setSelected(itinerary.departure_uuids)
                                 }
                                 className={[
-                                    'flex w-full items-start justify-between gap-4 rounded-xl border px-4 py-3 text-left transition-colors',
-                                    departure.eligible
+                                    'w-full rounded-xl border px-4 py-3 text-left transition-colors',
+                                    itinerary.eligible
                                         ? 'cursor-pointer border-black/[0.08] hover:border-kora/40 hover:bg-kora/[0.03]'
                                         : 'cursor-not-allowed border-black/[0.04] bg-muted/20 opacity-60',
-                                    selected === departure.departure_uuid
+                                    selected.join('|') ===
+                                    itinerary.departure_uuids.join('|')
                                         ? 'border-kora/60 bg-kora/[0.05]'
                                         : '',
                                 ].join(' ')}
                             >
-                                <span className="min-w-0">
-                                    <strong className="block text-sm font-bold text-foreground">
-                                        {formatDate(departure.departure_date)} ·{' '}
-                                        {departure.departure_time}
+                                <div className="flex items-start justify-between gap-4">
+                                    <strong className="text-sm font-bold text-foreground">
+                                        {formatDateTime(itinerary.departure_at)}{' '}
+                                        → {formatDateTime(itinerary.arrival_at)}
                                     </strong>
-                                    <small className="mt-0.5 block text-xs text-muted-foreground">
-                                        {departure.line_code ?? '—'} ·{' '}
-                                        {departure.origin_stop ?? '—'} →{' '}
-                                        {departure.destination_stop ?? '—'}
-                                        {departure.bus_registration
-                                            ? ` · Bus ${departure.bus_registration}`
-                                            : ''}
-                                    </small>
-                                    {departure.is_current && (
-                                        <small className="mt-1 block text-[0.6875rem] font-bold text-kora">
-                                            Affectation actuelle
-                                        </small>
-                                    )}
-                                </span>
-                                <span className="shrink-0 text-right">
-                                    <strong className="block text-xs font-bold text-foreground">
-                                        {formatGrams(departure.remaining_grams)}{' '}
-                                        libres
-                                    </strong>
-                                    <small className="mt-0.5 block text-[0.6875rem] text-muted-foreground">
-                                        {eligibilityLabel(departure)}
-                                    </small>
-                                </span>
+                                    <span className="text-right text-xs text-muted-foreground">
+                                        {itinerary.connections_count === 0
+                                            ? 'Direct'
+                                            : `${itinerary.connections_count} correspondance(s)`}
+                                    </span>
+                                </div>
+                                <ol className="mt-3 space-y-2 border-l-2 border-kora/20 pl-3">
+                                    {itinerary.legs.map((leg, index) => (
+                                        <li
+                                            key={leg.departure_uuid}
+                                            className="text-xs text-muted-foreground"
+                                        >
+                                            <strong className="text-foreground">
+                                                {index + 1}.{' '}
+                                                {leg.origin_stop.city} →{' '}
+                                                {leg.destination_stop.city}
+                                            </strong>
+                                            <span className="block">
+                                                {leg.line_code ??
+                                                    leg.line_name ??
+                                                    'Ligne'}{' '}
+                                                ·{' '}
+                                                {formatDateTime(
+                                                    leg.departure_at,
+                                                )}{' '}
+                                                · Capacité{' '}
+                                                {leg.capacity_status ===
+                                                'available'
+                                                    ? formatGrams(
+                                                          leg.available_grams,
+                                                      )
+                                                    : leg.capacity_status ===
+                                                        'unknown'
+                                                      ? 'à confirmer'
+                                                      : 'insuffisante'}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ol>
+                                <small className="mt-2 block text-xs text-muted-foreground">
+                                    {capacityLabel(itinerary)}
+                                    {itinerary.transfer_wait_minutes.length > 0
+                                        ? ` · Attente en correspondance : ${itinerary.transfer_wait_minutes.map((minutes) => `${minutes} min`).join(', ')}`
+                                        : ''}
+                                </small>
                             </button>
                         ))}
                     </div>
@@ -306,18 +337,12 @@ export function ParcelAssignmentDialog({
                     </div>
                 )}
 
-                {selectedDeparture !== undefined && (
+                {selectedItinerary !== undefined && (
                     <div className="rounded-xl border border-kora/15 bg-kora/[0.04] px-4 py-3 text-xs text-muted-foreground">
-                        Réservation :{' '}
-                        <strong className="text-foreground">
-                            {formatGrams(selectedDeparture.required_grams)}
-                        </strong>{' '}
-                        sur{' '}
-                        <strong className="text-foreground">
-                            {formatGrams(selectedDeparture.remaining_grams)}
-                        </strong>{' '}
-                        disponibles. La capacité sera verrouillée au moment de
-                        l’affectation.
+                        Le parcours complet est réservé dans une seule
+                        opération. Si un tronçon n’a pas de capacité suffisante
+                        au moment de la confirmation, aucune partie du parcours
+                        ne sera affectée.
                     </div>
                 )}
 
@@ -333,8 +358,8 @@ export function ParcelAssignmentDialog({
                         disabled={
                             submitting ||
                             loading ||
-                            selected === '' ||
-                            selectedDeparture?.eligible !== true
+                            selected.length === 0 ||
+                            selectedItinerary?.eligible !== true
                         }
                         onClick={() => void confirm()}
                     >
@@ -343,7 +368,7 @@ export function ParcelAssignmentDialog({
                         ) : (
                             <Truck className="size-3.5" />
                         )}
-                        Confirmer l’affectation
+                        Confirmer le parcours
                     </ParcelButton>
                 </DialogFooter>
             </DialogContent>

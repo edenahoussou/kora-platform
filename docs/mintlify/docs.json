@@ -117,7 +117,7 @@
                 "group": "Colis (dépôt direct)",
                 "icon": "box",
                 "pages": [
-                  "reference/parcels/corridors",
+                  "reference/parcels/routes",
                   "reference/parcels/quote",
                   "reference/parcels/tracking",
                   "reference/parcels/shared",

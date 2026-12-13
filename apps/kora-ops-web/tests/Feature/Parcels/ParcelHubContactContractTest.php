@@ -6,7 +6,6 @@ use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Str;
@@ -15,18 +14,13 @@ beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
 });
 
-function counterCorridor(): array
+function counterHubPair(): array
 {
     [$line, $originStop, $destinationStop] = lineWithStops();
     $originAgency = Agency::factory()->create(['country' => 'BJ']);
     $destinationAgency = Agency::factory()->create(['country' => 'BJ']);
     $origin = ParcelHub::query()->create(['agency_id' => $originAgency->id, 'stop_id' => $originStop->id, 'enabled' => true]);
     $destination = ParcelHub::query()->create(['agency_id' => $destinationAgency->id, 'stop_id' => $destinationStop->id, 'enabled' => true]);
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id,
-        'destination_hub_id' => $destination->id,
-        'enabled' => true,
-    ]);
 
     $bus = Bus::query()->create([
         'registration_number' => 'HC-'.Str::random(8), 'brand' => 'KORA', 'model' => 'Coach', 'seat_count' => 50, 'status' => 'active',
@@ -44,13 +38,13 @@ function counterCorridor(): array
         ],
     ]);
 
-    return compact('line', 'originStop', 'destinationStop', 'originAgency', 'destinationAgency', 'origin', 'destination', 'corridor');
+    return compact('line', 'originStop', 'destinationStop', 'originAgency', 'destinationAgency', 'origin', 'destination');
 }
 
-test('corridors expose the counter contact block and fall back to the stop name', function (): void {
-    $fixture = counterCorridor();
+test('routes expose the counter contact block and fall back to the stop name', function (): void {
+    $fixture = counterHubPair();
 
-    $this->getJson('/api/v1/parcels/corridors')->assertOk()
+    $this->getJson('/api/v1/parcels/routes')->assertOk()
         ->assertJsonPath('data.0.origin.name', $fixture['originStop']->name)
         ->assertJsonPath('data.0.origin.address', null)
         ->assertJsonPath('data.0.origin.phone', null)
@@ -59,7 +53,7 @@ test('corridors expose the counter contact block and fall back to the stop name'
 });
 
 test('a counter label distinguishes two hubs of the same city', function (): void {
-    $fixture = counterCorridor();
+    $fixture = counterHubPair();
     $fixture['origin']->update([
         'counter_label' => 'Guichet Dantokpa',
         'address' => 'Rue 12.045, Dantokpa',
@@ -68,7 +62,7 @@ test('a counter label distinguishes two hubs of the same city', function (): voi
         'hours_weekend' => '09h00 – 14h00',
     ]);
 
-    $this->getJson('/api/v1/parcels/corridors')->assertOk()
+    $this->getJson('/api/v1/parcels/routes')->assertOk()
         ->assertJsonPath('data.0.origin.name', 'Guichet Dantokpa')
         ->assertJsonPath('data.0.origin.counter_label', 'Guichet Dantokpa')
         ->assertJsonPath('data.0.origin.address', 'Rue 12.045, Dantokpa')
@@ -78,7 +72,7 @@ test('a counter label distinguishes two hubs of the same city', function (): voi
 });
 
 test('a partner point lends its address and phone to the counter card', function (): void {
-    $fixture = counterCorridor();
+    $fixture = counterHubPair();
     $partner = Agency::factory()->create(['country' => 'BJ', 'kind' => 'partner']);
     $point = KoraPoint::query()->create([
         'agency_id' => $partner->id,
@@ -90,14 +84,14 @@ test('a partner point lends its address and phone to the counter card', function
     ]);
     $fixture['destination']->update(['kora_point_id' => $point->id, 'kind' => ParcelHub::KIND_PARTNER_POINT, 'agency_id' => $partner->id]);
 
-    $this->getJson('/api/v1/parcels/corridors')->assertOk()
+    $this->getJson('/api/v1/parcels/routes')->assertOk()
         ->assertJsonPath('data.0.destination.address', 'Avenue de la Gare')
         ->assertJsonPath('data.0.destination.phone', '+229 96 11 22 33')
         ->assertJsonPath('data.0.destination.name', $fixture['destinationStop']->name);
 });
 
 test('the operator can save the counter contact block', function (): void {
-    $fixture = counterCorridor();
+    $fixture = counterHubPair();
     $ops = User::factory()->create()->assignRole('operations_director');
 
     $this->actingAs($ops)->putJson('/parcels/data/hubs', [

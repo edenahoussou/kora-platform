@@ -19,6 +19,8 @@ trait HasParcelValidationAttributes
         return [
             'agency_uuid' => 'Agence',
             'amount' => 'Montant',
+            'authorized_weight_grams' => 'Poids maximal autorisé (g)',
+            'empty_weight_grams' => 'Poids du bus à vide (g)',
             'base_amount' => 'Montant de base',
             'blocking' => 'Blocage',
             'capacity_grams' => 'Capacité (grammes)',
@@ -28,7 +30,6 @@ trait HasParcelValidationAttributes
             'category' => 'Catégorie',
             'code' => 'Code',
             'contents' => 'Contenu déclaré',
-            'corridor_uuid' => 'Corridor',
             'departure_uuid' => 'Départ',
             'declared_value' => 'Valeur déclarée',
             'deposit_hub_uuid' => 'Lieu de dépôt',
@@ -54,7 +55,16 @@ trait HasParcelValidationAttributes
             'origin_hub_uuid' => 'Lieu d’origine',
             'outcome' => 'Issue',
             'out_of_gauge_item' => 'Objet hors gabarit',
+            'out_of_gauge_items' => 'Articles hors gabarit',
+            'out_of_gauge_items.*.code' => 'Article hors gabarit',
+            'out_of_gauge_items.*.quantity' => 'Quantité',
+            'out_of_gauge_items.*.registration_number' => 'Numéro de carte grise',
+            'out_of_gauge_items.*.fuel_drained' => 'Vidange du réservoir',
             'page' => 'Page',
+            'parcelCapacityPersonWeightGrams' => 'Poids de référence par personne (g)',
+            'parcelCapacitySafetyMarginGrams' => 'Marge de charge (g)',
+            'parcelPassengerBaggageAllowanceGrams' => 'Franchise bagage par passager (g)',
+            'parcelPassengerBaggageExcessPerKgFcfa' => 'Prix du kilo excédentaire entamé (FCFA)',
             'payer_name' => 'Nom du payeur',
             'payer_phone' => 'Téléphone du payeur',
             'payment_uuid' => 'Paiement',
@@ -71,6 +81,8 @@ trait HasParcelValidationAttributes
             'release' => 'Remise',
             'return_amount' => 'Montant du retour',
             'scan' => 'Scan',
+            'surcharge_basis_points' => 'Taux de majoration',
+            'tariff_reason' => 'Motif de modification du taux',
             'sender_name' => 'Nom de l’expéditeur',
             'sender_phone' => 'Téléphone de l’expéditeur',
             'status' => 'Statut',
@@ -83,6 +95,18 @@ trait HasParcelValidationAttributes
             'wallet_amount' => 'Montant wallet',
             'wallet_cash_enabled' => 'Paiement wallet',
             'weight_grams' => 'Poids',
+        ];
+    }
+
+    /** @return array<string, list<mixed>> */
+    protected function outOfGaugeItemRules(bool $required = false): array
+    {
+        return [
+            'out_of_gauge_items' => ['nullable', ...($required ? ['required_if:is_out_of_gauge,1,true'] : []), 'array', 'min:1', 'max:20'],
+            'out_of_gauge_items.*.code' => ['required', 'string', 'max:32', 'distinct', 'exists:parcel_out_of_gauge_items,code'],
+            'out_of_gauge_items.*.quantity' => ['required', 'integer', 'min:1', 'max:99'],
+            'out_of_gauge_items.*.registration_number' => ['nullable', 'string', 'max:80'],
+            'out_of_gauge_items.*.fuel_drained' => ['nullable', 'boolean'],
         ];
     }
 }

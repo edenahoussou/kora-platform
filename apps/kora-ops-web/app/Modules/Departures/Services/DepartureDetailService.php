@@ -68,8 +68,6 @@ class DepartureDetailService
             'departure' => $this->serializeDeparture($departure),
             'passengers' => $segments->map(fn (ReservationSegment $segment): array => $this->manifestSerializer->row($segment, $ticketsByPassengerId, $canViewTickets, $departure->status))->values(),
             'parcelSummary' => $user->can('parcels.network') ? app(ParcelRevenue::class)->departure($departure) : null,
-            // Soute : lecture pour tout agent Colis, écriture réservée à
-            // parcels.configure et aux départs encore affectables.
             'parcelSoute' => $user->can('parcels.view')
                 ? $this->parcelTransport->souteSummary($departure) + [
                     'can_configure' => $user->can('parcels.configure')

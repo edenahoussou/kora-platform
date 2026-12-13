@@ -7,9 +7,9 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Http\Resources\ParcelResource;
 use App\Modules\Parcels\Models\Parcel;
-use App\Modules\Parcels\Models\ParcelCorridor;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Services\ParcelIntake;
 use Database\Seeders\KoraBusRolePermissionSeeder;
@@ -52,16 +52,7 @@ function inspectionFixture(bool $partnerPoint = false, bool $supportsWeighing = 
         'stop_id' => $destinationStop->id,
         'enabled' => true,
     ]);
-    $corridor = ParcelCorridor::query()->create([
-        'origin_hub_id' => $origin->id,
-        'destination_hub_id' => $destination->id,
-        'enabled' => true,
-    ]);
-    $corridor->tariffs()->create([
-        'base_amount' => 1500,
-        'return_amount' => 600,
-        'created_by' => User::factory()->create()->id,
-    ]);
+    activeParcelTariffForTest();
     TaxRule::query()->create([
         'service_type' => 'parcel', 'scope' => 'BJ', 'tax_code' => 'COLIS-BJ', 'tax_rate' => 18,
         'starts_on' => now()->subDay()->toDateString(), 'status' => 'active',
@@ -94,7 +85,7 @@ function inspectionFixture(bool $partnerPoint = false, bool $supportsWeighing = 
 
     return compact(
         'line', 'originStop', 'destinationStop', 'originAgency', 'destinationAgency',
-        'origin', 'destination', 'corridor', 'agent', 'bus', 'departure', 'parcel', 'point',
+        'origin', 'destination', 'agent', 'bus', 'departure', 'parcel', 'point',
     );
 }
 
@@ -242,7 +233,7 @@ test('inspection is refused when the deposit location has no weighing equipment'
     inspectAs($this, $fixture, ['weight_grams' => 5000, 'category' => 'allowed'])
         ->assertConflict();
 
-    expect($fixture['parcel']->fresh()->status)->toBe('preregistered');
+    expect($fixture['parcel']->fresh()->status)->toBe(ParcelStatus::Preregistered);
 });
 
 test('a partner point with weighing equipment can accept the parcel', function (): void {

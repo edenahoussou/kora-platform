@@ -3,19 +3,21 @@
 namespace App\Modules\Parcels\Http\Requests;
 
 use App\Modules\Parcels\Data\ParcelTariffRuleKind;
+use App\Modules\Parcels\Data\ParcelTariffVersionStatus;
+use App\Modules\Parcels\Http\Requests\Concerns\HasParcelTariffValidationMessages;
+use App\Modules\Parcels\Models\ParcelGoodsCategoryRecord;
+use App\Modules\Parcels\Models\ParcelOutOfGaugeItem;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Edits the editable part of the tariff policy.
- *
- * The payload may be empty of rules on purpose: a decision the lead has not
- * arbitrated simply has no rule, and the policy then reports it as pending.
- * Nothing here fills a gap with a default amount.
+ * Validates an editable tariff draft without supplying missing values.
  */
 class ParcelTariffPolicyRequest extends FormRequest
 {
+    use HasParcelTariffValidationMessages;
+
     public function authorize(): bool
     {
         return $this->user()->can('parcels.configure')
@@ -26,31 +28,23 @@ class ParcelTariffPolicyRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'engine_enabled' => ['required', 'boolean'],
-            'out_of_gauge_mode' => ['required', 'string', 'in:undecided,included,additional'],
-            'arbitration_note' => ['nullable', 'string', 'max:500'],
-
-            'rules' => ['present', 'array', 'max:80'],
+            'version_uuid' => ['required', 'uuid', Rule::exists('parcel_tariff_versions', 'uuid')->where('status', ParcelTariffVersionStatus::Draft)],
+            'high_value_threshold_fcfa' => ['required', 'integer', 'min:0', 'max:1000000000'],
+            'return_amount_fcfa' => ['nullable', 'integer', 'between:1,1000000000'],
+            'rules' => ['present', 'array', 'max:500'],
             'rules.*.kind' => ['required', 'string', Rule::in(ParcelTariffRuleKind::values())],
             'rules.*.scope' => ['nullable', 'string', 'max:32'],
-            'rules.*.from_grams' => ['nullable', 'integer', 'min:1'],
-            'rules.*.to_grams' => ['nullable', 'integer', 'min:1'],
-            'rules.*.amount_fcfa' => ['nullable', 'integer', 'min:0'],
+            'rules.*.item_code' => ['nullable', 'string', 'max:32'],
+            'rules.*.from_grams' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'rules.*.to_grams' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'rules.*.from_value_fcfa' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+            'rules.*.to_value_fcfa' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+            'rules.*.amount_fcfa' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
             'rules.*.basis_points' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            'rules.*.minimum_basis_points' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            'rules.*.maximum_basis_points' => ['nullable', 'integer', 'min:0', 'max:10000'],
             'rules.*.multiplier' => ['nullable', 'numeric', 'min:1', 'max:10'],
             'rules.*.notes' => ['nullable', 'string', 'max:255'],
-        ];
-    }
-
-    /** @return array<string, string> */
-    public function messages(): array
-    {
-        return [
-            'rules.*.kind.in' => 'Type de règle tarifaire inconnu.',
-            'rules.*.amount_fcfa.min' => 'Un montant ne peut pas être négatif.',
-            'rules.*.basis_points.max' => __('parcels.tariff_basis_points_invalid'),
-            'rules.*.multiplier.min' => __('parcels.tariff_zone_multiplier_invalid'),
-            'out_of_gauge_mode.in' => __('parcels.tariff_out_of_gauge_mode_invalid'),
         ];
     }
 
@@ -67,31 +61,90 @@ class ParcelTariffPolicyRequest extends FormRequest
                 return;
             }
 
-            $bands = [];
+            $weightBands = [];
+            $valueBands = [];
+            $scopes = [];
             foreach ($rules as $index => $rule) {
                 $from = $rule['from_grams'] ?? null;
                 $to = $rule['to_grams'] ?? null;
-
-                if ($from !== null && $to !== null && (int) $to <= (int) $from) {
-                    $validator->errors()->add("rules.{$index}.to_grams", __('parcels.tariff_weight_tiers_invalid'));
-
-                    return;
+                $kind = $rule['kind'] ?? null;
+                if ($kind === ParcelTariffRuleKind::WeightTier->value) {
+                    if ($from !== null && $to !== null && (int) $to < (int) $from) {
+                        $validator->errors()->add("rules.{$index}.to_grams", __('parcels.tariff_weight_tiers_invalid'));
+                    } elseif ($from !== null) {
+                        $weightBands[] = [(int) $from, $to === null ? null : (int) $to, $index];
+                    }
                 }
 
-                if (($rule['kind'] ?? null) === ParcelTariffRuleKind::WeightTier->value && $from !== null && $to !== null) {
-                    $bands[] = [(int) $from, (int) $to];
+                if ($kind === ParcelTariffRuleKind::ValueSurcharge->value) {
+                    $valueFrom = $rule['from_value_fcfa'] ?? null;
+                    $valueTo = $rule['to_value_fcfa'] ?? null;
+                    $reference = $rule['basis_points'] ?? null;
+                    $minimum = $rule['minimum_basis_points'] ?? 0;
+                    $maximum = $rule['maximum_basis_points'] ?? $reference;
+                    if ($valueFrom !== null && $valueTo !== null && (int) $valueTo < (int) $valueFrom) {
+                        $validator->errors()->add("rules.{$index}.to_value_fcfa", 'La borne supérieure doit être supérieure ou égale à la borne de départ.');
+                    }
+                    if ($reference !== null && ((int) $minimum > (int) $reference || (int) $reference > (int) $maximum)) {
+                        $validator->errors()->add("rules.{$index}.maximum_basis_points", 'Le taux de référence doit se situer entre le minimum et le maximum.');
+                    }
+                    if ($valueFrom !== null && $reference !== null && ($valueTo === null || (int) $valueTo >= (int) $valueFrom)) {
+                        $valueBands[] = [(int) $valueFrom, $valueTo === null ? null : (int) $valueTo, $index];
+                    }
+                }
+
+                if (in_array($kind, [ParcelTariffRuleKind::ZoneMultiplier->value, ParcelTariffRuleKind::CustomsProvision->value], true)) {
+                    $scope = $rule['scope'] ?? null;
+                    if ($scope !== null && in_array($scope, $scopes[$kind] ?? [], true)) {
+                        $validator->errors()->add("rules.{$index}.scope", 'Cette zone ou cette catégorie est déjà utilisée dans la grille.');
+                    } elseif ($scope !== null) {
+                        $scopes[$kind][] = $scope;
+                    }
+                }
+
+                if ($kind === ParcelTariffRuleKind::OutOfGauge->value) {
+                    $itemCode = $rule['item_code'] ?? null;
+                    $zone = $rule['scope'] ?? null;
+                    if (! is_string($itemCode) || $itemCode === '') {
+                        $validator->errors()->add("rules.{$index}.item_code", 'Sélectionnez l’article hors gabarit concerné.');
+                    } elseif (! ParcelOutOfGaugeItem::query()->where('code', $itemCode)->where('active', true)->exists()) {
+                        $validator->errors()->add("rules.{$index}.item_code", 'Cet article hors gabarit n’est plus disponible.');
+                    }
+                    if (! in_array($zone, ['national', 'A', 'B', 'C'], true)) {
+                        $validator->errors()->add("rules.{$index}.scope", 'Sélectionnez la zone de prix de cet article.');
+                    }
+                    $pair = $itemCode.'|'.$zone;
+                    if (is_string($itemCode) && is_string($zone) && in_array($pair, $scopes[$kind] ?? [], true)) {
+                        $validator->errors()->add("rules.{$index}.scope", 'Ce couple article et zone est déjà utilisé dans la grille.');
+                    } elseif (is_string($itemCode) && is_string($zone)) {
+                        $scopes[$kind][] = $pair;
+                    }
+                }
+                if ($kind === ParcelTariffRuleKind::ZoneMultiplier->value
+                    && isset($rule['scope'])
+                    && ! in_array($rule['scope'], ['A', 'B', 'C'], true)) {
+                    $validator->errors()->add("rules.{$index}.scope", 'Sélectionnez une zone disponible.');
+                }
+                if ($kind === ParcelTariffRuleKind::CustomsProvision->value && isset($rule['scope'])
+                    && ! ParcelGoodsCategoryRecord::query()->where('code', $rule['scope'])->where('active', true)->exists()) {
+                    $validator->errors()->add("rules.{$index}.scope", 'Cette catégorie de biens n’est plus disponible.');
                 }
             }
 
-            usort($bands, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
-            $previousTo = null;
-            foreach ($bands as [$from, $to]) {
-                if ($previousTo !== null && $from !== $previousTo + 1) {
-                    $validator->errors()->add('rules', __('parcels.tariff_weight_tiers_invalid'));
-
-                    return;
+            foreach ([
+                ['bands' => $weightBands, 'label' => 'poids', 'from_key' => 'from_grams', 'to_key' => 'to_grams'],
+                ['bands' => $valueBands, 'label' => 'valeur', 'from_key' => 'from_value_fcfa', 'to_key' => 'to_value_fcfa'],
+            ] as $group) {
+                usort($group['bands'], static fn (array $left, array $right): int => $left[0] <=> $right[0]);
+                foreach ($group['bands'] as $position => [$from, $to, $index]) {
+                    $next = $group['bands'][$position + 1] ?? null;
+                    if ($next !== null && ($to === null || $next[0] !== $to + 1)) {
+                        $validator->errors()->add("rules.{$next[2]}.{$group['from_key']}", "Les tranches de {$group['label']} doivent se suivre sans chevauchement ni trou.");
+                    }
+                    if ($next !== null && $to === null) {
+                        $validator->errors()->add("rules.{$index}.{$group['to_key']}", 'Seule la dernière tranche peut être sans limite supérieure.');
+                    }
                 }
-                $previousTo = $to;
             }
         }];
     }

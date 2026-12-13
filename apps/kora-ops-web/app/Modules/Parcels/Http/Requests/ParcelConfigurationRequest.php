@@ -3,6 +3,7 @@
 namespace App\Modules\Parcels\Http\Requests;
 
 use App\Modules\Parcels\Http\Requests\Concerns\HasParcelValidationAttributes;
+use App\Modules\Parcels\Services\ParcelAccess;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ParcelConfigurationRequest extends FormRequest
@@ -11,6 +12,12 @@ class ParcelConfigurationRequest extends FormRequest
 
     public function authorize(): bool
     {
+        if ($this->route()?->getActionMethod() === 'quote') {
+            $actor = $this->user();
+
+            return $actor !== null && app(ParcelAccess::class)->canQuote($actor);
+        }
+
         return true;
     }
 
@@ -33,28 +40,21 @@ class ParcelConfigurationRequest extends FormRequest
             'routing' => [
                 'origin_hub_uuid' => ['required', 'uuid'],
                 'destination_hub_uuid' => ['required', 'uuid', 'different:origin_hub_uuid'],
-            ],
-            'corridor' => [
-                'origin_hub_uuid' => ['required', 'uuid'],
-                'destination_hub_uuid' => ['required', 'uuid', 'different:origin_hub_uuid'],
-                'enabled' => ['required', 'boolean'],
-                'wallet_cash_enabled' => ['required', 'boolean'],
-            ],
-            'tariff' => [
-                'deposit_kind' => ['sometimes', 'string', 'in:agency,partner_point'],
-                'base_amount' => ['required', 'integer', 'min:1', 'max:10000000'],
-                'step_amount' => ['required', 'integer', 'min:0', 'max:1000000'],
-                'step_grams' => ['required', 'integer', 'min:100', 'max:30000'],
-                'maximum_grams' => ['required', 'integer', 'gte:step_grams', 'max:30000'],
-                'return_amount' => ['required', 'integer', 'min:1', 'max:10000000'],
+                'weight_grams' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
             ],
             'quote' => [
                 'deposit_hub_uuid' => ['required', 'uuid'],
                 'destination_hub_uuid' => ['required', 'uuid', 'different:deposit_hub_uuid'],
                 'weight_grams' => ['required', 'integer', 'min:1', 'max:1000000'],
+                'declared_value' => ['nullable', 'integer', 'between:0,1000000000'],
+                'goods_category' => ['nullable', 'string', 'exists:parcel_goods_categories,code'],
+                'is_out_of_gauge' => ['nullable', 'boolean'],
+                ...$this->outOfGaugeItemRules(true),
             ],
             'capacity' => [
-                'capacity_grams' => ['required', 'integer', 'min:0', 'max:10000000'],
+                'capacity_grams' => ['required', 'integer', 'min:0', 'max:100000000'],
+                'authorized_weight_grams' => ['required', 'integer', 'between:1,100000000'],
+                'empty_weight_grams' => ['required', 'integer', 'min:1', 'lt:authorized_weight_grams'],
             ],
             default => [],
         };

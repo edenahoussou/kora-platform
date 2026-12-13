@@ -2,7 +2,6 @@
 
 namespace App\Modules\Parcels\Http\Requests;
 
-use App\Modules\Parcels\Data\ParcelGoodsCategory;
 use App\Modules\Parcels\Data\ParcelInspectionCategory;
 use App\Modules\Parcels\Http\Requests\Concerns\HasParcelValidationAttributes;
 use Illuminate\Foundation\Http\FormRequest;
@@ -31,11 +30,8 @@ class ParcelIntakeRequest extends FormRequest
     {
         return match ($this->route()?->getActionMethod()) {
             'quote' => [
-                'corridor_uuid' => [
-                    'description' => 'UUID public du corridor retourné par GET /parcels/corridors.',
-                    'example' => '00000000-0000-4000-8000-000000000001',
-                    'required' => true,
-                ],
+                'deposit_hub_uuid' => ['description' => 'UUID du lieu de dépôt.', 'required' => true],
+                'destination_hub_uuid' => ['description' => 'UUID du lieu de destination.', 'required' => true],
                 'weight_grams' => [
                     'description' => 'Poids déclaré en grammes, entre 1 et 1 000 000. Le prix est calculé par le serveur.',
                     'example' => 5000,
@@ -43,20 +39,15 @@ class ParcelIntakeRequest extends FormRequest
                 ],
             ],
             'store' => [
-                'corridor_uuid' => [
-                    'description' => 'UUID public du corridor. Obligatoire sauf si deposit_hub_uuid et destination_hub_uuid sont fournis.',
-                    'example' => '00000000-0000-4000-8000-000000000001',
-                    'required' => false,
-                ],
                 'deposit_hub_uuid' => [
-                    'description' => 'UUID public du hub de dépôt, utilisé avec destination_hub_uuid quand aucun corridor n’est fourni.',
+                    'description' => 'UUID du lieu de dépôt retourné par GET /parcels/routes.',
                     'example' => '00000000-0000-4000-8000-000000000002',
-                    'required' => false,
+                    'required' => true,
                 ],
                 'destination_hub_uuid' => [
-                    'description' => 'UUID public du hub d’arrivée, utilisé avec deposit_hub_uuid quand aucun corridor n’est fourni.',
+                    'description' => 'UUID du lieu de destination retourné par GET /parcels/routes.',
                     'example' => '00000000-0000-4000-8000-000000000003',
-                    'required' => false,
+                    'required' => true,
                 ],
                 'idempotency_key' => [
                     'description' => 'Clé d’idempotence UUID générée par le client. Rejouer la même clé avec le même contenu renvoie le même colis sans doublon.',
@@ -103,13 +94,17 @@ class ParcelIntakeRequest extends FormRequest
     {
         return match ($this->route()?->getActionMethod()) {
             'quote' => [
-                'corridor_uuid' => ['required', 'uuid'],
+                'deposit_hub_uuid' => ['required', 'uuid'],
+                'destination_hub_uuid' => ['required', 'uuid', 'different:deposit_hub_uuid'],
                 'weight_grams' => ['required', 'integer', 'min:1', 'max:1000000'],
+                'declared_value' => ['nullable', 'integer', 'between:0,1000000000'],
+                'goods_category' => ['nullable', 'string', 'exists:parcel_goods_categories,code'],
+                'is_out_of_gauge' => ['nullable', 'boolean'],
+                ...$this->outOfGaugeItemRules(true),
             ],
             'store' => [
-                'corridor_uuid' => ['nullable', 'uuid'],
-                'deposit_hub_uuid' => ['required_without:corridor_uuid', 'uuid'],
-                'destination_hub_uuid' => ['required_without:corridor_uuid', 'uuid'],
+                'deposit_hub_uuid' => ['required', 'uuid'],
+                'destination_hub_uuid' => ['required', 'uuid', 'different:deposit_hub_uuid'],
                 'idempotency_key' => ['required', 'uuid'],
                 'weight_grams' => ['required', 'integer', 'min:1', 'max:1000000'],
                 'sender_name' => ['required', 'string', 'max:120'],
@@ -118,11 +113,17 @@ class ParcelIntakeRequest extends FormRequest
                 'recipient_phone' => ['required', 'string', 'max:32'],
                 'contents' => ['required', 'string', 'max:500'],
                 'declared_value' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
-                'goods_category' => ['nullable', Rule::enum(ParcelGoodsCategory::class)],
+                'goods_category' => ['nullable', 'string', Rule::exists('parcel_goods_categories', 'code')->where('active', true)],
                 'is_out_of_gauge' => ['nullable', 'boolean'],
-                'out_of_gauge_item' => ['required_if:is_out_of_gauge,1,true', 'nullable', 'string', 'min:2', 'max:80'],
+                ...$this->outOfGaugeItemRules(true),
+                'out_of_gauge_item' => ['nullable', 'string', 'min:2', 'max:80'],
+                'itinerary_departure_uuids' => ['sometimes', 'array', 'min:1', 'max:10'],
+                'itinerary_departure_uuids.*' => ['required', 'uuid', 'distinct', 'exists:departures,uuid'],
             ],
             'inspect' => [
+                'approve_tariff' => ['sometimes', 'boolean'],
+                'tariff_reason' => ['nullable', 'string', 'min:5', 'max:500'],
+                'surcharge_basis_points' => ['nullable', 'integer', 'between:0,10000'],
                 'weight_grams' => [
                     Rule::requiredIf(fn (): bool => ! in_array($this->input('category'), [
                         ParcelInspectionCategory::Flammable->value,

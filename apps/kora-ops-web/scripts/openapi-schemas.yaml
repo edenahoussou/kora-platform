@@ -344,21 +344,6 @@ schemas:
           tariff_version:
             type: integer
             example: 2
-          deposit_kind:
-            type: string
-            example: agency
-          base_amount:
-            type: integer
-            example: 1500
-          step_amount:
-            type: integer
-            example: 0
-          step_grams:
-            type: integer
-            example: 1000
-          maximum_grams:
-            type: integer
-            example: 30000
       timeline:
         type: array
         description: 'Présent uniquement lorsque la relation events est chargée.'
@@ -379,39 +364,6 @@ schemas:
     properties:
       data:
         $ref: '#/components/schemas/Parcel'
-  CorridorResponse:
-    type: object
-    required:
-      - data
-    properties:
-      data:
-        type: array
-        items:
-          type: object
-          properties:
-            uuid:
-              type: string
-              format: uuid
-            origin:
-              type: object
-              properties:
-                uuid:
-                  type: string
-                  format: uuid
-                city:
-                  type: string
-                name:
-                  type: string
-            destination:
-              type: object
-              properties:
-                uuid:
-                  type: string
-                  format: uuid
-                city:
-                  type: string
-                name:
-                  type: string
   ParcelCollectionResponse:
     type: object
     required:
@@ -548,47 +500,26 @@ schemas:
             format: uuid
           tariff_version:
             type: integer
-          deposit_kind:
-            type: string
-            enum:
-              - agency
-              - partner_point
           weight_grams:
             type: integer
           currency:
             type: string
-          maximum_grams:
-            type: integer
-          base_amount:
-            type: integer
-          step_amount:
-            type: integer
-          step_grams:
-            type: integer
-          extra_steps:
-            type: integer
-          tiers:
-            type: array
-            items:
-              type: object
-              properties:
-                kind:
-                  type: string
-                  enum:
-                    - base
-                    - step
-                from_grams:
-                  type: integer
-                to_grams:
-                  type: integer
-                amount:
-                  type: integer
+          components:
+            type: object
+            properties:
+              transport: { type: integer }
+              value_surcharge: { type: integer }
+              customs_provision: { type: integer }
+          approval_required:
+            type: boolean
           total:
             type: integer
           net:
             type: integer
+            nullable: true
           tax:
             type: integer
+            nullable: true
           tax_code:
             type: string
             nullable: true
@@ -842,10 +773,6 @@ schemas:
             nullable: true
           destination:
             type: string
-            nullable: true
-          corridor_uuid:
-            type: string
-            format: uuid
             nullable: true
       parcel:
         type: object
