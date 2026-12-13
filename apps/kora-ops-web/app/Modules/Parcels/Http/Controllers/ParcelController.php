@@ -135,7 +135,7 @@ class ParcelController extends Controller
      *
      * @authenticated
      *
-     * @response 200 scenario="Page des colis accessibles au titulaire ou destinataire vérifié" {"data":[{"uuid":"00000000-0000-4000-8000-000000000010","reference":"KC-20261119-95262","tracking_url":"https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262","status":"registered","direction":"outgoing","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":5000,"can_pay":false,"can_receipt":true,"line_name":null,"last_seen_city":null,"timeline":[]}],"links":{"first":"https://staging.koraexpress.app/api/v1/parcels?page=1","last":null,"prev":null,"next":null},"meta":{"current_page":1,"per_page":25,"total":1}}
+     * @response 200 scenario="Page des colis accessibles au titulaire ou destinataire vérifié" {"data":[{"uuid":"00000000-0000-4000-8000-000000000010","reference":"KC-20261119-95262","tracking_url":"https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262","status":"registered","direction":"outgoing","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":5000,"can_pay":false,"can_receipt":true,"line_name":null,"last_seen_city":"Parakou","timeline":[{"kind":"available","observed_at":"2026-12-07T11:20:00+01:00","city":"Parakou"}]}],"links":{"first":"https://staging.koraexpress.app/api/v1/parcels?page=1","last":null,"prev":null,"next":null},"meta":{"current_page":1,"per_page":25,"total":1}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
      *
      * @responseField data.*.uuid string UUID public du colis.
@@ -150,8 +150,8 @@ class ParcelController extends Controller
      * @responseField data.*.can_pay boolean Vrai si le colis peut encore être réglé par cet utilisateur.
      * @responseField data.*.can_receipt boolean Vrai si le reçu peut être téléchargé.
      * @responseField data.*.line_name string|null Libellé de la ligne de transport du départ affecté. Null avant affectation.
-     * @responseField data.*.last_seen_city string|null Dernière ville où un jalon a été observé. Null dans la liste : la ville n’est servie que par le détail.
-     * @responseField data.*.timeline array Jalons de suivi. Vide dans la liste : la chronologie complète est servie par le détail.
+     * @responseField data.*.last_seen_city string|null Dernière ville où un jalon public a été observé, lue sur les jalons chargés pour la liste. Null tant qu’aucun jalon localisé n’existe.
+     * @responseField data.*.timeline array Jalons de suivi publics (kind, observed_at), identiques à ceux du détail.
      * @responseField meta.current_page integer Page courante (pagination de 25 colis).
      * @responseField meta.per_page integer Taille de page fixe : 25.
      * @responseField meta.total integer Nombre total de colis accessibles.

@@ -2,6 +2,8 @@
 
 namespace App\Modules\Booking\Http\Requests;
 
+use App\Modules\Booking\Models\GroupBookingSetting;
+use App\Modules\Settings\Settings\OperationsSettings;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateGroupBookingSettingRequest extends FormRequest
@@ -16,7 +18,13 @@ class UpdateGroupBookingSettingRequest extends FormRequest
     {
         return [
             'minimum_passengers' => ['required', 'integer', 'min:1'],
-            'maximum_passengers' => ['required', 'integer', 'gte:minimum_passengers'],
+            'maximum_passengers' => [
+                'required',
+                'integer',
+                'gte:minimum_passengers',
+                'gte:'.app(OperationsSettings::class)->groupDiscountPassengerThreshold,
+                'max:'.GroupBookingSetting::MAXIMUM_ALLOWED_PASSENGERS,
+            ],
         ];
     }
 

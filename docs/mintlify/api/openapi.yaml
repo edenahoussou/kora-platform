@@ -6887,8 +6887,12 @@ paths:
                       can_pay: false
                       can_receipt: true
                       line_name: null
-                      last_seen_city: null
-                      timeline: []
+                      last_seen_city: Parakou
+                      timeline:
+                        -
+                          kind: available
+                          observed_at: '2026-12-07T11:20:00+01:00'
+                          city: Parakou
                   links:
                     first: 'https://staging.koraexpress.app/api/v1/parcels?page=1'
                     last: null
@@ -6915,8 +6919,12 @@ paths:
                         can_pay: false
                         can_receipt: true
                         line_name: null
-                        last_seen_city: null
-                        timeline: []
+                        last_seen_city: Parakou
+                        timeline:
+                          -
+                            kind: available
+                            observed_at: '2026-12-07T11:20:00+01:00'
+                            city: Parakou
                     items:
                       type: object
                       properties:
@@ -6959,11 +6967,26 @@ paths:
                           nullable: true
                         last_seen_city:
                           type: string
-                          example: null
-                          nullable: true
+                          example: Parakou
                         timeline:
                           type: array
-                          example: []
+                          example:
+                            -
+                              kind: available
+                              observed_at: '2026-12-07T11:20:00+01:00'
+                              city: Parakou
+                          items:
+                            type: object
+                            properties:
+                              kind:
+                                type: string
+                                example: available
+                              observed_at:
+                                type: string
+                                example: '2026-01-01T00:00:00+00:00'
+                              city:
+                                type: string
+                                example: Parakou
                   links:
                     type: object
                     properties:
@@ -7012,8 +7035,12 @@ paths:
                     can_pay: false
                     can_receipt: true
                     line_name: null
-                    last_seen_city: null
-                    timeline: []
+                    last_seen_city: Parakou
+                    timeline:
+                      -
+                        kind: available
+                        observed_at: '2026-12-07T11:20:00+01:00'
+                        city: Parakou
                 links:
                   first: 'https://staging.koraexpress.app/api/v1/parcels?page=1'
                   last: null

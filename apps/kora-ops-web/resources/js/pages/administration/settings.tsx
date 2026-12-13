@@ -32,6 +32,7 @@ import {
     Repeat2,
     ScrollText,
     Smartphone,
+    Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
@@ -1594,9 +1595,9 @@ export default function SettingsPage({
             <div className="cash-reveal cash-reveal-delay-2 grid gap-4">
                 <SettingsSection
                     title="Remise groupe automatique"
-                    description="Une remise d’exploitation s’applique aux groupes individuels au seuil configuré."
+                    description="À partir du seuil configuré, la remise s’applique à tous les voyageurs de la même réservation, y compris ceux ajoutés au-delà du seuil."
                 >
-                    <div className="grid gap-5 md:grid-cols-3">
+                    <div className="grid gap-5 md:grid-cols-4">
                         <SettingsToggle
                             label="Remise groupe active"
                             hint="Les comptes entreprise utilisent leur remise négociée à la place."
@@ -1609,7 +1610,7 @@ export default function SettingsPage({
                         />
                         <SettingsField
                             label="Seuil de voyageurs"
-                            hint="Doit rester dans les bornes groupe configurées."
+                            hint="Exemple : avec un seuil de 10, les 15 voyageurs d’une même réservation bénéficient tous de la remise."
                             value={
                                 value(
                                     'groupDiscountPassengerThreshold',
@@ -1621,6 +1622,24 @@ export default function SettingsPage({
                             onChange={(nextValue) =>
                                 setNumber(
                                     'groupDiscountPassengerThreshold',
+                                    nextValue,
+                                )
+                            }
+                        />
+                        <SettingsField
+                            label="Maximum de voyageurs"
+                            hint="Nombre maximal de voyageurs autorisés dans une même réservation groupée."
+                            value={
+                                value('groupBookingMaximumPassengers') as number
+                            }
+                            type="number"
+                            suffix="places"
+                            icon={Users}
+                            disabled={!permissions.canManage}
+                            error={error('groupBookingMaximumPassengers')}
+                            onChange={(nextValue) =>
+                                setNumber(
+                                    'groupBookingMaximumPassengers',
                                     nextValue,
                                 )
                             }

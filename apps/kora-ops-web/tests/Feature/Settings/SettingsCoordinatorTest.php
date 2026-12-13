@@ -280,7 +280,7 @@ it('persists group discount settings within the configured passenger bounds', fu
     $this->actingAs($admin);
     GroupBookingSetting::query()->create([
         'minimum_passengers' => 5,
-        'maximum_passengers' => 12,
+        'maximum_passengers' => 53,
     ]);
     $coordinator = app(SettingsCoordinator::class);
     $defaults = $coordinator->snapshot(SettingsGroup::Operations)->values;
@@ -310,15 +310,59 @@ it('persists group discount settings within the configured passenger bounds', fu
         $admin,
     ))->toThrow(ValidationException::class);
 
+    $thresholdTwenty = $coordinator->update(
+        SettingsGroup::Operations,
+        new OperationsSettingsUpdate(['groupDiscountPassengerThreshold' => 20]),
+        $admin,
+    );
+
+    expect($thresholdTwenty->values['groupDiscountPassengerThreshold'])->toBe(20);
+
+    $maximumFiftyThree = $coordinator->update(
+        SettingsGroup::Operations,
+        new OperationsSettingsUpdate(['groupDiscountPassengerThreshold' => 53]),
+        $admin,
+    );
+
+    expect($maximumFiftyThree->values['groupDiscountPassengerThreshold'])->toBe(53);
+
     expect(fn () => $coordinator->update(
         SettingsGroup::Operations,
-        new OperationsSettingsUpdate(['groupDiscountPassengerThreshold' => 13]),
+        new OperationsSettingsUpdate(['groupDiscountPassengerThreshold' => 54]),
         $admin,
     ))->toThrow(ValidationException::class);
 
     expect(fn () => $coordinator->update(
         SettingsGroup::Operations,
         new OperationsSettingsUpdate(['groupDiscountPercentage' => 100.01]),
+        $admin,
+    ))->toThrow(ValidationException::class);
+});
+
+it('exposes and persists the maximum group booking capacity from operations settings', function (): void {
+    $admin = settingsAdmin();
+    $this->actingAs($admin);
+    GroupBookingSetting::query()->create([
+        'minimum_passengers' => 5,
+        'maximum_passengers' => 53,
+    ]);
+    $coordinator = app(SettingsCoordinator::class);
+
+    expect($coordinator->snapshot(SettingsGroup::Operations)->values['groupBookingMaximumPassengers'])
+        ->toBe(53);
+
+    $snapshot = $coordinator->update(
+        SettingsGroup::Operations,
+        new OperationsSettingsUpdate(['groupBookingMaximumPassengers' => 20]),
+        $admin,
+    );
+
+    expect($snapshot->values['groupBookingMaximumPassengers'])->toBe(20)
+        ->and(GroupBookingSetting::current()->maximum_passengers)->toBe(20);
+
+    expect(fn () => $coordinator->update(
+        SettingsGroup::Operations,
+        new OperationsSettingsUpdate(['groupBookingMaximumPassengers' => 54]),
         $admin,
     ))->toThrow(ValidationException::class);
 });

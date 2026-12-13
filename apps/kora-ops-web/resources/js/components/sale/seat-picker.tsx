@@ -24,7 +24,7 @@ type Props = {
     legs: SaleItineraryLeg[];
     legSeats: SaleItineraryLegSeat[];
     passengerCount: number;
-    maxPassengers?: number;
+    maxPassengers: number;
     minPassengers?: number;
     processing: boolean;
     onPassengerCountChange: (count: number) => void;
@@ -78,7 +78,7 @@ export function SeatPicker({
     legs,
     legSeats,
     passengerCount,
-    maxPassengers = 10,
+    maxPassengers,
     minPassengers = 1,
     processing,
     onPassengerCountChange,

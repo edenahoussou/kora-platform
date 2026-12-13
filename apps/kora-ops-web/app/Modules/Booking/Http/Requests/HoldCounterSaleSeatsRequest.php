@@ -3,6 +3,7 @@
 namespace App\Modules\Booking\Http\Requests;
 
 use App\Http\Requests\JsonValidationRequest;
+use App\Modules\Booking\Models\GroupBookingSetting;
 use App\Modules\Booking\Models\Reservation;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -19,11 +20,13 @@ class HoldCounterSaleSeatsRequest extends JsonValidationRequest
      */
     public function rules(): array
     {
+        $maximumPassengers = GroupBookingSetting::current()->maximum_passengers;
+
         return [
             'itinerary_quote_uuid' => ['required', 'uuid', 'exists:itinerary_quotes,uuid'],
             'idempotency_key' => ['nullable', 'string', 'max:100'],
-            'passengers' => ['required', 'array', 'min:1', 'max:10'],
-            'passengers.*.passenger_index' => ['required', 'integer', 'min:0', 'max:9', 'distinct'],
+            'passengers' => ['required', 'array', 'min:1', 'max:'.$maximumPassengers],
+            'passengers.*.passenger_index' => ['required', 'integer', 'min:0', 'max:'.($maximumPassengers - 1), 'distinct'],
             'passengers.*.seat_assignments' => ['required', 'array', 'min:1', 'max:6'],
             'passengers.*.seat_assignments.*.leg_order' => ['required', 'integer', 'min:1', 'max:6'],
             'passengers.*.seat_assignments.*.direction' => ['nullable', 'in:outbound,inbound'],

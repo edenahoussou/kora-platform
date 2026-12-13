@@ -56,6 +56,8 @@ Route::get('/', HomeController::class)->name('home');
 
 Route::get('privacy-policy', [PublicLegalController::class, 'privacyPolicy'])
     ->name('privacy-policy');
+Route::get('ops/privacy-policy', [PublicLegalController::class, 'opsPrivacyPolicy'])
+    ->name('ops.privacy-policy');
 Route::get('account-deletion', [PublicLegalController::class, 'accountDeletion'])
     ->name('account-deletion');
 Route::post('account-deletion', [PublicLegalController::class, 'storeDeletionRequest'])

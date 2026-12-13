@@ -286,19 +286,25 @@ class ParcelResource extends JsonResource
     }
 
     /**
-     * Relations du détail : la timeline est chargée uniquement là où elle est
-     * attendue. La liste reste légère, sans eager-load des jalons.
+     * Relations du détail : ajoute les paiements de charge au socle commun,
+     * qui porte déjà les jalons publics et la dernière ville observée.
      *
      * @return list<string>
      */
     public static function detailRelations(): array
     {
-        return [...self::relations(), 'events.hub.stop', 'events.physicalStop', 'charges.payments', 'itineraries.legs.departure.line', 'itineraries.legs.originStop', 'itineraries.legs.destinationStop'];
+        return [...self::relations(), 'charges.payments', 'itineraries.legs.departure.line', 'itineraries.legs.originStop', 'itineraries.legs.destinationStop'];
     }
 
-    /** @return list<string> */
+    /**
+     * Relations communes à la liste et au détail. Les jalons publics sont
+     * chargés dans les deux cas : la liste sert timeline et last_seen_city,
+     * et le tableau de bord client n'a plus à relire chaque colis.
+     *
+     * @return list<string>
+     */
     public static function relations(): array
     {
-        return ['depositHub.stop', 'destinationHub.stop', 'custodyHub.stop', 'custodyPhysicalStop', 'depositHub.stop', 'depositHub.koraPoint', 'destinationHub.koraPoint', 'inspectionHub.stop', 'sellingAgency', 'charges.tariffVersion', 'assignments.departure.line', 'assignments.departure.latestTrackingSession', 'assignments.originStop', 'assignments.destinationStop', 'assignments.itineraryLeg', 'incidents', 'latestCustodyEvent.actor', 'latestCustodyEvent.hub.stop'];
+        return ['depositHub.stop', 'destinationHub.stop', 'custodyHub.stop', 'custodyPhysicalStop', 'depositHub.stop', 'depositHub.koraPoint', 'destinationHub.koraPoint', 'inspectionHub.stop', 'sellingAgency', 'charges.tariffVersion', 'assignments.departure.line', 'assignments.departure.latestTrackingSession', 'assignments.originStop', 'assignments.destinationStop', 'assignments.itineraryLeg', 'incidents', 'latestCustodyEvent.actor', 'latestCustodyEvent.hub.stop', 'events.hub.stop', 'events.physicalStop'];
     }
 }

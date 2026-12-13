@@ -102,6 +102,43 @@ it('serializes the group pricing breakdown in the itinerary quote Inertia props'
         );
 });
 
+it('quotes and holds more than ten passengers with the group discount on every passenger', function (): void {
+    $scenario = groupSaleScenario();
+    GroupBookingSetting::current()->update(['maximum_passengers' => 53]);
+    $context = groupSaleContext($scenario);
+
+    $this->actingAs($scenario['agent'])
+        ->post(route('sale.quote'), $context + ['passenger_count' => 11])
+        ->assertRedirect();
+
+    $quote = ItineraryQuote::query()->latest('id')->firstOrFail();
+
+    expect($quote->passenger_count)->toBe(11)
+        ->and((int) $quote->total_amount)->toBe(108900)
+        ->and($quote->snapshot['group_discount']['applied'])->toBeTrue()
+        ->and($quote->snapshot['passenger_allocations'])->toBe(array_fill(0, 11, 9900));
+
+    $passengers = collect($scenario['seats'])->take(11)->values()->map(fn (Seat $seat, int $i): array => [
+        'passenger_index' => $i,
+        'seat_assignments' => [
+            ['leg_order' => 1, 'direction' => 'outbound', 'seat_uuid' => $seat->uuid],
+        ],
+    ])->all();
+
+    $this->actingAs($scenario['agent'])
+        ->post(route('sale.hold'), $context + [
+            'itinerary_quote_uuid' => $quote->uuid,
+            'idempotency_key' => (string) Str::uuid(),
+            'passengers' => $passengers,
+        ])
+        ->assertRedirect();
+
+    $reservation = Reservation::query()->latest('id')->firstOrFail();
+
+    expect((int) $reservation->total_amount)->toBe(108900)
+        ->and($reservation->total_snapshot['passenger_allocations'])->toBe(array_fill(0, 11, 9900));
+});
+
 it('marks a 5-passenger quote as group without applying the discount', function (): void {
     $scenario = groupSaleScenario();
     $context = groupSaleContext($scenario);
@@ -115,6 +152,37 @@ it('marks a 5-passenger quote as group without applying the discount', function 
         ->assertInertia(fn (Assert $page): Assert => $page
             ->where('itineraryQuote.passengerCount', 5)
         );
+});
+
+it('uses the configured minimum passenger count when creating a hold', function (): void {
+    $scenario = groupSaleScenario();
+    GroupBookingSetting::current()->update([
+        'minimum_passengers' => 8,
+        'maximum_passengers' => 53,
+    ]);
+    $context = groupSaleContext($scenario);
+
+    $this->actingAs($scenario['agent'])
+        ->post(route('sale.quote'), $context + ['passenger_count' => 6])
+        ->assertRedirect();
+
+    $quote = ItineraryQuote::query()->latest('id')->firstOrFail();
+    $passengers = collect($scenario['seats'])->take(6)->values()->map(fn (Seat $seat, int $i): array => [
+        'passenger_index' => $i,
+        'seat_assignments' => [
+            ['leg_order' => 1, 'direction' => 'outbound', 'seat_uuid' => $seat->uuid],
+        ],
+    ])->all();
+
+    $this->actingAs($scenario['agent'])
+        ->post(route('sale.hold'), $context + [
+            'itinerary_quote_uuid' => $quote->uuid,
+            'idempotency_key' => (string) Str::uuid(),
+            'passengers' => $passengers,
+        ])
+        ->assertRedirect();
+
+    expect(Reservation::query()->latest('id')->firstOrFail()->purchase_type->value)->toBe('individual');
 });
 
 it('creates a group hold with a company payer and reserves company credit', function (): void {
@@ -469,12 +537,12 @@ function groupSaleScenario(): array
         'registration_number' => 'GRP-BUS',
         'brand' => 'KORA',
         'model' => 'Coach Groupe',
-        'seat_count' => 12,
+        'seat_count' => 15,
         'status' => 'active',
     ]);
 
     $seats = [];
-    $seatCodes = ['1A', '1B', '2A', '2B', '3A', '3B', '4A', '4B', '5A', '5B', '6A', '6B'];
+    $seatCodes = ['1A', '1B', '2A', '2B', '3A', '3B', '4A', '4B', '5A', '5B', '6A', '6B', '7A', '7B', '8A'];
     foreach ($seatCodes as $code) {
         $seats[$code] = Seat::query()->create([
             'bus_id' => $bus->id,

@@ -565,6 +565,9 @@ export default function AgentSalePage(props: KoraPointSaleProps) {
                                     className="sale-summary-enter"
                                     departure={null}
                                     passengerCount={passengerCount}
+                                    minimumPassengers={
+                                        groupBookingSettings.minimumPassengers
+                                    }
                                     selectedSeatCodes={[]}
                                     quote={null}
                                     itineraryQuote={itineraryQuote ?? null}

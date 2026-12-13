@@ -7,6 +7,7 @@ use App\Modules\Booking\Data\PayerContext;
 use App\Modules\Booking\Data\ReservationChannel;
 use App\Modules\Booking\Data\ReservationStatus;
 use App\Modules\Booking\Exceptions\SeatUnavailableException;
+use App\Modules\Booking\Models\GroupBookingSetting;
 use App\Modules\Booking\Models\ItineraryQuote;
 use App\Modules\Booking\Models\ItineraryQuoteLeg;
 use App\Modules\Booking\Models\Reservation;
@@ -82,7 +83,7 @@ class CreateItineraryHoldAction
                 'payer_type' => $payer->type,
                 'payer_user_id' => $payer->payerUserId,
                 'company_account_id' => $payer->companyAccount?->getKey(),
-                'purchase_type' => $quote->passenger_count >= 5 ? 'group' : 'individual',
+                'purchase_type' => $quote->passenger_count >= GroupBookingSetting::current()->minimum_passengers ? 'group' : 'individual',
                 'group_size' => $quote->passenger_count,
                 'payer_snapshot' => $payer->snapshot,
                 'itinerary_quote_id' => $quote->id,

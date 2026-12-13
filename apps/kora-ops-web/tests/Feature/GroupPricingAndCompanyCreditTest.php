@@ -31,6 +31,18 @@ it('classifies groups and applies the discount only at the configured threshold'
         ->and(array_sum($pricing->calculate([5000], 10, 'XOF')['passenger_allocations']))->toBe(45000);
 });
 
+it('applies the group discount to every passenger beyond the threshold', function (): void {
+    GroupBookingSetting::current()->update(['maximum_passengers' => 53]);
+
+    $pricing = app(GroupPricingService::class)->calculate([5000], 15, 'XOF');
+
+    expect($pricing['group_discount']['applied'])->toBeTrue()
+        ->and($pricing['group_discount']['amount'])->toBe(7500)
+        ->and($pricing['total_amount'])->toBe(67500)
+        ->and($pricing['passenger_allocations'])->toHaveCount(15)
+        ->and(array_unique($pricing['passenger_allocations']))->toBe([4500]);
+});
+
 it('rejects a transaction above the configured maximum atomically', function (): void {
     expect(fn (): array => app(GroupPricingService::class)->calculate([5000], 11, 'XOF'))
         ->toThrow(ValidationException::class);

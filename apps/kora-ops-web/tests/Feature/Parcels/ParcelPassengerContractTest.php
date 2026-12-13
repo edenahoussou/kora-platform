@@ -72,20 +72,51 @@ it('orders the timeline and keeps internal events out of it', function (): void 
         ->and($observedAt)->toBe(collect($observedAt)->sort()->values()->all());
 });
 
-it('keeps the parcel list free of eager-loaded timeline', function (): void {
+it('serves the parcel timeline and last seen city from the list', function (): void {
     $route = apiParcelScenario();
     extract($route);
     $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
 
+    ParcelEvent::query()->create([
+        'parcel_id' => $parcel->id,
+        'hub_id' => $route['destination']->id,
+        'kind' => 'arrived',
+        'channel' => 'ops',
+        'observed_at' => now()->addMinute(),
+    ]);
+    ParcelEvent::query()->create([
+        'parcel_id' => $parcel->id,
+        'kind' => 'print_requested',
+        'channel' => 'ops',
+        'observed_at' => now(),
+    ]);
+
     Sanctum::actingAs($sender);
     $data = $this->getJson('/api/v1/parcels')->assertOk()->json('data');
 
+    $kinds = array_column($data[0]['timeline'], 'kind');
+
     expect($data)->toHaveCount(1)
         ->and($data[0]['uuid'])->toBe($parcel->uuid)
-        ->and($data[0])->toHaveKey('timeline')
-        ->and($data[0]['timeline'])->toBe([])
-        ->and($data[0]['last_seen_city'])->toBeNull()
+        ->and($kinds)->not->toBeEmpty()
+        ->and($kinds)->not->toContain('print_requested')
+        ->and(end($kinds))->toBe('arrived')
+        ->and($data[0]['last_seen_city'])->toBe('Parakou')
         ->and($data[0]['direction'])->toBe('outgoing');
+});
+
+it('returns the same public timeline on the list and on the detail', function (): void {
+    $route = apiParcelScenario();
+    extract($route);
+    $parcel = apiCreatePaidParcel($this, $route, $agent, $sender);
+    Sanctum::actingAs($sender);
+
+    $listStep = $this->getJson('/api/v1/parcels')->assertOk()->json('data.0.timeline');
+    $detailStep = $this->getJson('/api/v1/parcels/'.$parcel->uuid)->assertOk()->json('data.timeline');
+
+    expect(array_column($listStep, 'kind'))->toBe(array_column($detailStep, 'kind'))
+        ->and(array_column($listStep, 'observed_at'))->toBe(array_column($detailStep, 'observed_at'))
+        ->and(array_column($listStep, 'city'))->toBe(array_column($detailStep, 'city'));
 });
 
 it('derives the direction from server-side access rules', function (): void {

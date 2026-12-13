@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Booking\Models\GroupBookingSetting;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Booking\Models\ReservationSegment;
 use App\Modules\BusNetwork\Models\Bus;
@@ -76,6 +77,33 @@ it('returns rich itinerary legs with line, bus, amenities, stops and service cla
         ->assertJsonMissingPath('data.0.legs.0.origin_stop.id')
         ->assertJsonMissingPath('data.0.legs.0.destination_stop.id')
         ->assertJsonMissingPath('data.0.legs.0.line.id');
+});
+
+it('searches itineraries for groups above ten passengers up to the configured maximum', function (): void {
+    $scenario = koraBusApiScenario();
+    GroupBookingSetting::query()->create([
+        'minimum_passengers' => 5,
+        'maximum_passengers' => 53,
+    ]);
+
+    foreach (range(4, 13) as $seatNumber) {
+        Seat::query()->create([
+            'bus_id' => $scenario['bus']->id,
+            'code' => $seatNumber.'A',
+            'type' => 'standard',
+            'sellable' => true,
+            'status' => 'active',
+        ]);
+    }
+
+    $this->getJson('/api/v1/bus/itineraries?from_physical_stop_uuid='.$scenario['origin']->physicalStop->uuid.'&to_physical_stop_uuid='.$scenario['destination']->physicalStop->uuid.'&date=2026-08-15&passenger_count=11')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.legs.0.available_seats_count', 11);
+
+    $this->getJson('/api/v1/bus/itineraries?from_physical_stop_uuid='.$scenario['origin']->physicalStop->uuid.'&to_physical_stop_uuid='.$scenario['destination']->physicalStop->uuid.'&date=2026-08-15&passenger_count=54')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['passenger_count']);
 });
 
 it('supports sorting by departure time and filtering by service class code', function (): void {
