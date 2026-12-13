@@ -14,6 +14,7 @@ use Codianselme\LaraSygmef\Services\EmecfService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Jobs\SyncJob;
 use RuntimeException;
 use Throwable;
 
@@ -125,7 +126,10 @@ class FiscalizeParcelInvoiceJob implements ShouldBeUnique, ShouldQueue
                 $attempts->fail($attempt, $exception);
             }
             $invoice->update(['status' => FiscalInvoiceStatus::Failed, 'last_error' => $exception->getMessage()]);
-            throw $exception;
+            // Sur le driver sync, l'échec s'exécute inline dans la requête : il ne doit pas la faire échouer.
+            if (! $this->job instanceof SyncJob) {
+                throw $exception;
+            }
         }
     }
 

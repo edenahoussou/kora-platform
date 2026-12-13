@@ -15,6 +15,7 @@ use Codianselme\LaraSygmef\Services\EmecfService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
@@ -95,7 +96,10 @@ class IssueFiscalCreditNoteJob implements ShouldBeUnique, ShouldQueue
             }
             $invoice->update(['status' => FiscalInvoiceStatus::Failed, 'last_error' => $exception->getMessage()]);
             Log::warning('Fiscal credit note failed.', ['fiscal_invoice_id' => $invoice->getKey(), 'exception' => $exception]);
-            throw $exception;
+            // Sur le driver sync, l'échec s'exécute inline dans la requête : il ne doit pas la faire échouer.
+            if (! $this->job instanceof SyncJob) {
+                throw $exception;
+            }
         }
     }
 
