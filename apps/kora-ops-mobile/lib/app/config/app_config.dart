@@ -19,29 +19,16 @@ class AppConfig {
     required this.useMockHardware,
     required this.terminalMode,
     required this.ticketSigningPublicKeyBase64,
-    required this.venteBordDemo,
     required this.venteGuichetDemo,
   });
 
   final Environment environment;
 
-  /// Branche le serveur de vente à bord **de démonstration** à la place
-  /// du vrai (`OnboardSaleDemoRepository`).
-  ///
-  /// Échafaudage de recette : les routes `onboard-sale/*` ne sont pas
-  /// encore publiées par le backend (voir
-  /// `docs/api/plan-api-vente-a-bord-convoyeur.md`), et sans ce drapeau
-  /// l'écran de vente n'afficherait que le refus du serveur. Il ne
-  /// s'active que par `--dart-define=VENTE_BORD_DEMO=true`, et **jamais
-  /// en production** : une vente simulée qui passerait pour vraie
-  /// fausserait une recette.
-  final bool venteBordDemo;
-
   /// Branche le dépôt de vente **guichet** de démonstration
   /// (`GuichetSaleDemoRepository`) et fait apparaître l'entrée « vendre
   /// comme au guichet » sur l'accueil.
   ///
-  /// Même raison d'être et mêmes gardes que [venteBordDemo] : tant que le
+  /// Échafaudage de recette : tant que le
   /// backend ne publie pas de routes guichet avec l'auth ops, cet
   /// échafaudage permet de dérouler le parcours sans parler à un mur. Il
   /// ne s'active que par `--dart-define=VENTE_GUICHET_DEMO=true`, et
@@ -156,12 +143,6 @@ class AppConfig {
       defaultValue: _ticketSigningPublicKeyBase64,
     );
 
-    // `--dart-define=VENTE_BORD_DEMO=true` — voir docstring
-    // [venteBordDemo]. Refusé en production, quoi qu'on passe.
-    final bool venteBordDemo =
-        const String.fromEnvironment('VENTE_BORD_DEMO') == 'true' &&
-        env != Environment.prod;
-
     // `--dart-define=VENTE_GUICHET_DEMO=true` — voir docstring
     // [venteGuichetDemo]. Refusé en production, quoi qu'on passe.
     final bool venteGuichetDemo =
@@ -179,7 +160,6 @@ class AppConfig {
           useMockHardware: resolveUseMockHardware(true),
           terminalMode: terminalMode,
           ticketSigningPublicKeyBase64: ticketSigningPublicKeyBase64,
-          venteBordDemo: venteBordDemo,
           venteGuichetDemo: venteGuichetDemo,
         );
       case Environment.staging:
@@ -192,7 +172,6 @@ class AppConfig {
           useMockHardware: resolveUseMockHardware(true),
           terminalMode: terminalMode,
           ticketSigningPublicKeyBase64: ticketSigningPublicKeyBase64,
-          venteBordDemo: venteBordDemo,
           venteGuichetDemo: venteGuichetDemo,
         );
       case Environment.prod:
@@ -205,7 +184,6 @@ class AppConfig {
           useMockHardware: resolveUseMockHardware(false),
           terminalMode: terminalMode,
           ticketSigningPublicKeyBase64: ticketSigningPublicKeyBase64,
-          venteBordDemo: venteBordDemo,
           venteGuichetDemo: venteGuichetDemo,
         );
     }

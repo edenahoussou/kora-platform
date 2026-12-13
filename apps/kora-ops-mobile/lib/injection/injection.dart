@@ -112,10 +112,6 @@ import '../features/trip_log/data/datasources/trip_log_remote_datasource.dart';
 import '../features/trip_log/data/repositories/trip_log_repository_impl.dart';
 import '../features/trip_log/domain/repositories/trip_log_repository.dart';
 import '../features/trip_log/presentation/cubit/trip_log_cubit.dart';
-import '../features/vente_bord/data/datasources/onboard_sale_remote_datasource.dart';
-import '../features/vente_bord/data/repositories/onboard_sale_demo_repository.dart';
-import '../features/vente_bord/data/repositories/onboard_sale_repository_impl.dart';
-import '../features/vente_bord/domain/repositories/onboard_sale_repository.dart';
 import '../features/vente_guichet/data/datasources/guichet_sale_remote_datasource.dart';
 import '../features/vente_guichet/data/repositories/guichet_sale_demo_repository.dart';
 import '../features/vente_guichet/data/repositories/guichet_sale_repository_impl.dart';
@@ -495,29 +491,6 @@ Future<void> configureDependencies() async {
       getIt<IncidentRemoteDataSource>(),
       getIt<IncidentLocalDataSource>(),
     ),
-  );
-
-  // --- Feature: vente à bord (app Convoyeur) — namespace
-  // `ops/departures/{uuid}/onboard-sale`, voir
-  // docs/api/plan-api-vente-a-bord-convoyeur.md.
-  //
-  // Pas de datasource locale, à dessein : une vente exige un prix figé,
-  // un siège retenu et un encaissement confirmé par le serveur. La
-  // mettre en file hors ligne reviendrait à risquer un siège vendu deux
-  // fois, ou une recette comptée sans argent reçu. Le Cubit, lui, n'est
-  // pas enregistré ici : il porte l'UUID du départ, et naît donc avec sa
-  // route (voir app_router.dart).
-  getIt.registerLazySingleton<OnboardSaleRemoteDataSource>(
-    () => OnboardSaleRemoteDataSourceImpl(opsDioClient.dio),
-  );
-  getIt.registerLazySingleton<OnboardSaleRepository>(
-    // Recette : tant que le backend ne publie pas `onboard-sale/*`, un
-    // build lancé avec `--dart-define=VENTE_BORD_DEMO=true` parle à un
-    // serveur simulé plutôt qu'à un mur. Hors de ce drapeau — et donc
-    // dans tout build normal — c'est le vrai dépôt qui répond.
-    () => AppConfig.instance.venteBordDemo
-        ? OnboardSaleDemoRepository()
-        : OnboardSaleRepositoryImpl(getIt<OnboardSaleRemoteDataSource>()),
   );
 
   // --- Feature: vente guichet (convoyeur = agent au comptoir).

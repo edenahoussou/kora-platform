@@ -137,16 +137,31 @@ class _GuichetPaiementViewState extends State<GuichetPaiementView> {
               if (state.departure case final GuichetDeparture departure)
                 SaleTripCard(
                   tagLabel: departure.comfortLabel,
-                  seatCodes:
-                      booking?.seatCodes ??
-                      state.travellers
-                          .map((GuichetTraveller t) => t.seatCode)
-                          .toList(),
+                  // Sur un aller-retour, la réservation porte les sièges
+                  // des deux sens : chaque carte montre les siens.
+                  seatCodes: !state.isRoundTrip && booking != null
+                      ? booking.seatCodes
+                      : state.travellers
+                            .map((GuichetTraveller t) => t.seatCode)
+                            .toList(),
                   origin: departure.originName,
                   destination: departure.destinationName,
                   whenLabel: saleWhenLabel(departure.departsAt),
-                  boardingLabel: 'Vente guichet',
+                  boardingLabel: state.isRoundTrip ? 'Aller' : 'Vente guichet',
                 ),
+              if (state.isRoundTrip)
+                if (state.returnDeparture
+                    case final GuichetDeparture returnDeparture) ...<Widget>[
+                  const SizedBox(height: 11),
+                  SaleTripCard(
+                    tagLabel: returnDeparture.comfortLabel,
+                    seatCodes: state.returnSeatCodes,
+                    origin: returnDeparture.originName,
+                    destination: returnDeparture.destinationName,
+                    whenLabel: saleWhenLabel(returnDeparture.departsAt),
+                    boardingLabel: 'Retour',
+                  ),
+                ],
               SaleSectionTitle(
                 title: state.travellers.length > 1 ? 'Voyageurs' : 'Voyageur',
                 actionLabel: 'Modifier',
@@ -168,6 +183,7 @@ class _GuichetPaiementViewState extends State<GuichetPaiementView> {
                   ticketsLabel: _ticketsLabel(
                     state.travellers.length,
                     state.departure?.comfortLabel,
+                    roundTrip: state.isRoundTrip,
                   ),
                   subtotal: total,
                   unitPrice: state.travellers.length > 1
@@ -261,10 +277,11 @@ class _GuichetPaiementViewState extends State<GuichetPaiementView> {
 }
 
 /// « 2 billets Standard ».
-String _ticketsLabel(int count, String? comfort) {
+String _ticketsLabel(int count, String? comfort, {bool roundTrip = false}) {
   final String base = count > 1 ? '$count billets' : '1 billet';
+  final String trip = roundTrip ? '$base aller-retour' : base;
 
-  return comfort == null ? base : '$base $comfort';
+  return comfort == null || roundTrip ? trip : '$trip $comfort';
 }
 
 /// Montant avec séparateur de milliers : `8 000 XOF`.

@@ -1,14 +1,14 @@
 import '../../../../core/result/result.dart';
-import '../../../vente_bord/domain/entities/onboard_seat.dart';
 import '../entities/guichet_catalog.dart';
 import '../entities/guichet_payment.dart';
 import '../entities/guichet_sale_outcome.dart';
 import '../entities/guichet_traveller.dart';
+import '../entities/sale_seat.dart';
 
 /// Couche DOMAIN — vente guichet : composer et vendre n'importe quel
 /// trajet, comme un agent au comptoir KORA.
 ///
-/// Comme pour la vente à bord, **le serveur tranche tout** : les villes
+/// **Le serveur tranche tout** : les villes
 /// desservies, les départs d'un jour, les places encore libres, le prix,
 /// la réservation et l'encaissement. Le terminal compose la recherche,
 /// affiche ce qu'on lui répond, et n'invente jamais un départ ni un prix.
@@ -22,11 +22,11 @@ abstract class GuichetSaleRepository {
   Future<Result<List<GuichetCity>>> cities();
 
   /// Les départs directs qui desservent le trajet cherché, ce jour-là,
-  /// pour [passengers] voyageurs.
+  /// pour [passengers] voyageurs — et ceux du retour sur un aller-retour.
   ///
   /// Une liste vide est un résultat, pas une erreur : aucun départ ne
   /// relie ces deux villes à cette date.
-  Future<Result<List<GuichetDeparture>>> searchDepartures(
+  Future<Result<GuichetDepartureSearch>> searchDepartures(
     GuichetSearchCriteria criteria, {
     int passengers = 1,
   });
@@ -34,9 +34,13 @@ abstract class GuichetSaleRepository {
   /// Le plan de salle du départ choisi : les sièges encore vendables sur
   /// le tronçon [GuichetDeparture.originStopUuid] →
   /// [GuichetDeparture.destinationStopUuid].
-  Future<Result<List<OnboardSeat>>> seats(GuichetDeparture departure);
+  Future<Result<List<SaleSeat>>> seats(GuichetDeparture departure);
 
   /// Fige le prix, retient les places et enregistre les voyageurs.
+  ///
+  /// Sur un aller-retour, [returnDeparture] et [returnSeatCodes] (un siège
+  /// par voyageur, dans le même ordre que [travellers]) entrent dans la
+  /// **même** réservation : un seul devis, un seul paiement.
   ///
   /// [idempotencyKey] protège d'un doublon : la même clé rejouée (double
   /// appui, réseau coupé au mauvais moment) rend la même réservation.
@@ -44,6 +48,8 @@ abstract class GuichetSaleRepository {
     required GuichetDeparture departure,
     required List<GuichetTraveller> travellers,
     required String idempotencyKey,
+    GuichetDeparture? returnDeparture,
+    List<String> returnSeatCodes = const <String>[],
   });
 
   /// Les moyens d'encaissement que le serveur accepte pour le guichet.

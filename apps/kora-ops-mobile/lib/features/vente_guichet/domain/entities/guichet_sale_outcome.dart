@@ -49,6 +49,9 @@ class GuichetSaleOutcome extends Equatable {
     required this.departsAt,
     required this.issuedAt,
     this.tickets = const <GuichetTicket>[],
+    this.returnLineLabel,
+    this.returnDepartsAt,
+    this.returnSeatCodes = const <String>[],
   });
 
   final String reservationUuid;
@@ -70,6 +73,13 @@ class GuichetSaleOutcome extends Equatable {
   /// (l'émission suit le paiement de quelques secondes).
   final List<GuichetTicket> tickets;
 
+  /// Le retour d'un aller-retour ; `null` sur un aller simple.
+  final String? returnLineLabel;
+  final DateTime? returnDepartsAt;
+  final List<String> returnSeatCodes;
+
+  bool get isRoundTrip => returnDepartsAt != null;
+
   GuichetSaleOutcome withTickets(List<GuichetTicket> value) =>
       GuichetSaleOutcome(
         reservationUuid: reservationUuid,
@@ -81,6 +91,9 @@ class GuichetSaleOutcome extends Equatable {
         departsAt: departsAt,
         issuedAt: issuedAt,
         tickets: value,
+        returnLineLabel: returnLineLabel,
+        returnDepartsAt: returnDepartsAt,
+        returnSeatCodes: returnSeatCodes,
       );
 
   @override
@@ -94,5 +107,8 @@ class GuichetSaleOutcome extends Equatable {
     departsAt,
     issuedAt,
     tickets,
+    returnLineLabel,
+    returnDepartsAt,
+    returnSeatCodes,
   ];
 }

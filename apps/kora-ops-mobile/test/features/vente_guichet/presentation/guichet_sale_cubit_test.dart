@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kora_ops_mobile/core/errors/failures.dart';
 import 'package:kora_ops_mobile/core/result/result.dart';
-import 'package:kora_ops_mobile/features/vente_bord/domain/entities/onboard_seat.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/guichet_catalog.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/guichet_payment.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/guichet_sale_outcome.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/guichet_traveller.dart';
+import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/sale_seat.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/domain/repositories/guichet_sale_repository.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/presentation/cubit/guichet_sale_cubit.dart';
 import 'package:mocktail/mocktail.dart';
@@ -47,10 +47,10 @@ GuichetDeparture departure({int free = 10}) => GuichetDeparture(
   seatsAvailable: free,
 );
 
-List<OnboardSeat> fullBus() => <OnboardSeat>[
+List<SaleSeat> fullBus() => <SaleSeat>[
   for (int row = 1; row <= 3; row++)
     for (int col = 0; col < 4; col++)
-      OnboardSeat(
+      SaleSeat(
         code: '$row${<String>['A', 'B', 'C', 'D'][col]}',
         available: row == 1,
         row: row,
@@ -81,6 +81,7 @@ void main() {
     registerFallbackValue(_FakeCriteria());
     registerFallbackValue(_FakeDeparture());
     registerFallbackValue(<GuichetTraveller>[]);
+    registerFallbackValue(<String>[]);
     registerFallbackValue(momo);
   });
 
@@ -90,7 +91,7 @@ void main() {
     repository = _MockRepository();
     when(
       () => repository.seats(any()),
-    ).thenAnswer((_) async => Result<List<OnboardSeat>>.success(fullBus()));
+    ).thenAnswer((_) async => Result<List<SaleSeat>>.success(fullBus()));
     when(() => repository.tickets(any())).thenAnswer(
       (_) async => const Result<List<GuichetTicket>>.success(<GuichetTicket>[
         GuichetTicket(
@@ -175,9 +176,9 @@ void main() {
         passengers: any(named: 'passengers'),
       ),
     ).thenAnswer(
-      (_) async => Result<List<GuichetDeparture>>.success(<GuichetDeparture>[
-        departure(),
-      ]),
+      (_) async => Result<GuichetDepartureSearch>.success(
+        GuichetDepartureSearch(outbound: <GuichetDeparture>[departure()]),
+      ),
     );
 
     final GuichetSaleCubit cubit = build();
@@ -210,7 +211,7 @@ void main() {
   test('loadSeats charge le plan et passe à l\'étape place', () async {
     when(
       () => repository.seats(any()),
-    ).thenAnswer((_) async => Result<List<OnboardSeat>>.success(fullBus()));
+    ).thenAnswer((_) async => Result<List<SaleSeat>>.success(fullBus()));
 
     final GuichetSaleCubit cubit = build();
     await cubit.chooseDeparture(departure());
@@ -424,9 +425,9 @@ void main() {
         passengers: any(named: 'passengers'),
       ),
     ).thenAnswer(
-      (_) async => Result<List<GuichetDeparture>>.success(<GuichetDeparture>[
-        departure(),
-      ]),
+      (_) async => Result<GuichetDepartureSearch>.success(
+        GuichetDepartureSearch(outbound: <GuichetDeparture>[departure()]),
+      ),
     );
 
     final GuichetSaleCubit cubit = await atTraveller();
@@ -446,7 +447,7 @@ void main() {
         passengers: any(named: 'passengers'),
       ),
     ).thenAnswer(
-      (_) async => const Result<List<GuichetDeparture>>.failure(
+      (_) async => const Result<GuichetDepartureSearch>.failure(
         ServerFailure('Réseau indisponible'),
       ),
     );
@@ -456,5 +457,166 @@ void main() {
 
     expect(cubit.state.errorMessage, 'Réseau indisponible');
     await cubit.close();
+  });
+
+  group('aller-retour', () {
+    final GuichetSearchCriteria roundCriteria = GuichetSearchCriteria(
+      origin: cotonou,
+      destination: parakou,
+      date: DateTime(2026, 12, 10),
+      roundTrip: true,
+      returnDate: DateTime(2026, 12, 14),
+    );
+
+    GuichetDeparture back({int free = 10}) => GuichetDeparture(
+      uuid: 'dep-back',
+      lineLabel: 'Parakou → Cotonou',
+      comfortLabel: 'KORA Confort',
+      departsAt: DateTime(2026, 12, 14, 8),
+      originName: 'Parakou',
+      destinationName: 'Cotonou',
+      originStopUuid: 'stop-parakou',
+      destinationStopUuid: 'stop-cotonou',
+      priceAmount: 8500,
+      currency: 'XOF',
+      seatsTotal: 56,
+      seatsAvailable: free,
+    );
+
+    GuichetSaleCubit buildRound() => GuichetSaleCubit(
+      repository,
+      criteria: roundCriteria,
+      newUuid: () => 'key-${++keys}',
+      pollInterval: const Duration(milliseconds: 1),
+    );
+
+    setUp(() {
+      when(
+        () => repository.searchDepartures(
+          any(),
+          passengers: any(named: 'passengers'),
+        ),
+      ).thenAnswer(
+        (_) async => Result<GuichetDepartureSearch>.success(
+          GuichetDepartureSearch(
+            outbound: <GuichetDeparture>[departure()],
+            inbound: <GuichetDeparture>[back()],
+          ),
+        ),
+      );
+    });
+
+    test('le retour ne peut pas précéder l\'aller', () {
+      expect(roundCriteria.isComplete, isTrue);
+      expect(
+        roundCriteria.copyWith(returnDate: DateTime(2026, 12, 9)).isComplete,
+        isFalse,
+      );
+      expect(
+        GuichetSearchCriteria(
+          origin: cotonou,
+          destination: parakou,
+          date: DateTime(2026, 12, 10),
+          roundTrip: true,
+        ).isComplete,
+        isFalse,
+      );
+    });
+
+    test('l\'aller choisi, on passe au départ retour', () async {
+      final GuichetSaleCubit cubit = buildRound();
+      await cubit.searchDepartures();
+      expect(cubit.state.departures, <GuichetDeparture>[departure()]);
+      expect(cubit.state.returnDepartures, <GuichetDeparture>[back()]);
+
+      await cubit.chooseDeparture(departure());
+      cubit
+        ..toggleSeat('1A')
+        ..toTraveller();
+
+      expect(cubit.state.step, GuichetSaleStep.departures);
+      expect(cubit.state.leg, GuichetLeg.inbound);
+      expect(cubit.state.legDepartures, <GuichetDeparture>[back()]);
+
+      // Retour arrière : le plan de l'aller, avec la place déjà choisie.
+      cubit.back();
+      expect(cubit.state.step, GuichetSaleStep.seat);
+      expect(cubit.state.leg, GuichetLeg.outbound);
+      expect(cubit.state.selectedSeatCodes, <String>{'1A'});
+      await cubit.close();
+    });
+
+    test(
+      'une seule réservation porte l\'aller et le retour, siège par siège',
+      () async {
+        stubBook(Result<GuichetBooking>.success(booking));
+        stubPaymentOptions();
+        when(
+          () => repository.book(
+            departure: any(named: 'departure'),
+            travellers: any(named: 'travellers'),
+            idempotencyKey: any(named: 'idempotencyKey'),
+            returnDeparture: any(named: 'returnDeparture'),
+            returnSeatCodes: any(named: 'returnSeatCodes'),
+          ),
+        ).thenAnswer((_) async => Result<GuichetBooking>.success(booking));
+
+        final GuichetSaleCubit cubit = buildRound();
+        await cubit.searchDepartures();
+        await cubit.chooseDeparture(departure());
+        cubit
+          ..toggleSeat('1A')
+          ..toTraveller();
+        await cubit.chooseDeparture(back());
+        expect(cubit.state.returnDeparture, back());
+        expect(cubit.state.departure, departure());
+
+        cubit
+          ..toggleSeat('1B')
+          ..toTraveller();
+        expect(cubit.state.step, GuichetSaleStep.traveller);
+
+        // Depuis la saisie, on revient au plan du retour.
+        cubit.back();
+        expect(cubit.state.step, GuichetSaleStep.seat);
+        expect(cubit.state.leg, GuichetLeg.inbound);
+        cubit.toTraveller();
+
+        await cubit.submitTravellers(<GuichetTraveller>[traveller('1A')]);
+
+        verify(
+          () => repository.book(
+            departure: departure(),
+            travellers: <GuichetTraveller>[traveller('1A')],
+            idempotencyKey: any(named: 'idempotencyKey'),
+            returnDeparture: back(),
+            returnSeatCodes: <String>['1B'],
+          ),
+        ).called(1);
+        expect(cubit.state.step, GuichetSaleStep.settlement);
+        await cubit.close();
+      },
+    );
+
+    test('sans place au retour, aucune réservation ne part', () async {
+      stubBook(Result<GuichetBooking>.success(booking));
+      final GuichetSaleCubit cubit = buildRound();
+      await cubit.searchDepartures();
+      await cubit.chooseDeparture(departure());
+      cubit.toggleSeat('1A');
+
+      await cubit.submitTravellers(<GuichetTraveller>[traveller('1A')]);
+
+      verifyNever(
+        () => repository.book(
+          departure: any(named: 'departure'),
+          travellers: any(named: 'travellers'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+          returnDeparture: any(named: 'returnDeparture'),
+          returnSeatCodes: any(named: 'returnSeatCodes'),
+        ),
+      );
+      await cubit.close();
+    });
   });
 }

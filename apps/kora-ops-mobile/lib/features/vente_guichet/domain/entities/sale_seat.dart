@@ -8,8 +8,8 @@ import 'package:equatable/equatable.dart';
 /// siège est-il vendable entre ces deux arrêts ? Faire porter les deux
 /// sens au même type aurait donné une légende fausse d'un côté ou de
 /// l'autre.
-class OnboardSeat extends Equatable {
-  const OnboardSeat({
+class SaleSeat extends Equatable {
+  const SaleSeat({
     required this.code,
     required this.available,
     this.row,

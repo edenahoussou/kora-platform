@@ -49,9 +49,8 @@ class SupportChatOverlay extends StatelessWidget {
     AppRoutes.supportChat,
     // Parcours de vente : le bouton d'aide recouvrirait les boutons de bas
     // d'écran (et la case à cocher du formulaire voyageur). On le masque le
-    // temps de la vente guichet / à bord.
+    // temps de la vente guichet.
     AppRoutes.venteGuichet,
-    AppRoutes.venteBord,
   };
 
   /// Onglets de la barre de navigation flottante : le bouton se place
@@ -86,7 +85,7 @@ class SupportChatOverlay extends StatelessWidget {
               listenable: router.routerDelegate,
               builder: (BuildContext context, _) {
                 // L'écran **affiché**, pas l'URL de base : une page empilée
-                // par `push` (vente guichet, vente à bord…) ne change pas
+                // par `push` (vente guichet…) ne change pas
                 // `uri`, seulement la dernière correspondance.
                 final RouteMatchList config =
                     router.routerDelegate.currentConfiguration;

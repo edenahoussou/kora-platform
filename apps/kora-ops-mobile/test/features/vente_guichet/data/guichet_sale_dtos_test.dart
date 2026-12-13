@@ -90,6 +90,46 @@ void main() {
       expect(d.comfortLabel, 'Confort');
       expect(d.isInternational, isTrue);
     });
+
+    test('un aller-retour se lit sous `outbound` et `inbound`', () {
+      final GuichetDepartureSearch search = GuichetSaleDtos.departureSearch(
+        <String, dynamic>{
+          'outbound': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'currency': 'XOF',
+              'legs': <Object>[leg()],
+            },
+          ],
+          'inbound': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'currency': 'XOF',
+              'legs': <Object>[leg(uuid: 'dep-back')],
+            },
+          ],
+        },
+        roundTrip: true,
+      );
+
+      expect(search.outbound.single.uuid, 'dep-1');
+      expect(search.inbound.single.uuid, 'dep-back');
+    });
+
+    test('un aller simple ne lit que `data`, sans retour', () {
+      final GuichetDepartureSearch search = GuichetSaleDtos.departureSearch(
+        <String, dynamic>{
+          'data': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'currency': 'XOF',
+              'legs': <Object>[leg()],
+            },
+          ],
+        },
+        roundTrip: false,
+      );
+
+      expect(search.outbound, hasLength(1));
+      expect(search.inbound, isEmpty);
+    });
   });
 
   test(

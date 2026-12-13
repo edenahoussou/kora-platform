@@ -173,7 +173,11 @@ class _Summary extends StatelessWidget {
             strong: true,
           ),
           const Divider(height: AppSpacing.lg),
-          _Line(label: 'Trajet', value: outcome.lineLabel, colors: colors),
+          _Line(
+            label: outcome.isRoundTrip ? 'Aller' : 'Trajet',
+            value: outcome.lineLabel,
+            colors: colors,
+          ),
           const SizedBox(height: AppSpacing.sm),
           _Line(
             label: 'Départ',
@@ -186,6 +190,26 @@ class _Summary extends StatelessWidget {
             value: outcome.seatCodes.join(' · '),
             colors: colors,
           ),
+          if (outcome.returnDepartsAt case final DateTime returnAt) ...<Widget>[
+            const Divider(height: AppSpacing.lg),
+            _Line(
+              label: 'Retour',
+              value: outcome.returnLineLabel ?? '—',
+              colors: colors,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _Line(
+              label: 'Départ',
+              value: guichetDateTime(returnAt),
+              colors: colors,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _Line(
+              label: 'Sièges',
+              value: outcome.returnSeatCodes.join(' · '),
+              colors: colors,
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           _Line(
             label: 'Montant encaissé',

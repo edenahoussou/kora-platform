@@ -39,6 +39,8 @@ class _GuichetComposerCardState extends State<GuichetComposerCard> {
   GuichetCity? _destination;
   late DateTime _date = _today();
   int _persons = 1;
+  bool _roundTrip = false;
+  DateTime? _returnDate;
 
   static DateTime _today() {
     final DateTime n = DateTime.now();
@@ -146,7 +148,35 @@ class _GuichetComposerCardState extends State<GuichetComposerCard> {
         builder: (_) => GuichetDatePickerPage(selected: _date, today: _today()),
       ),
     );
-    if (chosen != null && mounted) setState(() => _date = chosen);
+    if (chosen == null || !mounted) return;
+    setState(() {
+      _date = chosen;
+      // Un retour qui précéderait l'aller n'a pas de sens : on le recale.
+      if (_returnDate != null && _returnDate!.isBefore(chosen)) {
+        _returnDate = chosen;
+      }
+    });
+  }
+
+  Future<void> _pickReturnDate() async {
+    final DateTime? chosen = await Navigator.of(context).push<DateTime>(
+      MaterialPageRoute<DateTime>(
+        builder: (_) => GuichetDatePickerPage(
+          selected: _returnDate ?? _date,
+          // Le retour se choisit à partir du jour de l'aller.
+          today: _date,
+          title: 'Quand rentre le voyageur ?',
+        ),
+      ),
+    );
+    if (chosen != null && mounted) setState(() => _returnDate = chosen);
+  }
+
+  void _setRoundTrip(bool value) {
+    setState(() {
+      _roundTrip = value;
+      if (value) _returnDate ??= _date;
+    });
   }
 
   Future<void> _pickPersons() async {
@@ -161,7 +191,8 @@ class _GuichetComposerCardState extends State<GuichetComposerCard> {
   bool get _ready =>
       _origin != null &&
       _destination != null &&
-      _origin!.uuid != _destination!.uuid;
+      _origin!.uuid != _destination!.uuid &&
+      (!_roundTrip || _returnDate != null);
 
   void _search() {
     if (!_ready) return;
@@ -172,6 +203,8 @@ class _GuichetComposerCardState extends State<GuichetComposerCard> {
           origin: _origin,
           destination: _destination,
           date: _date,
+          roundTrip: _roundTrip,
+          returnDate: _roundTrip ? _returnDate : null,
         ),
         seatCount: _persons,
       ),
@@ -191,6 +224,10 @@ class _GuichetComposerCardState extends State<GuichetComposerCard> {
       onDateTap: _pickDate,
       onPassengersTap: _pickPersons,
       onSearch: _ready ? _search : null,
+      roundTrip: _roundTrip,
+      returnDate: _returnDate,
+      onTripTypeChanged: _setRoundTrip,
+      onReturnDateTap: _pickReturnDate,
     );
   }
 }

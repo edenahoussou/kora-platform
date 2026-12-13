@@ -1,10 +1,10 @@
 import 'package:dio/dio.dart';
 
 import '../../../../core/constants/api_constants.dart';
-import '../../../vente_bord/domain/entities/onboard_seat.dart';
 import '../../domain/entities/guichet_catalog.dart';
 import '../../domain/entities/guichet_payment.dart';
 import '../../domain/entities/guichet_sale_outcome.dart';
+import '../../domain/entities/sale_seat.dart';
 import '../models/guichet_sale_dtos.dart';
 
 /// Vente guichet — appels à l'**API de l'app passager** (`bus/*`,
@@ -15,20 +15,29 @@ import '../models/guichet_sale_dtos.dart';
 abstract class GuichetSaleRemoteDataSource {
   Future<List<GuichetCity>> cities();
 
-  Future<List<GuichetDeparture>> searchDepartures(
+  /// Sur un aller-retour, le serveur rend les deux sens à la fois.
+  Future<GuichetDepartureSearch> searchDepartures(
     GuichetSearchCriteria criteria, {
     required int passengers,
   });
 
-  Future<({List<OnboardSeat> seats, Map<String, String> uuidByCode})> seats(
+  Future<({List<SaleSeat> seats, Map<String, String> uuidByCode})> seats(
     GuichetDeparture departure,
   );
 
-  Future<String?> quote(GuichetDeparture departure, {required int passengers});
+  /// Un seul devis pour tout le voyage : l'aller, puis le retour s'il y
+  /// en a un (convention de l'app passager et du guichet web).
+  Future<String?> quote(
+    GuichetDeparture departure, {
+    required int passengers,
+    GuichetDeparture? returnDeparture,
+  });
 
+  /// [seatUuidsByLeg] : les sièges de l'aller, puis ceux du retour ; le
+  /// voyageur d'indice `i` occupe le i-ième siège de chaque sens.
   Future<GuichetBooking?> hold({
     required String quoteUuid,
-    required List<String> seatUuids,
+    required List<List<String>> seatUuidsByLeg,
     required String idempotencyKey,
     required String payerPhone,
     String? payerName,
@@ -69,7 +78,7 @@ class GuichetSaleRemoteDataSourceImpl implements GuichetSaleRemoteDataSource {
   }
 
   @override
-  Future<List<GuichetDeparture>> searchDepartures(
+  Future<GuichetDepartureSearch> searchDepartures(
     GuichetSearchCriteria criteria, {
     required int passengers,
   }) async {
@@ -77,8 +86,9 @@ class GuichetSaleRemoteDataSourceImpl implements GuichetSaleRemoteDataSource {
     final GuichetCity? destination = criteria.destination;
     final DateTime? date = criteria.date;
     if (origin == null || destination == null || date == null) {
-      return const <GuichetDeparture>[];
+      return const GuichetDepartureSearch(outbound: <GuichetDeparture>[]);
     }
+    final DateTime? returnDate = criteria.returnDate;
 
     final Response<dynamic> response = await _dio.get<dynamic>(
       ApiConstants.busItineraries,
@@ -89,14 +99,23 @@ class GuichetSaleRemoteDataSourceImpl implements GuichetSaleRemoteDataSource {
         'to_city': destination.name,
         'date': _isoDay(date),
         'passenger_count': passengers,
+        // Même contrat que l'app passager : un aller-retour change la
+        // forme de la réponse en `{outbound, inbound}`.
+        if (criteria.roundTrip) ...<String, dynamic>{
+          'trip_type': 'round_trip',
+          if (returnDate != null) 'return_date': _isoDay(returnDate),
+        },
       },
     );
 
-    return GuichetSaleDtos.departures(response.data);
+    return GuichetSaleDtos.departureSearch(
+      response.data,
+      roundTrip: criteria.roundTrip,
+    );
   }
 
   @override
-  Future<({List<OnboardSeat> seats, Map<String, String> uuidByCode})> seats(
+  Future<({List<SaleSeat> seats, Map<String, String> uuidByCode})> seats(
     GuichetDeparture departure,
   ) async {
     final Response<dynamic> response = await _dio.get<dynamic>(
@@ -114,18 +133,22 @@ class GuichetSaleRemoteDataSourceImpl implements GuichetSaleRemoteDataSource {
   Future<String?> quote(
     GuichetDeparture departure, {
     required int passengers,
+    GuichetDeparture? returnDeparture,
   }) async {
     final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.busItineraryQuotes,
       data: <String, dynamic>{
         'passenger_count': passengers,
         'legs': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'leg_order': 1,
-            'departure_uuid': departure.uuid,
-            'origin_stop_uuid': departure.originStopUuid,
-            'destination_stop_uuid': departure.destinationStopUuid,
-          },
+          // `direction` n'est envoyé que sur un aller-retour : sur un aller
+          // simple, le serveur retombe de lui-même sur `outbound`.
+          _legJson(
+            departure,
+            order: 1,
+            direction: returnDeparture == null ? null : 'outbound',
+          ),
+          if (returnDeparture != null)
+            _legJson(returnDeparture, order: 2, direction: 'inbound'),
         ],
       },
     );
@@ -136,11 +159,13 @@ class GuichetSaleRemoteDataSourceImpl implements GuichetSaleRemoteDataSource {
   @override
   Future<GuichetBooking?> hold({
     required String quoteUuid,
-    required List<String> seatUuids,
+    required List<List<String>> seatUuidsByLeg,
     required String idempotencyKey,
     required String payerPhone,
     String? payerName,
   }) async {
+    final int passengers = seatUuidsByLeg.first.length;
+
     final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.busItineraryHolds,
       data: <String, dynamic>{
@@ -155,14 +180,16 @@ class GuichetSaleRemoteDataSourceImpl implements GuichetSaleRemoteDataSource {
           if (payerName != null) 'name': payerName,
         },
         'passengers': <Map<String, dynamic>>[
-          for (int index = 0; index < seatUuids.length; index++)
+          for (int index = 0; index < passengers; index++)
             <String, dynamic>{
               'passenger_index': index,
+              // `leg_order` suit l'ordre du devis : l'aller, puis le retour.
               'seat_assignments': <Map<String, dynamic>>[
-                <String, dynamic>{
-                  'leg_order': 1,
-                  'seat_uuid': seatUuids[index],
-                },
+                for (int leg = 0; leg < seatUuidsByLeg.length; leg++)
+                  <String, dynamic>{
+                    'leg_order': leg + 1,
+                    'seat_uuid': seatUuidsByLeg[leg][index],
+                  },
               ],
             },
         ],
@@ -233,6 +260,20 @@ class GuichetSaleRemoteDataSourceImpl implements GuichetSaleRemoteDataSource {
     );
 
     return GuichetSaleDtos.tickets(response.data);
+  }
+
+  static Map<String, dynamic> _legJson(
+    GuichetDeparture departure, {
+    required int order,
+    String? direction,
+  }) {
+    return <String, dynamic>{
+      'leg_order': order,
+      'departure_uuid': departure.uuid,
+      'origin_stop_uuid': departure.originStopUuid,
+      'destination_stop_uuid': departure.destinationStopUuid,
+      if (direction != null) 'direction': direction,
+    };
   }
 
   static String _isoDay(DateTime date) {

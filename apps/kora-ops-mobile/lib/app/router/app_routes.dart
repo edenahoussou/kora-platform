@@ -74,11 +74,6 @@ abstract final class AppRoutes {
   /// `TripExpenseFormArgs`).
   static const String tripExpenseForm = '/tournee/carnet-de-bord/depense';
 
-  /// Vente d'un billet à bord, pendant le trajet — ouverte depuis le
-  /// Manifeste du départ géré, avec ce départ en `extra` : le convoyeur
-  /// ne recherche jamais sa course une seconde fois.
-  static const String venteBord = '/tournee/manifeste/vente';
-
   /// Vente guichet (MEZ — convoyeur agissant comme un agent au comptoir) :
   /// composer n'importe quel trajet et vendre/réserver, parcours identique
   /// à l'achat passager. Ouverte depuis la card « Départ géré aujourd'hui »

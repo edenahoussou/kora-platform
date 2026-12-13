@@ -1,8 +1,8 @@
-import '../../../vente_bord/domain/entities/onboard_seat.dart';
 import '../../domain/entities/guichet_catalog.dart';
 import '../../domain/entities/guichet_payment.dart';
 import '../../domain/entities/guichet_sale_outcome.dart';
 import '../../domain/entities/guichet_traveller.dart';
+import '../../domain/entities/sale_seat.dart';
 
 /// Lecture des réponses de l'API passager pour la vente guichet.
 ///
@@ -39,6 +39,24 @@ abstract final class GuichetSaleDtos {
   ///
   /// Les correspondances sont écartées : le parcours guichet vend un
   /// départ, un plan de salle, et ne sait pas encore enchaîner deux bus.
+  /// `GET bus/itineraries` : un aller simple rend `{data: [...]}`, un
+  /// aller-retour `{outbound: [...], inbound: [...]}`. La forme suit
+  /// l'intention envoyée (`trip_type`), pas la présence d'une date.
+  static GuichetDepartureSearch departureSearch(
+    Object? body, {
+    required bool roundTrip,
+  }) {
+    if (!roundTrip) {
+      return GuichetDepartureSearch(outbound: departures(body));
+    }
+    final Map<dynamic, dynamic> map = _map(_data(body));
+
+    return GuichetDepartureSearch(
+      outbound: departures(map['outbound']),
+      inbound: departures(map['inbound']),
+    );
+  }
+
   static List<GuichetDeparture> departures(Object? body) {
     return <GuichetDeparture>[
       for (final Object? raw in _list(_data(body)))
@@ -105,10 +123,10 @@ abstract final class GuichetSaleDtos {
 
   /// `GET bus/departures/{uuid}/seats` : le plan, et pour chaque code son
   /// UUID (la réservation désigne les sièges par UUID).
-  static ({List<OnboardSeat> seats, Map<String, String> uuidByCode}) seats(
+  static ({List<SaleSeat> seats, Map<String, String> uuidByCode}) seats(
     Object? body,
   ) {
-    final List<OnboardSeat> seats = <OnboardSeat>[];
+    final List<SaleSeat> seats = <SaleSeat>[];
     final Map<String, String> uuidByCode = <String, String>{};
     for (final Object? raw in _list(_data(body))) {
       final Map<dynamic, dynamic> json = _map(raw);
@@ -121,7 +139,7 @@ abstract final class GuichetSaleDtos {
         r'^(\d+)\s*([A-Za-z])$',
       ).firstMatch(code);
       seats.add(
-        OnboardSeat(
+        SaleSeat(
           code: code,
           // Un siège invendable reste fermé, quoi qu'annonce sa
           // disponibilité ; un statut inconnu ne se vend pas.

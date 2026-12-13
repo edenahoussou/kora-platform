@@ -12,17 +12,17 @@ import 'package:flutter_networking/flutter_networking.dart'
 
 import '../../../../core/errors/failures.dart';
 import '../../../../core/result/result.dart';
-import '../../../vente_bord/domain/entities/onboard_seat.dart';
 import '../../domain/entities/guichet_catalog.dart';
 import '../../domain/entities/guichet_payment.dart';
 import '../../domain/entities/guichet_sale_outcome.dart';
 import '../../domain/entities/guichet_traveller.dart';
+import '../../domain/entities/sale_seat.dart';
 import '../../domain/repositories/guichet_sale_repository.dart';
 import '../datasources/guichet_sale_remote_datasource.dart';
 import '../models/guichet_sale_dtos.dart';
 
 /// Vente guichet sur l'API de l'app passager — **jamais de file hors
-/// ligne**, comme la vente à bord : une vente rejouée plus tard pourrait
+/// ligne** : une vente rejouée plus tard pourrait
 /// vendre une place déjà vendue.
 class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
   GuichetSaleRepositoryImpl(this._remote);
@@ -41,7 +41,7 @@ class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
   );
 
   @override
-  Future<Result<List<GuichetDeparture>>> searchDepartures(
+  Future<Result<GuichetDepartureSearch>> searchDepartures(
     GuichetSearchCriteria criteria, {
     int passengers = 1,
   }) => _guard(
@@ -50,14 +50,14 @@ class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
   );
 
   @override
-  Future<Result<List<OnboardSeat>>> seats(GuichetDeparture departure) => _guard(
+  Future<Result<List<SaleSeat>>> seats(GuichetDeparture departure) => _guard(
     () async => (await _loadSeats(departure)).seats,
     fallback: 'Impossible de lire les places disponibles.',
   );
 
-  Future<({List<OnboardSeat> seats, Map<String, String> uuidByCode})>
+  Future<({List<SaleSeat> seats, Map<String, String> uuidByCode})>
   _loadSeats(GuichetDeparture departure) async {
-    final ({List<OnboardSeat> seats, Map<String, String> uuidByCode}) plan =
+    final ({List<SaleSeat> seats, Map<String, String> uuidByCode}) plan =
         await _remote.seats(departure);
     _seatUuids[departure.uuid] = plan.uuidByCode;
 
@@ -69,42 +69,43 @@ class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
     required GuichetDeparture departure,
     required List<GuichetTraveller> travellers,
     required String idempotencyKey,
+    GuichetDeparture? returnDeparture,
+    List<String> returnSeatCodes = const <String>[],
   }) => _guardNonNull(
     () async {
       if (travellers.isEmpty) return null;
+      if (returnDeparture != null &&
+          returnSeatCodes.length != travellers.length) {
+        throw const _MissingReturnSeats();
+      }
 
-      Map<String, String> uuids =
-          _seatUuids[departure.uuid] ?? const <String, String>{};
-      if (travellers.any(
-        (GuichetTraveller t) => !uuids.containsKey(t.seatCode),
-      )) {
-        uuids = (await _loadSeats(departure)).uuidByCode;
-      }
-      final List<String> seatUuids = <String>[];
-      for (final GuichetTraveller traveller in travellers) {
-        final String? uuid = uuids[traveller.seatCode];
-        if (uuid == null) {
-          throw _UnknownSeat(traveller.seatCode);
-        }
-        seatUuids.add(uuid);
-      }
+      final List<String> seatUuids = await _seatUuidsFor(
+        departure,
+        <String>[for (final GuichetTraveller t in travellers) t.seatCode],
+      );
+      final List<String>? returnSeatUuids = returnDeparture == null
+          ? null
+          : await _seatUuidsFor(returnDeparture, returnSeatCodes);
 
       final String? quoteUuid = await _remote.quote(
         departure,
         passengers: travellers.length,
+        returnDeparture: returnDeparture,
       );
       if (quoteUuid == null) return null;
 
       final GuichetTraveller payer = travellers.first;
       final GuichetBooking? held = await _remote.hold(
         quoteUuid: quoteUuid,
-        seatUuids: seatUuids,
+        seatUuidsByLeg: <List<String>>[seatUuids, ?returnSeatUuids],
         idempotencyKey: idempotencyKey,
         payerPhone: payer.phone,
         payerName: payer.fullName,
       );
       if (held == null) return null;
 
+      // L'identité se rattache au siège de l'aller, comme dans l'app
+      // passager ; le serveur retrouve le retour par le voyageur.
       return await _remote.savePassengers(
             reservationUuid: held.reservationUuid,
             passengers: <Map<String, dynamic>>[
@@ -120,6 +121,23 @@ class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
     onNull: 'Le serveur n’a pas confirmé la réservation.',
     fallback: 'Impossible de réserver ces places.',
   );
+
+  /// Les UUID des sièges [codes] du départ, relus si le plan connu ne les
+  /// contient pas tous.
+  Future<List<String>> _seatUuidsFor(
+    GuichetDeparture departure,
+    List<String> codes,
+  ) async {
+    Map<String, String> uuids =
+        _seatUuids[departure.uuid] ?? const <String, String>{};
+    if (codes.any((String code) => !uuids.containsKey(code))) {
+      uuids = (await _loadSeats(departure)).uuidByCode;
+    }
+
+    return <String>[
+      for (final String code in codes) uuids[code] ?? (throw _UnknownSeat(code)),
+    ];
+  }
 
   @override
   Future<Result<List<GuichetPaymentOption>>> paymentOptions() => _guard(
@@ -183,6 +201,12 @@ class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
       return Result<T>.success(value);
     } on DioException catch (error) {
       return Result<T>.failure(_failureOf(error, fallback));
+    } on _MissingReturnSeats {
+      return Result<T>.failure(
+        const ValidationFailure(
+          'Choisissez une place au retour pour chaque voyageur.',
+        ),
+      );
     } on _UnknownSeat catch (error) {
       return Result<T>.failure(
         ValidationFailure(
@@ -229,4 +253,8 @@ class _UnknownSeat implements Exception {
   const _UnknownSeat(this.code);
 
   final String code;
+}
+
+class _MissingReturnSeats implements Exception {
+  const _MissingReturnSeats();
 }

@@ -19,6 +19,10 @@ enum GuichetSaleStep {
   issued,
 }
 
+/// Le sens dont s'occupent les étapes « départ » et « place » : l'aller
+/// d'abord, puis le retour sur un aller-retour.
+enum GuichetLeg { outbound, inbound }
+
 /// Ce qu'une demande en cours empêche de faire.
 enum GuichetSaleBusy {
   none,
@@ -39,13 +43,18 @@ enum GuichetSaleBusy {
 class GuichetSaleState extends Equatable {
   const GuichetSaleState({
     this.step = GuichetSaleStep.departures,
+    this.leg = GuichetLeg.outbound,
     this.busy = GuichetSaleBusy.none,
     this.criteria = const GuichetSearchCriteria(),
     this.seatCount = 1,
     this.departures = const <GuichetDeparture>[],
-    this.seats = const <OnboardSeat>[],
+    this.seats = const <SaleSeat>[],
     this.selectedSeatCodes = const <String>{},
     this.departure,
+    this.returnDepartures = const <GuichetDeparture>[],
+    this.returnSeats = const <SaleSeat>[],
+    this.returnSelectedSeatCodes = const <String>{},
+    this.returnDeparture,
     this.travellers = const <GuichetTraveller>[],
     this.outcome,
     this.booking,
@@ -56,6 +65,10 @@ class GuichetSaleState extends Equatable {
   });
 
   final GuichetSaleStep step;
+
+  /// Sens affiché aux étapes départ et place.
+  final GuichetLeg leg;
+
   final GuichetSaleBusy busy;
 
   final GuichetSearchCriteria criteria;
@@ -64,11 +77,18 @@ class GuichetSaleState extends Equatable {
   final int seatCount;
 
   final List<GuichetDeparture> departures;
-  final List<OnboardSeat> seats;
+  final List<SaleSeat> seats;
   final Set<String> selectedSeatCodes;
 
   /// Le départ choisi dans la liste. `null` tant qu'on n'a pas choisi.
   final GuichetDeparture? departure;
+
+  /// Retour d'un aller-retour : départs trouvés, plan de salle, places
+  /// choisies et départ retenu. Vides sur un aller simple.
+  final List<GuichetDeparture> returnDepartures;
+  final List<SaleSeat> returnSeats;
+  final Set<String> returnSelectedSeatCodes;
+  final GuichetDeparture? returnDeparture;
 
   /// L'identité saisie, un voyageur par siège choisi.
   final List<GuichetTraveller> travellers;
@@ -94,18 +114,40 @@ class GuichetSaleState extends Equatable {
 
   bool get isBusy => busy != GuichetSaleBusy.none;
 
-  /// Toutes les places demandées sont choisies.
+  /// Toutes les places demandées sont choisies (aller).
   bool get hasAllSeats => selectedSeatCodes.length == seatCount;
+
+  bool get isRoundTrip => criteria.roundTrip;
+
+  bool get onReturn => leg == GuichetLeg.inbound;
+
+  /// Ce que montrent les étapes départ et place, selon le sens en cours.
+  List<GuichetDeparture> get legDepartures =>
+      onReturn ? returnDepartures : departures;
+  List<SaleSeat> get legSeats => onReturn ? returnSeats : seats;
+  Set<String> get legSelectedSeatCodes =>
+      onReturn ? returnSelectedSeatCodes : selectedSeatCodes;
+  GuichetDeparture? get legDeparture => onReturn ? returnDeparture : departure;
+  bool get legHasAllSeats => legSelectedSeatCodes.length == seatCount;
+
+  /// Les places du retour, dans l'ordre où elles ont été choisies : le
+  /// voyageur d'indice `i` prend la i-ième, comme à l'aller.
+  List<String> get returnSeatCodes => returnSelectedSeatCodes.toList();
 
   GuichetSaleState copyWith({
     GuichetSaleStep? step,
+    GuichetLeg? leg,
     GuichetSaleBusy? busy,
     GuichetSearchCriteria? criteria,
     int? seatCount,
     List<GuichetDeparture>? departures,
-    List<OnboardSeat>? seats,
+    List<SaleSeat>? seats,
     Set<String>? selectedSeatCodes,
     GuichetDeparture? departure,
+    List<GuichetDeparture>? returnDepartures,
+    List<SaleSeat>? returnSeats,
+    Set<String>? returnSelectedSeatCodes,
+    GuichetDeparture? returnDeparture,
     List<GuichetTraveller>? travellers,
     GuichetSaleOutcome? outcome,
     GuichetBooking? booking,
@@ -115,11 +157,13 @@ class GuichetSaleState extends Equatable {
     String? errorMessage,
     bool clearError = false,
     bool clearDeparture = false,
+    bool clearReturnDeparture = false,
     bool clearBooking = false,
     bool clearPayment = false,
   }) {
     return GuichetSaleState(
       step: step ?? this.step,
+      leg: leg ?? this.leg,
       busy: busy ?? this.busy,
       criteria: criteria ?? this.criteria,
       seatCount: seatCount ?? this.seatCount,
@@ -127,6 +171,13 @@ class GuichetSaleState extends Equatable {
       seats: seats ?? this.seats,
       selectedSeatCodes: selectedSeatCodes ?? this.selectedSeatCodes,
       departure: clearDeparture ? null : (departure ?? this.departure),
+      returnDepartures: returnDepartures ?? this.returnDepartures,
+      returnSeats: returnSeats ?? this.returnSeats,
+      returnSelectedSeatCodes:
+          returnSelectedSeatCodes ?? this.returnSelectedSeatCodes,
+      returnDeparture: clearReturnDeparture
+          ? null
+          : (returnDeparture ?? this.returnDeparture),
       travellers: travellers ?? this.travellers,
       outcome: outcome ?? this.outcome,
       booking: clearBooking ? null : (booking ?? this.booking),
@@ -140,6 +191,7 @@ class GuichetSaleState extends Equatable {
   @override
   List<Object?> get props => <Object?>[
     step,
+    leg,
     busy,
     criteria,
     seatCount,
@@ -147,6 +199,10 @@ class GuichetSaleState extends Equatable {
     seats,
     selectedSeatCodes,
     departure,
+    returnDepartures,
+    returnSeats,
+    returnSelectedSeatCodes,
+    returnDeparture,
     travellers,
     outcome,
     booking,

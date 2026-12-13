@@ -55,7 +55,7 @@ class TravellerEntry {
 }
 
 /// Formulaire d'identité des voyageurs, **porté de l'app passager** et
-/// partagé par la vente guichet et la vente à bord : un bloc par place, le
+/// utilisé par la vente guichet : un bloc par place, le
 /// formulaire se choisissant tout seul (intérieur ↔ international), indicatif
 /// et nationalité via la liste complète des pays, et une case de
 /// confirmation d'exactitude à la fin.

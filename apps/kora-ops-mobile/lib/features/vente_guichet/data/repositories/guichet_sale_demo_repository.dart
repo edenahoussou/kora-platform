@@ -1,15 +1,15 @@
 import '../../../../core/result/result.dart';
-import '../../../vente_bord/domain/entities/onboard_seat.dart';
 import '../../domain/entities/guichet_catalog.dart';
 import '../../domain/entities/guichet_payment.dart';
 import '../../domain/entities/guichet_sale_outcome.dart';
 import '../../domain/entities/guichet_traveller.dart';
+import '../../domain/entities/sale_seat.dart';
 import '../../domain/repositories/guichet_sale_repository.dart';
 
 /// Dépôt de **démonstration** pour la vente guichet, derrière le drapeau
 /// `--dart-define=VENTE_GUICHET_DEMO=true` (refusé en production).
 ///
-/// Même raison d'être que `OnboardSaleDemoRepository` : tant que le
+/// Échafaudage de recette : tant que le
 /// backend ne publie pas de routes guichet avec l'auth ops, cet
 /// échafaudage laisse dérouler et vérifier le parcours de bout en bout
 /// sans parler à un mur. Les données sont fabriquées, cohérentes entre
@@ -53,7 +53,7 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
   }
 
   @override
-  Future<Result<List<GuichetDeparture>>> searchDepartures(
+  Future<Result<GuichetDepartureSearch>> searchDepartures(
     GuichetSearchCriteria criteria, {
     int passengers = 1,
   }) async {
@@ -63,9 +63,27 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
     final GuichetCity? destination = criteria.destination;
     final DateTime? date = criteria.date;
     if (origin == null || destination == null || date == null) {
-      return const Result<List<GuichetDeparture>>.success(<GuichetDeparture>[]);
+      return const Result<GuichetDepartureSearch>.success(
+        GuichetDepartureSearch(outbound: <GuichetDeparture>[]),
+      );
     }
+    final DateTime? returnDate = criteria.returnDate;
 
+    return Result<GuichetDepartureSearch>.success(
+      GuichetDepartureSearch(
+        outbound: _day(origin, destination, date),
+        inbound: criteria.roundTrip && returnDate != null
+            ? _day(destination, origin, returnDate)
+            : const <GuichetDeparture>[],
+      ),
+    );
+  }
+
+  List<GuichetDeparture> _day(
+    GuichetCity origin,
+    GuichetCity destination,
+    DateTime date,
+  ) {
     // Trois départs par jour (06:30, 13:00, 16:00), gammes et prix
     // variés, pour que la liste ressemble à celle de l'app passager.
     const List<({int hour, int minute, String comfort, int price, int free})>
@@ -108,11 +126,11 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
         }(),
     ];
 
-    return Result<List<GuichetDeparture>>.success(departures);
+    return departures;
   }
 
   @override
-  Future<Result<List<OnboardSeat>>> seats(GuichetDeparture departure) async {
+  Future<Result<List<SaleSeat>>> seats(GuichetDeparture departure) async {
     await _delay;
 
     // Bus complet (14 rangées × A/B/C/D = 56 sièges). Le nombre de places
@@ -125,12 +143,12 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
     ];
     final Set<String> vendables = plan.take(libres).toSet();
 
-    return Result<List<OnboardSeat>>.success(<OnboardSeat>[
+    return Result<List<SaleSeat>>.success(<SaleSeat>[
       for (int row = 1; row <= 14; row++)
         for (int col = 0; col < 4; col++)
           () {
             final String code = '$row${<String>['A', 'B', 'C', 'D'][col]}';
-            return OnboardSeat(
+            return SaleSeat(
               code: code,
               available: vendables.contains(code),
               row: row,
@@ -145,6 +163,8 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
     required GuichetDeparture departure,
     required List<GuichetTraveller> travellers,
     required String idempotencyKey,
+    GuichetDeparture? returnDeparture,
+    List<String> returnSeatCodes = const <String>[],
   }) async {
     await _delay;
 
@@ -155,7 +175,9 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
       GuichetBooking(
         reservationUuid: 'demo-$idempotencyKey',
         reference: 'KG-${_reference(now, departure.uuid)}',
-        totalAmount: departure.priceAmount * travellers.length,
+        totalAmount:
+            (departure.priceAmount + (returnDeparture?.priceAmount ?? 0)) *
+            travellers.length,
         currency: departure.currency,
         seatCodes: travellers.map((GuichetTraveller t) => t.seatCode).toList(),
         // Une réservation est tenue 2 h en démo.

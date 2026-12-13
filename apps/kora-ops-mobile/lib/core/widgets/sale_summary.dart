@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
-/// Les briques du **récapitulatif** de vente (à bord et guichet), reprises
+/// Les briques du **récapitulatif** de vente guichet, reprises
 /// de l'écran « Récapitulatif » de l'app passager : la carte bleu nuit du
 /// voyage, une ligne par voyageur avec son siège, puis le détail du prix
 /// jusqu'au total en grand.

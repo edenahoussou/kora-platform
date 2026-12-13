@@ -25,7 +25,7 @@ class GuichetSaleArgs {
 /// Vente guichet : le convoyeur agit comme un agent au comptoir et compose
 /// n'importe quel trajet, comme sur l'app passager.
 ///
-/// **Une seule page, plusieurs étapes**, comme la vente à bord : on garde
+/// **Une seule page, plusieurs étapes** : on garde
 /// l'état du parcours dans un écran dont la sortie est explicite.
 class VenteGuichetPage extends StatefulWidget {
   const VenteGuichetPage({super.key});
@@ -48,9 +48,9 @@ class _VenteGuichetPageState extends State<VenteGuichetPage> {
         // Le retour système (bouton Android, geste) fait comme la flèche
         // de l'en-tête : il recule d'une étape au lieu de quitter la vente
         // et de perdre la saisie. On ne quitte d'un coup que depuis la
-        // liste des départs ou une fois les billets émis.
+        // liste des départs de l'aller ou une fois les billets émis.
         final bool leaves =
-            state.step == GuichetSaleStep.departures ||
+            (state.step == GuichetSaleStep.departures && !state.onReturn) ||
             state.step == GuichetSaleStep.issued;
 
         return PopScope(
@@ -62,7 +62,7 @@ class _VenteGuichetPageState extends State<VenteGuichetPage> {
           child: Scaffold(
             appBar: ScreenHeader(
               eyebrow: 'Vente guichet',
-              title: _titleFor(state.step),
+              title: _titleFor(state),
               onBack: () {
                 if (leaves) {
                   Navigator.of(context).pop();
@@ -107,8 +107,12 @@ class _VenteGuichetPageState extends State<VenteGuichetPage> {
     };
   }
 
-  String _titleFor(GuichetSaleStep step) => switch (step) {
+  String _titleFor(GuichetSaleState state) => switch (state.step) {
+    GuichetSaleStep.departures when state.onReturn => 'Choisir le retour',
+    GuichetSaleStep.departures when state.isRoundTrip => 'Choisir l’aller',
     GuichetSaleStep.departures => 'Choisir le départ',
+    GuichetSaleStep.seat when state.onReturn => 'Place au retour',
+    GuichetSaleStep.seat when state.isRoundTrip => 'Place à l’aller',
     GuichetSaleStep.seat => 'Choisir la place',
     GuichetSaleStep.traveller => 'Informations voyageurs',
     GuichetSaleStep.settlement => 'Paiement',

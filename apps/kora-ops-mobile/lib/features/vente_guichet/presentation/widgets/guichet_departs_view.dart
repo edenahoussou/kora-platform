@@ -40,20 +40,24 @@ class GuichetDepartsView extends StatelessWidget {
       children: <Widget>[
         if (state.errorMessage != null)
           GuichetErrorNote(message: state.errorMessage!),
-        _TrajetRappel(criteria: state.criteria, seatCount: state.seatCount),
+        _TrajetRappel(
+          criteria: state.criteria,
+          seatCount: state.seatCount,
+          onReturn: state.onReturn,
+        ),
         const SizedBox(height: AppSpacing.md),
         Expanded(
           child: loading
               ? const Center(child: KoraLoadingIndicator())
-              : state.departures.isEmpty
-              ? _NoDeparture()
+              : state.legDepartures.isEmpty
+              ? _NoDeparture(onReturn: state.onReturn)
               : ListView.separated(
                   padding: EdgeInsets.zero,
-                  itemCount: state.departures.length,
+                  itemCount: state.legDepartures.length,
                   separatorBuilder: (_, __) =>
                       const SizedBox(height: AppSpacing.md),
                   itemBuilder: (BuildContext context, int i) {
-                    final GuichetDeparture d = state.departures[i];
+                    final GuichetDeparture d = state.legDepartures[i];
                     return DepartureCard(
                       departureTime: _hhmm(d.departsAt),
                       arrivalTime: d.arrivesAt != null
@@ -105,14 +109,31 @@ class GuichetDepartsView extends StatelessWidget {
 }
 
 class _TrajetRappel extends StatelessWidget {
-  const _TrajetRappel({required this.criteria, required this.seatCount});
+  const _TrajetRappel({
+    required this.criteria,
+    required this.seatCount,
+    required this.onReturn,
+  });
 
   final GuichetSearchCriteria criteria;
   final int seatCount;
 
+  /// Le retour part de la destination de l'aller.
+  final bool onReturn;
+
   @override
   Widget build(BuildContext context) {
     final KoraColors koraColors = context.koraColors;
+    final String from = (onReturn ? criteria.destination : criteria.origin)
+            ?.name ??
+        '—';
+    final String to =
+        (onReturn ? criteria.origin : criteria.destination)?.name ?? '—';
+    final String? sens = !criteria.roundTrip
+        ? null
+        : onReturn
+        ? 'Retour'
+        : 'Aller';
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -131,9 +152,18 @@ class _TrajetRappel extends StatelessWidget {
             color: AppColors.gold,
           ),
           const SizedBox(width: AppSpacing.sm),
+          if (sens != null) ...<Widget>[
+            Text(
+              sens.toUpperCase(),
+              style: AppTextStyles.caption(
+                AppColors.gold,
+              ).copyWith(fontWeight: FontWeight.w800, letterSpacing: 0.6),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+          ],
           Expanded(
             child: Text(
-              '${criteria.origin?.name ?? '—'}  →  ${criteria.destination?.name ?? '—'}',
+              '$from  →  $to',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyles.body(
@@ -152,6 +182,10 @@ class _TrajetRappel extends StatelessWidget {
 }
 
 class _NoDeparture extends StatelessWidget {
+  const _NoDeparture({required this.onReturn});
+
+  final bool onReturn;
+
   @override
   Widget build(BuildContext context) {
     final KoraColors koraColors = context.koraColors;
@@ -169,7 +203,11 @@ class _NoDeparture extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
-              'Aucun départ ne relie ces deux villes à cette date.',
+              onReturn
+                  ? 'Aucun départ retour à cette date. Revenez en arrière '
+                        'pour changer d’aller, ou relancez la recherche avec '
+                        'une autre date de retour.'
+                  : 'Aucun départ ne relie ces deux villes à cette date.',
               textAlign: TextAlign.center,
               style: AppTextStyles.body(koraColors.textMuted),
             ),

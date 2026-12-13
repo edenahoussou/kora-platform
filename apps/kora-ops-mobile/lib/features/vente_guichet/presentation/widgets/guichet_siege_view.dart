@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
-import '../../../vente_bord/domain/entities/onboard_seat.dart';
+import '../../domain/entities/sale_seat.dart';
 import '../cubit/guichet_sale_cubit.dart';
 import 'guichet_error_note.dart';
 
@@ -13,7 +13,7 @@ import 'guichet_error_note.dart';
 class GuichetSiegeView extends StatelessWidget {
   const GuichetSiegeView({super.key});
 
-  KoraSeat _toKoraSeat(OnboardSeat seat, {required bool selected}) {
+  KoraSeat _toKoraSeat(SaleSeat seat, {required bool selected}) {
     final KoraSeatStatus status = selected
         ? KoraSeatStatus.selected
         : seat.available
@@ -29,13 +29,15 @@ class GuichetSiegeView extends StatelessWidget {
     final KoraColors koraColors = context.koraColors;
 
     final bool loading = state.busy == GuichetSaleBusy.loadingSeats;
-    final int chosen = state.selectedSeatCodes.length;
+    final int chosen = state.legSelectedSeatCodes.length;
+    // Sur l'aller d'un aller-retour, on continue vers le départ retour.
+    final bool nextIsReturn = state.isRoundTrip && !state.onReturn;
 
     final List<KoraSeat> seats = <KoraSeat>[
-      for (final OnboardSeat seat in state.seats)
+      for (final SaleSeat seat in state.legSeats)
         _toKoraSeat(
           seat,
-          selected: state.selectedSeatCodes.contains(seat.code),
+          selected: state.legSelectedSeatCodes.contains(seat.code),
         ),
     ];
 
@@ -47,6 +49,9 @@ class GuichetSiegeView extends StatelessWidget {
         Text(
           loading
               ? 'Lecture du plan…'
+              : state.isRoundTrip
+              ? '${state.onReturn ? 'Retour' : 'Aller'} : '
+                    'choisissez $chosen/${state.seatCount} place(s)'
               : 'Choisissez $chosen/${state.seatCount} place(s)',
           style: AppTextStyles.body(
             AppColors.kora,
@@ -108,8 +113,8 @@ class GuichetSiegeView extends StatelessWidget {
             Expanded(
               flex: 2,
               child: KoraButton(
-                label: 'Continuer',
-                onPressed: state.hasAllSeats ? cubit.toTraveller : null,
+                label: nextIsReturn ? 'Choisir le retour' : 'Continuer',
+                onPressed: state.legHasAllSeats ? cubit.toTraveller : null,
               ),
             ),
           ],

@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kora_ops_mobile/app/theme/app_theme.dart';
-import 'package:kora_ops_mobile/features/vente_bord/domain/entities/onboard_seat.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/data/repositories/guichet_sale_demo_repository.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/guichet_catalog.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/guichet_traveller.dart';
+import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/sale_seat.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/presentation/cubit/guichet_sale_cubit.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/presentation/pages/vente_guichet_page.dart';
 
@@ -77,7 +77,7 @@ void main() {
     if (target == GuichetSaleStep.seat) return;
     cubit
       ..toggleSeat(
-        cubit.state.seats.firstWhere((OnboardSeat s) => s.available).code,
+        cubit.state.seats.firstWhere((SaleSeat s) => s.available).code,
       )
       ..toTraveller();
     await settle(tester);

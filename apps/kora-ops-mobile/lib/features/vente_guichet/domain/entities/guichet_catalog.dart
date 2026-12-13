@@ -30,25 +30,42 @@ class GuichetCity extends Equatable {
   List<Object?> get props => <Object?>[uuid, name, region, country];
 }
 
-/// Ce que l'agent cherche : un trajet, un jour.
+/// Ce que l'agent cherche : un trajet, un jour — et, pour un
+/// aller-retour, le jour du retour.
 class GuichetSearchCriteria extends Equatable {
-  const GuichetSearchCriteria({this.origin, this.destination, this.date});
+  const GuichetSearchCriteria({
+    this.origin,
+    this.destination,
+    this.date,
+    this.roundTrip = false,
+    this.returnDate,
+  });
 
   final GuichetCity? origin;
   final GuichetCity? destination;
   final DateTime? date;
 
-  /// Prête à lancer la recherche : deux villes distinctes et une date.
+  /// Aller-retour : le retour part de [destination] vers [origin].
+  final bool roundTrip;
+
+  /// Jour du retour. Ignoré sur un aller simple.
+  final DateTime? returnDate;
+
+  /// Prête à lancer la recherche : deux villes distinctes, une date et,
+  /// pour un aller-retour, un retour qui ne précède pas l'aller.
   bool get isComplete =>
       origin != null &&
       destination != null &&
       origin!.uuid != destination!.uuid &&
-      date != null;
+      date != null &&
+      (!roundTrip || (returnDate != null && !returnDate!.isBefore(date!)));
 
   GuichetSearchCriteria copyWith({
     GuichetCity? origin,
     GuichetCity? destination,
     DateTime? date,
+    bool? roundTrip,
+    DateTime? returnDate,
     bool clearOrigin = false,
     bool clearDestination = false,
   }) {
@@ -56,11 +73,34 @@ class GuichetSearchCriteria extends Equatable {
       origin: clearOrigin ? null : (origin ?? this.origin),
       destination: clearDestination ? null : (destination ?? this.destination),
       date: date ?? this.date,
+      roundTrip: roundTrip ?? this.roundTrip,
+      returnDate: returnDate ?? this.returnDate,
     );
   }
 
   @override
-  List<Object?> get props => <Object?>[origin, destination, date];
+  List<Object?> get props => <Object?>[
+    origin,
+    destination,
+    date,
+    roundTrip,
+    returnDate,
+  ];
+}
+
+/// Les départs trouvés : l'aller, et le retour sur un aller-retour (vide
+/// sur un aller simple).
+class GuichetDepartureSearch extends Equatable {
+  const GuichetDepartureSearch({
+    required this.outbound,
+    this.inbound = const <GuichetDeparture>[],
+  });
+
+  final List<GuichetDeparture> outbound;
+  final List<GuichetDeparture> inbound;
+
+  @override
+  List<Object?> get props => <Object?>[outbound, inbound];
 }
 
 /// Un départ précis trouvé pour le trajet cherché — ce que l'agent vend.

@@ -9,8 +9,8 @@ import '../../features/vente_guichet/domain/entities/phone_country.dart';
 
 /// Sélecteurs d'indicatif téléphonique et de nationalité, **portés de l'app
 /// passager** : liste complète des pays (paquet `country_picker`), avec les
-/// corridors KORA épinglés en tête et l'habillage design-system. Partagés
-/// par le formulaire voyageur du guichet et de la vente à bord.
+/// corridors KORA épinglés en tête et l'habillage design-system. Utilisés
+/// par le formulaire voyageur du guichet.
 ///
 /// Rend `null` si la feuille est refermée sans choix.
 Future<PhoneCountry?> pickPhoneCountry(BuildContext context) {

@@ -27,6 +27,10 @@ class GuichetSearchCard extends StatelessWidget {
     required this.onDateTap,
     required this.onPassengersTap,
     required this.onSearch,
+    this.roundTrip = false,
+    this.returnDate,
+    this.onTripTypeChanged,
+    this.onReturnDateTap,
   });
 
   final GuichetCity? origin;
@@ -42,6 +46,14 @@ class GuichetSearchCard extends StatelessWidget {
 
   /// `null` désactive le bouton — trajet incomplet ou identique.
   final VoidCallback? onSearch;
+
+  /// Aller-retour : une tuile « Retour » s'ajoute à côté de la date.
+  final bool roundTrip;
+  final DateTime? returnDate;
+
+  /// `null` masque le choix aller simple / aller-retour.
+  final ValueChanged<bool>? onTripTypeChanged;
+  final VoidCallback? onReturnDateTap;
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +82,9 @@ class GuichetSearchCard extends StatelessWidget {
                     passengers: passengers,
                     onDateTap: onDateTap,
                     onPassengersTap: onPassengersTap,
+                    roundTrip: roundTrip,
+                    returnDate: returnDate,
+                    onReturnDateTap: onReturnDateTap,
                   ),
                   _RouteFields(
                     origin: origin,
@@ -80,12 +95,110 @@ class GuichetSearchCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (onTripTypeChanged case final ValueChanged<bool> onChanged)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: _TripTypeToggle(
+                    roundTrip: roundTrip,
+                    onChanged: onChanged,
+                  ),
+                ),
               const SizedBox(height: 10),
               KoraButton(label: 'Rechercher les départs', onPressed: onSearch),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Aller simple / aller-retour : deux pastilles, celle retenue en bleu.
+class _TripTypeToggle extends StatelessWidget {
+  const _TripTypeToggle({required this.roundTrip, required this.onChanged});
+
+  final bool roundTrip;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: _TripTypeChip(
+            label: 'Aller simple',
+            icon: Icons.arrow_forward_rounded,
+            selected: !roundTrip,
+            onTap: () => onChanged(false),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: _TripTypeChip(
+            label: 'Aller-retour',
+            icon: Icons.swap_horiz_rounded,
+            selected: roundTrip,
+            onTap: () => onChanged(true),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TripTypeChip extends StatelessWidget {
+  const _TripTypeChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color foreground = selected ? AppColors.white : AppColors.kora;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? AppColors.kora : AppColors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: selected ? AppColors.kora : AppColors.lineLight,
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: SizedBox(
+            height: 40,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(icon, size: 16, color: foreground),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -330,12 +443,18 @@ class _SearchMeta extends StatelessWidget {
     required this.passengers,
     required this.onDateTap,
     required this.onPassengersTap,
+    required this.roundTrip,
+    required this.returnDate,
+    required this.onReturnDateTap,
   });
 
   final DateTime? date;
   final int passengers;
   final VoidCallback onDateTap;
   final VoidCallback onPassengersTap;
+  final bool roundTrip;
+  final DateTime? returnDate;
+  final VoidCallback? onReturnDateTap;
 
   @override
   Widget build(BuildContext context) {
@@ -362,16 +481,30 @@ class _SearchMeta extends StatelessWidget {
           children: <Widget>[
             Expanded(
               child: _MetaTile(
-                label: 'Date',
+                label: roundTrip ? 'Aller' : 'Date',
                 value: date == null ? 'Choisir' : _frDate(date!),
                 onTap: onDateTap,
               ),
             ),
             const SizedBox(width: 1),
+            if (roundTrip) ...<Widget>[
+              Expanded(
+                child: _MetaTile(
+                  label: 'Retour',
+                  value: returnDate == null ? 'Choisir' : _frDate(returnDate!),
+                  onTap: onReturnDateTap ?? onDateTap,
+                ),
+              ),
+              const SizedBox(width: 1),
+            ],
             Expanded(
               child: _MetaTile(
                 label: 'Voyageurs',
-                value: passengers <= 1 ? '1 voyageur' : '$passengers voyageurs',
+                value: passengers <= 1
+                    ? '1 voyageur'
+                    : roundTrip
+                    ? '$passengers voy.'
+                    : '$passengers voyageurs',
                 onTap: onPassengersTap,
               ),
             ),

@@ -41,12 +41,16 @@ class GuichetDatePickerPage extends StatefulWidget {
     required this.selected,
     required this.today,
     this.monthsAhead = 6,
+    this.title = 'Quand part le voyageur ?',
     super.key,
   });
 
   final DateTime selected;
   final DateTime today;
   final int monthsAhead;
+
+  /// En-tête de la page (« Quand rentre le voyageur ? » pour le retour).
+  final String title;
 
   @override
   State<GuichetDatePickerPage> createState() => _GuichetDatePickerPageState();
@@ -72,7 +76,7 @@ class _GuichetDatePickerPageState extends State<GuichetDatePickerPage> {
               _Header(
                 eyebrow:
                     '${_frMonthsLong[_visibleMonth.month - 1]} ${_visibleMonth.year}',
-                title: 'Quand part le voyageur ?',
+                title: widget.title,
               ),
               Expanded(
                 child: ListView(

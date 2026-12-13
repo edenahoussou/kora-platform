@@ -21,8 +21,6 @@ import '../../../ops/presentation/depart_progress.dart';
 import '../../../tracking/domain/entities/tracking_availability.dart';
 import '../../../tracking/presentation/cubit/tracking_cubit.dart';
 import '../../../trip_log/presentation/trip_log_actions.dart';
-import '../../../vente_bord/presentation/vente_bord_access.dart';
-import '../../../vente_bord/presentation/widgets/vente_bord_banner.dart';
 import '../../../vente_guichet/presentation/vente_guichet_access.dart';
 import '../../../vente_guichet/presentation/widgets/guichet_composer_card.dart';
 
@@ -67,19 +65,6 @@ class AccueilPage extends StatelessWidget {
     // péages et taxes frontières.
     final bool canTripLog =
         authState is AuthAuthenticated && authState.user.canRecordTripLog;
-    // Vente à bord : le droit vient du serveur, le départ de la tournée
-    // en cours. Le bandeau reste affiché dans les deux cas — grisé, il
-    // dit pourquoi ; absent, il laisserait croire que la vente à bord
-    // n'existe pas.
-    final bool canSellOnboard = peutVendreABord(
-      authState is AuthAuthenticated ? authState.user : null,
-    );
-    final String? venteBordBlocage = !canSellOnboard
-        ? 'Votre compte ne vend pas de billets à bord.'
-        : depart == null
-        ? 'Choisissez d’abord le départ que vous accompagnez.'
-        : null;
-
     // Vente guichet : pour un convoyeur (ou en démo), la card d'accueil
     // devient le compositeur de vente (villes/date/voyageurs) et
     // l'embarquement passe par les accès rapides / le manifeste. Sinon,
@@ -279,29 +264,9 @@ class AccueilPage extends StatelessWidget {
                   ],
                 ),
               ),
-              // Bandeau « Vendre un billet à bord » : retiré de l'accueil
-              // quand le compositeur guichet est actif (la vente se lance
-              // désormais depuis la card d'accueil).
-              if (!guichet) ...<Widget>[
-                const SizedBox(height: AppSpacing.lg),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                  ),
-                  child: VenteBordBanner(
-                    disabledReason: venteBordBlocage,
-                    onTap: venteBordBlocage != null || depart == null
-                        ? null
-                        : () =>
-                              context.push(AppRoutes.venteBord, extra: depart),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              // En mode guichet, la bannière vente à bord (et son espace) est
-              // retirée : on redonne de l'air avant la carte de suivi pour
-              // qu'elle ne colle pas aux accès rapides.
-              SizedBox(height: guichet ? AppSpacing.lg : 0),
+              // De l'air avant la carte de suivi, pour qu'elle ne colle pas
+              // aux accès rapides.
+              const SizedBox(height: AppSpacing.lg),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
                 child: _TrackingStatusCard(),
