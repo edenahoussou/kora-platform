@@ -89,16 +89,33 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops-mobile/terminal/handshak
 | Vente guichet (`counter-sales.create`) | oui | oui | non |
 | Colis : réception, remise, manifeste | oui | oui | non |
 | Caisse d'agence (ouverture, clôture, transferts) | oui | oui | non |
-| Vente à bord (`onboard-sales.create`) | non | non | oui |
-| Créances vente à bord (`onboard-receivables.view`) | non | oui | non |
+| Vente terrain (`onboard-sales.create`) | oui | oui | oui |
+| Créances de la vente terrain (`onboard-receivables.view`) | non | oui | non |
+| Reversement de caisse (`onboard-receivables.manage`) | non | oui | non |
 
-Un agent d'agence connecté qui tente d'ouvrir le contexte de vente à bord d'un départ reçoit un refus explicite :
+Un agent d'agence connecté peut ouvrir le contexte de vente terrain de n'importe quel départ vendable — la réponse est `200`, comme pour un convoyeur :
 
-```json 403
-{ "error": { "code": "not_assigned", "message": "Ce départ ne vous est pas affecté." } }
+```bash cURL
+curl "https://staging.koraexpress.app/api/v1/ops/departures/$DEPARTURE_UUID/sale/context" \
+  -H "Authorization: Bearer $AGENCY_AGENT_TOKEN" \
+  -H "X-Terminal-Serial: P501-CURL-02"
 ```
 
-Ce n'est pas un défaut de session : la permission `onboard-sales.create` n'existe que sur le rôle `conductor`, et la garde de vente à bord exige en plus que le départ soit affecté à l'utilisateur. **Ouvrir la vente à bord aux agences est un arbitrage produit ouvert** : la session fonctionne, le métier reste réservé au convoyeur.
+```json 200
+{
+  "data": {
+    "departure": { "uuid": "70a9f0e2-…", "status": "boarding", "departure_time": "18:00" },
+    "stops": [ "…" ],
+    "seat_summary": { "sellable": 4, "occupied_or_held": 0, "available": 4 }
+  }
+}
+```
+
+Trois règles s'appliquent à tous les vendeurs terrain, agence comprise : la permission `onboard-sales.create`, l'état du départ (`scheduled` dans sa fenêtre, `boarding`, `departed`), et l'appartenance de la réservation encaissée. Aucune affectation préalable n'est demandée.
+
+<Note>
+  Lorsqu'un agent ou un chef d'agence encaisse, la créance espèces est **portée par l'agence**, pas par la personne : l'espèces entre dans la caisse de l'agence, et c'est l'agence qui doit le reversement. Voir la matrice et les détails dans le guide [vente terrain en curl](/guides/onboard-sale-curl).
+</Note>
 
 ## Un terminal, une session
 

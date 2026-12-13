@@ -7,6 +7,7 @@ use App\Modules\Booking\Data\ReservationChannel;
 use App\Modules\Booking\Data\ReservationSegmentStatus;
 use App\Modules\Booking\Data\ReservationStatus;
 use App\Modules\Booking\Models\Reservation;
+use App\Modules\Departures\Data\OnboardHolderType;
 use App\Modules\Departures\Data\OnboardMomoVerificationStatus;
 use App\Modules\Departures\Data\OnboardReceivableKind;
 use App\Modules\Departures\Data\OnboardReceivableStatus;
@@ -50,9 +51,9 @@ class RecordOnboardSalePaymentAction
      *
      * @throws ValidationException
      */
-    public function execute(Departure $departure, Reservation $reservation, User $conductor, array $attributes): array
+    public function execute(Departure $departure, Reservation $reservation, User $seller, array $attributes): array
     {
-        return DB::transaction(function () use ($departure, $reservation, $conductor, $attributes): array {
+        return DB::transaction(function () use ($departure, $reservation, $seller, $attributes): array {
             $lockedReservation = Reservation::query()
                 ->with(['segments', 'passengers'])
                 ->whereKey($reservation->getKey())
@@ -82,7 +83,7 @@ class RecordOnboardSalePaymentAction
                 ];
             }
 
-            $this->ensureReservationCanBePaid($lockedReservation, $conductor);
+            $this->ensureReservationCanBePaid($lockedReservation, $seller);
 
             $method = PaymentMethod::from((string) $attributes['method']);
             $total = (int) $lockedReservation->total_amount;
@@ -103,11 +104,11 @@ class RecordOnboardSalePaymentAction
             }
 
             $payment = Payment::query()->create(
-                $this->paymentData($method, $attributes, $lockedReservation, $conductor, $total)
+                $this->paymentData($method, $attributes, $lockedReservation, $seller, $total)
             );
 
             $lockedReservation->update([
-                'selling_agency_id' => $conductor->agency_id,
+                'selling_agency_id' => $seller->agency_id,
                 'status' => ReservationStatus::Paid,
                 'ticket_issuance_status' => TicketIssuanceStatus::Pending,
                 'ticket_issuance_error' => null,
@@ -140,10 +141,14 @@ class RecordOnboardSalePaymentAction
             );
 
             $isCash = $method === PaymentMethod::Cash;
+            // Porteur de la créance : le convoyeur pour lui-même, l'agence
+            // pour un agent ou un chef d'agence (l'espèces est en caisse).
+            $holderType = OnboardHolderType::for($seller);
             $receivable = OnboardReceivable::query()->create([
                 'payment_id' => $payment->getKey(),
-                'conductor_user_id' => $conductor->getKey(),
-                'agency_id' => $conductor->agency_id,
+                'holder_type' => $holderType,
+                'conductor_user_id' => $seller->getKey(),
+                'agency_id' => $seller->agency_id,
                 'departure_id' => $departure->getKey(),
                 'kind' => $isCash ? OnboardReceivableKind::CashDue : OnboardReceivableKind::MomoDeclared,
                 'amount' => $total,
@@ -155,11 +160,12 @@ class RecordOnboardSalePaymentAction
             activity('onboard-sales')
                 ->event('payment_recorded')
                 ->performedOn($payment)
-                ->causedBy($conductor)
+                ->causedBy($seller)
                 ->withProperties([
                     'reservation_reference' => $lockedReservation->reference,
                     'departure_uuid' => $departure->uuid,
-                    'agency_uuid' => $conductor->agency?->uuid,
+                    'agency_uuid' => $seller->agency?->uuid,
+                    'holder_type' => $holderType->value,
                     'payment_uuid' => $payment->uuid,
                     'receivable_uuid' => $receivable->uuid,
                     'method' => $method->value,
@@ -185,7 +191,7 @@ class RecordOnboardSalePaymentAction
      *
      * @throws ValidationException
      */
-    private function ensureReservationCanBePaid(Reservation $reservation, User $conductor): void
+    private function ensureReservationCanBePaid(Reservation $reservation, User $seller): void
     {
         if ($reservation->channel !== ReservationChannel::Onboard) {
             throw ValidationException::withMessages([
@@ -193,9 +199,17 @@ class RecordOnboardSalePaymentAction
             ]);
         }
 
-        if ($reservation->created_by_user_id !== $conductor->getKey()) {
+        // Le vendeur encaisse la vente qu'il a lui-même ouverte. Un vendeur
+        // d'agence peut en plus encaisser le hold ouvert par un collègue de
+        // la même agence : au comptoir, le chef d'agence encaisse bien les
+        // ventes de ses assistants, et la créance est portée par l'agence.
+        $byColleagueInAgency = OnboardHolderType::for($seller)->isAgency()
+            && $reservation->created_by_user_id !== $seller->getKey()
+            && $reservation->creator()->where('agency_id', $seller->agency_id)->exists();
+
+        if ($reservation->created_by_user_id !== $seller->getKey() && ! $byColleagueInAgency) {
             throw ValidationException::withMessages([
-                'reservation' => 'Cette vente n’est pas attribuée à ce convoyeur.',
+                'reservation' => 'Cette vente n’est pas attribuée à ce vendeur.',
             ]);
         }
 
@@ -264,7 +278,7 @@ class RecordOnboardSalePaymentAction
         PaymentMethod $method,
         array $attributes,
         Reservation $reservation,
-        User $conductor,
+        User $seller,
         int $total,
     ): array {
         $base = [
@@ -276,7 +290,7 @@ class RecordOnboardSalePaymentAction
             'status' => PaymentStatus::Confirmed,
             'confirmed_at' => now(),
             'cash_session_id' => null, // pas de caisse à bord : l'argent suit le convoyeur
-            'verified_by' => $conductor->getKey(),
+            'verified_by' => $seller->getKey(),
             'verified_at' => now(),
             'payer_phone' => trim((string) ($attributes['payer_phone'] ?? '')) ?: null,
             'payer_name' => trim((string) ($attributes['payer_name'] ?? '')) ?: null,

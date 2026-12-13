@@ -11320,6 +11320,26 @@ paths:
             example: 00000000-0000-4000-8000-000000000000
         -
           in: query
+          name: agency_uuid
+          description: 'Filtre par agence porteuse.'
+          example: 00000000-0000-4000-8000-000000000000
+          required: false
+          schema:
+            type: string
+            description: 'Filtre par agence porteuse.'
+            example: 00000000-0000-4000-8000-000000000000
+        -
+          in: query
+          name: holder_type
+          description: 'user | agency.'
+          example: agency
+          required: false
+          schema:
+            type: string
+            description: 'user | agency.'
+            example: agency
+        -
+          in: query
           name: kind
           description: 'cash_due | momo_declared.'
           example: cash_due
@@ -11399,9 +11419,9 @@ paths:
         - 'OPS — Créances vente à bord'
   /api/v1/ops/onboard-receivables/remit:
     post:
-      summary: "Enregistre un reversement d'espèces du convoyeur (partiel ou global)."
-      operationId: enregistreUnReversementDespcesDuConvoyeurpartielOuGlobal
-      description: "Affectation FIFO aux créances espèces ouvertes, dans la même\ntransaction ; un montant supérieur au restant dû est refusé."
+      summary: "Enregistre un reversement d'espèces (partiel ou global), nominatif\n(`conductor_uuid`) ou par agence (`agency_uuid`). Affectation FIFO aux\ncréances espèces ouvertes du porteur, dans la même transaction ; un\nmontant supérieur au restant dû est refusé."
+      operationId: enregistreUnReversementDespcespartielOuGlobalNominatifconductorUuidOuParAgenceagencyUuidAffectationFIFOAuxCrancesEspcesOuvertesDuPorteurDansLaMmeTransactionUnMontantSuprieurAuRestantDEstRefus
+      description: ''
       parameters: []
       responses:
         '201':
@@ -11486,8 +11506,14 @@ paths:
               properties:
                 conductor_uuid:
                   type: string
-                  description: 'UUID du convoyeur qui reverse.'
+                  description: 'UUID du convoyeur qui reverse (exclusif avec agency_uuid).'
                   example: 00000000-0000-4000-8000-000000000000
+                  nullable: true
+                agency_uuid:
+                  type: string
+                  description: "UUID de l'agence qui reverse sa caisse terrain (exclusif avec conductor_uuid)."
+                  example: 00000000-0000-4000-8000-000000000000
+                  nullable: true
                 amount:
                   type: integer
                   description: 'Montant reversé (<= total restant dû).'
@@ -11498,10 +11524,10 @@ paths:
                   example: REM-2026-12-12-01
                   nullable: true
               required:
-                - conductor_uuid
                 - amount
             example:
               conductor_uuid: 00000000-0000-4000-8000-000000000000
+              agency_uuid: 00000000-0000-4000-8000-000000000000
               amount: 50000
               reference: REM-2026-12-12-01
   '/api/v1/ops/onboard-receivables/{receivable_uuid}/verify-momo':

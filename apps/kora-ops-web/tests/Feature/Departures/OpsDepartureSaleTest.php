@@ -155,40 +155,67 @@ it('serves the sale context of the assigned departure to the conductor', functio
         ->and($response->json('data.seat_summary'))->toBe(['sellable' => 2, 'occupied_or_held' => 0, 'available' => 2]);
 });
 
-it('refuses the context to a conductor assigned to another departure and to a driver', function (): void {
+it('opens the sale to a conductor who is not assigned, and to the agency roles', function (string $role): void {
+    // Retour lead : le convoyeur vend sur tous les départs, comme un agent
+    // d'agence au comptoir — aucune affectation préalable n'est exigée.
+    $assigned = saleUser('conductor');
+    $world = saleWorld($assigned);
+
+    $seller = saleUser($role);
+    expect($seller->id)->not->toBe($assigned->id);
+
+    $this->withHeaders(saleHeaders($seller))
+        ->getJson("/api/v1/ops/departures/{$world['departure']->uuid}/sale/context")
+        ->assertOk()
+        ->assertJsonPath('data.departure.uuid', $world['departure']->uuid);
+})->with(['conductor', 'agency_agent', 'agency_manager']);
+
+it('refuses the sale to a field role without the onboard sale permission', function (): void {
     $conductor = saleUser('conductor');
     $world = saleWorld($conductor);
-    $departure = $world['departure'];
-
-    $otherConductor = saleUser('conductor');
-    $this->withHeaders(saleHeaders($otherConductor))
-        ->getJson("/api/v1/ops/departures/{$departure->uuid}/sale/context")
-        ->assertForbidden()
-        ->assertJsonPath('error.code', 'not_assigned');
 
     $driver = saleUser('bus_driver');
     $world['departure']->update(['driver_id' => $driver->id]);
+
     $this->withHeaders(saleHeaders($driver))
-        ->getJson("/api/v1/ops/departures/{$departure->uuid}/sale/context")
+        ->getJson("/api/v1/ops/departures/{$world['departure']->uuid}/sale/context")
         ->assertForbidden()
-        ->assertJsonPath('error.code', 'not_assigned');
+        ->assertJsonPath('error.code', 'sale_not_authorized');
 });
 
-it('refuses the sale on a scheduled or arrived departure, and hides a cancelled one', function (string $status, int $httpStatus, string $code): void {
+it('refuses the sale once the online window is closed, on arrival and on cancellation', function (string $status, int $httpStatus): void {
     $conductor = saleUser('conductor');
+    // Départ du jour à 08:00 : sa fenêtre de vente en ligne est refermée
+    // (cutoff dépassé), et `arrived` / `cancelled` ne sont vendables nulle
+    // part. Le terrain n'ajoute que `boarding` et `departed`.
     $world = saleWorld($conductor, $status);
 
     $this->withHeaders(saleHeaders($conductor))
         ->getJson("/api/v1/ops/departures/{$world['departure']->uuid}/sale/segments")
         ->assertStatus($httpStatus)
-        ->assertJsonPath('error.code', $code);
+        ->assertJsonPath('error.code', 'departure_not_sellable');
 })->with([
-    // Un départ annulé est invisible pour l'équipage (CrewDepartureScope) :
-    // même réponse que pour un départ d'un collègue.
-    'scheduled' => ['scheduled', 422, 'departure_not_sellable'],
-    'arrived' => ['arrived', 422, 'departure_not_sellable'],
-    'cancelled' => ['cancelled', 403, 'not_assigned'],
+    'scheduled past cutoff' => ['scheduled', 422],
+    'arrived' => ['arrived', 422],
+    // Le départ annulé reste visible ici (pas de filtrage équipage) mais
+    // n'est plus vendable : 422, et non un 403 trompeur.
+    'cancelled' => ['cancelled', 422],
 ]);
+
+it('accepts the sale on a scheduled departure whose online window is still open', function (): void {
+    // Mêmes règles que le guichet : un départ encore vendable en ligne l'est
+    // aussi depuis le terminal.
+    $conductor = saleUser('conductor');
+    $world = saleWorld($conductor, 'scheduled');
+    $world['departure']->update([
+        'departure_date' => now()->addDay()->toDateString(),
+        'departure_time' => '08:00',
+    ]);
+
+    $this->withHeaders(saleHeaders($conductor))
+        ->getJson("/api/v1/ops/departures/{$world['departure']->uuid}/sale/segments")
+        ->assertOk();
+});
 
 it('accepts the sale while boarding and once departed', function (string $status): void {
     $conductor = saleUser('conductor');

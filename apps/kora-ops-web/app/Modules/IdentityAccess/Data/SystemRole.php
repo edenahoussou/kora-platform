@@ -88,6 +88,10 @@ enum SystemRole: string
                 'bookings.view',
                 'company-accounts.view',
                 'counter-sales.create',
+                // Vente terrain depuis un terminal OPS (MEZ-197) : l'agent
+                // d'agence vend sur n'importe quel départ vendable, comme au
+                // comptoir, sans affectation préalable.
+                'onboard-sales.create',
                 'cash.open',
                 'cash.close',
                 'cash.view',
@@ -124,6 +128,7 @@ enum SystemRole: string
                 'cash.open',
                 'cash.close',
                 'counter-sales.create',
+                'onboard-sales.create',
                 'departures.view',
                 'terminals.view',
                 'tickets.issue',

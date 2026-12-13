@@ -5,20 +5,23 @@ namespace App\Modules\Departures\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Departures\Actions\RecordOnboardRemittanceAction;
+use App\Modules\Departures\Data\OnboardHolderType;
 use App\Modules\Departures\Data\OnboardMomoVerificationStatus;
 use App\Modules\Departures\Data\OnboardReceivableKind;
 use App\Modules\Departures\Data\OnboardReceivableStatus;
 use App\Modules\Departures\Http\Requests\StoreOnboardRemittanceRequest;
 use App\Modules\Departures\Http\Requests\VerifyOnboardMomoRequest;
 use App\Modules\Departures\Models\OnboardReceivable;
+use App\Modules\IdentityAccess\Models\Agency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Suivi financier des ventes à bord côté direction / OPS (MEZ-197) :
- * créances des convoyeurs (espèces à reverser, MoMo déclarés à vérifier),
- * enregistrement des reversements et rapprochement Mobile Money.
+ * Suivi financier des ventes terrain côté direction / OPS (MEZ-197) :
+ * créances des convoyeurs et des agences (espèces à reverser, MoMo déclarés
+ * à vérifier), enregistrement des reversements et rapprochement Mobile
+ * Money.
  *
  * Ces endpoints restent actifs même si le feature flag de vente est coupé :
  * désactiver la vente ne doit pas empêcher de solder l'existant.
@@ -37,6 +40,8 @@ class OpsOnboardReceivableController extends Controller
      *
      * @queryParam conductor_uuid string Filtre par convoyeur. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
      * @queryParam departure_uuid string Filtre par départ. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+     * @queryParam agency_uuid string Filtre par agence porteuse. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+     * @queryParam holder_type string user | agency. Example: agency
      * @queryParam kind string cash_due | momo_declared. Example: cash_due
      * @queryParam status string pending | partially_remitted | settled. Example: pending
      *
@@ -48,10 +53,12 @@ class OpsOnboardReceivableController extends Controller
         abort_unless($user?->can('onboard-receivables.view') || $user?->can('onboard-receivables.view-network'), 403);
 
         $receivables = OnboardReceivable::query()
-            ->with(['conductor', 'departure.line', 'payment'])
+            ->with(['conductor', 'agency', 'departure.line', 'payment'])
             ->when(! $user->can('onboard-receivables.view-network'), fn ($query) => $query->where('agency_id', $user->agency_id))
             ->when($request->query('conductor_uuid'), fn ($query, $uuid) => $query->whereHas('conductor', fn ($c) => $c->where('uuid', $uuid)))
             ->when($request->query('departure_uuid'), fn ($query, $uuid) => $query->whereHas('departure', fn ($d) => $d->where('uuid', $uuid)))
+            ->when($request->query('agency_uuid'), fn ($query, $uuid) => $query->whereHas('agency', fn ($a) => $a->where('uuid', $uuid)))
+            ->when($request->query('holder_type'), fn ($query, $holder) => $query->where('holder_type', $holder))
             ->when($request->query('kind'), fn ($query, $kind) => $query->where('kind', $kind))
             ->when($request->query('status'), fn ($query, $status) => $query->where('status', $status))
             ->orderByDesc('created_at')
@@ -68,13 +75,15 @@ class OpsOnboardReceivableController extends Controller
     }
 
     /**
-     * Enregistre un reversement d'espèces du convoyeur (partiel ou global).
-     * Affectation FIFO aux créances espèces ouvertes, dans la même
-     * transaction ; un montant supérieur au restant dû est refusé.
+     * Enregistre un reversement d'espèces (partiel ou global), nominatif
+     * (`conductor_uuid`) ou par agence (`agency_uuid`). Affectation FIFO aux
+     * créances espèces ouvertes du porteur, dans la même transaction ; un
+     * montant supérieur au restant dû est refusé.
      *
      * @authenticated
      *
-     * @bodyParam conductor_uuid string required UUID du convoyeur qui reverse. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+     * @bodyParam conductor_uuid string UUID du convoyeur qui reverse (exclusif avec agency_uuid). Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+     * @bodyParam agency_uuid string UUID de l'agence qui reverse sa caisse terrain (exclusif avec conductor_uuid). Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
      * @bodyParam amount integer required Montant reversé (<= total restant dû). Example: 50000
      * @bodyParam reference string Référence libre de la remise. Example: REM-2026-12-12-01
      *
@@ -85,21 +94,49 @@ class OpsOnboardReceivableController extends Controller
         StoreOnboardRemittanceRequest $request,
         RecordOnboardRemittanceAction $recordRemittance,
     ): JsonResponse {
-        $conductor = User::query()
-            ->where('uuid', $request->string('conductor_uuid')->toString())
-            ->firstOrFail();
-
-        // Isolation agence : hors vue réseau, on ne reverse que pour un
-        // convoyeur de son agence.
         $user = $request->user();
-        abort_unless($user->can('onboard-receivables.view-network') || $conductor->agency_id === $user->agency_id, 403);
+        $amount = (int) $request->integer('amount');
+        $reference = $request->input('reference');
 
-        $result = $recordRemittance->execute(
-            manager: $user,
-            conductor: $conductor,
-            amount: (int) $request->integer('amount'),
-            reference: $request->input('reference'),
-        );
+        if ($request->filled('agency_uuid')) {
+            $agency = Agency::query()
+                ->where('uuid', $request->string('agency_uuid')->toString())
+                ->firstOrFail();
+
+            // Isolation agence : hors vue réseau, une agence ne reverse que
+            // pour elle-même.
+            abort_unless(
+                $user->can('onboard-receivables.view-network') || $agency->getKey() === $user->agency_id,
+                403,
+                'Vous ne pouvez reverser que pour votre propre agence.',
+            );
+
+            $result = $recordRemittance->executeForAgency(
+                manager: $user,
+                agency: $agency,
+                amount: $amount,
+                reference: $reference,
+            );
+        } else {
+            $conductor = User::query()
+                ->where('uuid', $request->string('conductor_uuid')->toString())
+                ->firstOrFail();
+
+            // Isolation agence : hors vue réseau, on ne reverse que pour un
+            // convoyeur de son agence.
+            abort_unless(
+                $user->can('onboard-receivables.view-network') || $conductor->agency_id === $user->agency_id,
+                403,
+                'Vous ne pouvez reverser que pour un convoyeur de votre agence.',
+            );
+
+            $result = $recordRemittance->execute(
+                manager: $user,
+                conductor: $conductor,
+                amount: $amount,
+                reference: $reference,
+            );
+        }
 
         return response()->json([
             'data' => [
@@ -178,6 +215,19 @@ class OpsOnboardReceivableController extends Controller
     {
         return [
             'uuid' => $receivable->uuid,
+            'holder_type' => $receivable->holder_type->value,
+            'holder' => $receivable->isAgencyHeld()
+                ? [
+                    'type' => OnboardHolderType::Agency->value,
+                    'agency_uuid' => $receivable->agency?->uuid,
+                    'agency_code' => $receivable->agency?->code,
+                    'agency_name' => $receivable->agency?->name,
+                ]
+                : [
+                    'type' => OnboardHolderType::User->value,
+                    'user_uuid' => $receivable->conductor?->uuid,
+                    'user_name' => $receivable->conductor?->name,
+                ],
             'kind' => $receivable->kind->value,
             'amount' => (int) $receivable->amount,
             'currency' => $receivable->currency,
@@ -186,7 +236,9 @@ class OpsOnboardReceivableController extends Controller
             'outstanding_amount' => $receivable->kind === OnboardReceivableKind::CashDue ? $receivable->outstandingAmount() : null,
             'verification_status' => $receivable->verification_status?->value,
             'verification_note' => $receivable->verification_note,
-            'conductor' => [
+            // Vendeur qui a encaissé, même quand la créance est portée par
+            // l'agence : sert à savoir qui était au terminal.
+            'seller' => [
                 'uuid' => $receivable->conductor?->uuid,
                 'name' => $receivable->conductor?->name,
             ],

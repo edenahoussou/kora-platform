@@ -155,7 +155,7 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2
 |------|-------------|
 | `201` | Encaissement enregistré, billets émis (succès réel, jamais optimiste). |
 | `401` | Token absent ou invalide. |
-| `403` | `not_assigned` — le convoyeur n'est pas affecté à ce départ. |
+| `403` | `sale_not_authorized` — compte sans la permission `onboard-sales.create`. |
 | `404` | `feature_disabled` — la vente à bord n'est pas activée, ou réservation d'un autre départ. |
 | `422` | Montant incorrect, espèces insuffisantes, hold expiré, passagers incomplets, clé d'idempotence rejouée avec un contenu différent. |
 

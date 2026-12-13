@@ -59,7 +59,7 @@ it('lists receivables scoped to the manager agency, network-wide for the directo
         ->assertOk();
 
     expect($response->json('meta.total'))->toBe(2);
-    expect(collect($response->json('data'))->pluck('conductor.uuid')->unique()->all())->toBe([$conductor->uuid]);
+    expect(collect($response->json('data'))->pluck('seller.uuid')->unique()->all())->toBe([$conductor->uuid]);
 
     // Le directeur des opérations voit tout le réseau.
     $director = onboardSaleUser('operations_director');
@@ -236,4 +236,113 @@ it('reflects the remittance in the conductor sales recap', function (): void {
     expect($response->json('data.cash_total'))->toBe(9000)
         ->and($response->json('data.cash_remitted'))->toBe(5000)
         ->and($response->json('data.cash_outstanding'))->toBe(4000);
+});
+
+it('holds the receivable of an agency sale on the agency, not on the seller', function (): void {
+    // Retour lead : un agent d'agence vend depuis le mobile OPS, mais
+    // l'espèces entre dans la caisse de l'agence. La créance est donc
+    // opposée à l'agence ; le vendeur reste tracé.
+    $agency = Agency::factory()->create();
+    $agent = onboardSaleUser('agency_agent', $agency->id);
+    $world = onboardSaleWorld($agent);
+    $departure = $world['departure'];
+
+    $reservation = onboardHeldReservation($departure, $agent, $world['seats'][0], $world['stops'][0], $world['stops'][2]);
+    onboardPay($departure, $agent, $reservation)->assertCreated();
+
+    $receivable = OnboardReceivable::query()->sole();
+    expect($receivable->holder_type->value)->toBe('agency')
+        ->and($receivable->agency_id)->toBe($agency->id)
+        ->and($receivable->conductor_user_id)->toBe($agent->id);
+
+    // Le convoyeur garde, lui, une créance personnelle.
+    [$conductorAgency] = onboardTwoCashSales();
+    $conductorHolders = OnboardReceivable::query()
+        ->where('agency_id', $conductorAgency->id)
+        ->pluck('holder_type')
+        ->unique()
+        ->all();
+
+    expect($conductorHolders)->toHaveCount(1)
+        ->and($conductorHolders[0]->value)->toBe('user');
+});
+
+it('lists an agency sale with its holder and its seller', function (): void {
+    $agency = Agency::factory()->create();
+    $agent = onboardSaleUser('agency_agent', $agency->id);
+    $world = onboardSaleWorld($agent);
+    $reservation = onboardHeldReservation($world['departure'], $agent, $world['seats'][0], $world['stops'][0], $world['stops'][2]);
+    onboardPay($world['departure'], $agent, $reservation)->assertCreated();
+
+    $manager = onboardSaleUser('agency_manager', $agency->id);
+    $response = $this->withHeaders(opsHeaders($manager))
+        ->getJson('/api/v1/ops/onboard-receivables?holder_type=agency')
+        ->assertOk();
+
+    expect($response->json('meta.total'))->toBe(1)
+        ->and($response->json('data.0.holder_type'))->toBe('agency')
+        ->and($response->json('data.0.holder.agency_uuid'))->toBe($agency->uuid)
+        ->and($response->json('data.0.holder.agency_code'))->toBe($agency->code)
+        ->and($response->json('data.0.seller.uuid'))->toBe($agent->uuid);
+});
+
+it('remits the agency cash desk across all its terrain sellers', function (): void {
+    $agency = Agency::factory()->create();
+    $agent = onboardSaleUser('agency_agent', $agency->id);
+    $manager = onboardSaleUser('agency_manager', $agency->id);
+
+    $firstWorld = onboardSaleWorld($agent);
+    $firstReservation = onboardHeldReservation($firstWorld['departure'], $agent, $firstWorld['seats'][0], $firstWorld['stops'][0], $firstWorld['stops'][2]);
+    onboardPay($firstWorld['departure'], $agent, $firstReservation)->assertCreated();
+
+    $secondReservation = onboardHeldReservation($firstWorld['departure'], $agent, $firstWorld['seats'][1], $firstWorld['stops'][0], $firstWorld['stops'][2]);
+    onboardPay($firstWorld['departure'], $agent, $secondReservation)->assertCreated();
+
+    // 2 × 4500 : une remise d'agence de 6000 solde la première créance et
+    // entame la seconde, sans toucher aux créances personnelles.
+    $response = $this->withHeaders(opsHeaders($manager))->postJson('/api/v1/ops/onboard-receivables/remit', [
+        'agency_uuid' => $agency->uuid,
+        'amount' => 6000,
+        'reference' => 'REM-AG-01',
+    ])->assertCreated();
+
+    expect($response->json('data.amount'))->toBe(6000)
+        ->and($response->json('data.allocations'))->toHaveCount(2);
+
+    $remittance = OnboardRemittance::query()->sole();
+    expect($remittance->holder_type->value)->toBe('agency')
+        ->and($remittance->agency_id)->toBe($agency->id)
+        ->and($remittance->conductor_user_id)->toBe($manager->id);
+
+    expect(OnboardReceivable::query()->orderBy('id')->get()->map(fn (OnboardReceivable $r): int => $r->outstandingAmount())->all())
+        ->toBe([0, 3000]);
+});
+
+it('refuses a remittance that targets both a conductor and an agency', function (): void {
+    [$agency, $conductor] = onboardTwoCashSales();
+    $manager = onboardSaleUser('agency_manager', $agency->id);
+
+    $this->withHeaders(opsHeaders($manager))->postJson('/api/v1/ops/onboard-receivables/remit', [
+        'conductor_uuid' => $conductor->uuid,
+        'agency_uuid' => $agency->uuid,
+        'amount' => 1000,
+    ])->assertStatus(422)->assertJsonValidationErrors(['agency_uuid']);
+});
+
+it('isolates the agency remittance from another agency', function (): void {
+    onboardTwoCashSales();
+    $otherAgency = Agency::factory()->create();
+    $otherManager = onboardSaleUser('agency_manager', $otherAgency->id);
+
+    $this->withHeaders(opsHeaders($otherManager))->postJson('/api/v1/ops/onboard-receivables/remit', [
+        'agency_uuid' => $otherAgency->uuid,
+        'amount' => 1000,
+    ])->assertStatus(422)->assertJsonValidationErrors(['agency_uuid']);
+
+    // Une agence ne peut pas reverser pour une autre agence que la sienne.
+    $thirdAgency = Agency::factory()->create();
+    $this->withHeaders(opsHeaders($otherManager))->postJson('/api/v1/ops/onboard-receivables/remit', [
+        'agency_uuid' => $thirdAgency->uuid,
+        'amount' => 1000,
+    ])->assertForbidden();
 });

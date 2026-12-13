@@ -1,13 +1,15 @@
 ---
 title: Lister les créances convoyeur
-description: "GET /api/v1/ops/onboard-receivables liste les créances nées des ventes à bord : espèces à reverser et déclarations Mobile Money à rapprocher."
+description: "GET /api/v1/ops/onboard-receivables liste les créances nées des ventes terrain : espèces à reverser et déclarations Mobile Money à rapprocher, portées par un convoyeur ou par une agence."
 api: GET /api/v1/ops/onboard-receivables
 ---
 
-Vue direction / OPS des créances nées des ventes à bord (« à récupérer chez le convoyeur ») :
+Vue direction / OPS des créances nées des ventes terrain :
 
-- `cash_due` : espèces encaissées à bord, à reverser par le convoyeur — avec `remitted_amount` et `outstanding_amount` dérivés des reversements validés.
+- `cash_due` : espèces encaissées sur le terrain, à reverser par le porteur — avec `remitted_amount` et `outstanding_amount` dérivés des reversements validés.
 - `momo_declared` : dépôt Mobile Money déclaré à bord, à rapprocher (`verification_status` : `pending`, `verified`, `rejected`).
+
+Chaque créance porte son **porteur** : `holder_type: user` (convoyeur, l'espèces est dans sa poche) ou `holder_type: agency` (agent ou chef d'agence, l'espèces est dans la caisse de l'agence). `seller` reste la personne qui a encaissé, quel que soit le porteur.
 
 Isolation : `onboard-receivables.view` limite la liste à l'agence de l'appelant ; `onboard-receivables.view-network` ouvre la vue réseau. Ces endpoints **restent actifs** même si le feature flag de vente à bord est coupé : désactiver la vente ne doit pas empêcher de solder l'existant.
 
@@ -23,6 +25,14 @@ Isolation : `onboard-receivables.view` limite la liste à l'agence de l'appelant
 
 <ParamField query="departure_uuid" type="UUID">
   Filtre par départ.
+</ParamField>
+
+<ParamField query="agency_uuid" type="UUID">
+  Filtre par agence porteuse.
+</ParamField>
+
+<ParamField query="holder_type" type="string">
+  `user` ou `agency`.
 </ParamField>
 
 <ParamField query="kind" type="string">

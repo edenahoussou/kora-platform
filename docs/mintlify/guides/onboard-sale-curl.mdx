@@ -1,9 +1,13 @@
 ---
-title: "Vente à bord : parcours complet en curl"
-description: "Parcours vérifié de bout en bout — session terminal, devis, hold, passagers, encaissement espèces et Mobile Money, créances, reversement et vérification MoMo — avec les requêtes et réponses réellement observées."
+title: "Vente terrain : parcours complet en curl"
+description: "Parcours vérifié de bout en bout — session terminal, devis, hold, passagers, encaissement espèces et Mobile Money, vente par une agence, créances, reversement et vérification MoMo — avec les requêtes et réponses réellement observées."
 ---
 
-Ce guide rejoue le parcours de vente à bord **tel qu'il a été exécuté pour de vrai** sur une instance locale (base migrée, seeder des rôles, une agence, une ligne Cotonou – Abomey – Parakou, un bus 4 places, un départ en embarquement). Toutes les réponses affichées ci-dessous sont des captures réelles, pas des exemples inventés. Les UUID sont ceux d'une base jetable : remplacez-les par les vôtres.
+<Note>
+  **Vocabulaire.** La « vente à bord » au sens « le car s'arrête pour prendre un passager sur la route » n'existe pas : les cars ne s'arrêtent pas en cours de route. Ce qui reste est un **canal de vente terrain**, utilisé depuis le terminal mobile du personnel : convoyeur, agent d'agence ou chef d'agence vendent sur n'importe quel départ vendable, exactement comme au comptoir. Le canal technique garde son nom `onboard` (`onboard-sales.create`, `channel: onboard`, tables `onboard_*`) pour ne pas casser les clients existants.
+</Note>
+
+Ce guide rejoue le parcours de vente terrain **tel qu'il a été exécuté pour de vrai** sur une instance locale (base migrée, seeder des rôles, une agence, une ligne Cotonou – Abomey – Parakou, un bus 4 places, un départ en embarquement). Toutes les réponses affichées ci-dessous sont des captures réelles, pas des exemples inventés. Les UUID sont ceux d'une base jetable : remplacez-les par les vôtres.
 
 À la fin de ce guide vous saurez : ouvrir une session terminal (convoyeur **et** agence), obtenir un devis, bloquer des sièges de façon idempotente, renseigner les voyageurs, encaisser en espèces ou en Mobile Money déclaré, puis, côté direction, suivre les créances, enregistrer un reversement et vérifier un dépôt MoMo.
 
@@ -12,7 +16,7 @@ Ce guide rejoue le parcours de vente à bord **tel qu'il a été exécuté pour 
 | Élément | Valeur |
 |---|---|
 | Activation du module | `KORA_ONBOARD_SALES_ENABLED=true` dans l'environnement de l'application |
-| Rôles autorisés | `conductor` (vente à bord), `agency_manager` / `daf` / `general_management` (créances) |
+| Rôles autorisés | `conductor`, `agency_agent`, `agency_manager` (vente terrain, permission `onboard-sales.create`) ; `agency_manager` / `daf` / `general_management` (créances) |
 | Terminal | Un terminal `p501` actif, affecté au convoyeur **ou** rattaché à l'agence de l'utilisateur |
 | En-têtes | `Authorization: Bearer <token>` + `Accept: application/json` sur tout appel ; `X-Terminal-Serial` sur tous les appels terrain |
 | Base URL | `https://staging.koraexpress.app` en recette, `http://127.0.0.1:8000` en local |
@@ -118,7 +122,7 @@ curl -X GET "https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2
 }
 ```
 
-Le départ doit être en `boarding` ou `departed` ; sinon `422 departure_not_sellable`. Un départ qui n'est pas affecté à l'utilisateur répond `403 not_assigned`.
+Statuts acceptés : `scheduled` tant que la vente en ligne est ouverte, puis `boarding` et `departed` ; `arrived` et `cancelled` répondent `422 departure_not_sellable`, comme un départ `scheduled` au-delà du cutoff. Aucune affectation n'est exigée — un convoyeur ou un agent d'agence vend sur tout départ vendable (étape 10).
 
 ## Étape 2 — Les segments vendables
 
@@ -546,7 +550,7 @@ curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/rem
 }
 ```
 
-Le corps attend `conductor_uuid`, `amount` et `reference` — **pas** d'`agency_uuid`, pas de `method`, pas de `remitted_at` : l'agence est déduite du jeton, la méthode est `cash` par construction, la date est l'instant serveur. L'affectation est FIFO sur les créances `cash_due` les plus anciennes ; `allocations` dit exactement quelles créances ont été soldées et pour quel montant.
+Le corps attend **soit** `conductor_uuid` (reversement nominatif d'un convoyeur), **soit** `agency_uuid` (reversement de la caisse terrain d'une agence — voir l'étape 10), plus `amount` et `reference`. Jamais les deux : la requête renvoie `422` sur `agency_uuid` si les deux sont fournis. Pas de `method`, pas de `remitted_at` : la méthode est `cash` par construction, la date est l'instant serveur. L'affectation est FIFO sur les créances `cash_due` les plus anciennes ; `allocations` dit exactement quelles créances ont été soldées et pour quel montant.
 
 ### 9c. Vérifier un dépôt MoMo
 
@@ -577,6 +581,164 @@ curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/d0c
 
 Le corps attend `decision` (`verified` ou `rejected`) et `note`. Avec `rejected`, la créance reste `pending` et `verification_status` passe à `rejected` : le convoyeur doit justifier, la créance ne disparaît pas.
 
+## Étape 10 — Vente terrain ouverte : convoyeur hors affectation et vente par l'agence
+
+Deux changements issus du retour du lead, vérifiés sur le banc :
+
+- **plus aucune affectation n'est exigée** : un convoyeur vend sur n'importe quel départ vendable, comme au comptoir ;
+- **les rôles d'agence vendent aussi** depuis le mobile OPS, et la créance espèces est portée par **la caisse de l'agence**, pas par la poche du vendeur.
+
+### 10a. Un convoyeur non affecté obtient le contexte et peut vendre
+
+Le même départ, un autre convoyeur — jamais affecté à ce car, jamais mentionné sur ce départ :
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops-mobile/terminal/handshake \
+  -H "Authorization: Bearer $FREE_CONDUCTOR_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"serial_number": "P501-CURL-02", "app_version": "1.0.0"}'
+
+curl "https://staging.koraexpress.app/api/v1/ops/departures/$DEPARTURE_UUID/sale/context" \
+  -H "Authorization: Bearer $FREE_CONDUCTOR_TOKEN" \
+  -H "X-Terminal-Serial: P501-CURL-02"
+```
+
+```json 200
+{
+  "data": {
+    "departure": {
+      "uuid": "462f91ed-47e8-46c7-b4c6-9d78ee7d5579",
+      "status": "boarding",
+      "departure_date": "2026-12-13",
+      "departure_time": "18:00",
+      "line": { "uuid": "a1c62419-…", "code": "COT-PAR", "name": "Cotonou - Parakou" }
+    },
+    "stops": [
+      { "uuid": "65d29e23-…", "name": "Cotonou Gare", "city": "Cotonou", "circulation_index": 0 },
+      { "uuid": "79f8cf6c-…", "name": "Abomey Gare", "city": "Abomey", "circulation_index": 1 },
+      { "uuid": "3b541875-…", "name": "Parakou Gare", "city": "Parakou", "circulation_index": 2 }
+    ],
+    "seat_summary": { "sellable": 4, "occupied_or_held": 1, "available": 3 }
+  }
+}
+```
+
+(Les horaires `departure_at` / `arrival_at` de chaque arrêt sont omis ici pour la lisibilité ; la réponse réelle les porte.)
+
+Ce convoyeur n'apparaît ni comme `conductor_id`, ni comme `driver_id`, ni comme mécanicien de ce départ. Avant ce lot, le même appel répondait `403 not_assigned`. Ce que le garde vérifie désormais : la permission `onboard-sales.create` et l'état du départ — plus l'affectation.
+
+| Situation | Réponse |
+|---|---|
+| `scheduled`, fenêtre de vente en ligne encore ouverte | `200` |
+| `scheduled` au-delà du cutoff | `422 departure_not_sellable` |
+| `boarding` / `departed` | `200` (seul apport du terrain) |
+| `arrived` / `cancelled` | `422 departure_not_sellable` |
+| rôle sans `onboard-sales.create` (chauffeur, mécanicien) | `403 sale_not_authorized` |
+
+### 10b. Un agent d'agence vend depuis le terminal de son agence
+
+Même parcours que l'étape 4 à 6, avec un jeton d'agent et le terminal partagé de l'agence. Le handshake renvoie bien l'agence :
+
+```json 200
+{
+  "data": {
+    "serial_number": "P501-CURL-02",
+    "type": "p501",
+    "status": "active",
+    "agency": { "uuid": "c44a5286-…", "code": "AG-COT-01", "name": "Agence Cotonou Gare" },
+    "capabilities": { "departures_view": true, "boarding_scan": false, "seat_release": false }
+  }
+}
+```
+
+L'encaissement aboutit normalement, et la créance créée porte le porteur :
+
+```json 201
+{
+  "data": {
+    "payment": { "uuid": "…", "method": "cash", "amount": 4500, "change_amount": 0 },
+    "receivable": {
+      "uuid": "8acb5554-0bfe-4110-9ff7-33d43c8c4a85",
+      "kind": "cash_due",
+      "status": "pending",
+      "verification_status": null
+    }
+  }
+}
+```
+
+### 10c. La direction voit une créance d'agence
+
+```bash cURL
+curl "https://staging.koraexpress.app/api/v1/ops/onboard-receivables?holder_type=agency" \
+  -H "Authorization: Bearer $MANAGER_TOKEN"
+```
+
+```json 200
+{
+  "data": [
+    {
+      "uuid": "8acb5554-0bfe-4110-9ff7-33d43c8c4a85",
+      "holder_type": "agency",
+      "holder": {
+        "type": "agency",
+        "agency_uuid": "c44a5286-ea67-4f7c-9051-e4f6fcc44978",
+        "agency_code": "AG-COT-01",
+        "agency_name": "Agence Cotonou Gare"
+      },
+      "kind": "cash_due",
+      "amount": 4500,
+      "currency": "XOF",
+      "status": "pending",
+      "remitted_amount": 0,
+      "outstanding_amount": 4500,
+      "seller": { "uuid": "393fa89e-9b74-4399-a6c4-39a40d8c5db3", "name": "Awa Guichet" },
+      "departure_uuid": "70a9f0e2-ea35-43da-88a0-f007c28c652f",
+      "payment": { "uuid": "…", "method": "cash", "provider_reference": null, "payer_phone": null },
+      "created_at": "2026-12-13T18:56:35+00:00"
+    }
+  ],
+  "meta": { "current_page": 1, "last_page": 1, "total": 1 }
+}
+```
+
+Deux champs à retenir : `holder_type` (`user` pour un convoyeur, `agency` pour un vendeur d'agence) et `seller` — la personne qui tenait le terminal, même quand la créance est portée par l'agence. Le filtre `?holder_type=agency` et le filtre `?agency_uuid=` isolent la caisse d'une agence.
+
+### 10d. L'agence reverse sa caisse terrain
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remit" \
+  -H "Authorization: Bearer $MANAGER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "agency_uuid": "c44a5286-ea67-4f7c-9051-e4f6fcc44978",
+    "amount": 4500,
+    "reference": "REM-AG-DEMO-01"
+  }'
+```
+
+```json 201
+{
+  "data": {
+    "remittance_uuid": "bd5f151a-2928-4c27-b7a4-0cc5f52d732a",
+    "amount": 4500,
+    "currency": "XOF",
+    "status": "validated",
+    "allocations": [
+      { "receivable_uuid": "8acb5554-0bfe-4110-9ff7-33d43c8c4a85", "amount": 4500 }
+    ]
+  }
+}
+```
+
+La remise d'agence solde FIFO **toutes** les créances `holder_type: agency` de l'agence, tous vendeurs confondus — c'est la caisse, pas les personnes. Les créances personnelles des convoyeurs de la même agence ne sont pas touchées.
+
+Une agence ne peut pas reverser pour une autre :
+
+```json 403
+{ "message": "Vous ne pouvez reverser que pour votre propre agence." }
+```
+
 ## Récapitulatif des appels
 
 | # | Méthode | Route | Rôle | Attendu |
@@ -592,6 +754,10 @@ Le corps attend `decision` (`verified` ou `rejected`) et `note`. Avec `rejected`
 | 8 | `GET` | `/api/v1/ops/onboard-receivables` | direction | `200` |
 | 9 | `POST` | `/api/v1/ops/onboard-receivables/remit` | direction | `201` |
 | 10 | `POST` | `/api/v1/ops/onboard-receivables/{uuid}/verify-momo` | direction | `200` |
+| 11 | `GET` | `/api/v1/ops/departures/{uuid}/sale/context` | convoyeur non affecté | `200` |
+| 12 | `POST` | `/api/v1/ops/departures/{uuid}/sale/quote` → `payment` | agent d'agence | `201` |
+| 13 | `GET` | `/api/v1/ops/onboard-receivables?holder_type=agency` | direction | `200` |
+| 14 | `POST` | `/api/v1/ops/onboard-receivables/remit` (`agency_uuid`) | direction | `201` |
 
 ## Erreurs rencontrées et leur signification
 
@@ -602,12 +768,12 @@ Le corps attend `decision` (`verified` ou `rejected`) et `note`. Avec `rejected`
 | `401` | `session_expired` | Plus de 12 h depuis l'ouverture : reconnexion obligatoire, la session est révoquée d'office. |
 | `403` | `terminal_mismatch` | Session ouverte sur un autre terminal que celui de l'en-tête. |
 | `403` | `terminal_not_assigned` | Terminal ni affecté à l'utilisateur, ni rattaché à son agence. |
-| `403` | `not_assigned` | Départ hors du périmètre de l'utilisateur — cas typique d'un agent d'agence sur la vente à bord. |
+| `403` | `sale_not_authorized` | Compte sans la permission `onboard-sales.create` (chauffeur, mécanicien) : le refus ne parle plus d'affectation, il n'y en a plus. |
 | `404` | `feature_disabled` | `KORA_ONBOARD_SALES_ENABLED` à `false`. |
 | `409` | `seat_unavailable` | Siège déjà tenu ou vendu sur ce segment ; relancer un devis. |
 | `422` | `amount` — « Le montant du paiement doit correspondre au total calculé par le serveur. » | Montant différent du `total_amount` du hold. |
 | `422` | `serial_number` requis | Handshake sans `serial_number` dans le corps. |
-| `422` | `departure_not_sellable` | Départ ni en embarquement ni en route. |
+| `422` | `departure_not_sellable` | Départ arrivé, annulé, ou dont la fenêtre de vente en ligne est refermée (cutoff dépassé). |
 
 ## Script complet reproductible
 
@@ -653,7 +819,7 @@ Sortie de la dernière exécution, sur une base jetable migrée et seedée :
 Parcours complet vert.
 ```
 
-Les deux codes non-2xx sont volontaires et comptés comme succès : `403` prouve que l'agence connectée ne peut pas vendre à bord, `422` prouve que le serveur refuse un montant faux.
+Le seul code non-2xx est volontaire et compté comme succès : `422` prouve que le serveur refuse un montant faux.
 
 <Note>
   Les UUID de cette page proviennent d'une base locale jetable créée pour la vérification. Aucune donnée de production n'y figure.

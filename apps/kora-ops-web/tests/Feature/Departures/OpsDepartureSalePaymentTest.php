@@ -8,6 +8,7 @@ use App\Modules\Departures\Data\OnboardReceivableKind;
 use App\Modules\Departures\Data\OnboardReceivableStatus;
 use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Fiscalization\Models\FiscalInvoice;
+use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Payments\Data\PaymentMethod;
 use App\Modules\Payments\Data\PaymentStatus;
 use App\Modules\Payments\Models\Payment;
@@ -174,17 +175,34 @@ it('refuses payment on a reservation of another departure or another channel', f
         ->assertJsonPath('error.code', 'reservation_not_on_this_departure');
 });
 
-it('refuses the payment to a non-crew member', function (): void {
+it('refuses to encash a hold opened by a seller of another agency', function (): void {
+    // La vente n'est plus liée à une affectation : un convoyeur peut ouvrir
+    // et encaisser sur n'importe quel départ. Ce qui reste protégé, c'est la
+    // réservation elle-même — un vendeur ne peut pas encaisser le hold d'un
+    // vendeur d'une autre agence.
     $conductor = onboardSaleUser('conductor');
     $world = onboardSaleWorld($conductor);
     $departure = $world['departure'];
 
     $reservationUuid = onboardHeldReservation($departure, $conductor, $world['seats'][0], $world['stops'][0], $world['stops'][2]);
 
-    $stranger = onboardSaleUser('conductor');
+    $stranger = onboardSaleUser('conductor', Agency::factory()->create()->id);
     onboardPay($departure, $stranger, $reservationUuid)
-        ->assertForbidden()
-        ->assertJsonPath('error.code', 'not_assigned');
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['reservation']);
+});
+
+it('lets an agency seller encash the hold opened by a colleague of the same agency', function (): void {
+    $agency = Agency::factory()->create();
+    $agent = onboardSaleUser('agency_agent', $agency->id);
+    $manager = onboardSaleUser('agency_manager', $agency->id);
+    $world = onboardSaleWorld($agent);
+    $departure = $world['departure'];
+
+    $reservationUuid = onboardHeldReservation($departure, $agent, $world['seats'][0], $world['stops'][0], $world['stops'][2]);
+
+    // Au comptoir, le chef d'agence encaisse les ventes de ses assistants.
+    onboardPay($departure, $manager, $reservationUuid)->assertCreated();
 });
 
 it('returns 404 on every sale endpoint when the feature flag is off', function (): void {

@@ -92,6 +92,18 @@ describe('SystemRole enum', function (): void {
             ->and(count(array_unique($all)))->toBe(124);
     });
 
+    it('lets the agency roles sell from an OPS terminal, like the conductor', function (): void {
+        // Retour lead : un agent ou un chef d'agence vend sur n'importe quel
+        // départ depuis le mobile OPS, en plus du guichet.
+        foreach ([SystemRole::Conductor, SystemRole::AgencyAgent, SystemRole::AgencyManager] as $role) {
+            expect($role->permissions())->toContain('onboard-sales.create');
+        }
+
+        // Les autres rôles terrain ne vendent pas depuis le terminal.
+        expect(SystemRole::BusDriver->permissions())->not->toContain('onboard-sales.create')
+            ->and(SystemRole::Mechanic->permissions())->not->toContain('onboard-sales.create');
+    });
+
     it('registers every permission declared by a system role', function (): void {
         foreach (SystemRole::cases() as $role) {
             expect(array_values(array_diff($role->permissions(), SystemRole::allPermissions())))->toBe([]);

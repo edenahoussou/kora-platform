@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Parcours de vente à bord KORA (MEZ-197) — script de vérification et de capture.
+# Parcours de vente terrain KORA (MEZ-197) — script de vérification et de capture.
 #
 # Enchaîne les appels réels du parcours terrain (session terminal, devis, hold,
 # passagers, encaissement espèces et Mobile Money) puis le parcours direction
@@ -23,8 +23,10 @@
 #
 # Variables facultatives :
 #   TERMINAL_SERIAL   terminal du convoyeur (défaut P501-DEMO-01)
-#   AGENCY_TOKEN      jeton d'un agent d'agence (teste le handshake guichet)
+#   AGENCY_TOKEN      jeton d'un agent d'agence (vente depuis le guichet mobile)
 #   AGENCY_TERMINAL   terminal rattaché à cette agence
+#   AGENCY_UUID       UUID de l'agence de cet agent (reversement de caisse)
+#   SEAT_UUID_4       quatrième siège libre, pour la vente agence
 #   OUT               dossier de captures (défaut curl-capture)
 #
 set -euo pipefail
@@ -73,8 +75,8 @@ api 00-handshake POST /api/v1/ops-mobile/terminal/handshake "$CONDUCTOR_TOKEN" \
 if [[ -n "${AGENCY_TOKEN:-}" && -n "${AGENCY_TERMINAL:-}" ]]; then
   api 00b-handshake-agence POST /api/v1/ops-mobile/terminal/handshake "$AGENCY_TOKEN" \
     "{\"serial_number\":\"$AGENCY_TERMINAL\",\"app_version\":\"1.0.0\"}" >/dev/null
-  # L'agence se connecte, mais la vente à bord reste hors de son périmètre : 403 attendu.
-  api 00c-context-agence GET "/api/v1/ops/departures/$DEPARTURE_UUID/sale/context" "$AGENCY_TOKEN" "" "$AGENCY_TERMINAL" 403 >/dev/null
+  # L'agence vend depuis son terminal, comme le convoyeur : 200 attendu.
+  api 00c-context-agence GET "/api/v1/ops/departures/$DEPARTURE_UUID/sale/context" "$AGENCY_TOKEN" "" "$AGENCY_TERMINAL" >/dev/null
 fi
 
 # 1-2. Contexte et segments vendables.
@@ -143,6 +145,34 @@ api 14-remit       POST /api/v1/ops/onboard-receivables/remit "$MANAGER_TOKEN" \
   "{\"conductor_uuid\":\"$CONDUCTOR_UUID\",\"amount\":$TOTAL,\"reference\":\"BORD-DEMO-0001\"}" - >/dev/null
 api 15-verify-momo POST "/api/v1/ops/onboard-receivables/$RECEIVABLE/verify-momo" "$MANAGER_TOKEN" \
   '{"decision":"verified","note":"Dépôt retrouvé sur le relevé MTN."}' - >/dev/null
+
+# 16-19. Vente par l'agence : la créance est portée par l'agence, pas par
+#         l'agent, et l'agence reverse sa caisse terrain.
+if [[ -n "${AGENCY_TOKEN:-}" && -n "${AGENCY_TERMINAL:-}" && -n "${AGENCY_UUID:-}" && -n "${SEAT_UUID_4:-}" ]]; then
+  api 16-quote-agence POST "/api/v1/ops/departures/$DEPARTURE_UUID/sale/quote" "$AGENCY_TOKEN" \
+    "{\"origin_stop_uuid\":\"$ORIGIN\",\"destination_stop_uuid\":\"$DEST\",\"passenger_count\":1}" "$AGENCY_TERMINAL" >/dev/null
+  QUOTE3="$(jq -r '.data.itinerary_quote_uuid' "$OUT/16-quote-agence.json")"
+
+  api 17-hold-agence POST "/api/v1/ops/departures/$DEPARTURE_UUID/sale/hold" "$AGENCY_TOKEN" \
+    "{\"itinerary_quote_uuid\":\"$QUOTE3\",\"idempotency_key\":\"hold-demo-agence-1\",
+      \"payer\":{\"type\":\"personal\",\"phone\":\"+22997007788\",\"name\":\"Awa Guichet\"},
+      \"passengers\":[{\"passenger_index\":0,\"seat_uuid\":\"$SEAT_UUID_4\"}]}" "$AGENCY_TERMINAL" >/dev/null
+  RES3="$(jq -r '.data.uuid' "$OUT/17-hold-agence.json")"
+  TOTAL3="$(jq -r '.data.total_amount' "$OUT/17-hold-agence.json")"
+
+  api 18-passengers-agence POST "/api/v1/ops/departures/$DEPARTURE_UUID/sale/$RES3/passengers" "$AGENCY_TOKEN" \
+    '{"passengers":[{"passenger_index":0,"first_name":"Awa","last_name":"Guichet","phone":"+22997007788"}]}' "$AGENCY_TERMINAL" >/dev/null
+
+  api 19-payment-agence POST "/api/v1/ops/departures/$DEPARTURE_UUID/sale/payment" "$AGENCY_TOKEN" \
+    "{\"reservation_uuid\":\"$RES3\",\"method\":\"cash\",\"amount\":$TOTAL3,
+      \"cash_received_amount\":$TOTAL3,\"payer_name\":\"Awa Guichet\",
+      \"idempotency_key\":\"pay-demo-agence-1\"}" "$AGENCY_TERMINAL" >/dev/null
+
+  api 20-receivables-agence GET "/api/v1/ops/onboard-receivables?holder_type=agency" "$MANAGER_TOKEN" "" - >/dev/null
+
+  api 21-remit-agence POST /api/v1/ops/onboard-receivables/remit "$MANAGER_TOKEN" \
+    "{\"agency_uuid\":\"$AGENCY_UUID\",\"amount\":$TOTAL3,\"reference\":\"REM-AG-DEMO-01\"}" - >/dev/null
+fi
 
 echo
 if [[ "$FAILURES" -gt 0 ]]; then

@@ -135,7 +135,7 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2
 |------|-------------|
 | `201` | Réservation créée, sièges verrouillés. |
 | `401` | Token absent ou invalide. |
-| `403` | `not_assigned` — le convoyeur n'est pas affecté à ce départ. |
+| `403` | `sale_not_authorized` — compte sans la permission `onboard-sales.create`. |
 | `409` | Siège indisponible (déjà vendu ou bloqué) — choisir un autre siège. |
 | `422` | `departure_not_sellable`, `invalid_segment` (devis d'un autre départ) ou payload invalide. |
 

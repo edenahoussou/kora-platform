@@ -100,7 +100,7 @@ class OpsDepartureSaleController extends Controller
      */
     public function context(Request $request, Departure $departure): JsonResponse
     {
-        $this->guard->assertCrewMember($request->user(), $departure);
+        $this->guard->assertSeller($request->user(), $departure);
         $this->guard->assertSellable($departure);
 
         $departure->loadMissing(['line:id,uuid,code,name', 'bus.seats']);
@@ -155,7 +155,7 @@ class OpsDepartureSaleController extends Controller
         Departure $departure,
         CalculateQuoteAction $calculateQuote,
     ): JsonResponse {
-        $this->guard->assertCrewMember($request->user(), $departure);
+        $this->guard->assertSeller($request->user(), $departure);
         $this->guard->assertSellable($departure);
 
         $stops = $this->guard->tripStops($departure);
@@ -222,7 +222,7 @@ class OpsDepartureSaleController extends Controller
         Departure $departure,
         CalculateItineraryQuoteAction $calculateQuote,
     ): JsonResponse {
-        $user = $this->guard->assertCrewMember($request->user(), $departure);
+        $user = $this->guard->assertSeller($request->user(), $departure);
         $this->guard->assertSellable($departure);
 
         $originStop = Stop::query()->where('uuid', $request->string('origin_stop_uuid')->toString())->firstOrFail();
@@ -285,7 +285,7 @@ class OpsDepartureSaleController extends Controller
         CreateItineraryHoldAction $createHold,
         ResolvePayerContextAction $resolvePayer,
     ): JsonResponse {
-        $user = $this->guard->assertCrewMember($request->user(), $departure);
+        $user = $this->guard->assertSeller($request->user(), $departure);
         $this->guard->assertSellable($departure);
 
         $quote = ItineraryQuote::query()
@@ -338,7 +338,7 @@ class OpsDepartureSaleController extends Controller
         Reservation $reservation,
         UpdateReservationPassengersAction $updatePassengers,
     ): JsonResponse {
-        $user = $this->guard->assertCrewMember($request->user(), $departure);
+        $user = $this->guard->assertSeller($request->user(), $departure);
         $this->guard->assertSellable($departure);
         $this->guard->assertReservationOnDeparture($departure, $reservation);
 
@@ -398,7 +398,7 @@ class OpsDepartureSaleController extends Controller
         Departure $departure,
         RecordOnboardSalePaymentAction $recordPayment,
     ): JsonResponse {
-        $user = $this->guard->assertCrewMember($request->user(), $departure);
+        $user = $this->guard->assertSeller($request->user(), $departure);
         $this->guard->assertSellable($departure);
 
         $reservation = Reservation::query()
@@ -473,7 +473,7 @@ class OpsDepartureSaleController extends Controller
      */
     public function sales(Request $request, Departure $departure): JsonResponse
     {
-        $user = $this->guard->assertCrewMember($request->user(), $departure);
+        $user = $this->guard->assertSeller($request->user(), $departure);
 
         $receivables = OnboardReceivable::query()
             ->where('departure_id', $departure->getKey())

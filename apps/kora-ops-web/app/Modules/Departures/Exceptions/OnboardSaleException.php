@@ -15,6 +15,8 @@ class OnboardSaleException extends RuntimeException
 {
     public const string NOT_ASSIGNED = 'not_assigned';
 
+    public const string SALE_NOT_AUTHORIZED = 'sale_not_authorized';
+
     public const string DEPARTURE_NOT_SELLABLE = 'departure_not_sellable';
 
     public const string INVALID_SEGMENT = 'invalid_segment';
@@ -36,11 +38,26 @@ class OnboardSaleException extends RuntimeException
         return new self(self::NOT_ASSIGNED, 'Ce départ ne vous est pas affecté.', 403);
     }
 
+    /**
+     * Depuis MEZ-197 (retour lead), la vente terrain n'est plus liée à une
+     * affectation : elle exige la permission `onboard-sales.create`, portée
+     * par le convoyeur et par les rôles d'agence. Ce refus remplace
+     * `not_assigned` sur les routes de vente.
+     */
+    public static function saleNotAuthorized(): self
+    {
+        return new self(
+            self::SALE_NOT_AUTHORIZED,
+            'Votre compte n’est pas autorisé à vendre des billets depuis un terminal.',
+            403,
+        );
+    }
+
     public static function departureNotSellable(): self
     {
         return new self(
             self::DEPARTURE_NOT_SELLABLE,
-            'La vente à bord n\'est possible que sur un départ en embarquement ou en route.',
+            'Ce départ n’est plus vendable : il est arrivé, annulé, ou l’heure limite de vente est dépassée.',
             422,
         );
     }
