@@ -75,10 +75,11 @@ void main() {
         },
       );
 
-      expect(
-        window.stops.map((OnboardStop stop) => stop.uuid),
-        <String>['a', 'b', 'c'],
-      );
+      expect(window.stops.map((OnboardStop stop) => stop.uuid), <String>[
+        'a',
+        'b',
+        'c',
+      ]);
     });
 
     test('un arrêt sans uuid est ignoré, sans faire tomber la lecture', () {
@@ -105,17 +106,15 @@ void main() {
 
   group('les places', () {
     test('seul un siège explicitement vendable l’est', () {
-      final List<OnboardSeat> seats = OnboardSaleDtos.seats(
-        <String, dynamic>{
-          'data': <String, dynamic>{
-            'seats': <dynamic>[
-              <String, dynamic>{'code': '1A', 'available': true},
-              <String, dynamic>{'code': '1B'},
-              <String, dynamic>{'code': '1C', 'available': false},
-            ],
-          },
+      final List<OnboardSeat> seats = OnboardSaleDtos.seats(<String, dynamic>{
+        'data': <String, dynamic>{
+          'seats': <dynamic>[
+            <String, dynamic>{'code': '1A', 'available': true},
+            <String, dynamic>{'code': '1B'},
+            <String, dynamic>{'code': '1C', 'available': false},
+          ],
         },
-      );
+      });
 
       expect(seats.length, 3);
       expect(
@@ -127,24 +126,22 @@ void main() {
     test('le contrat voyageur est lu aussi', () {
       // `sellable` + `availability_status`, forme renvoyée par
       // `BusDepartureController::seats`.
-      final List<OnboardSeat> seats = OnboardSaleDtos.seats(
-        <String, dynamic>{
-          'data': <String, dynamic>{
-            'seats': <dynamic>[
-              <String, dynamic>{
-                'code': '2A',
-                'sellable': true,
-                'availability_status': 'available',
-              },
-              <String, dynamic>{
-                'code': '2B',
-                'sellable': true,
-                'availability_status': 'occupied',
-              },
-            ],
-          },
+      final List<OnboardSeat> seats = OnboardSaleDtos.seats(<String, dynamic>{
+        'data': <String, dynamic>{
+          'seats': <dynamic>[
+            <String, dynamic>{
+              'code': '2A',
+              'sellable': true,
+              'availability_status': 'available',
+            },
+            <String, dynamic>{
+              'code': '2B',
+              'sellable': true,
+              'availability_status': 'occupied',
+            },
+          ],
         },
-      );
+      });
 
       expect(
         seats.where((OnboardSeat seat) => seat.available).map((s) => s.code),
@@ -170,6 +167,21 @@ void main() {
 
       expect(fare?.currency, 'XOF');
       expect(fare?.amount, 5000);
+      expect(fare?.totalFor(2), 10000);
+    });
+
+    test('le total figé par le serveur prime sur le calcul local', () {
+      final OnboardFare? fare = OnboardSaleDtos.fare(<String, dynamic>{
+        'data': <String, dynamic>{
+          'uuid': 'q-1',
+          'amount': 4500,
+          'total_amount': 9000,
+          'passenger_count': 2,
+        },
+      });
+
+      expect(fare?.amount, 4500);
+      expect(fare?.totalFor(2), 9000);
     });
   });
 
@@ -197,10 +209,7 @@ void main() {
     test('`confirmed` confirme', () {
       final OnboardSettlement settlement = OnboardSaleDtos.settlement(
         <String, dynamic>{
-          'data': <String, dynamic>{
-            'status': 'confirmed',
-            'uuid': 'payment-1',
-          },
+          'data': <String, dynamic>{'status': 'confirmed', 'uuid': 'payment-1'},
         },
       );
 
@@ -228,63 +237,68 @@ void main() {
 
   group('le catalogue des modes', () {
     test('un mode désactivé n’est pas proposé', () {
-      final List<OnboardPaymentOption> options =
-          OnboardSaleDtos.paymentOptions(<String, dynamic>{
-        'data': <String, dynamic>{
-          'methods': <dynamic>[
-            <String, dynamic>{
-              'code': 'cash',
-              'label': 'Espèces',
-              'enabled': false,
-            },
-            <String, dynamic>{
-              'code': 'wallet',
-              'label': 'Wallet',
-              'enabled': true,
-            },
-          ],
+      final List<OnboardPaymentOption> options = OnboardSaleDtos.paymentOptions(
+        <String, dynamic>{
+          'data': <String, dynamic>{
+            'methods': <dynamic>[
+              <String, dynamic>{
+                'code': 'cash',
+                'label': 'Espèces',
+                'enabled': false,
+              },
+              <String, dynamic>{
+                'code': 'wallet',
+                'label': 'Wallet',
+                'enabled': true,
+              },
+            ],
+          },
         },
-      });
+      );
 
-      expect(options.map((OnboardPaymentOption o) => o.code), <String>['wallet']);
+      expect(options.map((OnboardPaymentOption o) => o.code), <String>[
+        'wallet',
+      ]);
     });
 
-    test('un mode à plusieurs fournisseurs donne une option par fournisseur',
-        () {
-      final List<OnboardPaymentOption> options =
-          OnboardSaleDtos.paymentOptions(<String, dynamic>{
-        'data': <String, dynamic>{
-          'methods': <dynamic>[
-            <String, dynamic>{
-              'code': 'mobile_money',
-              'label': 'Mobile Money',
-              'enabled': true,
-              'requires': <dynamic>['phone', 'mobile_money_network'],
-              'providers': <dynamic>[
-                <String, dynamic>{
-                  'code': 'mtn_momo',
-                  'label': 'MTN MoMo',
-                  'enabled': true,
-                },
-                <String, dynamic>{
-                  'code': 'fedapay',
-                  'label': 'FedaPay',
-                  'enabled': false,
-                },
-              ],
-            },
-          ],
-        },
-      });
+    test(
+      'un mode à plusieurs fournisseurs donne une option par fournisseur',
+      () {
+        final List<OnboardPaymentOption> options =
+            OnboardSaleDtos.paymentOptions(<String, dynamic>{
+              'data': <String, dynamic>{
+                'methods': <dynamic>[
+                  <String, dynamic>{
+                    'code': 'mobile_money',
+                    'label': 'Mobile Money',
+                    'enabled': true,
+                    'requires': <dynamic>['phone', 'mobile_money_network'],
+                    'providers': <dynamic>[
+                      <String, dynamic>{
+                        'code': 'mtn_momo',
+                        'label': 'MTN MoMo',
+                        'enabled': true,
+                      },
+                      <String, dynamic>{
+                        'code': 'fedapay',
+                        'label': 'FedaPay',
+                        'enabled': false,
+                      },
+                    ],
+                  },
+                ],
+              },
+            });
 
-      expect(options.length, 1);
-      expect(options.single.provider, 'mtn_momo');
-      expect(options.single.label, 'MTN MoMo');
-      // Les exigences de la méthode retombent sur le fournisseur qui n'en
-      // déclare pas : l'écran saura qu'il faut un téléphone.
-      expect(options.single.needsPhone, isTrue);
-      expect(options.single.needsNetwork, isTrue);
-    });
+        expect(options.length, 1);
+        expect(options.single.provider, 'mtn_momo');
+        expect(options.single.label, 'MTN MoMo');
+        // Les exigences de la méthode retombent sur le fournisseur qui n'en
+        // déclare pas : l'écran saura qu'il faut un téléphone.
+        expect(options.single.needsPhone, isTrue);
+        expect(options.single.needsNetwork, isTrue);
+      },
+    );
 
     test('un catalogue vide ne propose rien', () {
       expect(OnboardSaleDtos.paymentOptions(null), isEmpty);
@@ -293,22 +307,23 @@ void main() {
 
   group('les billets', () {
     test('`data` en liste directe se lit', () {
-      final List<OnboardTicket> tickets =
-          OnboardSaleDtos.tickets(<String, dynamic>{
-        'data': <dynamic>[
-          <String, dynamic>{
-            'uuid': 't-1',
-            'reference': 'KB-1',
-            'seat_code': '12A',
-            'passenger_name': 'Awa Diallo',
-            'amount': 5000,
-            'segment': <String, dynamic>{
-              'origin': 'Bohicon',
-              'destination': 'Parakou',
+      final List<OnboardTicket> tickets = OnboardSaleDtos.tickets(
+        <String, dynamic>{
+          'data': <dynamic>[
+            <String, dynamic>{
+              'uuid': 't-1',
+              'reference': 'KB-1',
+              'seat_code': '12A',
+              'passenger_name': 'Awa Diallo',
+              'amount': 5000,
+              'segment': <String, dynamic>{
+                'origin': 'Bohicon',
+                'destination': 'Parakou',
+              },
             },
-          },
-        ],
-      });
+          ],
+        },
+      );
 
       expect(tickets.single.reference, 'KB-1');
       expect(tickets.single.originName, 'Bohicon');
@@ -317,12 +332,13 @@ void main() {
     test('un billet sans référence est écarté', () {
       // Imprimer un billet sans référence serait imprimer un papier
       // qu'aucun contrôle ne pourrait rattacher à une vente.
-      final List<OnboardTicket> tickets =
-          OnboardSaleDtos.tickets(<String, dynamic>{
-        'data': <dynamic>[
-          <String, dynamic>{'uuid': 't-1'},
-        ],
-      });
+      final List<OnboardTicket> tickets = OnboardSaleDtos.tickets(
+        <String, dynamic>{
+          'data': <dynamic>[
+            <String, dynamic>{'uuid': 't-1'},
+          ],
+        },
+      );
 
       expect(tickets, isEmpty);
     });

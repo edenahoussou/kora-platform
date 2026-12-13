@@ -22,10 +22,13 @@ class InMemoryTrackingLocalDataSource implements TrackingLocalDataSource {
   int _lastSequence = 0;
 
   @override
-  Future<void> enqueue(TrackingPosition position,
-      {required bool synced}) async {
+  Future<void> enqueue(
+    TrackingPosition position, {
+    required bool synced,
+  }) async {
     _queue.removeWhere(
-        (TrackingPosition p) => p.positionUuid == position.positionUuid);
+      (TrackingPosition p) => p.positionUuid == position.positionUuid,
+    );
     _queue.add(position);
     _syncStatus[position.positionUuid] = synced;
   }
@@ -34,13 +37,18 @@ class InMemoryTrackingLocalDataSource implements TrackingLocalDataSource {
 
   @override
   Future<List<TrackingPosition>> listPending(String departureUuid) async {
-    final List<TrackingPosition> pending = _queue
-        .where((TrackingPosition p) =>
-            p.departureUuid == departureUuid &&
-            _syncStatus[p.positionUuid] == false)
-        .toList()
-      ..sort((TrackingPosition a, TrackingPosition b) =>
-          a.sequence.compareTo(b.sequence));
+    final List<TrackingPosition> pending =
+        _queue
+            .where(
+              (TrackingPosition p) =>
+                  p.departureUuid == departureUuid &&
+                  _syncStatus[p.positionUuid] == false,
+            )
+            .toList()
+          ..sort(
+            (TrackingPosition a, TrackingPosition b) =>
+                a.sequence.compareTo(b.sequence),
+          );
     return pending;
   }
 
@@ -122,12 +130,17 @@ void main() {
 
   group('enqueueFix / enqueueGpsUnavailable', () {
     test('attribue des séquences strictement croissantes', () async {
-      final TrackingPosition first =
-          await engine.enqueueFix(departureUuid, fix);
-      final TrackingPosition second =
-          await engine.enqueueFix(departureUuid, fix);
-      final TrackingPosition heartbeat =
-          await engine.enqueueGpsUnavailable(departureUuid);
+      final TrackingPosition first = await engine.enqueueFix(
+        departureUuid,
+        fix,
+      );
+      final TrackingPosition second = await engine.enqueueFix(
+        departureUuid,
+        fix,
+      );
+      final TrackingPosition heartbeat = await engine.enqueueGpsUnavailable(
+        departureUuid,
+      );
 
       expect(first.sequence, 1);
       expect(second.sequence, 2);
@@ -142,212 +155,272 @@ void main() {
       await engine.enqueueFix(departureUuid, fix);
       await engine.enqueueFix(departureUuid, fix);
 
-      when(() => remote.sendBatch(
-            departureUuid: departureUuid,
-            positions: any(named: 'positions'),
-          )).thenAnswer((Invocation invocation) async => acceptedResult(
-            invocation.namedArguments[#positions] as List<TrackingPosition>,
-          ));
+      when(
+        () => remote.sendBatch(
+          departureUuid: departureUuid,
+          positions: any(named: 'positions'),
+        ),
+      ).thenAnswer(
+        (Invocation invocation) async => acceptedResult(
+          invocation.namedArguments[#positions] as List<TrackingPosition>,
+        ),
+      );
 
       await engine.flush(departureUuid);
 
       expect(await local.listPending(departureUuid), isEmpty);
-      verify(() => remote.sendBatch(
-            departureUuid: departureUuid,
-            positions: any(named: 'positions'),
-          )).called(1);
+      verify(
+        () => remote.sendBatch(
+          departureUuid: departureUuid,
+          positions: any(named: 'positions'),
+        ),
+      ).called(1);
     });
 
     test(
-        'idempotent : un doublon renvoyé par le serveur est aussi marqué synchronisé',
-        () async {
-      await engine.enqueueFix(departureUuid, fix);
+      'idempotent : un doublon renvoyé par le serveur est aussi marqué synchronisé',
+      () async {
+        await engine.enqueueFix(departureUuid, fix);
 
-      when(() => remote.sendBatch(
+        when(
+          () => remote.sendBatch(
             departureUuid: departureUuid,
             positions: any(named: 'positions'),
-          )).thenAnswer((_) async => const TrackingBatchResult(
+          ),
+        ).thenAnswer(
+          (_) async => const TrackingBatchResult(
             sessionUuid: 'session-1',
             accepted: 0,
             duplicate: 1,
             rejectedUuids: <String>[],
-          ));
+          ),
+        );
 
-      await engine.flush(departureUuid);
+        await engine.flush(departureUuid);
 
-      expect(await local.listPending(departureUuid), isEmpty);
-    });
-
-    test('une coupure réseau ne perd aucun point : tout reste en file',
-        () async {
-      await engine.enqueueFix(departureUuid, fix);
-      await engine.enqueueFix(departureUuid, fix);
-
-      when(() => remote.sendBatch(
-            departureUuid: departureUuid,
-            positions: any(named: 'positions'),
-          )).thenThrow(DioException(
-        requestOptions:
-            RequestOptions(path: '/api/v1/ops/tracking/positions/batch'),
-        type: DioExceptionType.connectionError,
-      ));
-
-      await engine.flush(departureUuid);
-
-      expect(await local.listPending(departureUuid), hasLength(2));
-      expect(engine.isOnline, isFalse);
-    });
+        expect(await local.listPending(departureUuid), isEmpty);
+      },
+    );
 
     test(
-        'un rejeu après reconnexion transmet les points restés en file, sans doublon',
-        () async {
-      await engine.enqueueFix(departureUuid, fix);
+      'une coupure réseau ne perd aucun point : tout reste en file',
+      () async {
+        await engine.enqueueFix(departureUuid, fix);
+        await engine.enqueueFix(departureUuid, fix);
 
-      when(() => remote.sendBatch(
+        when(
+          () => remote.sendBatch(
             departureUuid: departureUuid,
             positions: any(named: 'positions'),
-          )).thenThrow(DioException(
-        requestOptions:
-            RequestOptions(path: '/api/v1/ops/tracking/positions/batch'),
-        type: DioExceptionType.connectionError,
-      ));
-      await engine.flush(departureUuid);
-      expect(engine.isOnline, isFalse);
+          ),
+        ).thenThrow(
+          DioException(
+            requestOptions: RequestOptions(
+              path: '/api/v1/ops/tracking/positions/batch',
+            ),
+            type: DioExceptionType.connectionError,
+          ),
+        );
 
-      // Un flush() alors qu'on est marqué hors ligne ne fait rien (voir
-      // TrackingTaskHandler._onConnectivityChanged, qui appelle
-      // markOnline() avant de relancer flush()).
-      await engine.flush(departureUuid);
-      verify(() => remote.sendBatch(
+        await engine.flush(departureUuid);
+
+        expect(await local.listPending(departureUuid), hasLength(2));
+        expect(engine.isOnline, isFalse);
+      },
+    );
+
+    test(
+      'un rejeu après reconnexion transmet les points restés en file, sans doublon',
+      () async {
+        await engine.enqueueFix(departureUuid, fix);
+
+        when(
+          () => remote.sendBatch(
             departureUuid: departureUuid,
             positions: any(named: 'positions'),
-          )).called(1);
+          ),
+        ).thenThrow(
+          DioException(
+            requestOptions: RequestOptions(
+              path: '/api/v1/ops/tracking/positions/batch',
+            ),
+            type: DioExceptionType.connectionError,
+          ),
+        );
+        await engine.flush(departureUuid);
+        expect(engine.isOnline, isFalse);
 
-      engine.markOnline();
-      when(() => remote.sendBatch(
+        // Un flush() alors qu'on est marqué hors ligne ne fait rien (voir
+        // TrackingTaskHandler._onConnectivityChanged, qui appelle
+        // markOnline() avant de relancer flush()).
+        await engine.flush(departureUuid);
+        verify(
+          () => remote.sendBatch(
             departureUuid: departureUuid,
             positions: any(named: 'positions'),
-          )).thenAnswer((Invocation invocation) async => acceptedResult(
+          ),
+        ).called(1);
+
+        engine.markOnline();
+        when(
+          () => remote.sendBatch(
+            departureUuid: departureUuid,
+            positions: any(named: 'positions'),
+          ),
+        ).thenAnswer(
+          (Invocation invocation) async => acceptedResult(
             invocation.namedArguments[#positions] as List<TrackingPosition>,
-          ));
+          ),
+        );
 
-      await engine.flush(departureUuid);
+        await engine.flush(departureUuid);
 
-      expect(await local.listPending(departureUuid), isEmpty);
-      // 2 appels au total (échec réseau + succès après reconnexion), mais
-      // toujours pour LE MÊME point unique — jamais recréé ni dupliqué
-      // localement malgré la tentative précédente échouée. `verify(...)
-      // .called(n)` compte les appels DEPUIS LA DERNIÈRE vérification
-      // (mocktail « consomme » les interactions déjà vérifiées) — 1 ici
-      // (le succès), pas 2, puisque l'échec a déjà été vérifié plus haut.
-      verify(() => remote.sendBatch(
+        expect(await local.listPending(departureUuid), isEmpty);
+        // 2 appels au total (échec réseau + succès après reconnexion), mais
+        // toujours pour LE MÊME point unique — jamais recréé ni dupliqué
+        // localement malgré la tentative précédente échouée. `verify(...)
+        // .called(n)` compte les appels DEPUIS LA DERNIÈRE vérification
+        // (mocktail « consomme » les interactions déjà vérifiées) — 1 ici
+        // (le succès), pas 2, puisque l'échec a déjà été vérifié plus haut.
+        verify(
+          () => remote.sendBatch(
             departureUuid: departureUuid,
             positions: any(named: 'positions'),
-          )).called(1);
-      expect(local.countFor(departureUuid), 1);
-    });
+          ),
+        ).called(1);
+        expect(local.countFor(departureUuid), 1);
+      },
+    );
 
     test('découpe la file en lots de taille bornée', () async {
       for (int i = 0; i < TrackingSyncEngine.batchChunkSize + 5; i++) {
         await engine.enqueueFix(departureUuid, fix);
       }
 
-      when(() => remote.sendBatch(
-            departureUuid: departureUuid,
-            positions: any(named: 'positions'),
-          )).thenAnswer((Invocation invocation) async => acceptedResult(
-            invocation.namedArguments[#positions] as List<TrackingPosition>,
-          ));
+      when(
+        () => remote.sendBatch(
+          departureUuid: departureUuid,
+          positions: any(named: 'positions'),
+        ),
+      ).thenAnswer(
+        (Invocation invocation) async => acceptedResult(
+          invocation.namedArguments[#positions] as List<TrackingPosition>,
+        ),
+      );
 
       await engine.flush(departureUuid);
 
-      verify(() => remote.sendBatch(
-            departureUuid: departureUuid,
-            positions: any(named: 'positions'),
-          )).called(2);
+      verify(
+        () => remote.sendBatch(
+          departureUuid: departureUuid,
+          positions: any(named: 'positions'),
+        ),
+      ).called(2);
       expect(await local.listPending(departureUuid), isEmpty);
     });
 
     test(
-        'une position rejetée définitivement (horodatage) n\'est plus réessayée',
-        () async {
-      final TrackingPosition position =
-          await engine.enqueueFix(departureUuid, fix);
+      'une position rejetée définitivement (horodatage) n\'est plus réessayée',
+      () async {
+        final TrackingPosition position = await engine.enqueueFix(
+          departureUuid,
+          fix,
+        );
 
-      when(() => remote.sendBatch(
+        when(
+          () => remote.sendBatch(
             departureUuid: departureUuid,
             positions: any(named: 'positions'),
-          )).thenAnswer((_) async => TrackingBatchResult(
+          ),
+        ).thenAnswer(
+          (_) async => TrackingBatchResult(
             sessionUuid: 'session-1',
             accepted: 0,
             duplicate: 0,
             rejectedUuids: <String>[position.positionUuid],
-          ));
+          ),
+        );
 
-      await engine.flush(departureUuid);
+        await engine.flush(departureUuid);
 
-      expect(await local.listPending(departureUuid), isEmpty);
-    });
+        expect(await local.listPending(departureUuid), isEmpty);
+      },
+    );
 
     test(
-        'une position invalide (HTTP 422) bloque tout un lot en boucle si '
-        'rien ne l\'isole — non-régression du 24/09/2026 (heading_degrees à '
-        '360°) : les positions saines du lot partent quand même, seule la '
-        'fautive, isolée, est abandonnée (synchronisée sans succès réel)',
-        () async {
-      for (int i = 0; i < 5; i++) {
-        await engine.enqueueFix(departureUuid, fix);
-      }
-      final TrackingPosition faulty =
+      'une position invalide (HTTP 422) bloque tout un lot en boucle si '
+      'rien ne l\'isole — non-régression du 24/09/2026 (heading_degrees à '
+      '360°) : les positions saines du lot partent quand même, seule la '
+      'fautive, isolée, est abandonnée (synchronisée sans succès réel)',
+      () async {
+        for (int i = 0; i < 5; i++) {
           await engine.enqueueFix(departureUuid, fix);
+        }
+        final TrackingPosition faulty = await engine.enqueueFix(
+          departureUuid,
+          fix,
+        );
 
-      DioException validationError() => DioException(
-            requestOptions:
-                RequestOptions(path: '/api/v1/ops/tracking/positions/batch'),
-            type: DioExceptionType.badResponse,
-            response: Response<dynamic>(
-              requestOptions:
-                  RequestOptions(path: '/api/v1/ops/tracking/positions/batch'),
-              statusCode: 422,
-              data: <String, dynamic>{
-                'message': 'Le champ positions.5.heading_degrees doit être '
-                    'compris entre 0 et 359.99.',
-              },
+        DioException validationError() => DioException(
+          requestOptions: RequestOptions(
+            path: '/api/v1/ops/tracking/positions/batch',
+          ),
+          type: DioExceptionType.badResponse,
+          response: Response<dynamic>(
+            requestOptions: RequestOptions(
+              path: '/api/v1/ops/tracking/positions/batch',
             ),
-          );
+            statusCode: 422,
+            data: <String, dynamic>{
+              'message':
+                  'Le champ positions.5.heading_degrees doit être '
+                  'compris entre 0 et 359.99.',
+            },
+          ),
+        );
 
-      // Le lot initial (6 positions) échoue en 422 — le moteur le scinde
-      // pour isoler la fautive : seuls les sous-lots CONTENANT la
-      // position fautive continuent d'échouer, jusqu'à l'isoler seule.
-      when(() => remote.sendBatch(
+        // Le lot initial (6 positions) échoue en 422 — le moteur le scinde
+        // pour isoler la fautive : seuls les sous-lots CONTENANT la
+        // position fautive continuent d'échouer, jusqu'à l'isoler seule.
+        when(
+          () => remote.sendBatch(
             departureUuid: departureUuid,
             positions: any(named: 'positions'),
-          )).thenAnswer((Invocation invocation) async {
-        final List<TrackingPosition> positions =
-            invocation.namedArguments[#positions] as List<TrackingPosition>;
-        if (positions.contains(faulty)) throw validationError();
-        return acceptedResult(positions);
-      });
+          ),
+        ).thenAnswer((Invocation invocation) async {
+          final List<TrackingPosition> positions =
+              invocation.namedArguments[#positions] as List<TrackingPosition>;
+          if (positions.contains(faulty)) throw validationError();
+          return acceptedResult(positions);
+        });
 
-      await engine.flush(departureUuid);
+        await engine.flush(departureUuid);
 
-      final List<TrackingPosition> stillPending =
-          await local.listPending(departureUuid);
-      expect(stillPending, isEmpty,
+        final List<TrackingPosition> stillPending = await local.listPending(
+          departureUuid,
+        );
+        expect(
+          stillPending,
+          isEmpty,
           reason:
               'la position fautive doit être abandonnée (synchronisée), pas '
               'laissée bloquée en file — sinon elle bloquerait aussi toutes '
-              'les prochaines positions mesurées');
-      expect(engine.isOnline, isTrue,
-          reason: 'un refus de validation n\'est pas un problème réseau');
-      expect(engine.lastError, contains('422'));
+              'les prochaines positions mesurées',
+        );
+        expect(
+          engine.isOnline,
+          isTrue,
+          reason: 'un refus de validation n\'est pas un problème réseau',
+        );
+        expect(engine.lastError, contains('422'));
 
-      // Les 5 positions saines sont bien parties, pas seulement
-      // abandonnées avec la fautive — `local.countFor` reste fiable ici
-      // (compte tout ce qui a été enfilé, synchronisé ou non) tandis que
-      // `listPending` (vérifié ci-dessus) confirme qu'aucune n'est restée
-      // bloquée en attente.
-      expect(local.countFor(departureUuid), 6);
-    });
+        // Les 5 positions saines sont bien parties, pas seulement
+        // abandonnées avec la fautive — `local.countFor` reste fiable ici
+        // (compte tout ce qui a été enfilé, synchronisé ou non) tandis que
+        // `listPending` (vérifié ci-dessus) confirme qu'aucune n'est restée
+        // bloquée en attente.
+        expect(local.countFor(departureUuid), 6);
+      },
+    );
   });
 }

@@ -40,6 +40,7 @@ abstract class OnboardSaleRepository {
     required String departureUuid,
     required String originStopUuid,
     required String destinationStopUuid,
+    int passengers = 1,
   });
 
   /// Retient le siège au nom du voyageur.
@@ -84,6 +85,7 @@ abstract class OnboardSaleRepository {
     int? amountReceived,
     String? payerPhone,
     String? mobileMoneyNetwork,
+    String? providerReference,
   });
 
   /// Où en est l'encaissement, selon le serveur.

@@ -23,22 +23,22 @@ class NotificationDetailPage extends StatelessWidget {
   final OpsNotification notification;
 
   Color _severityColor() => switch (notification.severity) {
-        OpsNotificationSeverity.critical => AppColors.danger,
-        OpsNotificationSeverity.warning => AppColors.warning,
-        OpsNotificationSeverity.info => AppColors.info,
-      };
+    OpsNotificationSeverity.critical => AppColors.danger,
+    OpsNotificationSeverity.warning => AppColors.warning,
+    OpsNotificationSeverity.info => AppColors.info,
+  };
 
   IconData _severityIcon() => switch (notification.severity) {
-        OpsNotificationSeverity.critical => Icons.error_rounded,
-        OpsNotificationSeverity.warning => Icons.warning_rounded,
-        OpsNotificationSeverity.info => Icons.info_rounded,
-      };
+    OpsNotificationSeverity.critical => Icons.error_rounded,
+    OpsNotificationSeverity.warning => Icons.warning_rounded,
+    OpsNotificationSeverity.info => Icons.info_rounded,
+  };
 
   String _severityLabel() => switch (notification.severity) {
-        OpsNotificationSeverity.critical => 'Alerte critique',
-        OpsNotificationSeverity.warning => 'Avertissement',
-        OpsNotificationSeverity.info => 'Information',
-      };
+    OpsNotificationSeverity.critical => 'Alerte critique',
+    OpsNotificationSeverity.warning => 'Avertissement',
+    OpsNotificationSeverity.info => 'Information',
+  };
 
   String _formatDateTime(DateTime value) {
     final DateTime local = value.toLocal();
@@ -73,15 +73,19 @@ class NotificationDetailPage extends StatelessWidget {
                           color: severityColor.withValues(alpha: 0.12),
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(_severityIcon(),
-                            color: severityColor, size: 22),
+                        child: Icon(
+                          _severityIcon(),
+                          color: severityColor,
+                          size: 22,
+                        ),
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
                           notification.title,
-                          style:
-                              AppTextStyles.titleMedium(koraColors.textPrimary),
+                          style: AppTextStyles.titleMedium(
+                            koraColors.textPrimary,
+                          ),
                         ),
                       ),
                     ],
@@ -120,8 +124,8 @@ class NotificationDetailPage extends StatelessWidget {
                   notification.isRead && notification.readAt != null
                       ? 'Lue le ${_formatDateTime(notification.readAt!)}'
                       : notification.isRead
-                          ? 'Lue'
-                          : 'Non lue',
+                      ? 'Lue'
+                      : 'Non lue',
                 ),
               ],
             ),
@@ -164,12 +168,16 @@ class _DetailCard extends StatelessWidget {
                 children: <Widget>[
                   SizedBox(
                     width: 100,
-                    child: Text(label,
-                        style: AppTextStyles.caption(koraColors.textMuted)),
+                    child: Text(
+                      label,
+                      style: AppTextStyles.caption(koraColors.textMuted),
+                    ),
                   ),
                   Expanded(
-                    child: Text(value,
-                        style: AppTextStyles.body(koraColors.textPrimary)),
+                    child: Text(
+                      value,
+                      style: AppTextStyles.body(koraColors.textPrimary),
+                    ),
                   ),
                 ],
               ),

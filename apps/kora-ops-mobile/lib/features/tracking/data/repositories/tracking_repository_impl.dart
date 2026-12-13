@@ -40,15 +40,15 @@ class TrackingRepositoryImpl implements TrackingRepository {
 
   @override
   Future<TrackingAvailability> checkAvailability() async {
-    final LocationPermissionStatus permission =
-        await _locationProvider.checkPermission();
+    final LocationPermissionStatus permission = await _locationProvider
+        .checkPermission();
     return _availabilityOf(permission);
   }
 
   @override
   Future<TrackingAvailability> requestAvailability() async {
-    final LocationPermissionStatus permission =
-        await _locationProvider.requestPermission();
+    final LocationPermissionStatus permission = await _locationProvider
+        .requestPermission();
     return _availabilityOf(permission);
   }
 
@@ -59,8 +59,8 @@ class TrackingRepositoryImpl implements TrackingRepository {
       return TrackingAvailability.permissionDenied;
     }
 
-    final bool serviceEnabled =
-        await _locationProvider.isLocationServiceEnabled();
+    final bool serviceEnabled = await _locationProvider
+        .isLocationServiceEnabled();
     if (!serviceEnabled) return TrackingAvailability.gpsDisabled;
 
     final bool precise = await _locationProvider.hasPreciseAccuracy();
@@ -100,19 +100,21 @@ class TrackingRepositoryImpl implements TrackingRepository {
       await stop(reason: TrackingStopReason.manualClose);
     }
 
-    await _local.saveSession(TrackingSessionSnapshot(
-      departureUuid: departureUuid,
-      terminalSerial: terminalSerial,
-      isActive: true,
-      lastSequence: 0,
-      startedAt: DateTime.now(),
-    ));
+    await _local.saveSession(
+      TrackingSessionSnapshot(
+        departureUuid: departureUuid,
+        terminalSerial: terminalSerial,
+        isActive: true,
+        lastSequence: 0,
+        startedAt: DateTime.now(),
+      ),
+    );
 
     _initForegroundTask();
 
     await FlutterForegroundTask.startService(
       serviceTypes: const <ForegroundServiceTypes>[
-        ForegroundServiceTypes.location
+        ForegroundServiceTypes.location,
       ],
       notificationTitle: 'KORA OPS — suivi de position actif',
       notificationText: 'Démarrage du suivi…',
@@ -156,7 +158,7 @@ class TrackingRepositoryImpl implements TrackingRepository {
     _initForegroundTask();
     await FlutterForegroundTask.startService(
       serviceTypes: const <ForegroundServiceTypes>[
-        ForegroundServiceTypes.location
+        ForegroundServiceTypes.location,
       ],
       notificationTitle: 'KORA OPS — suivi de position actif',
       notificationText: 'Reprise du suivi…',

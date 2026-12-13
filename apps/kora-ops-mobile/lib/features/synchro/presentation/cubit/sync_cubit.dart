@@ -31,9 +31,9 @@ class SyncCubit extends Cubit<SyncState> {
     this._incidentRepository, {
     Connectivity? connectivity,
     TripLogRepository? tripLogRepository,
-  })  : _connectivity = connectivity ?? Connectivity(),
-        _tripLogRepository = tripLogRepository,
-        super(const SyncState());
+  }) : _connectivity = connectivity ?? Connectivity(),
+       _tripLogRepository = tripLogRepository,
+       super(const SyncState());
 
   final SyncRepository _syncRepository;
   final BoardingRepository _boardingRepository;
@@ -54,23 +54,28 @@ class SyncCubit extends Cubit<SyncState> {
   Future<void> bootstrap() async {
     await refreshPendingCount();
 
-    final List<ConnectivityResult> initial =
-        await _connectivity.checkConnectivity();
+    final List<ConnectivityResult> initial = await _connectivity
+        .checkConnectivity();
     _applyConnectivity(initial, triggerSync: false);
 
-    _connectivitySubscription =
-        _connectivity.onConnectivityChanged.listen(_applyConnectivity);
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _applyConnectivity,
+    );
   }
 
-  void _applyConnectivity(List<ConnectivityResult> results,
-      {bool triggerSync = true}) {
+  void _applyConnectivity(
+    List<ConnectivityResult> results, {
+    bool triggerSync = true,
+  }) {
     final bool isOnline = !results.contains(ConnectivityResult.none);
     final bool wasOffline = !state.isOnline;
-    emit(state.copyWith(
-      isOnline: isOnline,
-      lastSyncSummary: state.lastSyncSummary,
-      lastSyncError: state.lastSyncError,
-    ));
+    emit(
+      state.copyWith(
+        isOnline: isOnline,
+        lastSyncSummary: state.lastSyncSummary,
+        lastSyncError: state.lastSyncError,
+      ),
+    );
 
     // Retour du réseau après une coupure : on reprend automatiquement la
     // file en attente, sans action de l'agent — voir critère
@@ -82,38 +87,46 @@ class SyncCubit extends Cubit<SyncState> {
   }
 
   /// Bascule manuelle (voir `SynchroPage`, utile en test/démo).
-  void goOffline() => emit(state.copyWith(
-        isOnline: false,
-        lastSyncSummary: state.lastSyncSummary,
-        lastSyncError: state.lastSyncError,
-      ));
-
-  void goOnline() {
-    emit(state.copyWith(
-      isOnline: true,
+  void goOffline() => emit(
+    state.copyWith(
+      isOnline: false,
       lastSyncSummary: state.lastSyncSummary,
       lastSyncError: state.lastSyncError,
-    ));
+    ),
+  );
+
+  void goOnline() {
+    emit(
+      state.copyWith(
+        isOnline: true,
+        lastSyncSummary: state.lastSyncSummary,
+        lastSyncError: state.lastSyncError,
+      ),
+    );
     unawaited(syncNow());
   }
 
   /// File mock historique (descente anticipée — voir docstring
   /// `SyncState.pending`).
   void enqueue(PendingOperation operation) {
-    emit(state.copyWith(
-      pending: <PendingOperation>[operation, ...state.pending],
-      lastSyncSummary: state.lastSyncSummary,
-      lastSyncError: state.lastSyncError,
-    ));
+    emit(
+      state.copyWith(
+        pending: <PendingOperation>[operation, ...state.pending],
+        lastSyncSummary: state.lastSyncSummary,
+        lastSyncError: state.lastSyncError,
+      ),
+    );
   }
 
   Future<void> refreshPendingCount() async {
     final int count = await _totalPendingCount();
-    emit(state.copyWith(
-      pendingOperationsCount: count,
-      lastSyncSummary: state.lastSyncSummary,
-      lastSyncError: state.lastSyncError,
-    ));
+    emit(
+      state.copyWith(
+        pendingOperationsCount: count,
+        lastSyncSummary: state.lastSyncSummary,
+        lastSyncError: state.lastSyncError,
+      ),
+    );
   }
 
   /// Envoie la file d'opérations en attente, tous types confondus
@@ -125,11 +138,13 @@ class SyncCubit extends Cubit<SyncState> {
   Future<void> syncNow() async {
     if (!state.isOnline || state.isSyncing) return;
 
-    emit(state.copyWith(
-      isSyncing: true,
-      lastSyncSummary: state.lastSyncSummary,
-      lastSyncError: state.lastSyncError,
-    ));
+    emit(
+      state.copyWith(
+        isSyncing: true,
+        lastSyncSummary: state.lastSyncSummary,
+        lastSyncError: state.lastSyncError,
+      ),
+    );
 
     final result = await _syncRepository.syncPending();
     await _incidentRepository.retryPending();
@@ -137,18 +152,22 @@ class SyncCubit extends Cubit<SyncState> {
     final int remaining = await _totalPendingCount();
 
     result.when(
-      onSuccess: (summary) => emit(state.copyWith(
-        isSyncing: false,
-        pendingOperationsCount: remaining,
-        lastSyncSummary: summary,
-        lastSyncError: null,
-      )),
-      onFailure: (failure) => emit(state.copyWith(
-        isSyncing: false,
-        pendingOperationsCount: remaining,
-        lastSyncSummary: state.lastSyncSummary,
-        lastSyncError: failure.message,
-      )),
+      onSuccess: (summary) => emit(
+        state.copyWith(
+          isSyncing: false,
+          pendingOperationsCount: remaining,
+          lastSyncSummary: summary,
+          lastSyncError: null,
+        ),
+      ),
+      onFailure: (failure) => emit(
+        state.copyWith(
+          isSyncing: false,
+          pendingOperationsCount: remaining,
+          lastSyncSummary: state.lastSyncSummary,
+          lastSyncError: failure.message,
+        ),
+      ),
     );
   }
 

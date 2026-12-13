@@ -39,8 +39,7 @@ abstract final class BoardingDtos {
     return switch (code) {
       'ticket_cancelled' => BoardingOutcomeStatus.cancelled,
       'wrong_departure' ||
-      'leg_not_active' =>
-        BoardingOutcomeStatus.wrongDeparture,
+      'leg_not_active' => BoardingOutcomeStatus.wrongDeparture,
       'ticket_already_boarded' => BoardingOutcomeStatus.alreadyBoarded,
       _ => BoardingOutcomeStatus.error,
     };

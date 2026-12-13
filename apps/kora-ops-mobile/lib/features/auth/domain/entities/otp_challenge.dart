@@ -47,6 +47,9 @@ class OtpVerification extends Equatable {
   final String verificationToken;
 
   @override
-  List<Object?> get props =>
-      <Object?>[challengeUuid, purpose, verificationToken];
+  List<Object?> get props => <Object?>[
+    challengeUuid,
+    purpose,
+    verificationToken,
+  ];
 }

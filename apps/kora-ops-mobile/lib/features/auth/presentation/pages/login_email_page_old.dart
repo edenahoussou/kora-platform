@@ -43,9 +43,9 @@ class _LoginEmailPageState extends State<LoginEmailPage> {
 
   void _submit(BuildContext context) {
     if (!_formKey.currentState!.validate()) return;
-    context
-        .read<AuthFlowBloc>()
-        .add(AuthFlowEmailEntered(_emailController.text.trim()));
+    context.read<AuthFlowBloc>().add(
+      AuthFlowEmailEntered(_emailController.text.trim()),
+    );
     context.push(AppRoutes.loginPin);
   }
 
@@ -57,8 +57,11 @@ class _LoginEmailPageState extends State<LoginEmailPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: Responsive.value<double>(context,
-                  mobile: double.infinity, tablet: 480),
+              maxWidth: Responsive.value<double>(
+                context,
+                mobile: double.infinity,
+                tablet: 480,
+              ),
             ),
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(AppSpacing.lg),
@@ -73,15 +76,18 @@ class _LoginEmailPageState extends State<LoginEmailPage> {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    Text('Adresse email',
-                        style: Theme.of(context).textTheme.titleMedium),
+                    Text(
+                      'Adresse email',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const <String>[AutofillHints.email],
                       decoration: const InputDecoration(
-                          hintText: 'nom.prenom@kora-express.com'),
+                        hintText: 'nom.prenom@kora-express.com',
+                      ),
                       validator: _validateEmail,
                       onFieldSubmitted: (_) => _submit(context),
                     ),

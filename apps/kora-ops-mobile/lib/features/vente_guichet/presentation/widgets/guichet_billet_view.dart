@@ -1,25 +1,33 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../domain/entities/guichet_sale_outcome.dart';
 import '../cubit/guichet_sale_cubit.dart';
+import 'guichet_error_note.dart';
+import 'guichet_paiement_view.dart' show guichetMoney;
 
-/// Dernière étape : le billet émis par le serveur. Réservation (place tenue,
-/// billet à payer) ou vente (encaissée) — la référence, le montant et
-/// l'échéance de tenue viennent du serveur.
+/// Dernière étape, comme l'écran « Billets » de la vente guichet web :
+/// paiement confirmé, récapitulatif, puis un billet par voyageur (QR et
+/// code court) émis par le serveur. L'émission suit le paiement de
+/// quelques secondes ; tant qu'elle n'est pas finie, on l'annonce.
 class GuichetBilletView extends StatelessWidget {
   const GuichetBilletView({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final GuichetSaleCubit cubit = context.read<GuichetSaleCubit>();
     final GuichetSaleState state = context.watch<GuichetSaleCubit>().state;
-    final KoraColors koraColors = context.koraColors;
+    final KoraColors colors = context.koraColors;
     final GuichetSaleOutcome? outcome = state.outcome;
     if (outcome == null) return const SizedBox.shrink();
 
-    final bool reserved = outcome.isReserved;
+    final bool loading = state.busy == GuichetSaleBusy.loadingTickets;
+    final bool issued = outcome.tickets.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -29,114 +37,310 @@ class GuichetBilletView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                const SizedBox(height: AppSpacing.md),
-                Center(
-                  child: Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: (reserved ? AppColors.gold : AppColors.kora)
-                          .withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      reserved
-                          ? Icons.bookmark_added_rounded
-                          : Icons.check_circle_rounded,
-                      size: 40,
-                      color: reserved ? AppColors.gold : AppColors.kora,
-                    ),
-                  ),
+                _ConfirmedBanner(
+                  subtitle: issued
+                      ? (outcome.tickets.length > 1
+                            ? 'Les billets sont prêts.'
+                            : 'Le billet est prêt.')
+                      : 'Émission des billets en cours…',
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Text(
-                  reserved ? 'Place réservée' : 'Billet vendu',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.heading2(koraColors.textPrimary),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  reserved
-                      ? 'Place tenue — le billet reste à payer.'
-                      : 'Encaissement confirmé.',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.body(koraColors.textMuted),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                KoraCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      _Line(label: 'Référence', value: outcome.reference,
-                          colors: koraColors, strong: true),
-                      const Divider(height: AppSpacing.lg),
-                      _Line(label: 'Trajet', value: outcome.lineLabel,
-                          colors: koraColors),
-                      const SizedBox(height: AppSpacing.sm),
-                      _Line(
-                        label: 'Départ',
-                        value: _dateTime(outcome.departsAt),
-                        colors: koraColors,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      _Line(
-                        label: 'Place(s)',
-                        value: outcome.seatCodes.join(' · '),
-                        colors: koraColors,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      _Line(
-                        label: reserved ? 'Montant à payer' : 'Montant encaissé',
-                        value: '${_money(outcome.totalAmount)} ${outcome.currency}',
-                        colors: koraColors,
-                        strong: true,
-                      ),
-                      if (reserved && outcome.holdUntil != null) ...<Widget>[
-                        const SizedBox(height: AppSpacing.sm),
-                        _Line(
-                          label: 'Tenue jusqu\u2019à',
-                          value: _dateTime(outcome.holdUntil!),
-                          colors: koraColors,
-                        ),
-                      ],
-                    ],
+                _Summary(outcome: outcome, colors: colors),
+                const SizedBox(height: AppSpacing.md),
+                if (issued)
+                  for (final GuichetTicket ticket
+                      in outcome.tickets) ...<Widget>[
+                    _TicketTile(
+                      ticket: ticket,
+                      outcome: outcome,
+                      colors: colors,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ]
+                else
+                  _PendingTickets(
+                    loading: loading,
+                    errorMessage: state.errorMessage,
+                    onRetry: () => unawaited(cubit.retryTickets()),
+                    colors: colors,
                   ),
-                ),
               ],
             ),
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        KoraButton(
-          label: 'Terminer',
-          onPressed: () {
-            if (context.canPop()) {
-              context.pop();
-            }
-          },
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: KoraButton(
+                label: 'Terminer',
+                variant: KoraButtonVariant.ghost,
+                onPressed: () {
+                  if (context.canPop()) context.pop();
+                },
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: KoraButton(
+                label: 'Nouvelle vente',
+                onPressed: () => unawaited(cubit.restart()),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
+}
 
-  static String _dateTime(DateTime d) {
-    const List<String> months = <String>[
-      'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
-      'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
-    ];
-    final String hh = d.hour.toString().padLeft(2, '0');
-    final String mm = d.minute.toString().padLeft(2, '0');
-    return '${d.day} ${months[d.month - 1]} ${d.year} · $hh:$mm';
+class _ConfirmedBanner extends StatelessWidget {
+  const _ConfirmedBanner({required this.subtitle});
+
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.kora,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 44,
+            height: 44,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.check_circle_rounded,
+              color: AppColors.kora,
+              size: 28,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'VENTE GUICHET',
+                  style: AppTextStyles.caption(
+                    Colors.white.withValues(alpha: 0.65),
+                  ).copyWith(fontWeight: FontWeight.w800, letterSpacing: 1.4),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Paiement confirmé',
+                  style: AppTextStyles.titleMedium(Colors.white),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: AppTextStyles.caption(
+                    Colors.white.withValues(alpha: 0.75),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
+}
 
-  static String _money(int amount) {
-    final String s = amount.toString();
-    final StringBuffer out = StringBuffer();
-    for (int i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) out.write(' ');
-      out.write(s[i]);
-    }
-    return out.toString();
+class _Summary extends StatelessWidget {
+  const _Summary({required this.outcome, required this.colors});
+
+  final GuichetSaleOutcome outcome;
+  final KoraColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return KoraCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _Line(
+            label: 'Réservation',
+            value: outcome.reference,
+            colors: colors,
+            strong: true,
+          ),
+          const Divider(height: AppSpacing.lg),
+          _Line(label: 'Trajet', value: outcome.lineLabel, colors: colors),
+          const SizedBox(height: AppSpacing.sm),
+          _Line(
+            label: 'Départ',
+            value: guichetDateTime(outcome.departsAt),
+            colors: colors,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _Line(
+            label: 'Sièges',
+            value: outcome.seatCodes.join(' · '),
+            colors: colors,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _Line(
+            label: 'Montant encaissé',
+            value: guichetMoney(outcome.totalAmount, outcome.currency),
+            colors: colors,
+            strong: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Un billet : voyageur, siège, QR signé par le serveur et code court.
+class _TicketTile extends StatelessWidget {
+  const _TicketTile({
+    required this.ticket,
+    required this.outcome,
+    required this.colors,
+  });
+
+  final GuichetTicket ticket;
+  final GuichetSaleOutcome outcome;
+  final KoraColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return KoraCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(
+                Icons.confirmation_number_rounded,
+                color: AppColors.kora,
+                size: 20,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  ticket.passengerName.isEmpty
+                      ? 'Voyageur'
+                      : ticket.passengerName,
+                  style: AppTextStyles.titleMedium(colors.textPrimary),
+                ),
+              ),
+              if (ticket.seatCode.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Text(
+                    'Siège ${ticket.seatCode}',
+                    style: AppTextStyles.caption(
+                      AppColors.kora,
+                    ).copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Center(
+            child: ticket.qrCode.isEmpty
+                ? Container(
+                    width: 180,
+                    height: 180,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: colors.line),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: Text(
+                      'QR indisponible',
+                      style: AppTextStyles.caption(colors.textMuted),
+                    ),
+                  )
+                : Container(
+                    padding: const EdgeInsets.all(8),
+                    color: Colors.white,
+                    child: QrImageView(
+                      data: ticket.qrCode,
+                      size: 180,
+                      backgroundColor: Colors.white,
+                    ),
+                  ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _Line(
+            label: 'Code court',
+            value: ticket.shortCode.isEmpty ? '—' : ticket.shortCode,
+            colors: colors,
+            strong: true,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _Line(
+            label: 'Montant',
+            value: guichetMoney(
+              outcome.tickets.isEmpty
+                  ? outcome.totalAmount
+                  : outcome.totalAmount ~/ outcome.tickets.length,
+              outcome.currency,
+            ),
+            colors: colors,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PendingTickets extends StatelessWidget {
+  const _PendingTickets({
+    required this.loading,
+    required this.errorMessage,
+    required this.onRetry,
+    required this.colors,
+  });
+
+  final bool loading;
+  final String? errorMessage;
+  final VoidCallback onRetry;
+  final KoraColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return KoraCard(
+      variant: KoraCardVariant.mist,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (errorMessage != null) GuichetErrorNote(message: errorMessage!),
+          if (loading)
+            const Center(child: KoraLoadingIndicator())
+          else
+            Text(
+              'Le paiement est confirmé. Les billets apparaissent ici dès '
+              'que le serveur les a émis.',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.body(colors.textMuted),
+            ),
+          const SizedBox(height: AppSpacing.md),
+          KoraButton(
+            label: 'Actualiser les billets',
+            variant: KoraButtonVariant.secondary,
+            onPressed: loading ? null : onRetry,
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -173,4 +377,26 @@ class _Line extends StatelessWidget {
       ],
     );
   }
+}
+
+/// « 10 déc. 2026 · 13:00 ».
+String guichetDateTime(DateTime d) {
+  const List<String> months = <String>[
+    'janv.',
+    'févr.',
+    'mars',
+    'avr.',
+    'mai',
+    'juin',
+    'juil.',
+    'août',
+    'sept.',
+    'oct.',
+    'nov.',
+    'déc.',
+  ];
+  final String hh = d.hour.toString().padLeft(2, '0');
+  final String mm = d.minute.toString().padLeft(2, '0');
+
+  return '${d.day} ${months[d.month - 1]} ${d.year} · $hh:$mm';
 }

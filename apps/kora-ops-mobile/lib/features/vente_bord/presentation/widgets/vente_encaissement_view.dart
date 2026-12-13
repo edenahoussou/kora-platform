@@ -36,11 +36,13 @@ class _VenteEncaissementViewState extends State<VenteEncaissementView> {
   OnboardPaymentOption? _chosen;
   final TextEditingController _phone = TextEditingController();
   final TextEditingController _network = TextEditingController();
+  final TextEditingController _reference = TextEditingController();
 
   @override
   void dispose() {
     _phone.dispose();
     _network.dispose();
+    _reference.dispose();
     super.dispose();
   }
 
@@ -58,24 +60,26 @@ class _VenteEncaissementViewState extends State<VenteEncaissementView> {
     final OnboardPaymentOption? option = _chosen;
     if (option == null) return;
 
-    final int? total =
-        state.fare == null ? null : state.fare!.amount * state.seatCount;
+    final int? total = state.fare?.totalFor(state.seatCount);
 
     context.read<OnboardSaleCubit>().settle(
-          option: option,
-          amountReceived: total,
-          payerPhone: option.needsPhone
-              ? (_phone.text.trim().isEmpty
-                  ? (state.travellers.isEmpty
+      option: option,
+      amountReceived: total,
+      payerPhone: option.needsPhone
+          ? (_phone.text.trim().isEmpty
+                ? (state.travellers.isEmpty
                       ? null
                       : state.travellers.first.phone)
-                  : _phone.text.trim())
-              : null,
-          mobileMoneyNetwork:
-              option.needsNetwork && _network.text.trim().isNotEmpty
-                  ? _network.text.trim()
-                  : null,
-        );
+                : _phone.text.trim())
+          : null,
+      mobileMoneyNetwork: option.needsNetwork && _network.text.trim().isNotEmpty
+          ? _network.text.trim()
+          : null,
+      providerReference:
+          option.needsReference && _reference.text.trim().isNotEmpty
+          ? _reference.text.trim()
+          : null,
+    );
   }
 
   @override
@@ -101,10 +105,11 @@ class _VenteEncaissementViewState extends State<VenteEncaissementView> {
                 amount: state.fare == null
                     ? '—'
                     : formatMontant(
-                        state.fare!.amount * state.seatCount,
+                        state.fare!.totalFor(state.seatCount),
                         state.fare!.currency,
                       ),
-                footnote: '${state.seatCount > 1 ? 'Places' : 'Place'} '
+                footnote:
+                    '${state.seatCount > 1 ? 'Places' : 'Place'} '
                     '${state.selectedSeatCodes.isEmpty ? '—' : state.selectedSeatCodes.join(', ')} '
                     'retenue(s) · ${state.origin?.name ?? '—'} → '
                     '${state.destination?.name ?? '—'}',
@@ -169,6 +174,18 @@ class _VenteEncaissementViewState extends State<VenteEncaissementView> {
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     'Laissé vide, le numéro du voyageur est utilisé.',
+                    style: AppTextStyles.caption(koraColors.textMuted),
+                  ),
+                ],
+                if (_chosen?.needsReference ?? false) ...<Widget>[
+                  const SizedBox(height: AppSpacing.sm),
+                  AppTextField(
+                    label: 'Référence de la transaction',
+                    controller: _reference,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Lue sur le SMS de confirmation reçu par le payeur.',
                     style: AppTextStyles.caption(koraColors.textMuted),
                   ),
                 ],

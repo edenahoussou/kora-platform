@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -23,12 +25,37 @@ class GuichetVoyageursView extends StatelessWidget {
       seatLabels: seatLabels,
       international: international,
       errorMessage: state.errorMessage,
+      isSubmitting: state.busy == GuichetSaleBusy.booking,
+      // Retour depuis le paiement : la saisie déjà envoyée revient.
+      initialEntries: state.travellers.map(_toEntry).toList(),
+      submitLabel: 'Enregistrer et payer',
       onBack: cubit.back,
       onSubmit: (List<TravellerEntry> entries) {
-        cubit.submitTravellers(
-          entries.map(_toGuichetTraveller).toList(),
+        unawaited(
+          cubit.submitTravellers(entries.map(_toGuichetTraveller).toList()),
         );
       },
+    );
+  }
+
+  static TravellerEntry _toEntry(GuichetTraveller t) {
+    return TravellerEntry(
+      firstName: t.firstName,
+      lastName: t.lastName,
+      phone: t.phone,
+      seatCode: t.seatCode,
+      email: t.email,
+      docType: switch (t.documentType) {
+        TravelDocumentType.nationalId => TravellerDocType.nationalId,
+        TravelDocumentType.biometricCard => TravellerDocType.biometricCard,
+        TravelDocumentType.passport => TravellerDocType.passport,
+        TravelDocumentType.consularCard => TravellerDocType.consularCard,
+        null => null,
+      },
+      documentNumber: t.documentNumber,
+      nationalityCode: t.nationality,
+      birthDate: t.birthDate,
+      yellowFeverVaccinated: t.yellowFeverVaccinated,
     );
   }
 

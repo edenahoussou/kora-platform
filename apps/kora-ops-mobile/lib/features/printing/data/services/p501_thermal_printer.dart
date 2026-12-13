@@ -34,8 +34,8 @@ class P501ThermalPrinter implements ThermalPrinter {
   P501ThermalPrinter({
     MethodChannel? channel,
     Future<Uint8List?> Function()? logoLoader,
-  })  : _channel = channel ?? const MethodChannel(channelName),
-        _logoLoader = logoLoader ?? _loadDefaultLogo;
+  }) : _channel = channel ?? const MethodChannel(channelName),
+       _logoLoader = logoLoader ?? _loadDefaultLogo;
 
   static const String channelName = 'kora.ops/p501_printer';
 
@@ -50,11 +50,10 @@ class P501ThermalPrinter implements ThermalPrinter {
     final List<String> lines = TicketFormatter.format(payload);
 
     try {
-      final bool? success =
-          await _channel.invokeMethod<bool>('printTicket', <String, Object>{
-        'lines': lines,
-        'qrData': payload.qrData,
-      });
+      final bool? success = await _channel.invokeMethod<bool>(
+        'printTicket',
+        <String, Object>{'lines': lines, 'qrData': payload.qrData},
+      );
       return success ?? false;
     } on PlatformException catch (error) {
       throw PrinterException(error.message ?? 'Erreur de l\'imprimante P501.');
@@ -83,11 +82,11 @@ class P501ThermalPrinter implements ThermalPrinter {
     try {
       final bool? success = await _channel
           .invokeMethod<bool>('printBorderManifest', <String, Object?>{
-        'lines': lines,
-        'logoPng': logo,
-        'copyNumber': copyNumber,
-        'totalCopies': totalCopies,
-      });
+            'lines': lines,
+            'logoPng': logo,
+            'copyNumber': copyNumber,
+            'totalCopies': totalCopies,
+          });
       return success ?? false;
     } on PlatformException catch (error) {
       throw PrinterException(
@@ -103,13 +102,11 @@ class P501ThermalPrinter implements ThermalPrinter {
   }
 
   static PrinterFailureKind _kindOf(String code) => switch (code) {
-        'NO_PRINTER' ||
-        'PRINTER_DISCONNECTED' =>
-          PrinterFailureKind.notConnected,
-        'OUT_OF_PAPER' || 'NO_PAPER' => PrinterFailureKind.outOfPaper,
-        'OVERHEAT' => PrinterFailureKind.overheated,
-        _ => PrinterFailureKind.unknown,
-      };
+    'NO_PRINTER' || 'PRINTER_DISCONNECTED' => PrinterFailureKind.notConnected,
+    'OUT_OF_PAPER' || 'NO_PAPER' => PrinterFailureKind.outOfPaper,
+    'OVERHEAT' => PrinterFailureKind.overheated,
+    _ => PrinterFailureKind.unknown,
+  };
 
   static Future<Uint8List?> _loadDefaultLogo() async {
     try {

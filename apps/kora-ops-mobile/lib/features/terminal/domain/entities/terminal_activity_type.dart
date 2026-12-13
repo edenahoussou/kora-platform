@@ -9,14 +9,14 @@ enum TerminalActivityType {
   error;
 
   String get value => switch (this) {
-        TerminalActivityType.scan => 'scan',
-        TerminalActivityType.print => 'print',
-        TerminalActivityType.error => 'error',
-      };
+    TerminalActivityType.scan => 'scan',
+    TerminalActivityType.print => 'print',
+    TerminalActivityType.error => 'error',
+  };
 
   static TerminalActivityType fromValue(String value) => switch (value) {
-        'print' => TerminalActivityType.print,
-        'error' => TerminalActivityType.error,
-        _ => TerminalActivityType.scan,
-      };
+    'print' => TerminalActivityType.print,
+    'error' => TerminalActivityType.error,
+    _ => TerminalActivityType.scan,
+  };
 }

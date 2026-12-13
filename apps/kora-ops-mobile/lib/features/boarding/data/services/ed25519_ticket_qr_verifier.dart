@@ -22,10 +22,10 @@ import '../../domain/services/ticket_qr_verifier.dart';
 ///    `t` (uuid du billet, obligatoire) et `s` (code court, optionnel).
 class Ed25519TicketQrVerifier implements TicketQrVerifier {
   Ed25519TicketQrVerifier({required String publicKeyBase64})
-      : _publicKey = SimplePublicKey(
-          base64.decode(publicKeyBase64),
-          type: KeyPairType.ed25519,
-        );
+    : _publicKey = SimplePublicKey(
+        base64.decode(publicKeyBase64),
+        type: KeyPairType.ed25519,
+      );
 
   final SimplePublicKey _publicKey;
   static final Ed25519 _algorithm = Ed25519();

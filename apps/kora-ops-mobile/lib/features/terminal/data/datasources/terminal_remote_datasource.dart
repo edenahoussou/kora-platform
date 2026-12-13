@@ -68,10 +68,7 @@ class TerminalRemoteDataSourceImpl implements TerminalRemoteDataSource {
     final response = await _guard(
       () => _dio.post<dynamic>(
         '/api/v1/ops-mobile/terminal/handshake',
-        data: <String, dynamic>{
-          'serial_number': serialNumber,
-          ...telemetry,
-        },
+        data: <String, dynamic>{'serial_number': serialNumber, ...telemetry},
       ),
     );
     return TerminalDtos.terminal(response.data);

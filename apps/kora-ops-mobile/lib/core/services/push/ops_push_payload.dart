@@ -67,20 +67,19 @@ class OpsPushPayload extends Equatable {
 
   /// Le tap doit-il viser un départ précis (manifeste) ?
   bool get targetsDeparture => switch (action) {
-        OpsNotificationAction.openDeparture ||
-        OpsNotificationAction.refreshManifest ||
-        OpsNotificationAction.reviewScanConflict =>
-          true,
-        _ => false,
-      };
+    OpsNotificationAction.openDeparture ||
+    OpsNotificationAction.refreshManifest ||
+    OpsNotificationAction.reviewScanConflict => true,
+    _ => false,
+  };
 
   String encode() => jsonEncode(<String, String>{
-        'type': type,
-        'action': _actionValue(action),
-        'severity': severity.value,
-        if (departureUuid != null) 'departure_uuid': departureUuid!,
-        if (notificationUuid != null) 'notification_uuid': notificationUuid!,
-      });
+    'type': type,
+    'action': _actionValue(action),
+    'severity': severity.value,
+    if (departureUuid != null) 'departure_uuid': departureUuid!,
+    if (notificationUuid != null) 'notification_uuid': notificationUuid!,
+  });
 
   static String? _string(Object? value) {
     if (value == null) return null;
@@ -89,36 +88,40 @@ class OpsPushPayload extends Equatable {
   }
 
   static OpsNotificationAction _actionForType(String type) => switch (type) {
-        'departure_assigned' ||
-        'departure_modified' ||
-        'no_show_closed' ||
-        'departure_departed' ||
-        'incident_reported' ||
-        'incident_critical' ||
-        'departure_delayed' =>
-          OpsNotificationAction.openDeparture,
-        'manifest_stale' => OpsNotificationAction.refreshManifest,
-        'terminal_revoked' => OpsNotificationAction.reauthenticate,
-        'scan_conflict' => OpsNotificationAction.reviewScanConflict,
-        'operation_rejected' => OpsNotificationAction.reviewRejectedOperations,
-        'sync_failed' => OpsNotificationAction.retrySync,
-        'print_error' => OpsNotificationAction.checkPrinter,
-        _ => OpsNotificationAction.none,
-      };
+    'departure_assigned' ||
+    'departure_modified' ||
+    'no_show_closed' ||
+    'departure_departed' ||
+    'incident_reported' ||
+    'incident_critical' ||
+    'departure_delayed' => OpsNotificationAction.openDeparture,
+    'manifest_stale' => OpsNotificationAction.refreshManifest,
+    'terminal_revoked' => OpsNotificationAction.reauthenticate,
+    'scan_conflict' => OpsNotificationAction.reviewScanConflict,
+    'operation_rejected' => OpsNotificationAction.reviewRejectedOperations,
+    'sync_failed' => OpsNotificationAction.retrySync,
+    'print_error' => OpsNotificationAction.checkPrinter,
+    _ => OpsNotificationAction.none,
+  };
 
   static String _actionValue(OpsNotificationAction action) => switch (action) {
-        OpsNotificationAction.none => 'none',
-        OpsNotificationAction.openDeparture => 'open_departure',
-        OpsNotificationAction.refreshManifest => 'refresh_manifest',
-        OpsNotificationAction.reauthenticate => 'reauthenticate',
-        OpsNotificationAction.reviewScanConflict => 'review_scan_conflict',
-        OpsNotificationAction.reviewRejectedOperations =>
-          'review_rejected_operations',
-        OpsNotificationAction.retrySync => 'retry_sync',
-        OpsNotificationAction.checkPrinter => 'check_printer',
-      };
+    OpsNotificationAction.none => 'none',
+    OpsNotificationAction.openDeparture => 'open_departure',
+    OpsNotificationAction.refreshManifest => 'refresh_manifest',
+    OpsNotificationAction.reauthenticate => 'reauthenticate',
+    OpsNotificationAction.reviewScanConflict => 'review_scan_conflict',
+    OpsNotificationAction.reviewRejectedOperations =>
+      'review_rejected_operations',
+    OpsNotificationAction.retrySync => 'retry_sync',
+    OpsNotificationAction.checkPrinter => 'check_printer',
+  };
 
   @override
-  List<Object?> get props =>
-      <Object?>[type, action, severity, departureUuid, notificationUuid];
+  List<Object?> get props => <Object?>[
+    type,
+    action,
+    severity,
+    departureUuid,
+    notificationUuid,
+  ];
 }

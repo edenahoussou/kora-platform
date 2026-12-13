@@ -85,8 +85,10 @@ class _VenteBilletViewState extends State<VenteBilletView> {
       return const Center(child: CircularProgressIndicator(strokeWidth: 2.4));
     }
 
-    final int total =
-        tickets.fold<int>(0, (int sum, OnboardTicket t) => sum + t.amount);
+    final int total = tickets.fold<int>(
+      0,
+      (int sum, OnboardTicket t) => sum + t.amount,
+    );
     final bool multiple = tickets.length > 1;
 
     return Column(
@@ -213,11 +215,7 @@ class _ConfirmeBadge extends StatelessWidget {
 }
 
 class _Line extends StatelessWidget {
-  const _Line({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
+  const _Line({required this.icon, required this.label, required this.value});
 
   final IconData icon;
   final String label;

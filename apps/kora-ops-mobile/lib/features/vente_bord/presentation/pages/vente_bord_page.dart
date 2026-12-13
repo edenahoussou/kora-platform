@@ -133,40 +133,41 @@ class _VenteBordPageState extends State<VenteBordPage> {
   ) {
     return switch (state.step) {
       OnboardSaleStep.opening => const Center(
-          child: CircularProgressIndicator(
-            strokeWidth: 2.4,
-            color: AppColors.gold,
-          ),
+        child: CircularProgressIndicator(
+          strokeWidth: 2.4,
+          color: AppColors.gold,
         ),
+      ),
 
       // Le serveur refuse la vente : on affiche SA raison, et on ne
       // propose pas de contourner. Un convoyeur doit pouvoir dire au
       // voyageur pourquoi, pas seulement que ça ne marche pas.
       OnboardSaleStep.blocked => AppStatePlaceholder.error(
-          message: state.blockedReason ??
-              'La vente à bord n’est pas ouverte sur ce départ.',
-          actionLabel: 'Réessayer',
-          onAction: () => context.read<OnboardSaleCubit>().open(),
-        ),
+        message:
+            state.blockedReason ??
+            'La vente à bord n’est pas ouverte sur ce départ.',
+        actionLabel: 'Réessayer',
+        onAction: () => context.read<OnboardSaleCubit>().open(),
+      ),
 
       OnboardSaleStep.segment => const VenteSegmentView(),
       OnboardSaleStep.seat => const VenteSiegeView(),
       OnboardSaleStep.traveller => VenteVoyageurView(depart: widget.depart),
-      OnboardSaleStep.fare => const VenteTarifView(),
+      OnboardSaleStep.fare => VenteTarifView(depart: widget.depart),
       OnboardSaleStep.settlement => const VenteEncaissementView(),
       OnboardSaleStep.issued => VenteBilletView(depart: widget.depart),
     };
   }
 
   String _titleFor(OnboardSaleStep step) => switch (step) {
-        OnboardSaleStep.opening || OnboardSaleStep.blocked => 'Vendre un billet',
-        OnboardSaleStep.segment => 'Montée et descente',
-        OnboardSaleStep.seat => 'Choisir la place',
-        OnboardSaleStep.traveller => 'Le voyageur',
-        OnboardSaleStep.fare => 'Tarif',
-        OnboardSaleStep.settlement => 'Encaissement',
-        OnboardSaleStep.issued => 'Billet émis',
-      };
+    OnboardSaleStep.opening || OnboardSaleStep.blocked => 'Vendre un billet',
+    OnboardSaleStep.segment => 'Montée et descente',
+    OnboardSaleStep.seat => 'Choisir la place',
+    OnboardSaleStep.traveller => 'Le voyageur',
+    OnboardSaleStep.fare => 'Récapitulatif',
+    OnboardSaleStep.settlement => 'Encaissement',
+    OnboardSaleStep.issued => 'Billet émis',
+  };
 }
 
 /// Bandeau d'erreur commun aux étapes — le message du serveur, tel quel.

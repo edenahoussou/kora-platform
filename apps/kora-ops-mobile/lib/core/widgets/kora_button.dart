@@ -41,11 +41,11 @@ class KoraButton extends StatelessWidget {
       };
 
   Color? _backgroundColor(KoraButtonVariant variant) => switch (variant) {
-        KoraButtonVariant.primary => AppColors.gold,
-        KoraButtonVariant.secondary => AppColors.kora,
-        KoraButtonVariant.danger => AppColors.danger,
-        KoraButtonVariant.ghost => null,
-      };
+    KoraButtonVariant.primary => AppColors.gold,
+    KoraButtonVariant.secondary => AppColors.kora,
+    KoraButtonVariant.danger => AppColors.danger,
+    KoraButtonVariant.ghost => null,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -79,20 +79,24 @@ class KoraButton extends StatelessWidget {
           );
 
     final Widget button = switch (variant) {
-      KoraButtonVariant.ghost =>
-        OutlinedButton(onPressed: handler, child: child),
+      KoraButtonVariant.ghost => OutlinedButton(
+        onPressed: handler,
+        child: child,
+      ),
       _ => ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _backgroundColor(variant),
-            foregroundColor: foreground,
-            disabledBackgroundColor:
-                _backgroundColor(variant)?.withValues(alpha: 0.5),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.lg)),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _backgroundColor(variant),
+          foregroundColor: foreground,
+          disabledBackgroundColor: _backgroundColor(
+            variant,
+          )?.withValues(alpha: 0.5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
-          onPressed: handler,
-          child: child,
         ),
+        onPressed: handler,
+        child: child,
+      ),
     };
 
     return fullWidth ? SizedBox(width: double.infinity, child: button) : button;

@@ -77,8 +77,9 @@ class _PinEntryPageState extends State<PinEntryPage> {
     setState(() => _isSubmitting = true);
 
     flowBloc.add(AuthFlowLoginSubmitted(identifier: identifier, pin: _pin));
-    final AuthFlowState next = await flowBloc.stream
-        .firstWhere((AuthFlowState state) => !state.isSubmitting);
+    final AuthFlowState next = await flowBloc.stream.firstWhere(
+      (AuthFlowState state) => !state.isSubmitting,
+    );
 
     if (!mounted) return;
     setState(() => _isSubmitting = false);
@@ -93,8 +94,11 @@ class _PinEntryPageState extends State<PinEntryPage> {
         );
         return;
       }
-      await KoraDialogs.error(context,
-          title: 'Connexion refusée', description: next.errorMessage);
+      await KoraDialogs.error(
+        context,
+        title: 'Connexion refusée',
+        description: next.errorMessage,
+      );
       return;
     }
 
@@ -132,8 +136,11 @@ class _PinEntryPageState extends State<PinEntryPage> {
           child: Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: Responsive.value<double>(context,
-                    mobile: double.infinity, tablet: 420),
+                maxWidth: Responsive.value<double>(
+                  context,
+                  mobile: double.infinity,
+                  tablet: 420,
+                ),
               ),
               child: BlocBuilder<AuthFlowBloc, AuthFlowState>(
                 builder: (BuildContext context, AuthFlowState state) {
@@ -141,7 +148,9 @@ class _PinEntryPageState extends State<PinEntryPage> {
                     children: <Widget>[
                       ListView(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg, vertical: AppSpacing.xl),
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.xl,
+                        ),
                         children: <Widget>[
                           const _Logo(),
                           const SizedBox(height: AppSpacing.lg),
@@ -150,8 +159,8 @@ class _PinEntryPageState extends State<PinEntryPage> {
                             onChangeIdentifier: _isSubmitting
                                 ? null
                                 : () => context.canPop()
-                                    ? context.pop()
-                                    : context.go(AppRoutes.loginEmail),
+                                      ? context.pop()
+                                      : context.go(AppRoutes.loginEmail),
                           ),
                           IgnorePointer(
                             ignoring: _isSubmitting,
@@ -160,9 +169,10 @@ class _PinEntryPageState extends State<PinEntryPage> {
                               child: Column(
                                 children: <Widget>[
                                   PinDots(
-                                      filled: _pin.length,
-                                      total: _pinLength,
-                                      onNavy: true),
+                                    filled: _pin.length,
+                                    total: _pinLength,
+                                    onNavy: true,
+                                  ),
                                   PinKeypad(onKey: _onKey, onNavy: true),
                                 ],
                               ),
@@ -173,10 +183,12 @@ class _PinEntryPageState extends State<PinEntryPage> {
                             child: TextButton(
                               onPressed: _isSubmitting
                                   ? null
-                                  : () => context
-                                      .push(AppRoutes.loginForgotPassword),
+                                  : () => context.push(
+                                      AppRoutes.loginForgotPassword,
+                                    ),
                               style: TextButton.styleFrom(
-                                  foregroundColor: AppColors.white),
+                                foregroundColor: AppColors.white,
+                              ),
                               child: const Text('PIN oublié ?'),
                             ),
                           ),
@@ -187,7 +199,8 @@ class _PinEntryPageState extends State<PinEntryPage> {
                           child: IgnorePointer(
                             child: Center(
                               child: CircularProgressIndicator(
-                                  color: AppColors.gold),
+                                color: AppColors.gold,
+                              ),
                             ),
                           ),
                         ),
@@ -237,17 +250,19 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: <Widget>[
-        Text('BON RETOUR PARMI VOUS',
-            style:
-                AppTextStyles.eyebrow(AppColors.white.withValues(alpha: 0.65))),
+        Text(
+          'BON RETOUR PARMI VOUS',
+          style: AppTextStyles.eyebrow(AppColors.white.withValues(alpha: 0.65)),
+        ),
         const SizedBox(height: 6),
         const Text(
           'Votre PIN KORA OPS',
           style: TextStyle(
-              color: AppColors.white,
-              fontSize: 23,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.575),
+            color: AppColors.white,
+            fontSize: 23,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.575,
+          ),
         ),
         const SizedBox(height: 6),
         Row(
@@ -257,8 +272,9 @@ class _Header extends StatelessWidget {
               child: Text(
                 identifier,
                 style: TextStyle(
-                    color: AppColors.white.withValues(alpha: 0.65),
-                    fontSize: 13),
+                  color: AppColors.white.withValues(alpha: 0.65),
+                  fontSize: 13,
+                ),
                 overflow: TextOverflow.ellipsis,
               ),
             ),

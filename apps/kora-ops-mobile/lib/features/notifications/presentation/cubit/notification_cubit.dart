@@ -24,8 +24,8 @@ class NotificationCubit extends Cubit<NotificationState> {
     this._repository,
     AuthCubit authCubit, {
     Connectivity? connectivity,
-  })  : _connectivity = connectivity ?? Connectivity(),
-        super(const NotificationState()) {
+  }) : _connectivity = connectivity ?? Connectivity(),
+       super(const NotificationState()) {
     // Terminal partagé : un agent qui se déconnecte ne doit jamais
     // laisser ses alertes (même non lues) visibles au prochain — même
     // règle que `SelectedDepartCubit`. Le bootstrap est lui aussi
@@ -68,24 +68,29 @@ class NotificationCubit extends Cubit<NotificationState> {
 
     final List<OpsNotification> cached = await _repository.readCache();
     if (cached.isNotEmpty) {
-      emit(state.copyWith(
-        notifications: cached,
-        unreadCount: cached.where((OpsNotification n) => !n.isRead).length,
-        criticalUnreadCount: cached
-            .where((OpsNotification n) =>
-                !n.isRead && n.severity == OpsNotificationSeverity.critical)
-            .length,
-      ));
+      emit(
+        state.copyWith(
+          notifications: cached,
+          unreadCount: cached.where((OpsNotification n) => !n.isRead).length,
+          criticalUnreadCount: cached
+              .where(
+                (OpsNotification n) =>
+                    !n.isRead && n.severity == OpsNotificationSeverity.critical,
+              )
+              .length,
+        ),
+      );
     }
 
-    final List<ConnectivityResult> initial =
-        await _connectivity.checkConnectivity();
+    final List<ConnectivityResult> initial = await _connectivity
+        .checkConnectivity();
     _isOnline = !initial.contains(ConnectivityResult.none);
 
     await refresh();
 
-    _connectivitySubscription =
-        _connectivity.onConnectivityChanged.listen(_onConnectivityChanged);
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _onConnectivityChanged,
+    );
   }
 
   void _onConnectivityChanged(List<ConnectivityResult> results) {
@@ -109,16 +114,20 @@ class NotificationCubit extends Cubit<NotificationState> {
     final OpsNotificationCounts counts = await _repository.unreadCounts();
 
     result.when(
-      onSuccess: (notifications) => emit(state.copyWith(
-        status: NotificationStatus.success,
-        notifications: notifications,
-        unreadCount: counts.unread,
-        criticalUnreadCount: counts.criticalUnread,
-      )),
-      onFailure: (failure) => emit(state.copyWith(
-        status: NotificationStatus.error,
-        errorMessage: failure.message,
-      )),
+      onSuccess: (notifications) => emit(
+        state.copyWith(
+          status: NotificationStatus.success,
+          notifications: notifications,
+          unreadCount: counts.unread,
+          criticalUnreadCount: counts.criticalUnread,
+        ),
+      ),
+      onFailure: (failure) => emit(
+        state.copyWith(
+          status: NotificationStatus.error,
+          errorMessage: failure.message,
+        ),
+      ),
     );
   }
 
@@ -126,18 +135,24 @@ class NotificationCubit extends Cubit<NotificationState> {
     // Optimiste : l'UI réagit immédiatement, sans attendre le serveur
     // (utilisable hors ligne — voir NotificationRepository.markRead).
     final List<OpsNotification> updated = state.notifications
-        .map((OpsNotification n) => n.uuid == uuid
-            ? n.copyWith(isRead: true, readAt: DateTime.now())
-            : n)
+        .map(
+          (OpsNotification n) => n.uuid == uuid
+              ? n.copyWith(isRead: true, readAt: DateTime.now())
+              : n,
+        )
         .toList();
-    emit(state.copyWith(
-      notifications: updated,
-      unreadCount: updated.where((OpsNotification n) => !n.isRead).length,
-      criticalUnreadCount: updated
-          .where((OpsNotification n) =>
-              !n.isRead && n.severity == OpsNotificationSeverity.critical)
-          .length,
-    ));
+    emit(
+      state.copyWith(
+        notifications: updated,
+        unreadCount: updated.where((OpsNotification n) => !n.isRead).length,
+        criticalUnreadCount: updated
+            .where(
+              (OpsNotification n) =>
+                  !n.isRead && n.severity == OpsNotificationSeverity.critical,
+            )
+            .length,
+      ),
+    );
 
     await _repository.markRead(uuid);
   }
@@ -145,14 +160,18 @@ class NotificationCubit extends Cubit<NotificationState> {
   Future<void> markAllAsRead() async {
     final DateTime now = DateTime.now();
     final List<OpsNotification> updated = state.notifications
-        .map((OpsNotification n) =>
-            n.isRead ? n : n.copyWith(isRead: true, readAt: now))
+        .map(
+          (OpsNotification n) =>
+              n.isRead ? n : n.copyWith(isRead: true, readAt: now),
+        )
         .toList();
-    emit(state.copyWith(
-      notifications: updated,
-      unreadCount: 0,
-      criticalUnreadCount: 0,
-    ));
+    emit(
+      state.copyWith(
+        notifications: updated,
+        unreadCount: 0,
+        criticalUnreadCount: 0,
+      ),
+    );
 
     await _repository.markAllRead();
   }

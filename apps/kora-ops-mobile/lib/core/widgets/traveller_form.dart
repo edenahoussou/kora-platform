@@ -68,6 +68,8 @@ class TravellerForm extends StatefulWidget {
     required this.onSubmit,
     this.submitLabel = 'Enregistrer et continuer',
     this.errorMessage,
+    this.isSubmitting = false,
+    this.initialEntries = const <TravellerEntry>[],
   });
 
   /// Une étiquette de siège par voyageur (« 5A »).
@@ -84,6 +86,13 @@ class TravellerForm extends StatefulWidget {
   /// Message d'erreur serveur à afficher en tête, le cas échéant.
   final String? errorMessage;
 
+  /// Le serveur traite la saisie : le bouton tourne et ne réagit plus.
+  final bool isSubmitting;
+
+  /// Saisie déjà faite (retour depuis l'étape suivante), par siège : le
+  /// formulaire repart rempli au lieu de tout faire retaper.
+  final List<TravellerEntry> initialEntries;
+
   @override
   State<TravellerForm> createState() => _TravellerFormState();
 }
@@ -98,8 +107,18 @@ class _TravellerFormState extends State<TravellerForm> {
     super.initState();
     _fields = <_PassengerFields>[
       for (int i = 0; i < widget.seatLabels.length; i++)
-        _PassengerFields(index: i),
+        _PassengerFields(index: i)..fill(_initialFor(widget.seatLabels[i])),
     ];
+    // Une saisie reprise a déjà été confirmée exacte.
+    _accuracy = widget.initialEntries.isNotEmpty;
+  }
+
+  TravellerEntry? _initialFor(String seatLabel) {
+    for (final TravellerEntry entry in widget.initialEntries) {
+      if (entry.seatCode == seatLabel) return entry;
+    }
+
+    return null;
   }
 
   @override
@@ -116,8 +135,9 @@ class _TravellerFormState extends State<TravellerForm> {
 
   void _submit() {
     final bool international = widget.international;
-    final bool fieldsValid = _fields
-        .every((_PassengerFields f) => f.errors(international).isEmpty);
+    final bool fieldsValid = _fields.every(
+      (_PassengerFields f) => f.errors(international).isEmpty,
+    );
     if (!fieldsValid || !_accuracy) {
       setState(() => _showErrors = true);
       return;
@@ -188,13 +208,17 @@ class _TravellerFormState extends State<TravellerForm> {
               child: KoraButton(
                 label: 'Retour',
                 variant: KoraButtonVariant.ghost,
-                onPressed: widget.onBack,
+                onPressed: widget.isSubmitting ? null : widget.onBack,
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               flex: 2,
-              child: KoraButton(label: widget.submitLabel, onPressed: _submit),
+              child: KoraButton(
+                label: widget.submitLabel,
+                isLoading: widget.isSubmitting,
+                onPressed: widget.isSubmitting ? null : _submit,
+              ),
             ),
           ],
         ),
@@ -218,6 +242,35 @@ class _PassengerFields {
   NationalityChoice? nationality;
   DateTime? birthDate;
   bool yellowFeverVaccinated = false;
+
+  /// Reprend une saisie déjà faite ; le numéro est rangé
+  /// « +229 0190000000 », on en retrouve le pays par l'indicatif.
+  void fill(TravellerEntry? entry) {
+    if (entry == null) return;
+    firstName.text = entry.firstName;
+    lastName.text = entry.lastName;
+    email.text = entry.email ?? '';
+    documentNumber.text = entry.documentNumber ?? '';
+    docType = entry.docType;
+    birthDate = entry.birthDate;
+    yellowFeverVaccinated = entry.yellowFeverVaccinated;
+    if (entry.nationalityCode != null) {
+      nationality = NationalityChoice(
+        code: entry.nationalityCode!,
+        name: entry.nationalityName ?? entry.nationalityCode!,
+      );
+    }
+
+    final String raw = entry.phone.trim();
+    for (final PhoneCountry candidate in PhoneCountry.all) {
+      if (raw.startsWith('${candidate.code} ')) {
+        country = candidate;
+        phone.text = raw.substring(candidate.code.length + 1).trim();
+        return;
+      }
+    }
+    phone.text = raw;
+  }
 
   void dispose() {
     firstName.dispose();
@@ -284,8 +337,9 @@ class _PassengerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final KoraColors koraColors = context.koraColors;
-    final Map<String, String> errors =
-        showErrors ? fields.errors(international) : const <String, String>{};
+    final Map<String, String> errors = showErrors
+        ? fields.errors(international)
+        : const <String, String>{};
 
     return KoraCard(
       child: Column(
@@ -294,8 +348,10 @@ class _PassengerCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              Text('Passager ${fields.index + 1}',
-                  style: AppTextStyles.eyebrow(koraColors.textMuted)),
+              Text(
+                'Passager ${fields.index + 1}',
+                style: AppTextStyles.eyebrow(koraColors.textMuted),
+              ),
               _SeatBadge(label: seatLabel),
             ],
           ),
@@ -350,7 +406,10 @@ class _PassengerCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Expanded(
-                  child: _NationalityField(fields: fields, onChanged: onChanged),
+                  child: _NationalityField(
+                    fields: fields,
+                    onChanged: onChanged,
+                  ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
@@ -387,9 +446,12 @@ class _SeatBadge extends StatelessWidget {
         color: AppColors.gold,
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
-      child: Text('Place $label',
-          style: AppTextStyles.caption(AppColors.kora)
-              .copyWith(fontWeight: FontWeight.w800)),
+      child: Text(
+        'Place $label',
+        style: AppTextStyles.caption(
+          AppColors.kora,
+        ).copyWith(fontWeight: FontWeight.w800),
+      ),
     );
   }
 }
@@ -416,9 +478,12 @@ class _PhoneField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('Téléphone *',
-            style: AppTextStyles.caption(koraColors.textMuted)
-                .copyWith(fontWeight: FontWeight.w700)),
+        Text(
+          'Téléphone *',
+          style: AppTextStyles.caption(
+            koraColors.textMuted,
+          ).copyWith(fontWeight: FontWeight.w700),
+        ),
         const SizedBox(height: 6),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -441,9 +506,12 @@ class _PhoneField extends StatelessWidget {
                   children: <Widget>[
                     Text(country.flag, style: const TextStyle(fontSize: 20)),
                     const SizedBox(width: 6),
-                    Text(country.code,
-                        style: AppTextStyles.body(koraColors.textPrimary)
-                            .copyWith(fontWeight: FontWeight.w800)),
+                    Text(
+                      country.code,
+                      style: AppTextStyles.body(
+                        koraColors.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w800),
+                    ),
                     const Icon(Icons.arrow_drop_down_rounded),
                   ],
                 ),
@@ -482,9 +550,12 @@ class _DocumentTypeField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('Type de document (facultatif)',
-            style: AppTextStyles.caption(koraColors.textMuted)
-                .copyWith(fontWeight: FontWeight.w700)),
+        Text(
+          'Type de document (facultatif)',
+          style: AppTextStyles.caption(
+            koraColors.textMuted,
+          ).copyWith(fontWeight: FontWeight.w700),
+        ),
         const SizedBox(height: 6),
         Wrap(
           spacing: AppSpacing.sm,
@@ -529,7 +600,9 @@ class _Chip extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? AppColors.kora : koraColors.surface,
           borderRadius: BorderRadius.circular(AppRadius.pill),
-          border: Border.all(color: selected ? AppColors.kora : koraColors.line),
+          border: Border.all(
+            color: selected ? AppColors.kora : koraColors.line,
+          ),
         ),
         child: Text(
           label,
@@ -556,9 +629,12 @@ class _NationalityField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('Nationalité',
-            style: AppTextStyles.caption(koraColors.textMuted)
-                .copyWith(fontWeight: FontWeight.w700)),
+        Text(
+          'Nationalité',
+          style: AppTextStyles.caption(
+            koraColors.textMuted,
+          ).copyWith(fontWeight: FontWeight.w700),
+        ),
         const SizedBox(height: 6),
         InkWell(
           onTap: () async {
@@ -591,7 +667,10 @@ class _NationalityField extends StatelessWidget {
                     ).copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
-                Icon(Icons.arrow_drop_down_rounded, color: koraColors.textMuted),
+                Icon(
+                  Icons.arrow_drop_down_rounded,
+                  color: koraColors.textMuted,
+                ),
               ],
             ),
           ),
@@ -608,8 +687,18 @@ class _BirthDateField extends StatelessWidget {
   final VoidCallback onChanged;
 
   static const List<String> _months = <String>[
-    'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
-    'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
+    'janv.',
+    'févr.',
+    'mars',
+    'avr.',
+    'mai',
+    'juin',
+    'juil.',
+    'août',
+    'sept.',
+    'oct.',
+    'nov.',
+    'déc.',
   ];
 
   @override
@@ -620,9 +709,12 @@ class _BirthDateField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('Naissance (facultatif)',
-            style: AppTextStyles.caption(koraColors.textMuted)
-                .copyWith(fontWeight: FontWeight.w700)),
+        Text(
+          'Naissance (facultatif)',
+          style: AppTextStyles.caption(
+            koraColors.textMuted,
+          ).copyWith(fontWeight: FontWeight.w700),
+        ),
         const SizedBox(height: 6),
         InkWell(
           onTap: () async {
@@ -649,7 +741,11 @@ class _BirthDateField extends StatelessWidget {
             ),
             child: Row(
               children: <Widget>[
-                Icon(Icons.event_rounded, size: 18, color: koraColors.textMuted),
+                Icon(
+                  Icons.event_rounded,
+                  size: 18,
+                  color: koraColors.textMuted,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -712,22 +808,26 @@ class _CheckRow extends StatelessWidget {
                   ),
                 ),
                 child: value
-                    ? const Icon(Icons.check_rounded,
-                        size: 16, color: AppColors.white)
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 16,
+                        color: AppColors.white,
+                      )
                     : null,
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: Text(label,
-                    style: AppTextStyles.body(koraColors.textPrimary)),
+                child: Text(
+                  label,
+                  style: AppTextStyles.body(koraColors.textPrimary),
+                ),
               ),
             ],
           ),
         ),
         if (errorText != null) ...<Widget>[
           const SizedBox(height: 4),
-          Text(errorText!,
-              style: AppTextStyles.caption(AppColors.danger)),
+          Text(errorText!, style: AppTextStyles.caption(AppColors.danger)),
         ],
       ],
     );
@@ -745,12 +845,17 @@ class _ErrorNote extends StatelessWidget {
       variant: KoraCardVariant.mist,
       child: Row(
         children: <Widget>[
-          const Icon(Icons.error_outline_rounded,
-              color: AppColors.danger, size: 18),
+          const Icon(
+            Icons.error_outline_rounded,
+            color: AppColors.danger,
+            size: 18,
+          ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: Text(message,
-                style: AppTextStyles.caption(AppColors.danger)),
+            child: Text(
+              message,
+              style: AppTextStyles.caption(AppColors.danger),
+            ),
           ),
         ],
       ),

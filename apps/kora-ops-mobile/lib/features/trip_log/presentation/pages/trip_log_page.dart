@@ -39,8 +39,10 @@ class TripLogPage extends StatelessWidget {
 
     if (depart == null) {
       return const Scaffold(
-        appBar:
-            ScreenHeader(eyebrow: 'Carnet de bord', title: 'Carnet de bord'),
+        appBar: ScreenHeader(
+          eyebrow: 'Carnet de bord',
+          title: 'Carnet de bord',
+        ),
         body: AppStatePlaceholder.empty(
           message: 'Sélectionnez une course depuis l\'onglet Tournée.',
         ),
@@ -124,7 +126,8 @@ class _TripLogView extends StatelessWidget {
                     _Banner(
                       icon: Icons.sync_rounded,
                       color: AppColors.digital,
-                      text: '${log.pendingSyncCount} saisie(s) hors ligne — '
+                      text:
+                          '${log.pendingSyncCount} saisie(s) hors ligne — '
                           'envoi automatique au retour du réseau.',
                     ),
                   _OdometerCard(
@@ -134,8 +137,10 @@ class _TripLogView extends StatelessWidget {
                     onEdit: (OdometerKind kind) => _editOdometer(context, kind),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  Text('Dépenses de voyage',
-                      style: AppTextStyles.heading2(colors.textPrimary)),
+                  Text(
+                    'Dépenses de voyage',
+                    style: AppTextStyles.heading2(colors.textPrimary),
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     'Envoyées au bureau pour validation.',
@@ -167,8 +172,9 @@ class _TripLogView extends StatelessWidget {
                   const SizedBox(height: AppSpacing.md),
                   if (log.expenses.isEmpty)
                     Padding(
-                      padding:
-                          const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.lg,
+                      ),
                       child: Text(
                         'Aucune dépense déclarée pour ce voyage.',
                         textAlign: TextAlign.center,
@@ -205,7 +211,9 @@ class _Banner extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -215,9 +223,14 @@ class _Banner extends StatelessWidget {
           Icon(icon, size: 18, color: color),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: Text(text,
-                style: TextStyle(
-                    color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+            child: Text(
+              text,
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ],
       ),
@@ -250,8 +263,10 @@ class _OdometerCard extends StatelessWidget {
               const Icon(Icons.speed_rounded, color: AppColors.gold),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: Text('Kilométrage',
-                    style: AppTextStyles.titleMedium(colors.textPrimary)),
+                child: Text(
+                  'Kilométrage',
+                  style: AppTextStyles.titleMedium(colors.textPrimary),
+                ),
               ),
               if (busRegistration != null && busRegistration!.isNotEmpty)
                 KoraTag(
@@ -277,8 +292,10 @@ class _OdometerCard extends StatelessWidget {
             Divider(color: colors.line, height: AppSpacing.lg),
             Row(
               children: <Widget>[
-                Text('Distance parcourue',
-                    style: AppTextStyles.body(colors.textMuted)),
+                Text(
+                  'Distance parcourue',
+                  style: AppTextStyles.body(colors.textMuted),
+                ),
                 const Spacer(),
                 Text(
                   formatKm(distance),
@@ -328,8 +345,10 @@ class _OdometerRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(kind.label,
-                      style: AppTextStyles.caption(colors.textMuted)),
+                  Text(
+                    kind.label,
+                    style: AppTextStyles.caption(colors.textMuted),
+                  ),
                   const SizedBox(height: 2),
                   Text(
                     r == null ? 'À saisir' : formatKm(r.valueKm),
@@ -353,8 +372,10 @@ class _OdometerRow extends StatelessWidget {
             ),
             TextButton.icon(
               onPressed: onEdit,
-              icon: Icon(r == null ? Icons.add_rounded : Icons.edit_rounded,
-                  size: 18),
+              icon: Icon(
+                r == null ? Icons.add_rounded : Icons.edit_rounded,
+                size: 18,
+              ),
               label: Text(r == null ? 'Saisir' : 'Corriger'),
             ),
           ],
@@ -389,7 +410,9 @@ class _ActionTile extends StatelessWidget {
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(
-              vertical: AppSpacing.md, horizontal: AppSpacing.sm),
+            vertical: AppSpacing.md,
+            horizontal: AppSpacing.sm,
+          ),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.lg),
             border: Border.all(
@@ -400,9 +423,11 @@ class _ActionTile extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(icon,
-                  size: 26,
-                  color: highlighted ? AppColors.gold : colors.textPrimary),
+              Icon(
+                icon,
+                size: 26,
+                color: highlighted ? AppColors.gold : colors.textPrimary,
+              ),
               const SizedBox(height: 6),
               Text(
                 label,
@@ -436,10 +461,10 @@ class _ExpenseTile extends StatelessWidget {
   }
 
   IconData get _icon => switch (expense.kind) {
-        TripExpenseKind.fuel => Icons.local_gas_station_rounded,
-        TripExpenseKind.toll => Icons.toll_rounded,
-        TripExpenseKind.borderTax => Icons.flag_rounded,
-      };
+    TripExpenseKind.fuel => Icons.local_gas_station_rounded,
+    TripExpenseKind.toll => Icons.toll_rounded,
+    TripExpenseKind.borderTax => Icons.flag_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -480,11 +505,15 @@ class _ExpenseTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
-                Text(details.join(' · '),
-                    style: AppTextStyles.caption(colors.textMuted)),
+                Text(
+                  details.join(' · '),
+                  style: AppTextStyles.caption(colors.textMuted),
+                ),
                 if (expense.submittedBy != null)
-                  Text('Saisi par ${expense.submittedBy}',
-                      style: AppTextStyles.caption(colors.textMuted)),
+                  Text(
+                    'Saisi par ${expense.submittedBy}',
+                    style: AppTextStyles.caption(colors.textMuted),
+                  ),
                 if (expense.rejectionReason != null &&
                     expense.status == 'rejected')
                   Padding(
@@ -492,9 +521,10 @@ class _ExpenseTile extends StatelessWidget {
                     child: Text(
                       'Motif : ${expense.rejectionReason}',
                       style: const TextStyle(
-                          color: AppColors.danger,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600),
+                        color: AppColors.danger,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 const SizedBox(height: 6),
@@ -503,8 +533,11 @@ class _ExpenseTile extends StatelessWidget {
                     KoraTag(label: expense.statusLabel, color: _statusColor),
                     if (expense.hasPhoto) ...<Widget>[
                       const SizedBox(width: 6),
-                      Icon(Icons.photo_camera_rounded,
-                          size: 14, color: colors.textMuted),
+                      Icon(
+                        Icons.photo_camera_rounded,
+                        size: 14,
+                        color: colors.textMuted,
+                      ),
                     ],
                   ],
                 ),

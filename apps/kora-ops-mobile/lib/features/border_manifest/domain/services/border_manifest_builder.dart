@@ -29,7 +29,7 @@ class BorderManifestInput {
 /// quelles).
 class BorderManifestBuild {
   const BorderManifestBuild.ready(BorderManifestPayload this.payload)
-      : issues = const <String>[];
+    : issues = const <String>[];
 
   const BorderManifestBuild.refused(this.issues) : payload = null;
 
@@ -64,10 +64,7 @@ abstract final class BorderManifestBuilder {
       passenger.statut != BoardingStatus.refuse &&
       passenger.statut != BoardingStatus.descenduAnticipe;
 
-  static BorderManifestBuild build(
-    BorderManifestInput input, {
-    DateTime? now,
-  }) {
+  static BorderManifestBuild build(BorderManifestInput input, {DateTime? now}) {
     final List<String> issues = <String>[];
 
     if (input.isInternational == null) {
@@ -81,8 +78,9 @@ abstract final class BorderManifestBuilder {
       );
     }
 
-    final List<Passenger> travelling =
-        input.passengers.where(isTravelling).toList();
+    final List<Passenger> travelling = input.passengers
+        .where(isTravelling)
+        .toList();
 
     if (travelling.isEmpty) {
       issues.add('Aucun passager à faire figurer sur le manifeste.');
@@ -91,12 +89,14 @@ abstract final class BorderManifestBuilder {
     for (final Passenger passenger in travelling) {
       final List<String> missing = missingFields(passenger);
       if (missing.isNotEmpty) {
-        final String name = _isBlank(passenger.nomComplet) ||
+        final String name =
+            _isBlank(passenger.nomComplet) ||
                 passenger.nomComplet.trim() == _placeholderName
             ? 'Passager sans nom'
             : passenger.nomComplet.trim();
-        final String seat =
-            _isMissing(passenger.siege) ? '—' : passenger.siege.trim();
+        final String seat = _isMissing(passenger.siege)
+            ? '—'
+            : passenger.siege.trim();
         issues.add('$name ($seat) : manque ${missing.join(', ')}');
       }
     }
@@ -114,13 +114,15 @@ abstract final class BorderManifestBuilder {
         lineCode: depart.lineCode ?? depart.lineName ?? '—',
         route: depart.route,
         passengers: travelling
-            .map((Passenger p) => BorderManifestPassengerLine(
-                  nomComplet: p.nomComplet.trim(),
-                  nationalite: p.nationalite!.trim(),
-                  documentNumero: p.documentNumero!.trim(),
-                  destination: p.segmentDestination.trim(),
-                  siege: p.siege.trim(),
-                ))
+            .map(
+              (Passenger p) => BorderManifestPassengerLine(
+                nomComplet: p.nomComplet.trim(),
+                nationalite: p.nationalite!.trim(),
+                documentNumero: p.documentNumero!.trim(),
+                destination: p.segmentDestination.trim(),
+                siege: p.siege.trim(),
+              ),
+            )
             .toList(),
         printedAt: printedAt,
         manifestVersion: input.manifestVersion,
@@ -132,14 +134,14 @@ abstract final class BorderManifestBuilder {
   /// Champs obligatoires manquants pour ce passager (libellés français).
   /// Liste vide = passager complet.
   static List<String> missingFields(Passenger passenger) => <String>[
-        if (_isBlank(passenger.nomComplet) ||
-            passenger.nomComplet.trim() == _placeholderName)
-          'nom',
-        if (_isBlank(passenger.nationalite)) 'nationalité',
-        if (_isBlank(passenger.documentNumero)) 'n° de document',
-        if (_isMissing(passenger.siege)) 'siège',
-        if (_isMissing(passenger.segmentDestination)) 'destination',
-      ];
+    if (_isBlank(passenger.nomComplet) ||
+        passenger.nomComplet.trim() == _placeholderName)
+      'nom',
+    if (_isBlank(passenger.nationalite)) 'nationalité',
+    if (_isBlank(passenger.documentNumero)) 'n° de document',
+    if (_isMissing(passenger.siege)) 'siège',
+    if (_isMissing(passenger.segmentDestination)) 'destination',
+  ];
 
   /// Numéro de départ imprimé : 8 premiers caractères de l'UUID, en
   /// majuscules (l'UUID complet ne tient pas sur 32 caractères).

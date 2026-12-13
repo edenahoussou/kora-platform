@@ -63,7 +63,7 @@ class ProfilPage extends StatelessWidget {
       description: isPhoneMode
           ? 'La liaison de ce téléphone sera refaite immédiatement.'
           : 'Vous devrez saisir le numéro de série du nouveau '
-              'terminal P501 avant de pouvoir scanner à nouveau.',
+                'terminal P501 avant de pouvoir scanner à nouveau.',
       confirmLabel: isPhoneMode ? 'Relier' : 'Changer',
       cancelLabel: 'Annuler',
     );
@@ -75,8 +75,9 @@ class ProfilPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AuthState authState = context.watch<AuthCubit>().state;
-    final String fullName =
-        authState is AuthAuthenticated ? authState.user.name : 'Agent';
+    final String fullName = authState is AuthAuthenticated
+        ? authState.user.name
+        : 'Agent';
     final int pendingSync = context.watch<SyncCubit>().state.totalPending;
     final bool accountActive =
         authState is AuthAuthenticated && authState.user.status == 'active';
@@ -108,16 +109,19 @@ class ProfilPage extends StatelessWidget {
                 clipBehavior: Clip.none,
                 children: <Widget>[
                   _ProfilHeader(
-                      fullName: fullName,
-                      role: role,
-                      initials: _initials(fullName)),
+                    fullName: fullName,
+                    role: role,
+                    initials: _initials(fullName),
+                  ),
                   Positioned(
-                      left: AppSpacing.md,
-                      right: AppSpacing.md,
-                      bottom: -46,
-                      child: _StatsCard(
-                          pendingSync: pendingSync,
-                          accountActive: accountActive)),
+                    left: AppSpacing.md,
+                    right: AppSpacing.md,
+                    bottom: -46,
+                    child: _StatsCard(
+                      pendingSync: pendingSync,
+                      accountActive: accountActive,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 64),
@@ -126,9 +130,12 @@ class ProfilPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Text('Mon compte',
-                        style: AppTextStyles.heading2(
-                            context.koraColors.textPrimary)),
+                    Text(
+                      'Mon compte',
+                      style: AppTextStyles.heading2(
+                        context.koraColors.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     _AccountTile(
                       icon: Icons.person_outline,
@@ -164,12 +171,14 @@ class ProfilPage extends StatelessWidget {
                       const SizedBox(height: AppSpacing.sm),
                       _AccountTile(
                         icon: Icons.point_of_sale,
-                        title: AppConfig.instance.terminalMode ==
+                        title:
+                            AppConfig.instance.terminalMode ==
                                 TerminalMode.phone
                             ? 'Terminal (téléphone)'
                             : 'Terminal P501',
-                        subtitle: switch (
-                            context.watch<TerminalCubit>().state) {
+                        subtitle: switch (context
+                            .watch<TerminalCubit>()
+                            .state) {
                           TerminalLinked(:final terminal) =>
                             'Lié — ${terminal.serialNumber}',
                           _ => 'Aucun terminal lié',
@@ -178,9 +187,12 @@ class ProfilPage extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: AppSpacing.lg),
-                    Text('Besoin d\'aide ?',
-                        style: AppTextStyles.heading2(
-                            context.koraColors.textPrimary)),
+                    Text(
+                      'Besoin d\'aide ?',
+                      style: AppTextStyles.heading2(
+                        context.koraColors.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     const _HelpCard(),
                     const SizedBox(height: AppSpacing.lg),
@@ -200,15 +212,18 @@ class ProfilPage extends StatelessWidget {
                             await context.read<AuthCubit>().logout();
                           }
                         },
-                        child: const Text('Se déconnecter',
-                            style: TextStyle(color: AppColors.danger)),
+                        child: const Text(
+                          'Se déconnecter',
+                          style: TextStyle(color: AppColors.danger),
+                        ),
                       ),
                     ),
                     // ✅ CORRIGÉ : Ajout de l'espace système en bas (Home indicator)
                     // pour s'assurer que le bouton de déconnexion soit entièrement visible
                     SizedBox(
-                        height: MediaQuery.of(context).padding.bottom +
-                            AppSpacing.xl),
+                      height:
+                          MediaQuery.of(context).padding.bottom + AppSpacing.xl,
+                    ),
                   ],
                 ),
               ),
@@ -221,8 +236,11 @@ class ProfilPage extends StatelessWidget {
 }
 
 class _ProfilHeader extends StatelessWidget {
-  const _ProfilHeader(
-      {required this.fullName, required this.role, required this.initials});
+  const _ProfilHeader({
+    required this.fullName,
+    required this.role,
+    required this.initials,
+  });
 
   final String fullName;
   final String role;
@@ -238,7 +256,11 @@ class _ProfilHeader extends StatelessWidget {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md, AppSpacing.md, AppSpacing.md, 70),
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          70,
+        ),
         decoration: const BoxDecoration(color: AppColors.kora),
         child: Stack(
           clipBehavior: Clip.none,
@@ -252,8 +274,9 @@ class _ProfilHeader extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                      color: AppColors.white.withValues(alpha: 0.06),
-                      width: 24),
+                    color: AppColors.white.withValues(alpha: 0.06),
+                    width: 24,
+                  ),
                 ),
               ),
             ),
@@ -263,9 +286,10 @@ class _ProfilHeader extends StatelessWidget {
               child: Transform.rotate(
                 angle: -0.5,
                 child: Container(
-                    width: 140,
-                    height: 3,
-                    color: AppColors.gold.withValues(alpha: 0.5)),
+                  width: 140,
+                  height: 3,
+                  color: AppColors.gold.withValues(alpha: 0.5),
+                ),
               ),
             ),
             Column(
@@ -276,8 +300,11 @@ class _ProfilHeader extends StatelessWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      Image.asset('assets/images/kora_logo_light.png',
-                          height: 40, fit: BoxFit.contain),
+                      Image.asset(
+                        'assets/images/kora_logo_light.png',
+                        height: 40,
+                        fit: BoxFit.contain,
+                      ),
                       const NotificationButton(onNavy: true),
                     ],
                   ),
@@ -316,11 +343,16 @@ class _ProfilHeader extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: AppColors.gold,
                               shape: BoxShape.circle,
-                              border:
-                                  Border.all(color: AppColors.kora, width: 2),
+                              border: Border.all(
+                                color: AppColors.kora,
+                                width: 2,
+                              ),
                             ),
-                            child: const Icon(Icons.star,
-                                size: 11, color: AppColors.onGold),
+                            child: const Icon(
+                              Icons.star,
+                              size: 11,
+                              color: AppColors.onGold,
+                            ),
                           ),
                         ),
                       ],
@@ -333,22 +365,25 @@ class _ProfilHeader extends StatelessWidget {
                           Text(
                             'Bienvenue dans votre espace',
                             style: TextStyle(
-                                color: AppColors.white.withValues(alpha: 0.65),
-                                fontSize: 11),
+                              color: AppColors.white.withValues(alpha: 0.65),
+                              fontSize: 11,
+                            ),
                           ),
                           Text(
                             fullName,
                             style: const TextStyle(
-                                color: AppColors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 17),
+                              color: AppColors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 17,
+                            ),
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
                             role.isEmpty ? '' : 'Agent KORA · $role',
                             style: TextStyle(
-                                color: AppColors.white.withValues(alpha: 0.65),
-                                fontSize: 11),
+                              color: AppColors.white.withValues(alpha: 0.65),
+                              fontSize: 11,
+                            ),
                           ),
                         ],
                       ),
@@ -389,15 +424,22 @@ class _StatsCard extends StatelessWidget {
           child: Row(
             children: <Widget>[
               Expanded(
-                  child: _StatCell(
-                      label: 'EN ATTENTE DE SYNCHRO',
-                      value: pendingSync > 0 ? '$pendingSync' : 'À jour')),
+                child: _StatCell(
+                  label: 'EN ATTENTE DE SYNCHRO',
+                  value: pendingSync > 0 ? '$pendingSync' : 'À jour',
+                ),
+              ),
               VerticalDivider(
-                  width: 1, thickness: 1, color: context.koraColors.line),
+                width: 1,
+                thickness: 1,
+                color: context.koraColors.line,
+              ),
               Expanded(
-                  child: _StatCell(
-                      label: 'STATUT DU COMPTE',
-                      value: accountActive ? 'Actif' : 'Suspendu')),
+                child: _StatCell(
+                  label: 'STATUT DU COMPTE',
+                  value: accountActive ? 'Actif' : 'Suspendu',
+                ),
+              ),
             ],
           ),
         ),
@@ -419,15 +461,18 @@ class _StatCell extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(label,
-              style: AppTextStyles.eyebrow(context.koraColors.textMuted)),
+          Text(
+            label,
+            style: AppTextStyles.eyebrow(context.koraColors.textMuted),
+          ),
           const SizedBox(height: 4),
           Text(
             value,
             style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 15,
-                color: context.koraColors.textPrimary),
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              color: context.koraColors.textPrimary,
+            ),
           ),
         ],
       ),
@@ -463,8 +508,9 @@ class _AccountTile extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.lg),
             border: Border.all(
-                color: highlighted ? AppColors.gold : Colors.transparent,
-                width: 1.5),
+              color: highlighted ? AppColors.gold : Colors.transparent,
+              width: 1.5,
+            ),
           ),
           child: Row(
             children: <Widget>[
@@ -476,8 +522,11 @@ class _AccountTile extends StatelessWidget {
                   color: context.koraColors.background,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
-                child:
-                    Icon(icon, size: 20, color: context.koraColors.textPrimary),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: context.koraColors.textPrimary,
+                ),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -485,9 +534,13 @@ class _AccountTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(title, style: Theme.of(context).textTheme.titleMedium),
-                    Text(subtitle,
-                        style: TextStyle(
-                            color: context.koraColors.textMuted, fontSize: 12)),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: context.koraColors.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -507,8 +560,9 @@ class _HelpCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-          color: AppColors.kora,
-          borderRadius: BorderRadius.circular(AppRadius.lg)),
+        color: AppColors.kora,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
       child: Column(
         children: <Widget>[
           Padding(
@@ -527,9 +581,10 @@ class _HelpCard extends StatelessWidget {
                   child: const Text(
                     'K',
                     style: TextStyle(
-                        color: AppColors.onGold,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16),
+                      color: AppColors.onGold,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -540,16 +595,18 @@ class _HelpCard extends StatelessWidget {
                       const Text(
                         'Nous sommes à vos côtés',
                         style: TextStyle(
-                            color: AppColors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14),
+                          color: AppColors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         'Une question sur une tournée, un billet ou un incident terrain ?',
                         style: TextStyle(
-                            color: AppColors.white.withValues(alpha: 0.65),
-                            fontSize: 11),
+                          color: AppColors.white.withValues(alpha: 0.65),
+                          fontSize: 11,
+                        ),
                       ),
                     ],
                   ),
@@ -574,9 +631,10 @@ class _HelpCard extends StatelessWidget {
                   ),
                 ),
                 VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: AppColors.white.withValues(alpha: 0.12)),
+                  width: 1,
+                  thickness: 1,
+                  color: AppColors.white.withValues(alpha: 0.12),
+                ),
                 Expanded(
                   child: _HelpAction(
                     icon: Icons.chat_bubble_outline,
@@ -621,15 +679,19 @@ class _HelpAction extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              Icon(icon,
-                  size: 16, color: AppColors.white.withValues(alpha: 0.85)),
+              Icon(
+                icon,
+                size: 16,
+                color: AppColors.white.withValues(alpha: 0.85),
+              ),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   label,
                   style: TextStyle(
-                      color: AppColors.white.withValues(alpha: 0.85),
-                      fontSize: 12),
+                    color: AppColors.white.withValues(alpha: 0.85),
+                    fontSize: 12,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

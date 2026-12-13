@@ -35,8 +35,9 @@ String manifestPdfFileName(Depart depart) {
 /// message liste les passagers à corriger.
 Future<void> downloadManifestPdf(BuildContext context, Depart depart) async {
   KoraDialogs.showLoading(context, message: 'Téléchargement du manifeste…');
-  final result = await getIt<BorderManifestPdfRepository>()
-      .fetch(departureUuid: depart.id);
+  final result = await getIt<BorderManifestPdfRepository>().fetch(
+    departureUuid: depart.id,
+  );
   if (!context.mounted) return;
   KoraDialogs.hideLoading(context);
 
@@ -57,7 +58,8 @@ Future<void> downloadManifestPdf(BuildContext context, Depart depart) async {
         await KoraDialogs.warning(
           context,
           title: 'Enregistrement impossible',
-          description: 'Le PDF n\'a pas pu être enregistré sur le téléphone. '
+          description:
+              'Le PDF n\'a pas pu être enregistré sur le téléphone. '
               'Il va être proposé au partage.',
         );
         await Printing.sharePdf(bytes: bytes, filename: '$name.pdf');
@@ -68,7 +70,8 @@ Future<void> downloadManifestPdf(BuildContext context, Depart depart) async {
       final bool share = await KoraDialogs.confirm(
         context,
         title: 'Manifeste téléchargé',
-        description: '$name.pdf a été enregistré dans les Téléchargements '
+        description:
+            '$name.pdf a été enregistré dans les Téléchargements '
             'du téléphone.',
         confirmLabel: 'Partager',
         cancelLabel: 'Fermer',

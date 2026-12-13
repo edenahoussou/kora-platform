@@ -31,12 +31,17 @@ class DepartureListState extends Equatable {
       status: status ?? this.status,
       departs: departs ?? this.departs,
       errorMessage: errorMessage,
-      selectedDate:
-          clearSelectedDate ? null : (selectedDate ?? this.selectedDate),
+      selectedDate: clearSelectedDate
+          ? null
+          : (selectedDate ?? this.selectedDate),
     );
   }
 
   @override
-  List<Object?> get props =>
-      <Object?>[status, departs, errorMessage, selectedDate];
+  List<Object?> get props => <Object?>[
+    status,
+    departs,
+    errorMessage,
+    selectedDate,
+  ];
 }

@@ -23,6 +23,10 @@ class BoardingOutcome extends Equatable {
   final String? operationUuid;
 
   @override
-  List<Object?> get props =>
-      <Object?>[status, message, ticketUuid, operationUuid];
+  List<Object?> get props => <Object?>[
+    status,
+    message,
+    ticketUuid,
+    operationUuid,
+  ];
 }

@@ -77,11 +77,11 @@ class ScanBoardingState extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        status,
-        lastCode,
-        matchedPassenger,
-        message,
-        manualQuery,
-        manualResults,
-      ];
+    status,
+    lastCode,
+    matchedPassenger,
+    message,
+    manualQuery,
+    manualResults,
+  ];
 }

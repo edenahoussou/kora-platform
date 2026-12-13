@@ -42,7 +42,8 @@ class NotificationsPage extends StatelessWidget {
               }
               if (state.status == NotificationStatus.error) {
                 return AppStatePlaceholder.error(
-                  message: state.errorMessage ??
+                  message:
+                      state.errorMessage ??
                       'Impossible de charger les notifications.',
                   actionLabel: 'Réessayer',
                   onAction: () => context.read<NotificationCubit>().refresh(),
@@ -60,9 +61,8 @@ class NotificationsPage extends StatelessWidget {
                 itemCount: state.notifications.length,
                 separatorBuilder: (_, __) =>
                     const SizedBox(height: AppSpacing.sm),
-                itemBuilder: (context, index) => _NotificationTile(
-                  notification: state.notifications[index],
-                ),
+                itemBuilder: (context, index) =>
+                    _NotificationTile(notification: state.notifications[index]),
               ),
             );
           },
@@ -78,16 +78,16 @@ class _NotificationTile extends StatelessWidget {
   final OpsNotification notification;
 
   Color _severityColor() => switch (notification.severity) {
-        OpsNotificationSeverity.critical => AppColors.danger,
-        OpsNotificationSeverity.warning => AppColors.warning,
-        OpsNotificationSeverity.info => AppColors.info,
-      };
+    OpsNotificationSeverity.critical => AppColors.danger,
+    OpsNotificationSeverity.warning => AppColors.warning,
+    OpsNotificationSeverity.info => AppColors.info,
+  };
 
   IconData _severityIcon() => switch (notification.severity) {
-        OpsNotificationSeverity.critical => Icons.error_rounded,
-        OpsNotificationSeverity.warning => Icons.warning_rounded,
-        OpsNotificationSeverity.info => Icons.info_rounded,
-      };
+    OpsNotificationSeverity.critical => Icons.error_rounded,
+    OpsNotificationSeverity.warning => Icons.warning_rounded,
+    OpsNotificationSeverity.info => Icons.info_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {

@@ -54,22 +54,25 @@ class _SupportChatPageState extends State<SupportChatPage> {
           }
         },
       )
-      ..setNavigationDelegate(NavigationDelegate(
-        onWebResourceError: (WebResourceError error) {
-          if (error.isForMainFrame ?? true) _fail();
-        },
-        // Reste dans l'écosystème tawk.to (about:blank + tawk.to).
-        onNavigationRequest: (NavigationRequest request) {
-          final Uri? uri = Uri.tryParse(request.url);
-          final bool allowed = uri == null ||
-              uri.scheme == 'about' ||
-              uri.scheme == 'data' ||
-              uri.host.endsWith('tawk.to');
-          return allowed
-              ? NavigationDecision.navigate
-              : NavigationDecision.prevent;
-        },
-      ));
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onWebResourceError: (WebResourceError error) {
+            if (error.isForMainFrame ?? true) _fail();
+          },
+          // Reste dans l'écosystème tawk.to (about:blank + tawk.to).
+          onNavigationRequest: (NavigationRequest request) {
+            final Uri? uri = Uri.tryParse(request.url);
+            final bool allowed =
+                uri == null ||
+                uri.scheme == 'about' ||
+                uri.scheme == 'data' ||
+                uri.host.endsWith('tawk.to');
+            return allowed
+                ? NavigationDecision.navigate
+                : NavigationDecision.prevent;
+          },
+        ),
+      );
     _start();
   }
 
@@ -102,7 +105,7 @@ class _SupportChatPageState extends State<SupportChatPage> {
         (c.visitorEmail ?? '').isNotEmpty && (c.secureHash ?? '').isNotEmpty;
     final String visitor = identified
         ? 'Tawk_API.visitor = {name: ${_js(c.visitorName)}, '
-            'email: ${_js(c.visitorEmail)}, hash: ${_js(c.secureHash)}};'
+              'email: ${_js(c.visitorEmail)}, hash: ${_js(c.secureHash)}};'
         : '';
 
     return '''
@@ -159,7 +162,8 @@ Tawk_API.onChatMinimized = function () { KoraChat.postMessage('minimized'); };
                 child: ColoredBox(
                   color: context.koraColors.background,
                   child: AppStatePlaceholder.error(
-                    message: 'Le chat support est indisponible pour le moment. '
+                    message:
+                        'Le chat support est indisponible pour le moment. '
                         'Vérifiez votre connexion et réessayez.',
                     actionLabel: 'Réessayer',
                     onAction: _start,

@@ -85,15 +85,21 @@ class SupportChatOverlay extends StatelessWidget {
             return ListenableBuilder(
               listenable: router.routerDelegate,
               builder: (BuildContext context, _) {
+                // L'écran **affiché**, pas l'URL de base : une page empilée
+                // par `push` (vente guichet, vente à bord…) ne change pas
+                // `uri`, seulement la dernière correspondance.
+                final RouteMatchList config =
+                    router.routerDelegate.currentConfiguration;
                 final String path =
-                    router.routerDelegate.currentConfiguration.uri.path;
+                    config.lastOrNull?.matchedLocation ?? config.uri.path;
                 final MediaQueryData media = MediaQuery.of(context);
                 if (_hiddenRoutes.contains(path) ||
                     media.viewInsets.bottom > 0) {
                   return const SizedBox.shrink();
                 }
 
-                final double bottom = media.padding.bottom +
+                final double bottom =
+                    media.padding.bottom +
                     (_tabRoutes.contains(path)
                         ? _aboveBottomNav
                         : _aboveScreenEdge);
@@ -165,19 +171,19 @@ class _SupportChatButton extends StatelessWidget {
 
     final (String title, String description) = switch (state.status) {
       SupportChatStatus.offline => (
-          'Hors ligne',
-          'Le chat support nécessite une connexion internet. '
-              'Réessayez dès que vous avez du réseau.',
-        ),
+        'Hors ligne',
+        'Le chat support nécessite une connexion internet. '
+            'Réessayez dès que vous avez du réseau.',
+      ),
       SupportChatStatus.loading => (
-          'Chargement',
-          'Vérification de la disponibilité du chat en cours…',
-        ),
+        'Chargement',
+        'Vérification de la disponibilité du chat en cours…',
+      ),
       _ => (
-          'Chat indisponible',
-          'Le chat support n\'est pas disponible actuellement. '
-              'Contactez votre superviseur d\'agence.',
-        ),
+        'Chat indisponible',
+        'Le chat support n\'est pas disponible actuellement. '
+            'Contactez votre superviseur d\'agence.',
+      ),
     };
 
     // Le contexte de ce widget est au-dessus du Navigator : les dialogues

@@ -13,11 +13,12 @@ part 'printing_state.dart';
 /// continu (mode "boarding" en rafale) est ajouté plus tard, migrer vers
 /// un Bloc dédié à ce moment-là.
 class PrintingCubit extends Cubit<PrintingState> {
-  PrintingCubit(
-      {required ScanBarcode scanBarcode, required PrintTicket printTicket})
-      : _scanBarcode = scanBarcode,
-        _printTicket = printTicket,
-        super(const PrintingIdle());
+  PrintingCubit({
+    required ScanBarcode scanBarcode,
+    required PrintTicket printTicket,
+  }) : _scanBarcode = scanBarcode,
+       _printTicket = printTicket,
+       super(const PrintingIdle());
 
   final ScanBarcode _scanBarcode;
   final PrintTicket _printTicket;
@@ -57,9 +58,11 @@ class PrintingCubit extends Cubit<PrintingState> {
     final result = await _printTicket(payload);
     result.when(
       onSuccess: (bool success) {
-        emit(success
-            ? PrintingSuccess(preview)
-            : const PrintingFailure('Impression refusée par le matériel.'));
+        emit(
+          success
+              ? PrintingSuccess(preview)
+              : const PrintingFailure('Impression refusée par le matériel.'),
+        );
       },
       onFailure: (failure) => emit(PrintingFailure(failure.message)),
     );

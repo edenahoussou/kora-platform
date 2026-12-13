@@ -8,11 +8,12 @@ import '../../app/theme/kora_colors.dart';
 /// connexion) : les pastilles y sont cerclées de blanc et se remplissent
 /// en doré.
 class PinDots extends StatelessWidget {
-  const PinDots(
-      {required this.filled,
-      required this.total,
-      this.onNavy = false,
-      super.key});
+  const PinDots({
+    required this.filled,
+    required this.total,
+    this.onNavy = false,
+    super.key,
+  });
 
   final int filled;
   final int total;
@@ -41,8 +42,10 @@ class PinDots extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: i < filled ? active : Colors.transparent,
-                border:
-                    Border.all(color: i < filled ? active : empty, width: 2),
+                border: Border.all(
+                  color: i < filled ? active : empty,
+                  width: 2,
+                ),
               ),
             ),
           ],
@@ -78,8 +81,9 @@ class PinKeypad extends StatelessWidget {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
     final Color background = onNavy ? AppColors.white : koraColors.surface;
-    final Color foreground =
-        onNavy || !isDark ? AppColors.kora : koraColors.textPrimary;
+    final Color foreground = onNavy || !isDark
+        ? AppColors.kora
+        : koraColors.textPrimary;
 
     return GridView.count(
       crossAxisCount: 3,
@@ -100,9 +104,10 @@ class PinKeypad extends StatelessWidget {
                 child: Text(
                   key,
                   style: TextStyle(
-                      color: foreground,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800),
+                    color: foreground,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ),

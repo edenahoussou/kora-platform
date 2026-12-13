@@ -25,9 +25,8 @@ class OnboardSaleDemoRepository implements OnboardSaleRepository {
   List<OnboardTraveller> _lastTravellers = const <OnboardTraveller>[];
   OnboardFare? _lastFare;
 
-  Future<void> get _delay => Future<void>.delayed(
-        const Duration(milliseconds: 600),
-      );
+  Future<void> get _delay =>
+      Future<void>.delayed(const Duration(milliseconds: 600));
 
   @override
   Future<Result<OnboardSaleWindow>> saleWindow(String departureUuid) async {
@@ -88,7 +87,15 @@ class OnboardSaleDemoRepository implements OnboardSaleRepository {
     // poignée est vendable sur ce tronçon ; le reste est déjà vendu —
     // c'est ce que montre la légende.
     const Set<String> vendables = <String>{
-      '3A', '3B', '7C', '7D', '11A', '12A', '12B', '15C', '18D',
+      '3A',
+      '3B',
+      '7C',
+      '7D',
+      '11A',
+      '12A',
+      '12B',
+      '15C',
+      '18D',
     };
 
     return Result<List<OnboardSeat>>.success(<OnboardSeat>[
@@ -111,6 +118,7 @@ class OnboardSaleDemoRepository implements OnboardSaleRepository {
     required String departureUuid,
     required String originStopUuid,
     required String destinationStopUuid,
+    int passengers = 1,
   }) async {
     await _delay;
 
@@ -186,6 +194,7 @@ class OnboardSaleDemoRepository implements OnboardSaleRepository {
     int? amountReceived,
     String? payerPhone,
     String? mobileMoneyNetwork,
+    String? providerReference,
   }) async {
     await _delay;
     _settlementCalls++;
@@ -246,8 +255,7 @@ class OnboardSaleDemoRepository implements OnboardSaleRepository {
       for (int i = 0; i < travellers.length; i++)
         OnboardTicket(
           uuid: 'ticket-preview-$i',
-          reference:
-              'KB-20261209-${(4417 + i).toString().padLeft(5, '0')}',
+          reference: 'KB-20261209-${(4417 + i).toString().padLeft(5, '0')}',
           seatCode: travellers[i].seatCode ?? '—',
           travellerName: travellers[i].fullName,
           originName: 'Bohicon',

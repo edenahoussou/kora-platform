@@ -1,6 +1,7 @@
 import '../../../../core/result/result.dart';
 import '../../../vente_bord/domain/entities/onboard_seat.dart';
 import '../../domain/entities/guichet_catalog.dart';
+import '../../domain/entities/guichet_payment.dart';
 import '../../domain/entities/guichet_sale_outcome.dart';
 import '../../domain/entities/guichet_traveller.dart';
 import '../../domain/repositories/guichet_sale_repository.dart';
@@ -30,11 +31,18 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
     GuichetCity(uuid: 'city-djougou', name: 'Djougou'),
     GuichetCity(uuid: 'city-natitingou', name: 'Natitingou'),
     GuichetCity(uuid: 'city-tanguieta', name: 'Tanguiéta'),
-    GuichetCity(uuid: 'city-malanville', name: 'Malanville', region: 'frontière'),
     GuichetCity(
-        uuid: 'city-niamey', name: 'Niamey', region: 'Niger', country: 'NE'),
+      uuid: 'city-malanville',
+      name: 'Malanville',
+      region: 'frontière',
+    ),
     GuichetCity(
-        uuid: 'city-lome', name: 'Lomé', region: 'Togo', country: 'TG'),
+      uuid: 'city-niamey',
+      name: 'Niamey',
+      region: 'Niger',
+      country: 'NE',
+    ),
+    GuichetCity(uuid: 'city-lome', name: 'Lomé', region: 'Togo', country: 'TG'),
   ];
 
   @override
@@ -46,23 +54,22 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
 
   @override
   Future<Result<List<GuichetDeparture>>> searchDepartures(
-    GuichetSearchCriteria criteria,
-  ) async {
+    GuichetSearchCriteria criteria, {
+    int passengers = 1,
+  }) async {
     await _delay;
 
     final GuichetCity? origin = criteria.origin;
     final GuichetCity? destination = criteria.destination;
     final DateTime? date = criteria.date;
     if (origin == null || destination == null || date == null) {
-      return const Result<List<GuichetDeparture>>.success(
-        <GuichetDeparture>[],
-      );
+      return const Result<List<GuichetDeparture>>.success(<GuichetDeparture>[]);
     }
 
     // Trois départs par jour (06:30, 13:00, 16:00), gammes et prix
     // variés, pour que la liste ressemble à celle de l'app passager.
     const List<({int hour, int minute, String comfort, int price, int free})>
-        grid = <({int hour, int minute, String comfort, int price, int free})>[
+    grid = <({int hour, int minute, String comfort, int price, int free})>[
       (hour: 6, minute: 30, comfort: 'KORA Classique', price: 6000, free: 21),
       (hour: 13, minute: 0, comfort: 'KORA Confort', price: 8500, free: 7),
       (hour: 16, minute: 0, comfort: 'KORA VIP', price: 12000, free: 0),
@@ -71,15 +78,15 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
     final List<GuichetDeparture> departures = <GuichetDeparture>[
       for (int i = 0; i < grid.length; i++)
         () {
-          final ({
-            int hour,
-            int minute,
-            String comfort,
-            int price,
-            int free
-          }) g = grid[i];
-          final DateTime departsAt =
-              DateTime(date.year, date.month, date.day, g.hour, g.minute);
+          final ({int hour, int minute, String comfort, int price, int free})
+          g = grid[i];
+          final DateTime departsAt = DateTime(
+            date.year,
+            date.month,
+            date.day,
+            g.hour,
+            g.minute,
+          );
 
           return GuichetDeparture(
             uuid: 'dep-${origin.uuid}-${destination.uuid}-$i',
@@ -134,32 +141,94 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
   }
 
   @override
-  Future<Result<GuichetSaleOutcome>> settle({
+  Future<Result<GuichetBooking>> book({
     required GuichetDeparture departure,
     required List<GuichetTraveller> travellers,
-    required GuichetSaleKind kind,
+    required String idempotencyKey,
   }) async {
     await _delay;
 
-    final int total = departure.priceAmount * travellers.length;
     final DateTime now = DateTime.now();
-    final List<String> seatCodes =
-        travellers.map((GuichetTraveller t) => t.seatCode).toList();
+    _travellers = travellers;
 
-    return Result<GuichetSaleOutcome>.success(
-      GuichetSaleOutcome(
+    return Result<GuichetBooking>.success(
+      GuichetBooking(
+        reservationUuid: 'demo-$idempotencyKey',
         reference: 'KG-${_reference(now, departure.uuid)}',
-        kind: kind,
-        totalAmount: total,
+        totalAmount: departure.priceAmount * travellers.length,
         currency: departure.currency,
-        seatCodes: seatCodes,
-        lineLabel: departure.lineLabel,
-        departsAt: departure.departsAt,
-        issuedAt: now,
-        // Une réservation est tenue 2 h en démo ; une vente est payée.
-        holdUntil: kind == GuichetSaleKind.reserved
-            ? now.add(const Duration(hours: 2))
-            : null,
+        seatCodes: travellers.map((GuichetTraveller t) => t.seatCode).toList(),
+        // Une réservation est tenue 2 h en démo.
+        expiresAt: now.add(const Duration(hours: 2)),
+      ),
+    );
+  }
+
+  @override
+  Future<Result<List<GuichetPaymentOption>>> paymentOptions() async {
+    await _delay;
+
+    return const Result<List<GuichetPaymentOption>>.success(
+      <GuichetPaymentOption>[
+        GuichetPaymentOption(
+          method: 'mobile_money',
+          provider: 'mtn_momo',
+          label: 'MTN MoMo',
+          networks: <GuichetNetwork>[
+            GuichetNetwork(code: 'mtn_momo', label: 'MTN MoMo'),
+          ],
+          pollingIntervalSeconds: 3,
+        ),
+        GuichetPaymentOption(
+          method: 'mobile_money',
+          provider: 'fedapay',
+          label: 'FedaPay',
+          networks: <GuichetNetwork>[
+            GuichetNetwork(code: 'mtn_momo', label: 'MTN MoMo'),
+            GuichetNetwork(code: 'moov_flooz', label: 'Moov Flooz'),
+          ],
+          pollingIntervalSeconds: 3,
+        ),
+      ],
+    );
+  }
+
+  int _verifications = 0;
+
+  @override
+  Future<Result<GuichetPayment>> pay({
+    required String reservationUuid,
+    required GuichetPaymentOption option,
+    required String phone,
+    required String idempotencyKey,
+    String? network,
+  }) async {
+    await _delay;
+    _verifications = 0;
+
+    // En attente d'abord, pour montrer l'écran qui attend la validation
+    // sur le téléphone du payeur.
+    return Result<GuichetPayment>.success(
+      GuichetPayment(
+        uuid: 'payment-$idempotencyKey',
+        status: GuichetPaymentStatus.pending,
+        pollingIntervalSeconds: option.pollingIntervalSeconds ?? 3,
+      ),
+    );
+  }
+
+  @override
+  Future<Result<GuichetPayment>> verifyPayment(String paymentUuid) async {
+    await _delay;
+    _verifications++;
+
+    return Result<GuichetPayment>.success(
+      GuichetPayment(
+        uuid: paymentUuid,
+        status: _verifications < 2
+            ? GuichetPaymentStatus.pending
+            : GuichetPaymentStatus.confirmed,
+        pollingIntervalSeconds: 3,
       ),
     );
   }
@@ -168,5 +237,24 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
   static String _reference(DateTime now, String seed) {
     final int mix = now.millisecondsSinceEpoch ^ seed.hashCode;
     return mix.toRadixString(16).toUpperCase().padLeft(6, '0').substring(0, 6);
+  }
+
+  List<GuichetTraveller> _travellers = const <GuichetTraveller>[];
+
+  @override
+  Future<Result<List<GuichetTicket>>> tickets(String reservationUuid) async {
+    await _delay;
+
+    return Result<List<GuichetTicket>>.success(<GuichetTicket>[
+      for (int i = 0; i < _travellers.length; i++)
+        GuichetTicket(
+          uuid: '$reservationUuid-$i',
+          shortCode: 'KD${(4821 + i * 137).toString()}',
+          // Démo : un QR lisible mais non signé, refusé à l'embarquement.
+          qrCode: 'DEMO.$reservationUuid.$i',
+          passengerName: _travellers[i].fullName,
+          seatCode: _travellers[i].seatCode,
+        ),
+    ]);
   }
 }

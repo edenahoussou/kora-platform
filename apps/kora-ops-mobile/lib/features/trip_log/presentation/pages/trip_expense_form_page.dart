@@ -44,14 +44,14 @@ class TripExpenseFormArgs {
 /// Pays des postes frontières les plus fréquents sur le réseau.
 const List<({String code, String label})> _borderCountries =
     <({String code, String label})>[
-  (code: 'BJ', label: 'Bénin'),
-  (code: 'TG', label: 'Togo'),
-  (code: 'NG', label: 'Nigeria'),
-  (code: 'GH', label: 'Ghana'),
-  (code: 'BF', label: 'Burkina Faso'),
-  (code: 'NE', label: 'Niger'),
-  (code: 'CI', label: 'Côte d\'Ivoire'),
-];
+      (code: 'BJ', label: 'Bénin'),
+      (code: 'TG', label: 'Togo'),
+      (code: 'NG', label: 'Nigeria'),
+      (code: 'GH', label: 'Ghana'),
+      (code: 'BF', label: 'Burkina Faso'),
+      (code: 'NE', label: 'Niger'),
+      (code: 'CI', label: 'Côte d\'Ivoire'),
+    ];
 
 /// Déclaration d'une dépense de voyage par le chauffeur ou le convoyeur :
 ///
@@ -266,9 +266,9 @@ class _TripExpenseFormPageState extends State<TripExpenseFormPage> {
           title: '${expense.kind.label} déclaré',
           description: expense.pendingSync
               ? 'Enregistré hors ligne — sera envoyé au bureau au retour '
-                  'du réseau.'
+                    'du réseau.'
               : '${formatFcfa(expense.amount)} — envoyé au bureau pour '
-                  'validation.',
+                    'validation.',
         );
         if (mounted) context.pop(true);
       },
@@ -332,20 +332,25 @@ class _TripExpenseFormPageState extends State<TripExpenseFormPage> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  Text('Payé en',
-                      style: AppTextStyles.titleMedium(colors.textPrimary)),
+                  Text(
+                    'Payé en',
+                    style: AppTextStyles.titleMedium(colors.textPrimary),
+                  ),
                   const SizedBox(height: AppSpacing.sm),
                   Wrap(
                     spacing: AppSpacing.sm,
                     runSpacing: AppSpacing.sm,
                     children: TripPaymentChannel.values
-                        .map((TripPaymentChannel c) => ChoiceChip(
-                              label: Text(c.label),
-                              selected: _channel == c,
-                              onSelected: (_) => setState(() => _channel = c),
-                              selectedColor:
-                                  AppColors.gold.withValues(alpha: 0.25),
-                            ))
+                        .map(
+                          (TripPaymentChannel c) => ChoiceChip(
+                            label: Text(c.label),
+                            selected: _channel == c,
+                            onSelected: (_) => setState(() => _channel = c),
+                            selectedColor: AppColors.gold.withValues(
+                              alpha: 0.25,
+                            ),
+                          ),
+                        )
                         .toList(),
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -372,7 +377,11 @@ class _TripExpenseFormPageState extends State<TripExpenseFormPage> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
+                AppSpacing.md,
+                0,
+                AppSpacing.md,
+                AppSpacing.md,
+              ),
               child: KoraButton(
                 label: 'Envoyer au bureau',
                 icon: Icons.send_rounded,
@@ -397,8 +406,9 @@ class _TripExpenseFormPageState extends State<TripExpenseFormPage> {
             child: TextField(
               controller: _liters,
               autofocus: true,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               inputFormatters: <TextInputFormatter>[
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                 LengthLimitingTextInputFormatter(8),
@@ -489,20 +499,25 @@ class _TripExpenseFormPageState extends State<TripExpenseFormPage> {
       ),
       if (border) ...<Widget>[
         const SizedBox(height: AppSpacing.md),
-        Text('Pays du poste',
-            style: AppTextStyles.titleMedium(context.koraColors.textPrimary)),
+        Text(
+          'Pays du poste',
+          style: AppTextStyles.titleMedium(context.koraColors.textPrimary),
+        ),
         const SizedBox(height: AppSpacing.sm),
         Wrap(
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
           children: _borderCountries
-              .map((({String code, String label}) country) => ChoiceChip(
-                    label: Text(country.label),
-                    selected: _countryCode == country.code,
-                    onSelected: (bool selected) => setState(
-                        () => _countryCode = selected ? country.code : null),
-                    selectedColor: AppColors.gold.withValues(alpha: 0.25),
-                  ))
+              .map(
+                (({String code, String label}) country) => ChoiceChip(
+                  label: Text(country.label),
+                  selected: _countryCode == country.code,
+                  onSelected: (bool selected) => setState(
+                    () => _countryCode = selected ? country.code : null,
+                  ),
+                  selectedColor: AppColors.gold.withValues(alpha: 0.25),
+                ),
+              )
               .toList(),
         ),
       ],
@@ -556,11 +571,16 @@ class _PhotoField extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  Icon(Icons.add_a_photo_rounded,
-                      size: 30, color: colors.textMuted),
+                  Icon(
+                    Icons.add_a_photo_rounded,
+                    size: 30,
+                    color: colors.textMuted,
+                  ),
                   const SizedBox(height: 6),
-                  Text('Photographier le ticket',
-                      style: AppTextStyles.body(colors.textMuted)),
+                  Text(
+                    'Photographier le ticket',
+                    style: AppTextStyles.body(colors.textMuted),
+                  ),
                 ],
               ),
             ),
@@ -593,8 +613,10 @@ class _PhotoField extends StatelessWidget {
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text(error!,
-                style: const TextStyle(color: AppColors.danger, fontSize: 12)),
+            child: Text(
+              error!,
+              style: const TextStyle(color: AppColors.danger, fontSize: 12),
+            ),
           ),
       ],
     );

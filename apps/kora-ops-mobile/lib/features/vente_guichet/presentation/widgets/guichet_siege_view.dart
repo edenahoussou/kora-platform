@@ -17,8 +17,8 @@ class GuichetSiegeView extends StatelessWidget {
     final KoraSeatStatus status = selected
         ? KoraSeatStatus.selected
         : seat.available
-            ? KoraSeatStatus.available
-            : KoraSeatStatus.paid;
+        ? KoraSeatStatus.available
+        : KoraSeatStatus.paid;
     return KoraSeat(label: seat.code, status: status);
   }
 
@@ -33,7 +33,10 @@ class GuichetSiegeView extends StatelessWidget {
 
     final List<KoraSeat> seats = <KoraSeat>[
       for (final OnboardSeat seat in state.seats)
-        _toKoraSeat(seat, selected: state.selectedSeatCodes.contains(seat.code)),
+        _toKoraSeat(
+          seat,
+          selected: state.selectedSeatCodes.contains(seat.code),
+        ),
     ];
 
     return Column(
@@ -45,51 +48,51 @@ class GuichetSiegeView extends StatelessWidget {
           loading
               ? 'Lecture du plan…'
               : 'Choisissez $chosen/${state.seatCount} place(s)',
-          style: AppTextStyles.body(AppColors.kora).copyWith(
-            fontWeight: FontWeight.w800,
-          ),
+          style: AppTextStyles.body(
+            AppColors.kora,
+          ).copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: AppSpacing.sm),
         Expanded(
           child: loading
               ? const Center(child: KoraLoadingIndicator())
               : seats.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        child: Text(
-                          'Aucune place disponible sur ce départ.',
-                          textAlign: TextAlign.center,
-                          style: AppTextStyles.body(koraColors.textMuted),
-                        ),
-                      ),
-                    )
-                  : SingleChildScrollView(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.md,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.white,
-                          borderRadius: BorderRadius.circular(AppRadius.lg),
-                          border: Border.all(color: koraColors.line),
-                        ),
-                        child: SeatMap(
-                          seats: seats,
-                          legendStatuses: const <KoraSeatStatus>{
-                            KoraSeatStatus.available,
-                            KoraSeatStatus.selected,
-                            KoraSeatStatus.paid,
-                          },
-                          onSeatTap: (KoraSeat tapped) {
-                            if (tapped.status == KoraSeatStatus.available ||
-                                tapped.status == KoraSeatStatus.selected) {
-                              cubit.toggleSeat(tapped.label);
-                            }
-                          },
-                        ),
-                      ),
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Text(
+                      'Aucune place disponible sur ce départ.',
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.body(koraColors.textMuted),
                     ),
+                  ),
+                )
+              : SingleChildScrollView(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.md,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.white,
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                      border: Border.all(color: koraColors.line),
+                    ),
+                    child: SeatMap(
+                      seats: seats,
+                      legendStatuses: const <KoraSeatStatus>{
+                        KoraSeatStatus.available,
+                        KoraSeatStatus.selected,
+                        KoraSeatStatus.paid,
+                      },
+                      onSeatTap: (KoraSeat tapped) {
+                        if (tapped.status == KoraSeatStatus.available ||
+                            tapped.status == KoraSeatStatus.selected) {
+                          cubit.toggleSeat(tapped.label);
+                        }
+                      },
+                    ),
+                  ),
+                ),
         ),
         const SizedBox(height: AppSpacing.sm),
         Row(

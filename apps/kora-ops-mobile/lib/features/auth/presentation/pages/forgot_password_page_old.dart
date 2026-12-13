@@ -44,8 +44,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
     // AuthFlowPinResetRequested est asynchrone côté bloc (appel réseau) ;
     // on attend le prochain état stable avant de décider où naviguer.
-    final AuthFlowState next = await bloc.stream
-        .firstWhere((AuthFlowState state) => !state.isSubmitting);
+    final AuthFlowState next = await bloc.stream.firstWhere(
+      (AuthFlowState state) => !state.isSubmitting,
+    );
 
     if (!context.mounted) return;
 
@@ -69,8 +70,11 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: Responsive.value<double>(context,
-                  mobile: double.infinity, tablet: 480),
+              maxWidth: Responsive.value<double>(
+                context,
+                mobile: double.infinity,
+                tablet: 480,
+              ),
             ),
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(AppSpacing.lg),
@@ -85,25 +89,28 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    Text('Adresse email',
-                        style: Theme.of(context).textTheme.titleMedium),
+                    Text(
+                      'Adresse email',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const <String>[AutofillHints.email],
                       decoration: const InputDecoration(
-                          hintText: 'nom.prenom@kora-express.com'),
+                        hintText: 'nom.prenom@kora-express.com',
+                      ),
                       validator: _validateEmail,
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     BlocBuilder<AuthFlowBloc, AuthFlowState>(
                       builder: (BuildContext context, AuthFlowState state) =>
                           KoraButton(
-                        label: 'Envoyer le code',
-                        isLoading: state.isSubmitting,
-                        onPressed: () => _submit(context),
-                      ),
+                            label: 'Envoyer le code',
+                            isLoading: state.isSubmitting,
+                            onPressed: () => _submit(context),
+                          ),
                     ),
                   ],
                 ),

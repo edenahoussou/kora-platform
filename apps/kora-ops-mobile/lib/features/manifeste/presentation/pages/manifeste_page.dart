@@ -38,8 +38,9 @@ class ManifestePage extends StatelessWidget {
 
   bool _canCloseNoShows(Depart depart, ManifesteState state) {
     if (state.status != ManifesteStatus.success) return false;
-    final bool hasUncontrolled = state.passengers
-        .any((Passenger p) => p.statut == BoardingStatus.enAttente);
+    final bool hasUncontrolled = state.passengers.any(
+      (Passenger p) => p.statut == BoardingStatus.enAttente,
+    );
     if (!hasUncontrolled) return false;
 
     // Confort d'UX seulement : si le statut du départ n'est pas encore
@@ -64,7 +65,10 @@ class ManifestePage extends StatelessWidget {
   /// pas d'imprimante — PDF A4 généré par le serveur, après la même
   /// vérification de complétude côté mobile.
   Future<void> _openBorderManifest(
-      BuildContext context, Depart depart, ManifesteState state) async {
+    BuildContext context,
+    Depart depart,
+    ManifesteState state,
+  ) async {
     if (AppConfig.instance.terminalMode != TerminalMode.phone) {
       await context.push(AppRoutes.borderManifestPrint);
       return;
@@ -99,7 +103,10 @@ class ManifestePage extends StatelessWidget {
   }
 
   Future<void> _closeNoShows(
-      BuildContext context, Depart depart, ManifesteState state) async {
+    BuildContext context,
+    Depart depart,
+    ManifesteState state,
+  ) async {
     final ManifesteCubit manifesteCubit = context.read<ManifesteCubit>();
     final List<Passenger> uncontrolled = state.passengers
         .where((Passenger p) => p.statut == BoardingStatus.enAttente)
@@ -108,7 +115,8 @@ class ManifestePage extends StatelessWidget {
     final bool confirmed = await KoraDialogs.confirm(
       context,
       title: 'Clôturer les no-show ?',
-      description: '${uncontrolled.length} passager(s) non contrôlé(s) '
+      description:
+          '${uncontrolled.length} passager(s) non contrôlé(s) '
           'seront marqués no-show :\n'
           '${uncontrolled.map((p) => '• ${p.nomComplet} (${p.siege})').join('\n')}',
       confirmLabel: 'Clôturer',
@@ -135,7 +143,9 @@ class ManifestePage extends StatelessWidget {
             case SeatReleaseOutcomeStatus.accepted:
               accepted++;
               await manifesteCubit.markSeatReleaseAccepted(
-                  ticketUuid, BoardingStatus.refuse);
+                ticketUuid,
+                BoardingStatus.refuse,
+              );
             case SeatReleaseOutcomeStatus.pendingSync:
               pending++;
               manifesteCubit.markSeatReleasePending(ticketUuid);
@@ -149,13 +159,16 @@ class ManifestePage extends StatelessWidget {
             title: 'Clôture no-show',
             description: pending > 0
                 ? '$pending en attente de synchronisation, $accepted '
-                    'accepté(s), $rejected rejeté(s).'
+                      'accepté(s), $rejected rejeté(s).'
                 : '$accepted accepté(s), $rejected rejeté(s).',
           );
         }
       },
-      onFailure: (failure) => KoraDialogs.error(context,
-          title: 'Clôture no-show', description: failure.message),
+      onFailure: (failure) => KoraDialogs.error(
+        context,
+        title: 'Clôture no-show',
+        description: failure.message,
+      ),
     );
   }
 
@@ -163,9 +176,11 @@ class ManifestePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final Depart? depart = context.watch<SelectedDepartCubit>().state;
     final AuthState authState = context.watch<AuthCubit>().state;
-    final bool canProgressDeparture = authState is AuthAuthenticated &&
+    final bool canProgressDeparture =
+        authState is AuthAuthenticated &&
         authState.user.can('departures.progress');
-    final bool canReportIncident = authState is AuthAuthenticated &&
+    final bool canReportIncident =
+        authState is AuthAuthenticated &&
         authState.user.can('incidents.report');
     final bool canTripLog =
         authState is AuthAuthenticated && authState.user.canRecordTripLog;
@@ -196,81 +211,99 @@ class ManifestePage extends StatelessWidget {
 
       final bool canPrintBorder = _canPrintBorderManifest(state);
       final bool canCloseNoShows = _canCloseNoShows(depart, state);
-      final DepartProgressStep? progressStep =
-          canProgressDeparture ? nextDepartProgressStep(depart) : null;
+      final DepartProgressStep? progressStep = canProgressDeparture
+          ? nextDepartProgressStep(depart)
+          : null;
       // Retard : seulement tant que le départ n'est pas parti (même
       // règle que RecordDepartureDelayAction).
-      final bool canRecordDelay = canProgressDeparture &&
+      final bool canRecordDelay =
+          canProgressDeparture &&
           (depart.status == null ||
               depart.status == 'scheduled' ||
               depart.status == 'boarding');
 
       if (progressStep != null) {
-        speedDialActions.add(SpeedDialAction(
-          icon: progressStep.icon,
-          label: progressStep.label,
-          onPressed: () => progressDeparture(context, depart, progressStep),
-        ));
+        speedDialActions.add(
+          SpeedDialAction(
+            icon: progressStep.icon,
+            label: progressStep.label,
+            onPressed: () => progressDeparture(context, depart, progressStep),
+          ),
+        );
       }
       // Vente à bord : le départ géré est déjà connu, le convoyeur ne
       // le recherche pas une seconde fois. Le serveur reste seul juge de
       // ce qui est vendable (affectation, statut du départ, segment).
       if (canSellOnboard) {
-        speedDialActions.add(SpeedDialAction(
-          icon: Icons.confirmation_number_outlined,
-          label: 'Vendre un billet',
-          onPressed: () => context.push(AppRoutes.venteBord, extra: depart),
-        ));
+        speedDialActions.add(
+          SpeedDialAction(
+            icon: Icons.confirmation_number_outlined,
+            label: 'Vendre un billet',
+            onPressed: () => context.push(AppRoutes.venteBord, extra: depart),
+          ),
+        );
       }
       // Carnet de bord (chauffeur et convoyeur) : kilométrage départ /
       // arrivée, plein de carburant, péages et taxes frontières.
       if (canTripLog) {
-        speedDialActions.add(SpeedDialAction(
-          icon: Icons.local_gas_station_rounded,
-          label: 'Carnet de bord (km, carburant, péages)',
-          onPressed: () => context.push(AppRoutes.tripLog),
-        ));
+        speedDialActions.add(
+          SpeedDialAction(
+            icon: Icons.local_gas_station_rounded,
+            label: 'Carnet de bord (km, carburant, péages)',
+            onPressed: () => context.push(AppRoutes.tripLog),
+          ),
+        );
       }
       if (canReportIncident) {
-        speedDialActions.add(SpeedDialAction(
-          icon: Icons.report_problem,
-          label: 'Signaler un incident',
-          danger: true,
-          onPressed: () => context.push(AppRoutes.incidentReport),
-        ));
+        speedDialActions.add(
+          SpeedDialAction(
+            icon: Icons.report_problem,
+            label: 'Signaler un incident',
+            danger: true,
+            onPressed: () => context.push(AppRoutes.incidentReport),
+          ),
+        );
       }
       if (canRecordDelay) {
-        speedDialActions.add(SpeedDialAction(
-          icon: Icons.schedule,
-          label: 'Signaler un retard',
-          onPressed: () => recordDepartureDelay(context, depart),
-        ));
+        speedDialActions.add(
+          SpeedDialAction(
+            icon: Icons.schedule,
+            label: 'Signaler un retard',
+            onPressed: () => recordDepartureDelay(context, depart),
+          ),
+        );
       }
       // Téléchargement du manifeste en PDF sur le téléphone : tous modes
       // (P501 comme téléphone) et toutes lignes. Le serveur reste seul
       // arbitre (422 si identités obligatoires manquantes en international).
       if (state.status == ManifesteStatus.success &&
           state.passengers.isNotEmpty) {
-        speedDialActions.add(SpeedDialAction(
-          icon: Icons.download_outlined,
-          label: 'Télécharger le manifeste (PDF)',
-          onPressed: () => downloadManifestPdf(context, depart),
-        ));
+        speedDialActions.add(
+          SpeedDialAction(
+            icon: Icons.download_outlined,
+            label: 'Télécharger le manifeste (PDF)',
+            onPressed: () => downloadManifestPdf(context, depart),
+          ),
+        );
       }
       if (canPrintBorder) {
-        speedDialActions.add(SpeedDialAction(
-          icon: Icons.print,
-          label: 'Imprimer le manifeste frontière',
-          onPressed: () => _openBorderManifest(context, depart, state),
-        ));
+        speedDialActions.add(
+          SpeedDialAction(
+            icon: Icons.print,
+            label: 'Imprimer le manifeste frontière',
+            onPressed: () => _openBorderManifest(context, depart, state),
+          ),
+        );
       }
       if (canCloseNoShows) {
-        speedDialActions.add(SpeedDialAction(
-          icon: Icons.event_busy,
-          label: 'Clôturer les no-show',
-          danger: true,
-          onPressed: () => _closeNoShows(context, depart, state),
-        ));
+        speedDialActions.add(
+          SpeedDialAction(
+            icon: Icons.event_busy,
+            label: 'Clôturer les no-show',
+            danger: true,
+            onPressed: () => _closeNoShows(context, depart, state),
+          ),
+        );
       }
     }
 
@@ -303,35 +336,37 @@ class ManifestePage extends StatelessWidget {
                             ),
                           ManifesteStatus.loading => const SkeletonList(),
                           ManifesteStatus.error => AppStatePlaceholder.error(
-                              message:
-                                  state.errorMessage ?? 'Erreur inattendue.',
-                              actionLabel: 'Réessayer',
-                              onAction: () =>
-                                  innerContext.read<ManifesteCubit>().load(),
-                            ),
+                            message: state.errorMessage ?? 'Erreur inattendue.',
+                            actionLabel: 'Réessayer',
+                            onAction: () =>
+                                innerContext.read<ManifesteCubit>().load(),
+                          ),
                           ManifesteStatus.success
                               when state.passengers.isEmpty =>
                             const AppStatePlaceholder.empty(
-                                message: 'Aucun passager sur ce départ.'),
-                          ManifesteStatus.success => RefreshIndicator(
-                              onRefresh: () =>
-                                  innerContext.read<ManifesteCubit>().load(),
-                              child: ListView.separated(
-                                itemCount: state.passengers.length,
-                                separatorBuilder: (_, __) => Divider(
-                                    height: 1,
-                                    color: innerContext.koraColors.line),
-                                itemBuilder: (BuildContext context, int index) {
-                                  final passenger = state.passengers[index];
-                                  return PassengerListTile(
-                                    passenger: passenger,
-                                    onTap: () => context.push(
-                                        AppRoutes.detailPassager,
-                                        extra: passenger.id),
-                                  );
-                                },
-                              ),
+                              message: 'Aucun passager sur ce départ.',
                             ),
+                          ManifesteStatus.success => RefreshIndicator(
+                            onRefresh: () =>
+                                innerContext.read<ManifesteCubit>().load(),
+                            child: ListView.separated(
+                              itemCount: state.passengers.length,
+                              separatorBuilder: (_, __) => Divider(
+                                height: 1,
+                                color: innerContext.koraColors.line,
+                              ),
+                              itemBuilder: (BuildContext context, int index) {
+                                final passenger = state.passengers[index];
+                                return PassengerListTile(
+                                  passenger: passenger,
+                                  onTap: () => context.push(
+                                    AppRoutes.detailPassager,
+                                    extra: passenger.id,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
                         };
 
                         return (state.status != ManifesteStatus.success ||
@@ -341,7 +376,8 @@ class ManifestePage extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: <Widget>[
                                   _StaleManifestBanner(
-                                      fetchedAt: state.fetchedAt),
+                                    fetchedAt: state.fetchedAt,
+                                  ),
                                   const SizedBox(height: AppSpacing.sm),
                                   Expanded(child: content),
                                 ],
@@ -354,7 +390,9 @@ class ManifestePage extends StatelessWidget {
           // clignotement du FAB (échange du 23/09/2026).
           Positioned.fill(
             child: ActionSpeedDial(
-                actions: speedDialActions, heroTag: 'speed-dial-manifeste'),
+              actions: speedDialActions,
+              heroTag: 'speed-dial-manifeste',
+            ),
           ),
         ],
       ),
@@ -383,11 +421,13 @@ class _StaleManifestBanner extends StatelessWidget {
     final String suffix = fetchedAt == null
         ? ''
         : ' (${fetchedAt!.hour.toString().padLeft(2, '0')}:'
-            '${fetchedAt!.minute.toString().padLeft(2, '0')})';
+              '${fetchedAt!.minute.toString().padLeft(2, '0')})';
 
     return Container(
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       decoration: BoxDecoration(
         color: Colors.orange.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(10),

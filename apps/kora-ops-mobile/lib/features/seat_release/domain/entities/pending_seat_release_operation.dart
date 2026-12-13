@@ -13,9 +13,9 @@ enum SeatReleaseType {
 
   /// Valeur exacte attendue par `operation_type` dans le lot de synchro.
   String get syncOperationType => switch (this) {
-        SeatReleaseType.earlyDropOff => 'seat_release',
-        SeatReleaseType.noShow => 'boarding.no_show',
-      };
+    SeatReleaseType.earlyDropOff => 'seat_release',
+    SeatReleaseType.noShow => 'boarding.no_show',
+  };
 }
 
 /// Une ligne de `seat_release_operations` (sqlite) pas encore
@@ -42,11 +42,11 @@ class PendingSeatReleaseOperation extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        operationUuid,
-        type,
-        departureUuid,
-        ticketUuid,
-        actualStopUuid,
-        localRecordedAt,
-      ];
+    operationUuid,
+    type,
+    departureUuid,
+    ticketUuid,
+    actualStopUuid,
+    localRecordedAt,
+  ];
 }

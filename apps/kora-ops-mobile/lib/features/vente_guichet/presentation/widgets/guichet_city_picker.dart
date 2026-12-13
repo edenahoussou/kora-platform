@@ -268,7 +268,11 @@ class _NoCityFound extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(Icons.search_off_rounded, size: 34, color: koraColors.textMuted),
+            Icon(
+              Icons.search_off_rounded,
+              size: 34,
+              color: koraColors.textMuted,
+            ),
             const SizedBox(height: AppSpacing.md),
             Text(
               'Aucune ville ne correspond à « $query ».',

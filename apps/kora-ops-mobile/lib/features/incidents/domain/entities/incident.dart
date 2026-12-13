@@ -12,12 +12,12 @@ enum IncidentType {
   other;
 
   String get label => switch (this) {
-        IncidentType.breakdown => 'Panne',
-        IncidentType.delay => 'Retard',
-        IncidentType.accident => 'Accident',
-        IncidentType.security => 'Sécurité',
-        IncidentType.other => 'Autre',
-      };
+    IncidentType.breakdown => 'Panne',
+    IncidentType.delay => 'Retard',
+    IncidentType.accident => 'Accident',
+    IncidentType.security => 'Sécurité',
+    IncidentType.other => 'Autre',
+  };
 
   static IncidentType fromValue(String? value) => IncidentType.values
       .firstWhere((IncidentType t) => t.name == value, orElse: () => other);
@@ -55,13 +55,13 @@ class Incident extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        operationUuid,
-        departureUuid,
-        type,
-        description,
-        occurredAt,
-        latitude,
-        longitude,
-        pendingSync,
-      ];
+    operationUuid,
+    departureUuid,
+    type,
+    description,
+    occurredAt,
+    latitude,
+    longitude,
+    pendingSync,
+  ];
 }

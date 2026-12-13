@@ -37,8 +37,8 @@ class BorderManifestPrintRepositoryImpl
     this._local, {
     DateTime Function()? now,
     String Function()? newUuid,
-  })  : _now = now ?? DateTime.now,
-        _newUuid = newUuid ?? (() => const Uuid().v4());
+  }) : _now = now ?? DateTime.now,
+       _newUuid = newUuid ?? (() => const Uuid().v4());
 
   final BorderManifestPrintLocalDataSource _local;
   final DateTime Function() _now;
@@ -71,8 +71,9 @@ class BorderManifestPrintRepositoryImpl
     // Reprise, pas doublon : une demande non terminée existe déjà pour ce
     // départ — on la renvoie au lieu d'en ouvrir une seconde qui
     // repartirait de zéro et réimprimerait des exemplaires déjà sortis.
-    final BorderManifestPrintJob? existing =
-        await _local.findUnfinished(departureUuid);
+    final BorderManifestPrintJob? existing = await _local.findUnfinished(
+      departureUuid,
+    );
     if (existing != null) return existing;
 
     final DateTime now = _now();
@@ -120,12 +121,14 @@ class BorderManifestPrintRepositoryImpl
       );
     }
 
-    return _save(job.copyWith(
-      inFlightCopy: copyNumber,
-      status: BorderManifestPrintJobStatus.inProgress,
-      lastError: null,
-      updatedAt: _now(),
-    ));
+    return _save(
+      job.copyWith(
+        inFlightCopy: copyNumber,
+        status: BorderManifestPrintJobStatus.inProgress,
+        lastError: null,
+        updatedAt: _now(),
+      ),
+    );
   }
 
   @override
@@ -147,12 +150,14 @@ class BorderManifestPrintRepositoryImpl
     final BorderManifestPrintJob job = await _require(jobUuid);
     _requireInFlight(job, copyNumber);
 
-    return _save(job.copyWith(
-      inFlightCopy: null,
-      status: BorderManifestPrintJobStatus.interrupted,
-      lastError: message,
-      updatedAt: _now(),
-    ));
+    return _save(
+      job.copyWith(
+        inFlightCopy: null,
+        status: BorderManifestPrintJobStatus.interrupted,
+        lastError: message,
+        updatedAt: _now(),
+      ),
+    );
   }
 
   @override
@@ -168,12 +173,14 @@ class BorderManifestPrintRepositoryImpl
 
     if (printed) return _save(_confirmed(job, inFlight));
 
-    return _save(job.copyWith(
-      inFlightCopy: null,
-      status: BorderManifestPrintJobStatus.interrupted,
-      lastError: null,
-      updatedAt: _now(),
-    ));
+    return _save(
+      job.copyWith(
+        inFlightCopy: null,
+        status: BorderManifestPrintJobStatus.interrupted,
+        lastError: null,
+        updatedAt: _now(),
+      ),
+    );
   }
 
   // ---------------------------------------------------------------------

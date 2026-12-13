@@ -15,11 +15,13 @@ class MockAuthRepository extends Mock implements AuthRepository {}
 void main() {
   setUpAll(() {
     registerFallbackValue(OtpPurpose.loginNewDevice);
-    registerFallbackValue(const OtpVerification(
-      challengeUuid: 'fallback-chal',
-      purpose: OtpPurpose.loginNewDevice,
-      verificationToken: 'fallback-token',
-    ));
+    registerFallbackValue(
+      const OtpVerification(
+        challengeUuid: 'fallback-chal',
+        purpose: OtpPurpose.loginNewDevice,
+        verificationToken: 'fallback-token',
+      ),
+    );
   });
 
   late MockAuthRepository repository;
@@ -52,7 +54,8 @@ void main() {
       'mémorise l’identifiant (email ou téléphone) et passe à l’étape PIN sans appel réseau',
       build: buildBloc,
       act: (AuthFlowBloc bloc) => bloc.add(
-          const AuthFlowIdentifierEntered('aicha.hounkpe@kora-express.com')),
+        const AuthFlowIdentifierEntered('aicha.hounkpe@kora-express.com'),
+      ),
       expect: () => <AuthFlowState>[
         const AuthFlowState(
           identifier: 'aicha.hounkpe@kora-express.com',
@@ -60,9 +63,12 @@ void main() {
         ),
       ],
       verify: (_) {
-        verifyNever(() => repository.requestOtp(
+        verifyNever(
+          () => repository.requestOtp(
             identifier: any(named: 'identifier'),
-            purpose: any(named: 'purpose')));
+            purpose: any(named: 'purpose'),
+          ),
+        );
       },
     );
   });
@@ -71,17 +77,23 @@ void main() {
     blocTest<AuthFlowBloc, AuthFlowState>(
       'connecte directement quand l’appareil est déjà connu',
       build: () {
-        when(() => repository.login(
-              identifier: any(named: 'identifier'),
-              pin: any(named: 'pin'),
-              verification: any(named: 'verification'),
-            )).thenAnswer((_) async => Result<LoginOutcome>.success(
-              LoginSucceeded(session),
-            ));
+        when(
+          () => repository.login(
+            identifier: any(named: 'identifier'),
+            pin: any(named: 'pin'),
+            verification: any(named: 'verification'),
+          ),
+        ).thenAnswer(
+          (_) async => Result<LoginOutcome>.success(LoginSucceeded(session)),
+        );
         return buildBloc();
       },
-      act: (AuthFlowBloc bloc) => bloc.add(const AuthFlowLoginSubmitted(
-          identifier: 'aicha.hounkpe@kora-express.com', pin: '1234')),
+      act: (AuthFlowBloc bloc) => bloc.add(
+        const AuthFlowLoginSubmitted(
+          identifier: 'aicha.hounkpe@kora-express.com',
+          pin: '1234',
+        ),
+      ),
       expect: () => <AuthFlowState>[
         const AuthFlowState(
           isSubmitting: true,
@@ -100,17 +112,24 @@ void main() {
     blocTest<AuthFlowBloc, AuthFlowState>(
       'passe à l’étape code quand l’appareil est inconnu (202)',
       build: () {
-        when(() => repository.login(
-                  identifier: any(named: 'identifier'),
-                  pin: any(named: 'pin'),
-                  verification: any(named: 'verification'),
-                ))
-            .thenAnswer((_) async =>
-                Result<LoginOutcome>.success(LoginNeedsOtp(challengeRef)));
+        when(
+          () => repository.login(
+            identifier: any(named: 'identifier'),
+            pin: any(named: 'pin'),
+            verification: any(named: 'verification'),
+          ),
+        ).thenAnswer(
+          (_) async =>
+              Result<LoginOutcome>.success(LoginNeedsOtp(challengeRef)),
+        );
         return buildBloc();
       },
-      act: (AuthFlowBloc bloc) => bloc.add(const AuthFlowLoginSubmitted(
-          identifier: 'aicha.hounkpe@kora-express.com', pin: '1234')),
+      act: (AuthFlowBloc bloc) => bloc.add(
+        const AuthFlowLoginSubmitted(
+          identifier: 'aicha.hounkpe@kora-express.com',
+          pin: '1234',
+        ),
+      ),
       expect: () => <dynamic>[
         const AuthFlowState(
           isSubmitting: true,
@@ -127,17 +146,25 @@ void main() {
     blocTest<AuthFlowBloc, AuthFlowState>(
       'signale un compte verrouillé sans changer d’étape',
       build: () {
-        when(() => repository.login(
-                  identifier: any(named: 'identifier'),
-                  pin: any(named: 'pin'),
-                  verification: any(named: 'verification'),
-                ))
-            .thenAnswer((_) async => const Result<LoginOutcome>.failure(
-                AccountLockedFailure('Compte verrouillé.')));
+        when(
+          () => repository.login(
+            identifier: any(named: 'identifier'),
+            pin: any(named: 'pin'),
+            verification: any(named: 'verification'),
+          ),
+        ).thenAnswer(
+          (_) async => const Result<LoginOutcome>.failure(
+            AccountLockedFailure('Compte verrouillé.'),
+          ),
+        );
         return buildBloc();
       },
-      act: (AuthFlowBloc bloc) => bloc.add(const AuthFlowLoginSubmitted(
-          identifier: 'aicha.hounkpe@kora-express.com', pin: '0000')),
+      act: (AuthFlowBloc bloc) => bloc.add(
+        const AuthFlowLoginSubmitted(
+          identifier: 'aicha.hounkpe@kora-express.com',
+          pin: '0000',
+        ),
+      ),
       expect: () => <dynamic>[
         const AuthFlowState(
           isSubmitting: true,
@@ -148,7 +175,10 @@ void main() {
             .having((s) => s.step, 'step', AuthFlowStep.identifier)
             .having((s) => s.isAccountLocked, 'isAccountLocked', isTrue)
             .having(
-                (s) => s.errorMessage, 'errorMessage', 'Compte verrouillé.'),
+              (s) => s.errorMessage,
+              'errorMessage',
+              'Compte verrouillé.',
+            ),
       ],
     );
   });
@@ -157,24 +187,30 @@ void main() {
     blocTest<AuthFlowBloc, AuthFlowState>(
       'vérifie le code puis rejoue login en ligne (pas de nouvel add) et termine connecté',
       build: () {
-        when(() => repository.verifyOtp(
-              challengeUuid: any(named: 'challengeUuid'),
-              purpose: any(named: 'purpose'),
-              code: any(named: 'code'),
-            )).thenAnswer((_) async => const Result<OtpVerification>.success(
-              OtpVerification(
-                challengeUuid: 'chal-1',
-                purpose: OtpPurpose.loginNewDevice,
-                verificationToken: 'verif-token',
-              ),
-            ));
-        when(() => repository.login(
-                  identifier: any(named: 'identifier'),
-                  pin: any(named: 'pin'),
-                  verification: any(named: 'verification'),
-                ))
-            .thenAnswer((_) async =>
-                Result<LoginOutcome>.success(LoginSucceeded(session)));
+        when(
+          () => repository.verifyOtp(
+            challengeUuid: any(named: 'challengeUuid'),
+            purpose: any(named: 'purpose'),
+            code: any(named: 'code'),
+          ),
+        ).thenAnswer(
+          (_) async => const Result<OtpVerification>.success(
+            OtpVerification(
+              challengeUuid: 'chal-1',
+              purpose: OtpPurpose.loginNewDevice,
+              verificationToken: 'verif-token',
+            ),
+          ),
+        );
+        when(
+          () => repository.login(
+            identifier: any(named: 'identifier'),
+            pin: any(named: 'pin'),
+            verification: any(named: 'verification'),
+          ),
+        ).thenAnswer(
+          (_) async => Result<LoginOutcome>.success(LoginSucceeded(session)),
+        );
         return buildBloc();
       },
       seed: () => AuthFlowState(
@@ -207,8 +243,11 @@ void main() {
         //    de login s'enchaîne sans passage intermédiaire à false)
         isA<AuthFlowState>()
             .having((s) => s.isSubmitting, 'isSubmitting', isTrue)
-            .having((s) => s.verification?.verificationToken, 'token',
-                'verif-token'),
+            .having(
+              (s) => s.verification?.verificationToken,
+              'token',
+              'verif-token',
+            ),
         // 3. terminé, connecté
         isA<AuthFlowState>()
             .having((s) => s.step, 'step', AuthFlowStep.done)
@@ -217,16 +256,20 @@ void main() {
       verify: (_) {
         // La preuve que le rejeu se fait "en ligne" et non via un nouvel
         // événement : un seul appel à verifyOtp, un seul à login.
-        verify(() => repository.verifyOtp(
-              challengeUuid: any(named: 'challengeUuid'),
-              purpose: any(named: 'purpose'),
-              code: any(named: 'code'),
-            )).called(1);
-        verify(() => repository.login(
-              identifier: any(named: 'identifier'),
-              pin: any(named: 'pin'),
-              verification: any(named: 'verification'),
-            )).called(1);
+        verify(
+          () => repository.verifyOtp(
+            challengeUuid: any(named: 'challengeUuid'),
+            purpose: any(named: 'purpose'),
+            code: any(named: 'code'),
+          ),
+        ).called(1);
+        verify(
+          () => repository.login(
+            identifier: any(named: 'identifier'),
+            pin: any(named: 'pin'),
+            verification: any(named: 'verification'),
+          ),
+        ).called(1);
       },
     );
   });
@@ -235,24 +278,32 @@ void main() {
     blocTest<AuthFlowBloc, AuthFlowState>(
       'demande un OTP pin_reset puis passe à l’étape code',
       build: () {
-        when(() => repository.requestOtp(
-              identifier: any(named: 'identifier'),
+        when(
+          () => repository.requestOtp(
+            identifier: any(named: 'identifier'),
+            purpose: OtpPurpose.pinReset,
+          ),
+        ).thenAnswer(
+          (_) async => Result<OtpChallenge>.success(
+            OtpChallenge(
+              uuid: 'chal-2',
               purpose: OtpPurpose.pinReset,
-            )).thenAnswer((_) async => Result<OtpChallenge>.success(
-              OtpChallenge(
-                uuid: 'chal-2',
-                purpose: OtpPurpose.pinReset,
-                identifier: 'aicha.hounkpe@kora-express.com',
-                expiresAt: DateTime.now().add(const Duration(minutes: 15)),
-              ),
-            ));
+              identifier: 'aicha.hounkpe@kora-express.com',
+              expiresAt: DateTime.now().add(const Duration(minutes: 15)),
+            ),
+          ),
+        );
         return buildBloc();
       },
       act: (AuthFlowBloc bloc) => bloc.add(
-          const AuthFlowPinResetRequested('aicha.hounkpe@kora-express.com')),
+        const AuthFlowPinResetRequested('aicha.hounkpe@kora-express.com'),
+      ),
       expect: () => <dynamic>[
-        isA<AuthFlowState>()
-            .having((s) => s.isSubmitting, 'isSubmitting', isTrue),
+        isA<AuthFlowState>().having(
+          (s) => s.isSubmitting,
+          'isSubmitting',
+          isTrue,
+        ),
         isA<AuthFlowState>()
             .having((s) => s.step, 'step', AuthFlowStep.code)
             .having((s) => s.purpose, 'purpose', OtpPurpose.pinReset),
@@ -262,17 +313,21 @@ void main() {
     blocTest<AuthFlowBloc, AuthFlowState>(
       'code vérifié pour pin_reset passe à l’étape newPin (pas de rejeu de login)',
       build: () {
-        when(() => repository.verifyOtp(
-              challengeUuid: any(named: 'challengeUuid'),
-              purpose: any(named: 'purpose'),
-              code: any(named: 'code'),
-            )).thenAnswer((_) async => const Result<OtpVerification>.success(
-              OtpVerification(
-                challengeUuid: 'chal-2',
-                purpose: OtpPurpose.pinReset,
-                verificationToken: 'verif-token-2',
-              ),
-            ));
+        when(
+          () => repository.verifyOtp(
+            challengeUuid: any(named: 'challengeUuid'),
+            purpose: any(named: 'purpose'),
+            code: any(named: 'code'),
+          ),
+        ).thenAnswer(
+          (_) async => const Result<OtpVerification>.success(
+            OtpVerification(
+              challengeUuid: 'chal-2',
+              purpose: OtpPurpose.pinReset,
+              verificationToken: 'verif-token-2',
+            ),
+          ),
+        );
         return buildBloc();
       },
       seed: () => AuthFlowState(
@@ -293,31 +348,41 @@ void main() {
       // `emit` dans le case OtpPurpose.pinReset) : 2 émissions au total.
       expect: () => <dynamic>[
         // 1. isSubmitting pendant verifyOtp
-        isA<AuthFlowState>()
-            .having((s) => s.isSubmitting, 'isSubmitting', isTrue),
+        isA<AuthFlowState>().having(
+          (s) => s.isSubmitting,
+          'isSubmitting',
+          isTrue,
+        ),
         // 2. verification obtenue ET passage à newPin en même temps
         isA<AuthFlowState>()
             .having((s) => s.step, 'step', AuthFlowStep.newPin)
             .having((s) => s.isSubmitting, 'isSubmitting', isFalse)
-            .having((s) => s.verification?.verificationToken, 'token',
-                'verif-token-2'),
+            .having(
+              (s) => s.verification?.verificationToken,
+              'token',
+              'verif-token-2',
+            ),
       ],
       verify: (_) {
-        verifyNever(() => repository.login(
-              identifier: any(named: 'identifier'),
-              pin: any(named: 'pin'),
-              verification: any(named: 'verification'),
-            ));
+        verifyNever(
+          () => repository.login(
+            identifier: any(named: 'identifier'),
+            pin: any(named: 'pin'),
+            verification: any(named: 'verification'),
+          ),
+        );
       },
     );
 
     blocTest<AuthFlowBloc, AuthFlowState>(
       'nouveau PIN accepté renvoie au tout début du parcours',
       build: () {
-        when(() => repository.resetPin(
-              verification: any(named: 'verification'),
-              pin: any(named: 'pin'),
-            )).thenAnswer((_) async => const Result<void>.success(null));
+        when(
+          () => repository.resetPin(
+            verification: any(named: 'verification'),
+            pin: any(named: 'pin'),
+          ),
+        ).thenAnswer((_) async => const Result<void>.success(null));
         return buildBloc();
       },
       seed: () => const AuthFlowState(
@@ -333,8 +398,11 @@ void main() {
       act: (AuthFlowBloc bloc) =>
           bloc.add(const AuthFlowNewPinSubmitted('4321')),
       expect: () => <dynamic>[
-        isA<AuthFlowState>()
-            .having((s) => s.isSubmitting, 'isSubmitting', isTrue),
+        isA<AuthFlowState>().having(
+          (s) => s.isSubmitting,
+          'isSubmitting',
+          isTrue,
+        ),
         const AuthFlowState(),
       ],
     );
@@ -344,7 +412,9 @@ void main() {
     'AuthFlowReset remet le parcours à zéro',
     build: buildBloc,
     seed: () => const AuthFlowState(
-        step: AuthFlowStep.pin, identifier: 'aicha.hounkpe@kora-express.com'),
+      step: AuthFlowStep.pin,
+      identifier: 'aicha.hounkpe@kora-express.com',
+    ),
     act: (AuthFlowBloc bloc) => bloc.add(const AuthFlowReset()),
     expect: () => <AuthFlowState>[const AuthFlowState()],
   );

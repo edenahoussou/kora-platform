@@ -13,25 +13,25 @@ enum TrackingAvailability {
   insufficientAccuracy;
 
   String get label => switch (this) {
-        TrackingAvailability.ready => 'Prêt',
-        TrackingAvailability.permissionDenied =>
-          'Autorisation de localisation refusée',
-        TrackingAvailability.gpsDisabled => 'GPS désactivé',
-        TrackingAvailability.insufficientAccuracy =>
-          'Précision de localisation insuffisante',
-      };
+    TrackingAvailability.ready => 'Prêt',
+    TrackingAvailability.permissionDenied =>
+      'Autorisation de localisation refusée',
+    TrackingAvailability.gpsDisabled => 'GPS désactivé',
+    TrackingAvailability.insufficientAccuracy =>
+      'Précision de localisation insuffisante',
+  };
 
   /// Ce que le convoyeur peut faire pour corriger — vide pour `ready`.
   String get correctiveAction => switch (this) {
-        TrackingAvailability.ready => '',
-        TrackingAvailability.permissionDenied =>
-          'Autorisez la localisation pour KORA OPS dans les réglages, y '
-              'compris « toujours autoriser » pour l\'arrière-plan.',
-        TrackingAvailability.gpsDisabled =>
-          'Activez la localisation dans les réglages rapides du '
-              'téléphone.',
-        TrackingAvailability.insufficientAccuracy =>
-          'Passez la précision de localisation sur « Précise » dans les '
-              'réglages Android.',
-      };
+    TrackingAvailability.ready => '',
+    TrackingAvailability.permissionDenied =>
+      'Autorisez la localisation pour KORA OPS dans les réglages, y '
+          'compris « toujours autoriser » pour l\'arrière-plan.',
+    TrackingAvailability.gpsDisabled =>
+      'Activez la localisation dans les réglages rapides du '
+          'téléphone.',
+    TrackingAvailability.insufficientAccuracy =>
+      'Passez la précision de localisation sur « Précise » dans les '
+          'réglages Android.',
+  };
 }

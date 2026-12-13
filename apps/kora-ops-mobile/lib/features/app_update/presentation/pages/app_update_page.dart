@@ -114,8 +114,9 @@ class _Header extends StatelessWidget {
           width: 56,
           height: 56,
           decoration: BoxDecoration(
-            color: (mandatory ? AppColors.danger : AppColors.gold)
-                .withValues(alpha: 0.18),
+            color: (mandatory ? AppColors.danger : AppColors.gold).withValues(
+              alpha: 0.18,
+            ),
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
           child: Icon(
@@ -138,9 +139,9 @@ class _Header extends StatelessWidget {
         Text(
           mandatory
               ? 'Cette version de KORA OPS n’est plus autorisée. Installez la '
-                  'mise à jour pour continuer à utiliser l’application.'
+                    'mise à jour pour continuer à utiliser l’application.'
               : 'Une nouvelle version de KORA OPS est prête. Installez-la '
-                  'dès maintenant ou plus tard.',
+                    'dès maintenant ou plus tard.',
           style: TextStyle(
             color: AppColors.white.withValues(alpha: 0.78),
             fontSize: 15,
@@ -292,9 +293,10 @@ class _Progress extends StatelessWidget {
     final String? message = switch (state.phase) {
       AppUpdatePhase.downloading when state.isVerifying =>
         'Vérification de l’intégrité du fichier…',
-      AppUpdatePhase.downloading => state.progress == null
-          ? 'Téléchargement en cours…'
-          : 'Téléchargement… ${(state.progress! * 100).round()} %',
+      AppUpdatePhase.downloading =>
+        state.progress == null
+            ? 'Téléchargement en cours…'
+            : 'Téléchargement… ${(state.progress! * 100).round()} %',
       AppUpdatePhase.awaitingPermission =>
         'Autorisez KORA OPS à installer des applications, puis revenez '
             'ici : l’installation reprendra automatiquement.',
@@ -359,26 +361,26 @@ class _Actions extends StatelessWidget {
 
     final Widget primary = switch (state.phase) {
       AppUpdatePhase.awaitingPermission => KoraButton(
-          key: const Key('app-update-permission'),
-          label: 'Autoriser l’installation',
-          icon: Icons.security_update_good,
-          onPressed: cubit.openPermissionSettings,
-        ),
+        key: const Key('app-update-permission'),
+        label: 'Autoriser l’installation',
+        icon: Icons.security_update_good,
+        onPressed: cubit.openPermissionSettings,
+      ),
       AppUpdatePhase.failed => KoraButton(
-          key: const Key('app-update-primary'),
-          label: 'Réessayer',
-          icon: Icons.refresh,
-          onPressed: cubit.startUpdate,
-        ),
+        key: const Key('app-update-primary'),
+        label: 'Réessayer',
+        icon: Icons.refresh,
+        onPressed: cubit.startUpdate,
+      ),
       _ => KoraButton(
-          key: const Key('app-update-primary'),
-          label: state.apkPath != null
-              ? 'Installer la mise à jour'
-              : 'Télécharger et installer',
-          icon: Icons.download_rounded,
-          isLoading: state.isBusy,
-          onPressed: state.info == null ? null : cubit.startUpdate,
-        ),
+        key: const Key('app-update-primary'),
+        label: state.apkPath != null
+            ? 'Installer la mise à jour'
+            : 'Télécharger et installer',
+        icon: Icons.download_rounded,
+        isLoading: state.isBusy,
+        onPressed: state.info == null ? null : cubit.startUpdate,
+      ),
     };
 
     return Column(

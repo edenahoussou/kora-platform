@@ -41,13 +41,37 @@ class VenteVoyageurView extends StatelessWidget {
       seatLabels: seatLabels,
       international: _international,
       errorMessage: state.errorMessage,
-      submitLabel: 'Voir le tarif',
+      submitLabel: 'Voir le récapitulatif',
+      // Retour depuis le récapitulatif (« Modifier ») : la saisie revient.
+      initialEntries: state.travellers
+          .where((OnboardTraveller t) => t.seatCode != null)
+          .map(_toEntry)
+          .toList(),
       onBack: cubit.back,
       onSubmit: (List<TravellerEntry> entries) {
-        cubit.submitTravellers(
-          entries.map(_toOnboardTraveller).toList(),
-        );
+        cubit.submitTravellers(entries.map(_toOnboardTraveller).toList());
       },
+    );
+  }
+
+  static TravellerEntry _toEntry(OnboardTraveller t) {
+    return TravellerEntry(
+      firstName: t.firstName ?? t.fullName,
+      lastName: t.lastName ?? '',
+      phone: t.phone,
+      seatCode: t.seatCode!,
+      email: t.email,
+      docType: switch (t.documentType) {
+        TravelDocumentType.nationalId => TravellerDocType.nationalId,
+        TravelDocumentType.biometricCard => TravellerDocType.biometricCard,
+        TravelDocumentType.passport => TravellerDocType.passport,
+        TravelDocumentType.consularCard => TravellerDocType.consularCard,
+        null => null,
+      },
+      documentNumber: t.documentNumber,
+      nationalityCode: t.nationality,
+      birthDate: t.birthDate,
+      yellowFeverVaccinated: t.yellowFeverVaccinated,
     );
   }
 

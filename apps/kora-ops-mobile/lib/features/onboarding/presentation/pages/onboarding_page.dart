@@ -57,21 +57,24 @@ class _OnboardingPageState extends State<OnboardingPage> {
         scene: OnboardingTourneeScene(),
         title: 'Votre tournée,',
         highlight: 'organisée.',
-        text: 'Les courses qui vous sont assignées, l\'horaire et le bus, '
+        text:
+            'Les courses qui vous sont assignées, l\'horaire et le bus, '
             'réunis au même endroit dès l\'ouverture de l\'app.',
       ),
       _Slide(
         scene: OnboardingScanScene(),
         title: 'L\'embarquement,',
         highlight: 'en un scan.',
-        text: 'Le manifeste s\'ouvre passager par passager. Un scan suffit '
+        text:
+            'Le manifeste s\'ouvre passager par passager. Un scan suffit '
             'à valider un billet et à faire avancer la tournée.',
       ),
       _Slide(
         scene: OnboardingSynchroScene(),
         title: 'À jour,',
         highlight: 'même hors-ligne.',
-        text: 'Le réseau manque parfois en gare. Chaque action se met en '
+        text:
+            'Le réseau manque parfois en gare. Chaque action se met en '
             'file et se synchronise seule dès la connexion retrouvée.',
       ),
     ];
@@ -217,10 +220,7 @@ class _SlideView extends StatelessWidget {
                       ),
                       SizedBox(
                         width: 132,
-                        child: KoraButton(
-                          label: 'Suivant',
-                          onPressed: onNext,
-                        ),
+                        child: KoraButton(label: 'Suivant', onPressed: onNext),
                       ),
                     ],
                   ),

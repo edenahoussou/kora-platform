@@ -50,7 +50,9 @@ class SeatMap extends StatelessWidget {
             ),
           ),
           padding: const EdgeInsets.symmetric(
-              vertical: AppSpacing.md, horizontal: AppSpacing.sm),
+            vertical: AppSpacing.md,
+            horizontal: AppSpacing.sm,
+          ),
           child: Column(
             children: <Widget>[
               // --- Avant du bus : chauffeur / convoyeur ---
@@ -60,8 +62,9 @@ class SeatMap extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
                     _CrewSeat(
-                        icon: Icons.airline_seat_recline_normal,
-                        label: 'Chauffeur'),
+                      icon: Icons.airline_seat_recline_normal,
+                      label: 'Chauffeur',
+                    ),
                     _CrewSeat(icon: Icons.badge_outlined, label: 'Convoyeur'),
                   ],
                 ),
@@ -72,10 +75,14 @@ class SeatMap extends StatelessWidget {
                   const SizedBox(width: 4),
                   Expanded(child: Divider(color: koraColors.line)),
                   Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                    child: Icon(Icons.door_front_door_outlined,
-                        size: 14, color: koraColors.textMuted),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                    ),
+                    child: Icon(
+                      Icons.door_front_door_outlined,
+                      size: 14,
+                      color: koraColors.textMuted,
+                    ),
                   ),
                   Expanded(child: Divider(color: koraColors.line)),
                   const SizedBox(width: 4),
@@ -193,8 +200,9 @@ class _SeatChip extends StatelessWidget {
     };
     final bool isFullyOccupied =
         seat.statut == SeatStatus.occupe && seat.libereAPartirDe == null;
-    final Color foreground =
-        isFullyOccupied ? AppColors.white : AppColors.onGold;
+    final Color foreground = isFullyOccupied
+        ? AppColors.white
+        : AppColors.onGold;
 
     final Widget chip = Container(
       width: 44,
@@ -245,13 +253,15 @@ class _LegendDot extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
         const SizedBox(width: 6),
-        Text(label,
-            style:
-                TextStyle(color: context.koraColors.textMuted, fontSize: 11)),
+        Text(
+          label,
+          style: TextStyle(color: context.koraColors.textMuted, fontSize: 11),
+        ),
       ],
     );
   }

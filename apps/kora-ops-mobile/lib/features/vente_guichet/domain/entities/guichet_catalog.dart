@@ -118,20 +118,20 @@ class GuichetDeparture extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        uuid,
-        lineLabel,
-        comfortLabel,
-        departsAt,
-        arrivesAt,
-        originName,
-        destinationName,
-        originStopUuid,
-        destinationStopUuid,
-        priceAmount,
-        currency,
-        seatsTotal,
-        seatsAvailable,
-        originCountry,
-        destinationCountry,
-      ];
+    uuid,
+    lineLabel,
+    comfortLabel,
+    departsAt,
+    arrivesAt,
+    originName,
+    destinationName,
+    originStopUuid,
+    destinationStopUuid,
+    priceAmount,
+    currency,
+    seatsTotal,
+    seatsAvailable,
+    originCountry,
+    destinationCountry,
+  ];
 }

@@ -22,48 +22,49 @@ class ScanResultPage extends StatelessWidget {
   const ScanResultPage({super.key});
 
   ({Color color, IconData icon, String title}) _presentationOf(
-      ScanBoardingStatus status) {
+    ScanBoardingStatus status,
+  ) {
     return switch (status) {
       ScanBoardingStatus.valide => (
-          color: AppColors.success,
-          icon: Icons.check_circle,
-          title: 'Billet valide',
-        ),
+        color: AppColors.success,
+        icon: Icons.check_circle,
+        title: 'Billet valide',
+      ),
       ScanBoardingStatus.mauvaisDepart => (
-          color: AppColors.danger,
-          icon: Icons.wrong_location,
-          title: 'Mauvais départ',
-        ),
+        color: AppColors.danger,
+        icon: Icons.wrong_location,
+        title: 'Mauvais départ',
+      ),
       ScanBoardingStatus.billetInconnu => (
-          color: AppColors.danger,
-          icon: Icons.help_outline,
-          title: 'Billet inconnu',
-        ),
+        color: AppColors.danger,
+        icon: Icons.help_outline,
+        title: 'Billet inconnu',
+      ),
       ScanBoardingStatus.dejaEmbarque => (
-          color: AppColors.danger,
-          icon: Icons.event_busy,
-          title: 'Déjà embarqué',
-        ),
+        color: AppColors.danger,
+        icon: Icons.event_busy,
+        title: 'Déjà embarqué',
+      ),
       ScanBoardingStatus.annule => (
-          color: AppColors.danger,
-          icon: Icons.cancel,
-          title: 'Billet annulé',
-        ),
+        color: AppColors.danger,
+        icon: Icons.cancel,
+        title: 'Billet annulé',
+      ),
       ScanBoardingStatus.conflit => (
-          color: AppColors.danger,
-          icon: Icons.report_gmailerrorred,
-          title: 'Conflit terminal',
-        ),
+        color: AppColors.danger,
+        icon: Icons.report_gmailerrorred,
+        title: 'Conflit terminal',
+      ),
       ScanBoardingStatus.enAttenteSync => (
-          color: AppColors.gold,
-          icon: Icons.cloud_off,
-          title: 'En attente de synchronisation',
-        ),
+        color: AppColors.gold,
+        icon: Icons.cloud_off,
+        title: 'En attente de synchronisation',
+      ),
       _ => (
-          color: AppColors.danger,
-          icon: Icons.error_outline,
-          title: 'Erreur',
-        ),
+        color: AppColors.danger,
+        icon: Icons.error_outline,
+        title: 'Erreur',
+      ),
     };
   }
 
@@ -71,7 +72,9 @@ class ScanResultPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const ScreenHeader(
-          eyebrow: 'Scan boarding', title: 'Résultat du scan'),
+        eyebrow: 'Scan boarding',
+        title: 'Résultat du scan',
+      ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -91,8 +94,9 @@ class ScanResultPage extends StatelessWidget {
                           width: 110,
                           height: 110,
                           decoration: BoxDecoration(
-                              color: presentation.color.withValues(alpha: 0.12),
-                              shape: BoxShape.circle),
+                            color: presentation.color.withValues(alpha: 0.12),
+                            shape: BoxShape.circle,
+                          ),
                           child: Icon(
                             presentation.icon,
                             color: presentation.color,
@@ -102,9 +106,7 @@ class ScanResultPage extends StatelessWidget {
                         const SizedBox(height: AppSpacing.lg),
                         Text(
                           presentation.title,
-                          style: Theme.of(context)
-                              .textTheme
-                              .displayMedium
+                          style: Theme.of(context).textTheme.displayMedium
                               ?.copyWith(color: presentation.color),
                         ),
                         const SizedBox(height: AppSpacing.sm),
@@ -112,8 +114,9 @@ class ScanResultPage extends StatelessWidget {
                           Text(
                             'Code : ${state.lastCode}',
                             style: TextStyle(
-                                color: context.koraColors.textMuted,
-                                fontSize: 12),
+                              color: context.koraColors.textMuted,
+                              fontSize: 12,
+                            ),
                           ),
                         const SizedBox(height: AppSpacing.lg),
                         if (passenger != null)
@@ -121,16 +124,19 @@ class ScanResultPage extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
-                                Text(passenger.nomComplet,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium),
+                                Text(
+                                  passenger.nomComplet,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
                                 const SizedBox(height: 4),
                                 Text(
                                   'Siège ${passenger.siege} · ${passenger.segmentOrigine} → ${passenger.segmentDestination}',
                                   style: TextStyle(
-                                      color: context.koraColors.textMuted,
-                                      fontSize: 12),
+                                    color: context.koraColors.textMuted,
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ],
                             ),
@@ -138,7 +144,8 @@ class ScanResultPage extends StatelessWidget {
                         else if (state.message != null)
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.lg),
+                              horizontal: AppSpacing.lg,
+                            ),
                             child: Text(
                               state.message!,
                               textAlign: TextAlign.center,

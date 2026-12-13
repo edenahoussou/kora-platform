@@ -95,12 +95,12 @@ class AppUpdateState extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        installed,
-        info,
-        phase,
-        progress,
-        errorMessage,
-        apkPath,
-        promptDismissed,
-      ];
+    installed,
+    info,
+    phase,
+    progress,
+    errorMessage,
+    apkPath,
+    promptDismissed,
+  ];
 }

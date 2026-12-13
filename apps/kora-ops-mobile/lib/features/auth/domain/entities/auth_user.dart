@@ -113,14 +113,14 @@ class AuthUser extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        uuid,
-        name,
-        email,
-        phone,
-        status,
-        avatarUrl,
-        permissions,
-        roles,
-        requiresTerminal,
-      ];
+    uuid,
+    name,
+    email,
+    phone,
+    status,
+    avatarUrl,
+    permissions,
+    roles,
+    requiresTerminal,
+  ];
 }

@@ -96,7 +96,10 @@ class ManifesteRemoteDataSourceImpl implements ManifesteRemoteDataSource {
     final List<dynamic> rows = rawData is List ? rawData : const <dynamic>[];
     if (rows.isEmpty) {
       return const ManifestVersionCheck(
-          currentVersion: null, stale: true, accessible: false);
+        currentVersion: null,
+        stale: true,
+        accessible: false,
+      );
     }
 
     final Object? rawRow = rows.first;

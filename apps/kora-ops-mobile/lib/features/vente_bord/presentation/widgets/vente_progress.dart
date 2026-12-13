@@ -21,25 +21,25 @@ class VenteProgress extends StatelessWidget {
   /// Rang de l'étape, à partir de 1. Les états d'ouverture et de refus
   /// n'en ont pas : rien n'a commencé.
   static int? rankOf(OnboardSaleStep step) => switch (step) {
-        OnboardSaleStep.opening || OnboardSaleStep.blocked => null,
-        OnboardSaleStep.segment => 1,
-        OnboardSaleStep.seat => 2,
-        OnboardSaleStep.traveller => 3,
-        OnboardSaleStep.fare => 4,
-        OnboardSaleStep.settlement => 5,
-        OnboardSaleStep.issued => _total,
-      };
+    OnboardSaleStep.opening || OnboardSaleStep.blocked => null,
+    OnboardSaleStep.segment => 1,
+    OnboardSaleStep.seat => 2,
+    OnboardSaleStep.traveller => 3,
+    OnboardSaleStep.fare => 4,
+    OnboardSaleStep.settlement => 5,
+    OnboardSaleStep.issued => _total,
+  };
 
   static String labelOf(OnboardSaleStep step) => switch (step) {
-        OnboardSaleStep.opening => 'Ouverture',
-        OnboardSaleStep.blocked => 'Indisponible',
-        OnboardSaleStep.segment => 'Le trajet',
-        OnboardSaleStep.seat => 'La place',
-        OnboardSaleStep.traveller => 'Le voyageur',
-        OnboardSaleStep.fare => 'Le tarif',
-        OnboardSaleStep.settlement => 'L’encaissement',
-        OnboardSaleStep.issued => 'Le billet',
-      };
+    OnboardSaleStep.opening => 'Ouverture',
+    OnboardSaleStep.blocked => 'Indisponible',
+    OnboardSaleStep.segment => 'Le trajet',
+    OnboardSaleStep.seat => 'La place',
+    OnboardSaleStep.traveller => 'Le voyageur',
+    OnboardSaleStep.fare => 'Le récapitulatif',
+    OnboardSaleStep.settlement => 'L’encaissement',
+    OnboardSaleStep.issued => 'Le billet',
+  };
 
   @override
   Widget build(BuildContext context) {

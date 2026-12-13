@@ -102,6 +102,12 @@ class AppConfig {
   static const String _ticketSigningPublicKeyBase64 =
       '9csxdLdBfzIoFPHrt76YDy/F43oY6rtU6gCZEcSFE8A=';
 
+  /// `--dart-define=DISTRIBUTION=play` : build destiné au Play Store. La
+  /// mise à jour hors store (MEZ-150) y est coupée, Google ne l'autorise
+  /// pas ; la permission d'installation est retirée côté Gradle.
+  static const bool isPlayStore =
+      String.fromEnvironment('DISTRIBUTION') == 'play';
+
   static AppConfig? _instance;
 
   static AppConfig get instance {
@@ -122,8 +128,9 @@ class AppConfig {
     // committé dans le code, qui prime lui-même sur le défaut par
     // environnement — voir docstring [useMockHardware]. Sans dart-define,
     // le comportement reste exactement celui de [kUseMockHardwareOverride].
-    const String rawUseMockHardware =
-        String.fromEnvironment('USE_MOCK_HARDWARE');
+    const String rawUseMockHardware = String.fromEnvironment(
+      'USE_MOCK_HARDWARE',
+    );
     bool resolveUseMockHardware(bool defaultValue) {
       return switch (rawUseMockHardware) {
         'true' => true,
@@ -153,13 +160,13 @@ class AppConfig {
     // [venteBordDemo]. Refusé en production, quoi qu'on passe.
     final bool venteBordDemo =
         const String.fromEnvironment('VENTE_BORD_DEMO') == 'true' &&
-            env != Environment.prod;
+        env != Environment.prod;
 
     // `--dart-define=VENTE_GUICHET_DEMO=true` — voir docstring
     // [venteGuichetDemo]. Refusé en production, quoi qu'on passe.
     final bool venteGuichetDemo =
         const String.fromEnvironment('VENTE_GUICHET_DEMO') == 'true' &&
-            env != Environment.prod;
+        env != Environment.prod;
 
     switch (env) {
       case Environment.dev:
@@ -192,7 +199,7 @@ class AppConfig {
         _instance = AppConfig._(
           environment: env,
           appName: 'KORA OPS',
-          apiBaseUrl: 'https://staging.koraexpress.app',
+          apiBaseUrl: 'https://prod.koraexpress.app',
           enableDebugBanner: false,
           enableLogging: false,
           useMockHardware: resolveUseMockHardware(false),

@@ -30,13 +30,13 @@ class OnboardStop extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        uuid,
-        name,
-        order,
-        boardable,
-        served,
-        city,
-      ];
+    uuid,
+    name,
+    order,
+    boardable,
+    served,
+    city,
+  ];
 }
 
 /// Ce que le serveur autorise à vendre sur ce départ, à cet instant.
@@ -55,10 +55,10 @@ class OnboardSaleWindow extends Equatable {
   /// Fenêtre fermée, sans arrêt ni raison connue — état de départ, avant
   /// toute lecture du serveur.
   const OnboardSaleWindow.closed()
-      : sellable = false,
-        stops = const <OnboardStop>[],
-        reason = null,
-        currentStopUuid = null;
+    : sellable = false,
+      stops = const <OnboardStop>[],
+      reason = null,
+      currentStopUuid = null;
 
   final bool sellable;
   final List<OnboardStop> stops;
@@ -82,6 +82,10 @@ class OnboardSaleWindow extends Equatable {
       stops.where((OnboardStop stop) => stop.order > from.order).toList();
 
   @override
-  List<Object?> get props =>
-      <Object?>[sellable, stops, reason, currentStopUuid];
+  List<Object?> get props => <Object?>[
+    sellable,
+    stops,
+    reason,
+    currentStopUuid,
+  ];
 }

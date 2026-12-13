@@ -56,15 +56,15 @@ class GuichetTraveller extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        firstName,
-        lastName,
-        phone,
-        seatCode,
-        email,
-        documentType,
-        documentNumber,
-        nationality,
-        birthDate,
-        yellowFeverVaccinated,
-      ];
+    firstName,
+    lastName,
+    phone,
+    seatCode,
+    email,
+    documentType,
+    documentNumber,
+    nationality,
+    birthDate,
+    yellowFeverVaccinated,
+  ];
 }

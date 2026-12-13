@@ -11,13 +11,22 @@ class OnboardFare extends Equatable {
     required this.amount,
     required this.currency,
     this.expiresAt,
+    this.totalAmount,
   });
 
   final String quoteUuid;
 
-  /// Montant total à encaisser, dans la plus petite unité de [currency]
-  /// telle que le serveur la renvoie (XOF n'a pas de centimes).
+  /// Prix d'une place, dans la plus petite unité de [currency] telle que
+  /// le serveur la renvoie (XOF n'a pas de centimes).
   final int amount;
+
+  /// Total du devis pour toutes les places, tel que le serveur l'a figé
+  /// (remises de groupe comprises). Absent, on retombe sur le prix
+  /// unitaire multiplié par le nombre de places.
+  final int? totalAmount;
+
+  /// Ce qu'il faut encaisser pour [seats] places.
+  int totalFor(int seats) => totalAmount ?? amount * seats;
 
   final String currency;
 
@@ -32,7 +41,13 @@ class OnboardFare extends Equatable {
   }
 
   @override
-  List<Object?> get props => <Object?>[quoteUuid, amount, currency, expiresAt];
+  List<Object?> get props => <Object?>[
+    quoteUuid,
+    amount,
+    currency,
+    expiresAt,
+    totalAmount,
+  ];
 }
 
 /// Le siège retenu, et le temps qu'il le reste.
@@ -87,7 +102,16 @@ class OnboardPaymentOption extends Equatable {
 
   bool get needsNetwork => requires.contains('mobile_money_network');
 
+  /// Le serveur exige la référence de la transaction Mobile Money, lue
+  /// sur le SMS de confirmation du payeur.
+  bool get needsReference => requires.contains('reference');
+
   @override
-  List<Object?> get props =>
-      <Object?>[code, label, enabled, requires, provider];
+  List<Object?> get props => <Object?>[
+    code,
+    label,
+    enabled,
+    requires,
+    provider,
+  ];
 }

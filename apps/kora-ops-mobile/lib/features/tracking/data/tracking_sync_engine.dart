@@ -25,7 +25,7 @@ import 'datasources/tracking_remote_datasource.dart';
 /// service premier plan Android, les timers/abonnements de l'isolate.
 class TrackingSyncEngine {
   TrackingSyncEngine(this._local, this._remote, {Uuid? uuid})
-      : _uuid = uuid ?? const Uuid();
+    : _uuid = uuid ?? const Uuid();
 
   final TrackingLocalDataSource _local;
   final TrackingRemoteDataSource _remote;
@@ -56,7 +56,9 @@ class TrackingSyncEngine {
   /// séquence en particulier, pour que l'appelant sache si c'est la
   /// première de la session — voir `TrackingTaskHandler._onFix`).
   Future<TrackingPosition> enqueueFix(
-      String departureUuid, LocationFix fix) async {
+    String departureUuid,
+    LocationFix fix,
+  ) async {
     final int sequence = await _local.nextSequence();
     final TrackingPosition position = TrackingPosition(
       positionUuid: _uuid.v4(),
@@ -106,13 +108,16 @@ class TrackingSyncEngine {
     _flushing = true;
 
     try {
-      final List<TrackingPosition> pending =
-          await _local.listPending(departureUuid);
+      final List<TrackingPosition> pending = await _local.listPending(
+        departureUuid,
+      );
       if (pending.isEmpty) return;
 
       for (int i = 0; i < pending.length; i += batchChunkSize) {
-        final List<TrackingPosition> chunk =
-            pending.sublist(i, math.min(i + batchChunkSize, pending.length));
+        final List<TrackingPosition> chunk = pending.sublist(
+          i,
+          math.min(i + batchChunkSize, pending.length),
+        );
         await _sendChunk(departureUuid, chunk);
       }
 
@@ -167,7 +172,9 @@ class TrackingSyncEngine {
   /// perte de ce point isolé (la trace de l'échec reste dans
   /// [lastError]/les journaux, voir [_logFailure]).
   Future<void> _sendChunk(
-      String departureUuid, List<TrackingPosition> chunk) async {
+    String departureUuid,
+    List<TrackingPosition> chunk,
+  ) async {
     try {
       await _remote.sendBatch(departureUuid: departureUuid, positions: chunk);
       for (final TrackingPosition position in chunk) {

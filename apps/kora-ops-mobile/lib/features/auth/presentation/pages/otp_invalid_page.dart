@@ -18,13 +18,18 @@ class OtpInvalidPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const ScreenHeader(
-          eyebrow: 'Vérification OTP', title: 'Code non valide'),
+        eyebrow: 'Vérification OTP',
+        title: 'Code non valide',
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: Responsive.value<double>(context,
-                  mobile: double.infinity, tablet: 480),
+              maxWidth: Responsive.value<double>(
+                context,
+                mobile: double.infinity,
+                tablet: 480,
+              ),
             ),
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(AppSpacing.lg),
@@ -37,8 +42,9 @@ class OtpInvalidPage extends StatelessWidget {
                       width: 96,
                       height: 96,
                       decoration: BoxDecoration(
-                          color: context.koraColors.background,
-                          shape: BoxShape.circle),
+                        color: context.koraColors.background,
+                        shape: BoxShape.circle,
+                      ),
                       child: Center(
                         child: Container(
                           width: 56,
@@ -47,8 +53,10 @@ class OtpInvalidPage extends StatelessWidget {
                             color: AppColors.kora,
                             borderRadius: BorderRadius.circular(AppRadius.lg),
                           ),
-                          child: const Icon(Icons.priority_high_rounded,
-                              color: AppColors.white),
+                          child: const Icon(
+                            Icons.priority_high_rounded,
+                            color: AppColors.white,
+                          ),
                         ),
                       ),
                     ),

@@ -87,8 +87,9 @@ class NotificationButton extends StatelessWidget {
     final KoraColors koraColors = context.koraColors;
     final Color background = onNavy ? AppColors.white : koraColors.surface;
     final Color foreground = onNavy ? AppColors.kora : koraColors.textPrimary;
-    final NotificationState notificationState =
-        context.watch<NotificationCubit>().state;
+    final NotificationState notificationState = context
+        .watch<NotificationCubit>()
+        .state;
     final bool hasUnread = notificationState.unreadCount > 0;
     final bool hasCritical = notificationState.criticalUnreadCount > 0;
 

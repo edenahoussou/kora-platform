@@ -49,25 +49,26 @@ class BoardingPdfRemoteDataSourceImpl implements BoardingPdfRemoteDataSource {
       throw switch (status) {
         401 || 403 => UnauthorizedException(message ?? 'Accès refusé.'),
         422 => ApiException(
-            message ?? 'Ce billet ne correspond pas à ce départ.',
-            statusCode: 422,
-          ),
+          message ?? 'Ce billet ne correspond pas à ce départ.',
+          statusCode: 422,
+        ),
         404 => ApiException(
-            message ?? 'Terminal ou billet introuvable.',
-            statusCode: 404,
-          ),
+          message ?? 'Terminal ou billet introuvable.',
+          statusCode: 404,
+        ),
         null => const NetworkException(),
         _ => ServerException(
-            message ?? "Le PDF de confirmation n'a pas pu être généré.",
-          ),
+          message ?? "Le PDF de confirmation n'a pas pu être généré.",
+        ),
       };
     }
   }
 
   String? _errorMessage(Object? rawBody) {
     try {
-      final dynamic body =
-          rawBody is List<int> ? jsonDecode(utf8.decode(rawBody)) : rawBody;
+      final dynamic body = rawBody is List<int>
+          ? jsonDecode(utf8.decode(rawBody))
+          : rawBody;
       if (body is Map<String, dynamic>) {
         final dynamic error = body['error'];
         if (error is Map<String, dynamic>) return error['message'] as String?;

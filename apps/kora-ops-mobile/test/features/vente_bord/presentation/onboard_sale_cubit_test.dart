@@ -120,39 +120,49 @@ void main() {
   setUp(() {
     repository = _MockRepository();
 
-    when(() => repository.saleWindow(any()))
-        .thenAnswer((_) async => const Result<OnboardSaleWindow>.success(openWindow));
-    when(() => repository.seats(
-          departureUuid: any(named: 'departureUuid'),
-          originStopUuid: any(named: 'originStopUuid'),
-          destinationStopUuid: any(named: 'destinationStopUuid'),
-        )).thenAnswer(
+    when(() => repository.saleWindow(any())).thenAnswer(
+      (_) async => const Result<OnboardSaleWindow>.success(openWindow),
+    );
+    when(
+      () => repository.seats(
+        departureUuid: any(named: 'departureUuid'),
+        originStopUuid: any(named: 'originStopUuid'),
+        destinationStopUuid: any(named: 'destinationStopUuid'),
+      ),
+    ).thenAnswer(
       (_) async => const Result<List<OnboardSeat>>.success(<OnboardSeat>[
         OnboardSeat(code: '12A', available: true),
       ]),
     );
-    when(() => repository.quote(
-          departureUuid: any(named: 'departureUuid'),
-          originStopUuid: any(named: 'originStopUuid'),
-          destinationStopUuid: any(named: 'destinationStopUuid'),
-        )).thenAnswer((_) async => Result<OnboardFare>.success(fare));
-    when(() => repository.hold(
-          departureUuid: any(named: 'departureUuid'),
-          fare: any(named: 'fare'),
-          originStopUuid: any(named: 'originStopUuid'),
-          destinationStopUuid: any(named: 'destinationStopUuid'),
-          travellers: any(named: 'travellers'),
-          idempotencyKey: any(named: 'idempotencyKey'),
-        )).thenAnswer((_) async => const Result<OnboardHold>.success(hold));
+    when(
+      () => repository.quote(
+        departureUuid: any(named: 'departureUuid'),
+        originStopUuid: any(named: 'originStopUuid'),
+        destinationStopUuid: any(named: 'destinationStopUuid'),
+        passengers: any(named: 'passengers'),
+      ),
+    ).thenAnswer((_) async => Result<OnboardFare>.success(fare));
+    when(
+      () => repository.hold(
+        departureUuid: any(named: 'departureUuid'),
+        fare: any(named: 'fare'),
+        originStopUuid: any(named: 'originStopUuid'),
+        destinationStopUuid: any(named: 'destinationStopUuid'),
+        travellers: any(named: 'travellers'),
+        idempotencyKey: any(named: 'idempotencyKey'),
+      ),
+    ).thenAnswer((_) async => const Result<OnboardHold>.success(hold));
     when(() => repository.paymentOptions(any())).thenAnswer(
       (_) async => const Result<List<OnboardPaymentOption>>.success(
         <OnboardPaymentOption>[cashOption],
       ),
     );
-    when(() => repository.tickets(
-          departureUuid: any(named: 'departureUuid'),
-          reservationUuid: any(named: 'reservationUuid'),
-        )).thenAnswer(
+    when(
+      () => repository.tickets(
+        departureUuid: any(named: 'departureUuid'),
+        reservationUuid: any(named: 'reservationUuid'),
+      ),
+    ).thenAnswer(
       (_) async =>
           const Result<List<OnboardTicket>>.success(<OnboardTicket>[ticket]),
     );
@@ -203,13 +213,12 @@ void main() {
       await cubit.open();
       cubit.chooseOrigin(bohicon);
 
-      final List<OnboardStop> destinations =
-          cubit.state.window.destinationsAfter(bohicon);
+      final List<OnboardStop> destinations = cubit.state.window
+          .destinationsAfter(bohicon);
 
-      expect(
-        destinations.map((OnboardStop stop) => stop.uuid),
-        <String>['stop-parakou'],
-      );
+      expect(destinations.map((OnboardStop stop) => stop.uuid), <String>[
+        'stop-parakou',
+      ]);
     });
 
     test('changer de montée oublie la place et le tarif', () async {
@@ -230,11 +239,13 @@ void main() {
 
   group('nombre de places', () {
     setUp(() {
-      when(() => repository.seats(
-            departureUuid: any(named: 'departureUuid'),
-            originStopUuid: any(named: 'originStopUuid'),
-            destinationStopUuid: any(named: 'destinationStopUuid'),
-          )).thenAnswer(
+      when(
+        () => repository.seats(
+          departureUuid: any(named: 'departureUuid'),
+          originStopUuid: any(named: 'originStopUuid'),
+          destinationStopUuid: any(named: 'destinationStopUuid'),
+        ),
+      ).thenAnswer(
         (_) async => const Result<List<OnboardSeat>>.success(<OnboardSeat>[
           OnboardSeat(code: '12A', available: true),
           OnboardSeat(code: '12B', available: true),
@@ -254,8 +265,7 @@ void main() {
       return cubit;
     }
 
-    test('on ne choisit pas plus de sièges que de places demandées',
-        () async {
+    test('on ne choisit pas plus de sièges que de places demandées', () async {
       final OnboardSaleCubit cubit = await cubitAtSeats(2);
       cubit.toggleSeat('12A');
       cubit.toggleSeat('12B');
@@ -273,14 +283,16 @@ void main() {
       expect(cubit.state.selectedSeatCodes, isEmpty);
     });
 
-    test('pas de saisie voyageur tant que toutes les places ne sont pas choisies',
-        () async {
-      final OnboardSaleCubit cubit = await cubitAtSeats(2);
-      cubit.toggleSeat('12A');
-      cubit.goToTraveller();
+    test(
+      'pas de saisie voyageur tant que toutes les places ne sont pas choisies',
+      () async {
+        final OnboardSaleCubit cubit = await cubitAtSeats(2);
+        cubit.toggleSeat('12A');
+        cubit.goToTraveller();
 
-      expect(cubit.state.step, OnboardSaleStep.seat);
-    });
+        expect(cubit.state.step, OnboardSaleStep.seat);
+      },
+    );
 
     test('réduire le nombre de places oublie les sièges en trop', () async {
       final OnboardSaleCubit cubit = await cubitAtSeats(3);
@@ -312,14 +324,18 @@ void main() {
       await cubit.submitTravellers(<OnboardTraveller>[traveller, second]);
       await cubit.holdSeat();
 
-      final List<OnboardTraveller> sent = verify(() => repository.hold(
-            departureUuid: any(named: 'departureUuid'),
-            fare: any(named: 'fare'),
-            originStopUuid: any(named: 'originStopUuid'),
-            destinationStopUuid: any(named: 'destinationStopUuid'),
-            travellers: captureAny(named: 'travellers'),
-            idempotencyKey: any(named: 'idempotencyKey'),
-          )).captured.single as List<OnboardTraveller>;
+      final List<OnboardTraveller> sent =
+          verify(
+                () => repository.hold(
+                  departureUuid: any(named: 'departureUuid'),
+                  fare: any(named: 'fare'),
+                  originStopUuid: any(named: 'originStopUuid'),
+                  destinationStopUuid: any(named: 'destinationStopUuid'),
+                  travellers: captureAny(named: 'travellers'),
+                  idempotencyKey: any(named: 'idempotencyKey'),
+                ),
+              ).captured.single
+              as List<OnboardTraveller>;
 
       expect(sent, <OnboardTraveller>[traveller, second]);
       expect(cubit.state.step, OnboardSaleStep.settlement);
@@ -327,66 +343,76 @@ void main() {
   });
 
   group('une vente, une clé', () {
-    test(
-      'la même clé sert au hold et à l’encaissement',
-      () async {
-        when(() => repository.settle(
-              departureUuid: any(named: 'departureUuid'),
-              reservationUuid: any(named: 'reservationUuid'),
-              option: any(named: 'option'),
-              idempotencyKey: any(named: 'idempotencyKey'),
-              amountReceived: any(named: 'amountReceived'),
-              payerPhone: any(named: 'payerPhone'),
-              mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
-            )).thenAnswer(
-          (_) async => const Result<OnboardSettlement>.success(
-            OnboardSettlement(status: OnboardSettlementStatus.confirmed),
-          ),
-        );
+    test('la même clé sert au hold et à l’encaissement', () async {
+      when(
+        () => repository.settle(
+          departureUuid: any(named: 'departureUuid'),
+          reservationUuid: any(named: 'reservationUuid'),
+          option: any(named: 'option'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+          amountReceived: any(named: 'amountReceived'),
+          payerPhone: any(named: 'payerPhone'),
+          mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
+          providerReference: any(named: 'providerReference'),
+        ),
+      ).thenAnswer(
+        (_) async => const Result<OnboardSettlement>.success(
+          OnboardSettlement(status: OnboardSettlementStatus.confirmed),
+        ),
+      );
 
-        final OnboardSaleCubit cubit = await cubitAtSettlement();
-        await cubit.settle(option: cashOption);
+      final OnboardSaleCubit cubit = await cubitAtSettlement();
+      await cubit.settle(option: cashOption);
 
-        // Une seule clé tirée pour toute la vente.
-        expect(keysHandedOut, <String>['key-1']);
+      // Une seule clé tirée pour toute la vente.
+      expect(keysHandedOut, <String>['key-1']);
 
-        final String holdKey = verify(() => repository.hold(
-              departureUuid: any(named: 'departureUuid'),
-              fare: any(named: 'fare'),
-              originStopUuid: any(named: 'originStopUuid'),
-              destinationStopUuid: any(named: 'destinationStopUuid'),
-              travellers: any(named: 'travellers'),
-              idempotencyKey: captureAny(named: 'idempotencyKey'),
-            )).captured.single as String;
+      final String holdKey =
+          verify(
+                () => repository.hold(
+                  departureUuid: any(named: 'departureUuid'),
+                  fare: any(named: 'fare'),
+                  originStopUuid: any(named: 'originStopUuid'),
+                  destinationStopUuid: any(named: 'destinationStopUuid'),
+                  travellers: any(named: 'travellers'),
+                  idempotencyKey: captureAny(named: 'idempotencyKey'),
+                ),
+              ).captured.single
+              as String;
 
-        final String settleKey = verify(() => repository.settle(
-              departureUuid: any(named: 'departureUuid'),
-              reservationUuid: any(named: 'reservationUuid'),
-              option: any(named: 'option'),
-              idempotencyKey: captureAny(named: 'idempotencyKey'),
-              amountReceived: any(named: 'amountReceived'),
-              payerPhone: any(named: 'payerPhone'),
-              mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
-            )).captured.single as String;
+      final String settleKey =
+          verify(
+                () => repository.settle(
+                  departureUuid: any(named: 'departureUuid'),
+                  reservationUuid: any(named: 'reservationUuid'),
+                  option: any(named: 'option'),
+                  idempotencyKey: captureAny(named: 'idempotencyKey'),
+                  amountReceived: any(named: 'amountReceived'),
+                  payerPhone: any(named: 'payerPhone'),
+                  mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
+                  providerReference: any(named: 'providerReference'),
+                ),
+              ).captured.single
+              as String;
 
-        expect(settleKey, holdKey);
-      },
-    );
+      expect(settleKey, holdKey);
+    });
 
-    test('un hold rejoué après échec garde la clé du premier essai',
-        () async {
+    test('un hold rejoué après échec garde la clé du premier essai', () async {
       // Premier essai refusé par le réseau, second accepté : côté
       // serveur, les deux doivent retomber sur la même réservation.
       final List<String> keysSeen = <String>[];
       bool first = true;
-      when(() => repository.hold(
-            departureUuid: any(named: 'departureUuid'),
-            fare: any(named: 'fare'),
-            originStopUuid: any(named: 'originStopUuid'),
-            destinationStopUuid: any(named: 'destinationStopUuid'),
-            travellers: any(named: 'travellers'),
-            idempotencyKey: any(named: 'idempotencyKey'),
-          )).thenAnswer((Invocation call) async {
+      when(
+        () => repository.hold(
+          departureUuid: any(named: 'departureUuid'),
+          fare: any(named: 'fare'),
+          originStopUuid: any(named: 'originStopUuid'),
+          destinationStopUuid: any(named: 'destinationStopUuid'),
+          travellers: any(named: 'travellers'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+        ),
+      ).thenAnswer((Invocation call) async {
         keysSeen.add(call.namedArguments[#idempotencyKey] as String);
         if (first) {
           first = false;
@@ -432,15 +458,18 @@ void main() {
 
   group('rien n’est acquis sans le serveur', () {
     test('un encaissement en attente n’émet aucun billet', () async {
-      when(() => repository.settle(
-            departureUuid: any(named: 'departureUuid'),
-            reservationUuid: any(named: 'reservationUuid'),
-            option: any(named: 'option'),
-            idempotencyKey: any(named: 'idempotencyKey'),
-            amountReceived: any(named: 'amountReceived'),
-            payerPhone: any(named: 'payerPhone'),
-            mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
-          )).thenAnswer(
+      when(
+        () => repository.settle(
+          departureUuid: any(named: 'departureUuid'),
+          reservationUuid: any(named: 'reservationUuid'),
+          option: any(named: 'option'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+          amountReceived: any(named: 'amountReceived'),
+          payerPhone: any(named: 'payerPhone'),
+          mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
+          providerReference: any(named: 'providerReference'),
+        ),
+      ).thenAnswer(
         (_) async => const Result<OnboardSettlement>.success(
           OnboardSettlement(
             status: OnboardSettlementStatus.pending,
@@ -456,24 +485,29 @@ void main() {
       expect(cubit.state.step, OnboardSaleStep.settlement);
       expect(cubit.state.tickets, isEmpty);
       expect(cubit.state.isSaleComplete, isFalse);
-      verifyNever(() => repository.tickets(
-            departureUuid: any(named: 'departureUuid'),
-            reservationUuid: any(named: 'reservationUuid'),
-          ));
+      verifyNever(
+        () => repository.tickets(
+          departureUuid: any(named: 'departureUuid'),
+          reservationUuid: any(named: 'reservationUuid'),
+        ),
+      );
 
       await cubit.close();
     });
 
     test('un statut inconnu vaut attente, jamais confirmation', () async {
-      when(() => repository.settle(
-            departureUuid: any(named: 'departureUuid'),
-            reservationUuid: any(named: 'reservationUuid'),
-            option: any(named: 'option'),
-            idempotencyKey: any(named: 'idempotencyKey'),
-            amountReceived: any(named: 'amountReceived'),
-            payerPhone: any(named: 'payerPhone'),
-            mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
-          )).thenAnswer(
+      when(
+        () => repository.settle(
+          departureUuid: any(named: 'departureUuid'),
+          reservationUuid: any(named: 'reservationUuid'),
+          option: any(named: 'option'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+          amountReceived: any(named: 'amountReceived'),
+          payerPhone: any(named: 'payerPhone'),
+          mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
+          providerReference: any(named: 'providerReference'),
+        ),
+      ).thenAnswer(
         (_) async => const Result<OnboardSettlement>.success(
           OnboardSettlement(
             status: OnboardSettlementStatus.pending,
@@ -492,15 +526,18 @@ void main() {
     });
 
     test('un encaissement refusé le dit, sans billet', () async {
-      when(() => repository.settle(
-            departureUuid: any(named: 'departureUuid'),
-            reservationUuid: any(named: 'reservationUuid'),
-            option: any(named: 'option'),
-            idempotencyKey: any(named: 'idempotencyKey'),
-            amountReceived: any(named: 'amountReceived'),
-            payerPhone: any(named: 'payerPhone'),
-            mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
-          )).thenAnswer(
+      when(
+        () => repository.settle(
+          departureUuid: any(named: 'departureUuid'),
+          reservationUuid: any(named: 'reservationUuid'),
+          option: any(named: 'option'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+          amountReceived: any(named: 'amountReceived'),
+          payerPhone: any(named: 'payerPhone'),
+          mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
+          providerReference: any(named: 'providerReference'),
+        ),
+      ).thenAnswer(
         (_) async => const Result<OnboardSettlement>.success(
           OnboardSettlement(
             status: OnboardSettlementStatus.failed,
@@ -520,23 +557,28 @@ void main() {
     test(
       'confirmé mais billet pas encore émis : on attend, on n’annonce pas',
       () async {
-        when(() => repository.settle(
-              departureUuid: any(named: 'departureUuid'),
-              reservationUuid: any(named: 'reservationUuid'),
-              option: any(named: 'option'),
-              idempotencyKey: any(named: 'idempotencyKey'),
-              amountReceived: any(named: 'amountReceived'),
-              payerPhone: any(named: 'payerPhone'),
-              mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
-            )).thenAnswer(
+        when(
+          () => repository.settle(
+            departureUuid: any(named: 'departureUuid'),
+            reservationUuid: any(named: 'reservationUuid'),
+            option: any(named: 'option'),
+            idempotencyKey: any(named: 'idempotencyKey'),
+            amountReceived: any(named: 'amountReceived'),
+            payerPhone: any(named: 'payerPhone'),
+            mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
+            providerReference: any(named: 'providerReference'),
+          ),
+        ).thenAnswer(
           (_) async => const Result<OnboardSettlement>.success(
             OnboardSettlement(status: OnboardSettlementStatus.confirmed),
           ),
         );
-        when(() => repository.tickets(
-              departureUuid: any(named: 'departureUuid'),
-              reservationUuid: any(named: 'reservationUuid'),
-            )).thenAnswer(
+        when(
+          () => repository.tickets(
+            departureUuid: any(named: 'departureUuid'),
+            reservationUuid: any(named: 'reservationUuid'),
+          ),
+        ).thenAnswer(
           (_) async =>
               const Result<List<OnboardTicket>>.success(<OnboardTicket>[]),
         );
@@ -549,38 +591,41 @@ void main() {
       },
     );
 
-    test(
-      'confirmé et billet reçu : la vente est complète',
-      () async {
-        when(() => repository.settle(
-              departureUuid: any(named: 'departureUuid'),
-              reservationUuid: any(named: 'reservationUuid'),
-              option: any(named: 'option'),
-              idempotencyKey: any(named: 'idempotencyKey'),
-              amountReceived: any(named: 'amountReceived'),
-              payerPhone: any(named: 'payerPhone'),
-              mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
-            )).thenAnswer(
-          (_) async => const Result<OnboardSettlement>.success(
-            OnboardSettlement(status: OnboardSettlementStatus.confirmed),
-          ),
-        );
+    test('confirmé et billet reçu : la vente est complète', () async {
+      when(
+        () => repository.settle(
+          departureUuid: any(named: 'departureUuid'),
+          reservationUuid: any(named: 'reservationUuid'),
+          option: any(named: 'option'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+          amountReceived: any(named: 'amountReceived'),
+          payerPhone: any(named: 'payerPhone'),
+          mobileMoneyNetwork: any(named: 'mobileMoneyNetwork'),
+          providerReference: any(named: 'providerReference'),
+        ),
+      ).thenAnswer(
+        (_) async => const Result<OnboardSettlement>.success(
+          OnboardSettlement(status: OnboardSettlementStatus.confirmed),
+        ),
+      );
 
-        final OnboardSaleCubit cubit = await cubitAtSettlement();
-        await cubit.settle(option: cashOption);
+      final OnboardSaleCubit cubit = await cubitAtSettlement();
+      await cubit.settle(option: cashOption);
 
-        expect(cubit.state.step, OnboardSaleStep.issued);
-        expect(cubit.state.tickets.single.reference, 'KB-2026-0001');
-        expect(cubit.state.isSaleComplete, isTrue);
-      },
-    );
+      expect(cubit.state.step, OnboardSaleStep.issued);
+      expect(cubit.state.tickets.single.reference, 'KB-2026-0001');
+      expect(cubit.state.isSaleComplete, isTrue);
+    });
 
     test('un tarif périmé ne retient aucune place', () async {
-      when(() => repository.quote(
-            departureUuid: any(named: 'departureUuid'),
-            originStopUuid: any(named: 'originStopUuid'),
-            destinationStopUuid: any(named: 'destinationStopUuid'),
-          )).thenAnswer(
+      when(
+        () => repository.quote(
+          departureUuid: any(named: 'departureUuid'),
+          originStopUuid: any(named: 'originStopUuid'),
+          destinationStopUuid: any(named: 'destinationStopUuid'),
+          passengers: any(named: 'passengers'),
+        ),
+      ).thenAnswer(
         (_) async => Result<OnboardFare>.success(
           OnboardFare(
             quoteUuid: 'quote-old',
@@ -602,14 +647,16 @@ void main() {
 
       await cubit.holdSeat();
 
-      verifyNever(() => repository.hold(
-            departureUuid: any(named: 'departureUuid'),
-            fare: any(named: 'fare'),
-            originStopUuid: any(named: 'originStopUuid'),
-            destinationStopUuid: any(named: 'destinationStopUuid'),
-            travellers: any(named: 'travellers'),
-            idempotencyKey: any(named: 'idempotencyKey'),
-          ));
+      verifyNever(
+        () => repository.hold(
+          departureUuid: any(named: 'departureUuid'),
+          fare: any(named: 'fare'),
+          originStopUuid: any(named: 'originStopUuid'),
+          destinationStopUuid: any(named: 'destinationStopUuid'),
+          travellers: any(named: 'travellers'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+        ),
+      );
       expect(cubit.state.fare, isNull);
     });
 

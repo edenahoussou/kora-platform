@@ -2,7 +2,7 @@ name: kora_ops_mobile
 description: "KORA OPS Mobile (P501) — application terrain pour chauffeurs bus, convoyeurs et agences KORA EXPRESS."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.0.0+2
 
 environment:
   # Aligné sur packages/flutter-design-system (et l'app passager) : la
@@ -175,3 +175,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/images/operators/
+    - assets/images/payment/

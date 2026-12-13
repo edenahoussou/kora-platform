@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../app/config/app_config.dart';
 import '../../../../app/router/app_routes.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
@@ -24,6 +23,7 @@ import '../../../tracking/presentation/cubit/tracking_cubit.dart';
 import '../../../trip_log/presentation/trip_log_actions.dart';
 import '../../../vente_bord/presentation/vente_bord_access.dart';
 import '../../../vente_bord/presentation/widgets/vente_bord_banner.dart';
+import '../../../vente_guichet/presentation/vente_guichet_access.dart';
 import '../../../vente_guichet/presentation/widgets/guichet_composer_card.dart';
 
 /// Onglet Accueil — reproduit trait pour trait la mise en page de l'accueil
@@ -52,13 +52,15 @@ class AccueilPage extends StatelessWidget {
     // sélectionné, pas de `Depart.placesOccupees` (toujours à 0 côté
     // données réelles).
     final int totalPassagers = manifesteState.passengers.length;
-    final bool canProgressDeparture = authState is AuthAuthenticated &&
+    final bool canProgressDeparture =
+        authState is AuthAuthenticated &&
         authState.user.can('departures.progress');
     final DepartProgressStep? progressStep =
         depart != null && canProgressDeparture
-            ? nextDepartProgressStep(depart)
-            : null;
-    final bool canReportIncident = depart != null &&
+        ? nextDepartProgressStep(depart)
+        : null;
+    final bool canReportIncident =
+        depart != null &&
         authState is AuthAuthenticated &&
         authState.user.can('incidents.report');
     // Carnet de bord (chauffeur et convoyeur) : kilométrage, carburant,
@@ -75,15 +77,16 @@ class AccueilPage extends StatelessWidget {
     final String? venteBordBlocage = !canSellOnboard
         ? 'Votre compte ne vend pas de billets à bord.'
         : depart == null
-            ? 'Choisissez d’abord le départ que vous accompagnez.'
-            : null;
+        ? 'Choisissez d’abord le départ que vous accompagnez.'
+        : null;
 
-    // Vente guichet : quand le parcours guichet est actif (drapeau démo
-    // tant que le backend n'est pas publié), la card d'accueil devient le
-    // compositeur de vente (villes/date/voyageurs) et l'embarquement passe
-    // par les accès rapides / le manifeste. Sinon, l'accueil opérationnel
-    // habituel reste inchangé.
-    final bool guichet = AppConfig.instance.venteGuichetDemo;
+    // Vente guichet : pour un convoyeur (ou en démo), la card d'accueil
+    // devient le compositeur de vente (villes/date/voyageurs) et
+    // l'embarquement passe par les accès rapides / le manifeste. Sinon,
+    // l'accueil opérationnel habituel reste inchangé.
+    final bool guichet = peutVendreAuGuichet(
+      authState is AuthAuthenticated ? authState.user : null,
+    );
 
     return Scaffold(
       backgroundColor: context.koraColors.background,
@@ -127,16 +130,18 @@ class AccueilPage extends StatelessWidget {
                       right: AppSpacing.md,
                       bottom: -140,
                       child: _DepartCard(
-                          depart: depart,
-                          embarques: embarques,
-                          totalPassagers: totalPassagers),
+                        depart: depart,
+                        embarques: embarques,
+                        totalPassagers: totalPassagers,
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 160),
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
                   child: depart == null
                       ? KoraButton(
                           label: 'Choisir une course',
@@ -150,7 +155,10 @@ class AccueilPage extends StatelessWidget {
                                       label: progressStep.label,
                                       icon: progressStep.icon,
                                       onPressed: () => progressDeparture(
-                                          context, depart, progressStep),
+                                        context,
+                                        depart,
+                                        progressStep,
+                                      ),
                                     )
                                   : KoraButton(
                                       label: 'Scan',
@@ -165,8 +173,7 @@ class AccueilPage extends StatelessWidget {
                               child: KoraIconButton(
                                 icon: Icons.arrow_right_alt_rounded,
                                 size: 48,
-                                onTap: () =>
-                                    context.push(AppRoutes.manifeste),
+                                onTap: () => context.push(AppRoutes.manifeste),
                               ),
                             ),
                           ],
@@ -184,9 +191,10 @@ class AccueilPage extends StatelessWidget {
               // (voir ManifestePage).
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                child: Text('Accès rapides',
-                    style:
-                        AppTextStyles.heading2(context.koraColors.textPrimary)),
+                child: Text(
+                  'Accès rapides',
+                  style: AppTextStyles.heading2(context.koraColors.textPrimary),
+                ),
               ),
               const SizedBox(height: AppSpacing.sm),
               Padding(
@@ -210,7 +218,10 @@ class AccueilPage extends StatelessWidget {
                                   : progressStep.label,
                               highlighted: true,
                               onTap: () => progressDeparture(
-                                  context, depart, progressStep),
+                                context,
+                                depart,
+                                progressStep,
+                              ),
                             )
                           : _QuickTile(
                               icon: Icons.qr_code_scanner_rounded,
@@ -274,16 +285,15 @@ class AccueilPage extends StatelessWidget {
               if (!guichet) ...<Widget>[
                 const SizedBox(height: AppSpacing.lg),
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
                   child: VenteBordBanner(
                     disabledReason: venteBordBlocage,
                     onTap: venteBordBlocage != null || depart == null
                         ? null
-                        : () => context.push(
-                              AppRoutes.venteBord,
-                              extra: depart,
-                            ),
+                        : () =>
+                              context.push(AppRoutes.venteBord, extra: depart),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -299,8 +309,8 @@ class AccueilPage extends StatelessWidget {
               // ✅ CORRIGÉ : Ajout de l'espace système en bas (Home indicator)
               // pour s'assurer que la carte de suivi soit entièrement visible et scrollable.
               SizedBox(
-                  height:
-                      MediaQuery.of(context).padding.bottom + AppSpacing.xl),
+                height: MediaQuery.of(context).padding.bottom + AppSpacing.xl,
+              ),
             ],
           ),
         ),
@@ -345,7 +355,11 @@ class _NavyHeader extends StatelessWidget {
       child: Container(
         width: double.infinity,
         padding: EdgeInsets.fromLTRB(
-            AppSpacing.md, AppSpacing.md, AppSpacing.md, bottomSpace),
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          bottomSpace,
+        ),
         decoration: const BoxDecoration(color: AppColors.kora),
         child: Stack(
           clipBehavior: Clip.none,
@@ -361,8 +375,9 @@ class _NavyHeader extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                      color: AppColors.white.withValues(alpha: 0.06),
-                      width: 24),
+                    color: AppColors.white.withValues(alpha: 0.06),
+                    width: 24,
+                  ),
                 ),
               ),
             ),
@@ -372,9 +387,10 @@ class _NavyHeader extends StatelessWidget {
               child: Transform.rotate(
                 angle: -0.5,
                 child: Container(
-                    width: 140,
-                    height: 3,
-                    color: AppColors.gold.withValues(alpha: 0.5)),
+                  width: 140,
+                  height: 3,
+                  color: AppColors.gold.withValues(alpha: 0.5),
+                ),
               ),
             ),
             Column(
@@ -398,8 +414,9 @@ class _NavyHeader extends StatelessWidget {
                 Text(
                   'Bonjour $prenom,',
                   style: TextStyle(
-                      color: AppColors.white.withValues(alpha: 0.7),
-                      fontSize: 14),
+                    color: AppColors.white.withValues(alpha: 0.7),
+                    fontSize: 14,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 const Text(
@@ -433,10 +450,11 @@ class _NavyHeader extends StatelessWidget {
 ///   - bouton switch : entièrement à l'extérieur de la carte, à droite,
 ///     centré verticalement sur le séparateur départ/arrivée.
 class _DepartCard extends StatelessWidget {
-  const _DepartCard(
-      {required this.depart,
-      required this.embarques,
-      required this.totalPassagers});
+  const _DepartCard({
+    required this.depart,
+    required this.embarques,
+    required this.totalPassagers,
+  });
 
   final Depart? depart;
   final int embarques;
@@ -447,8 +465,9 @@ class _DepartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<String> segments =
-        depart != null ? depart!.route.split('→') : const <String>['—', '—'];
+    final List<String> segments = depart != null
+        ? depart!.route.split('→')
+        : const <String>['—', '—'];
     final String origine = segments.first.trim();
     final String destination = segments.length > 1 ? segments.last.trim() : '';
 
@@ -460,7 +479,9 @@ class _DepartCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: _capInset),
           child: Container(
             padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
             decoration: const BoxDecoration(
               color: AppColors.digital,
               borderRadius: BorderRadius.only(
@@ -474,16 +495,18 @@ class _DepartCard extends StatelessWidget {
                 const Text(
                   'Départ géré aujourd\'hui',
                   style: TextStyle(
-                      color: AppColors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13),
+                    color: AppColors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
                 ),
                 Text(
                   'KORA OPS',
                   style: TextStyle(
-                      color: AppColors.white.withValues(alpha: 0.65),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 11),
+                    color: AppColors.white.withValues(alpha: 0.65),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                  ),
                 ),
               ],
             ),
@@ -511,19 +534,26 @@ class _DepartCard extends StatelessWidget {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        const Icon(Icons.circle,
-                            size: 10, color: AppColors.digital),
+                        const Icon(
+                          Icons.circle,
+                          size: 10,
+                          color: AppColors.digital,
+                        ),
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
-                              Text('DÉPART',
-                                  style: AppTextStyles.eyebrow(
-                                      context.koraColors.textMuted)),
-                              Text(origine,
-                                  style:
-                                      Theme.of(context).textTheme.titleMedium),
+                              Text(
+                                'DÉPART',
+                                style: AppTextStyles.eyebrow(
+                                  context.koraColors.textMuted,
+                                ),
+                              ),
+                              Text(
+                                origine,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
                             ],
                           ),
                         ),
@@ -531,25 +561,33 @@ class _DepartCard extends StatelessWidget {
                       ],
                     ),
                     Padding(
-                      padding:
-                          const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.sm,
+                      ),
                       child: Divider(height: 1, color: context.koraColors.line),
                     ),
                     Row(
                       children: <Widget>[
-                        const Icon(Icons.circle_outlined,
-                            size: 10, color: AppColors.gold),
+                        const Icon(
+                          Icons.circle_outlined,
+                          size: 10,
+                          color: AppColors.gold,
+                        ),
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
-                              Text('ARRIVÉE',
-                                  style: AppTextStyles.eyebrow(
-                                      context.koraColors.textMuted)),
-                              Text(destination,
-                                  style:
-                                      Theme.of(context).textTheme.titleMedium),
+                              Text(
+                                'ARRIVÉE',
+                                style: AppTextStyles.eyebrow(
+                                  context.koraColors.textMuted,
+                                ),
+                              ),
+                              Text(
+                                destination,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
                             ],
                           ),
                         ),
@@ -610,12 +648,16 @@ class _DepartCard extends StatelessWidget {
                     ),
                   ),
                   VerticalDivider(
-                      width: 1, thickness: 1, color: context.koraColors.line),
+                    width: 1,
+                    thickness: 1,
+                    color: context.koraColors.line,
+                  ),
                   Expanded(
                     child: _MiniStat(
                       label: 'EMBARQUÉS',
-                      value:
-                          depart != null ? '$embarques / $totalPassagers' : '—',
+                      value: depart != null
+                          ? '$embarques / $totalPassagers'
+                          : '—',
                     ),
                   ),
                 ],
@@ -641,15 +683,18 @@ class _MiniStat extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(label,
-              style: AppTextStyles.eyebrow(context.koraColors.textMuted)),
+          Text(
+            label,
+            style: AppTextStyles.eyebrow(context.koraColors.textMuted),
+          ),
           const SizedBox(height: 4),
           Text(
             value,
             style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-                color: context.koraColors.textPrimary),
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+              color: context.koraColors.textPrimary,
+            ),
           ),
         ],
       ),
@@ -680,12 +725,15 @@ class _QuickTile extends StatelessWidget {
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(
-              vertical: AppSpacing.md, horizontal: 4),
+            vertical: AppSpacing.md,
+            horizontal: 4,
+          ),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.lg),
             border: Border.all(
-                color: highlighted ? AppColors.gold : Colors.transparent,
-                width: 1.5),
+              color: highlighted ? AppColors.gold : Colors.transparent,
+              width: 1.5,
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -698,11 +746,13 @@ class _QuickTile extends StatelessWidget {
                       : context.koraColors.background,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon,
-                    size: 20,
-                    color: highlighted
-                        ? AppColors.gold
-                        : context.koraColors.textPrimary),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: highlighted
+                      ? AppColors.gold
+                      : context.koraColors.textPrimary,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
@@ -732,7 +782,7 @@ class _TrackingStatusCard extends StatelessWidget {
   const _TrackingStatusCard();
 
   ({IconData icon, String title, String subtitle, VoidCallback? onTap})
-      _contentFor(BuildContext context, TrackingState state) {
+  _contentFor(BuildContext context, TrackingState state) {
     if (!state.isActive && state.availability != TrackingAvailability.ready) {
       return (
         icon: Icons.location_off_outlined,
@@ -752,17 +802,17 @@ class _TrackingStatusCard extends StatelessWidget {
       final String subtitle = !state.isOnline
           ? 'Hors ligne — ${state.pendingCount} point(s) en attente'
           : state.isSyncing
-              ? 'Synchronisation en cours…'
-              : state.lastError != null
-                  ? 'Envoi refusé — ${state.lastError}'
-                  : state.pendingCount > 0
-                      ? '${state.pendingCount} point(s) en attente d\'envoi'
-                      : 'Position transmise en temps réel.';
+          ? 'Synchronisation en cours…'
+          : state.lastError != null
+          ? 'Envoi refusé — ${state.lastError}'
+          : state.pendingCount > 0
+          ? '${state.pendingCount} point(s) en attente d\'envoi'
+          : 'Position transmise en temps réel.';
       return (
         icon: state.isOnline
             ? (state.lastError != null
-                ? Icons.error_outline
-                : Icons.gps_fixed_rounded)
+                  ? Icons.error_outline
+                  : Icons.gps_fixed_rounded)
             : Icons.cloud_off_outlined,
         title: 'Suivi de position actif',
         subtitle: subtitle,
@@ -773,7 +823,8 @@ class _TrackingStatusCard extends StatelessWidget {
     return (
       icon: Icons.gps_not_fixed_rounded,
       title: 'Suivi automatique',
-      subtitle: 'Démarre dès que le bus quitte l\'agence, s\'arrête à '
+      subtitle:
+          'Démarre dès que le bus quitte l\'agence, s\'arrête à '
           'l\'arrivée.',
       onTap: null,
     );
@@ -798,30 +849,39 @@ class _TrackingStatusCard extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: const BoxDecoration(
-                        color: AppColors.gold, shape: BoxShape.circle),
-                    child:
-                        Icon(content.icon, color: AppColors.onGold, size: 20),
+                      color: AppColors.gold,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      content.icon,
+                      color: AppColors.onGold,
+                      size: 20,
+                    ),
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('SUIVI DE POSITION',
-                            style: AppTextStyles.eyebrow(AppColors.gold)),
+                        Text(
+                          'SUIVI DE POSITION',
+                          style: AppTextStyles.eyebrow(AppColors.gold),
+                        ),
                         const SizedBox(height: 2),
                         Text(
                           content.title,
                           style: const TextStyle(
-                              color: AppColors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14),
+                            color: AppColors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
                         ),
                         Text(
                           content.subtitle,
                           style: TextStyle(
-                              color: AppColors.white.withValues(alpha: 0.65),
-                              fontSize: 11),
+                            color: AppColors.white.withValues(alpha: 0.65),
+                            fontSize: 11,
+                          ),
                         ),
                       ],
                     ),
@@ -830,9 +890,14 @@ class _TrackingStatusCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: const BoxDecoration(
-                          color: AppColors.gold, shape: BoxShape.circle),
-                      child: const Icon(Icons.arrow_forward,
-                          color: AppColors.onGold, size: 16),
+                        color: AppColors.gold,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.arrow_forward,
+                        color: AppColors.onGold,
+                        size: 16,
+                      ),
                     ),
                 ],
               ),

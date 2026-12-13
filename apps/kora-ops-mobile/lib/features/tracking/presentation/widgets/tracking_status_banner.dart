@@ -33,8 +33,10 @@ class TrackingStatusBanner extends StatelessWidget {
         final Widget dot = Container(
           width: 8,
           height: 8,
-          decoration:
-              BoxDecoration(color: content.color, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: content.color,
+            shape: BoxShape.circle,
+          ),
         );
 
         if (compact) {
@@ -96,7 +98,8 @@ class TrackingStatusBanner extends StatelessWidget {
 
     if (!state.isOnline) {
       return _TrackingBannerContent(
-        label: 'Suivi actif · hors ligne'
+        label:
+            'Suivi actif · hors ligne'
             '${state.pendingCount > 0 ? ' · ${state.pendingCount} en attente' : ''}',
         color: AppColors.warning,
       );

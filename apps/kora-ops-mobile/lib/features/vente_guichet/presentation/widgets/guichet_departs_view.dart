@@ -7,8 +7,18 @@ import '../cubit/guichet_sale_cubit.dart';
 import 'guichet_error_note.dart';
 
 const List<String> _frMonthsShort = <String>[
-  'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
-  'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
+  'janv.',
+  'févr.',
+  'mars',
+  'avr.',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
 ];
 
 /// Première étape du guichet : les départs trouvés, avec la **vraie carte
@@ -36,31 +46,34 @@ class GuichetDepartsView extends StatelessWidget {
           child: loading
               ? const Center(child: KoraLoadingIndicator())
               : state.departures.isEmpty
-                  ? _NoDeparture()
-                  : ListView.separated(
-                      padding: EdgeInsets.zero,
-                      itemCount: state.departures.length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(height: AppSpacing.md),
-                      itemBuilder: (BuildContext context, int i) {
-                        final GuichetDeparture d = state.departures[i];
-                        return DepartureCard(
-                          departureTime: _hhmm(d.departsAt),
-                          arrivalTime:
-                              d.arrivesAt != null ? _hhmm(d.arrivesAt!) : '—',
-                          origin: d.originName,
-                          destination: d.destinationName,
-                          duration: _duration(d),
-                          price: '${_money(d.priceAmount)} ${d.currency}',
-                          vehicleLabel: d.comfortLabel,
-                          dateLabel: _dateLabel(d.departsAt),
-                          seatsAvailable: d.seatsAvailable,
-                          seatsTotal: d.seatsTotal,
-                          isSoldOut: d.isSoldOut,
-                          onTap: d.isSoldOut ? null : () => cubit.chooseDeparture(d),
-                        );
-                      },
-                    ),
+              ? _NoDeparture()
+              : ListView.separated(
+                  padding: EdgeInsets.zero,
+                  itemCount: state.departures.length,
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(height: AppSpacing.md),
+                  itemBuilder: (BuildContext context, int i) {
+                    final GuichetDeparture d = state.departures[i];
+                    return DepartureCard(
+                      departureTime: _hhmm(d.departsAt),
+                      arrivalTime: d.arrivesAt != null
+                          ? _hhmm(d.arrivesAt!)
+                          : '—',
+                      origin: d.originName,
+                      destination: d.destinationName,
+                      duration: _duration(d),
+                      price: '${_money(d.priceAmount)} ${d.currency}',
+                      vehicleLabel: d.comfortLabel,
+                      dateLabel: _dateLabel(d.departsAt),
+                      seatsAvailable: d.seatsAvailable,
+                      seatsTotal: d.seatsTotal,
+                      isSoldOut: d.isSoldOut,
+                      onTap: d.isSoldOut
+                          ? null
+                          : () => cubit.chooseDeparture(d),
+                    );
+                  },
+                ),
         ),
       ],
     );
@@ -103,23 +116,29 @@ class _TrajetRappel extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md, vertical: AppSpacing.sm + 2),
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + 2,
+      ),
       decoration: BoxDecoration(
         color: koraColors.surface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Row(
         children: <Widget>[
-          const Icon(Icons.directions_bus_rounded, size: 18, color: AppColors.gold),
+          const Icon(
+            Icons.directions_bus_rounded,
+            size: 18,
+            color: AppColors.gold,
+          ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               '${criteria.origin?.name ?? '—'}  →  ${criteria.destination?.name ?? '—'}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.body(AppColors.kora).copyWith(
-                fontWeight: FontWeight.w800,
-              ),
+              style: AppTextStyles.body(
+                AppColors.kora,
+              ).copyWith(fontWeight: FontWeight.w800),
             ),
           ),
           Text(
@@ -143,8 +162,11 @@ class _NoDeparture extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(Icons.directions_bus_filled_outlined,
-                size: 38, color: koraColors.textMuted),
+            Icon(
+              Icons.directions_bus_filled_outlined,
+              size: 38,
+              color: koraColors.textMuted,
+            ),
             const SizedBox(height: AppSpacing.md),
             Text(
               'Aucun départ ne relie ces deux villes à cette date.',

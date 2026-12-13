@@ -2,6 +2,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter_networking/flutter_networking.dart'
     show DioClient, NetworkConfig, AuthInterceptor;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 import 'package:get_it/get_it.dart';
 import 'package:logger/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -105,6 +106,7 @@ import '../features/tracking/data/services/mock_location_provider.dart';
 import '../features/tracking/domain/repositories/tracking_repository.dart';
 import '../features/tracking/domain/services/location_provider.dart';
 import '../features/tracking/presentation/cubit/tracking_cubit.dart';
+import '../features/tracking/presentation/widgets/location_disclosure.dart';
 import '../features/trip_log/data/datasources/trip_log_local_datasource.dart';
 import '../features/trip_log/data/datasources/trip_log_remote_datasource.dart';
 import '../features/trip_log/data/repositories/trip_log_repository_impl.dart';
@@ -114,7 +116,9 @@ import '../features/vente_bord/data/datasources/onboard_sale_remote_datasource.d
 import '../features/vente_bord/data/repositories/onboard_sale_demo_repository.dart';
 import '../features/vente_bord/data/repositories/onboard_sale_repository_impl.dart';
 import '../features/vente_bord/domain/repositories/onboard_sale_repository.dart';
+import '../features/vente_guichet/data/datasources/guichet_sale_remote_datasource.dart';
 import '../features/vente_guichet/data/repositories/guichet_sale_demo_repository.dart';
+import '../features/vente_guichet/data/repositories/guichet_sale_repository_impl.dart';
 import '../features/vente_guichet/domain/repositories/guichet_sale_repository.dart';
 
 final GetIt getIt = GetIt.instance;
@@ -215,10 +219,8 @@ Future<void> configureDependencies() async {
   // de ce dernier lui transmet le bloc `update` des réponses OPS Mobile.
   getIt.registerLazySingleton<ApkInstaller>(MethodChannelApkInstaller.new);
   getIt.registerLazySingleton<AppTelemetryProvider>(
-    () => AppTelemetryProvider(
-      getIt<ApkInstaller>(),
-      getIt<DeviceInfoPlugin>(),
-    ),
+    () =>
+        AppTelemetryProvider(getIt<ApkInstaller>(), getIt<DeviceInfoPlugin>()),
   );
   getIt.registerLazySingleton<AppUpdateRepository>(
     () => AppUpdateRepositoryImpl(
@@ -229,7 +231,10 @@ Future<void> configureDependencies() async {
     ),
   );
   getIt.registerSingleton<AppUpdateCubit>(
-    AppUpdateCubit(getIt<AppUpdateRepository>()),
+    AppUpdateCubit(
+      getIt<AppUpdateRepository>(),
+      enabled: !AppConfig.isPlayStore,
+    ),
   );
 
   // --- Feature: terminal P501 (MEZ-91) ---
@@ -353,13 +358,17 @@ Future<void> configureDependencies() async {
   }
 
   getIt.registerLazySingleton<ScanBarcode>(
-      () => ScanBarcode(getIt<BarcodeScanner>()));
+    () => ScanBarcode(getIt<BarcodeScanner>()),
+  );
   getIt.registerLazySingleton<PrintTicket>(
-      () => PrintTicket(getIt<ThermalPrinter>()));
+    () => PrintTicket(getIt<ThermalPrinter>()),
+  );
 
   getIt.registerFactory<PrintingCubit>(
     () => PrintingCubit(
-        scanBarcode: getIt<ScanBarcode>(), printTicket: getIt<PrintTicket>()),
+      scanBarcode: getIt<ScanBarcode>(),
+      printTicket: getIt<PrintTicket>(),
+    ),
   );
 
   // --- Feature: ops (MEZ-92 — départs réels : GET /ops/departures,
@@ -513,13 +522,18 @@ Future<void> configureDependencies() async {
 
   // --- Feature: vente guichet (convoyeur = agent au comptoir).
   //
-  // Pas encore de datasource/impl réelle : le backend ne publie pas de
-  // routes guichet avec l'auth ops. Tant que le contrat n'est pas livré,
-  // seul le dépôt de démonstration existe, derrière
-  // `--dart-define=VENTE_GUICHET_DEMO=true` (l'entrée accueil est elle
-  // aussi gardée par ce drapeau, donc jamais exposée en production).
+  // Branchée sur l'API de l'app passager (`bus/*`, `bookings/*`,
+  // `payments/*`) en attendant des routes guichet propres au convoyeur :
+  // Mobile Money à valider sur le téléphone du payeur, pas d'espèces, et
+  // le serveur classe ces ventes au canal de l'app. Le dépôt de
+  // démonstration reste derrière `--dart-define=VENTE_GUICHET_DEMO=true`.
+  getIt.registerLazySingleton<GuichetSaleRemoteDataSource>(
+    () => GuichetSaleRemoteDataSourceImpl(opsDioClient.dio),
+  );
   getIt.registerLazySingleton<GuichetSaleRepository>(
-    GuichetSaleDemoRepository.new,
+    () => AppConfig.instance.venteGuichetDemo
+        ? GuichetSaleDemoRepository()
+        : GuichetSaleRepositoryImpl(getIt<GuichetSaleRemoteDataSource>()),
   );
 
   // --- Feature: carnet de bord (chauffeur et convoyeur — kilométrage,
@@ -591,6 +605,7 @@ Future<void> configureDependencies() async {
       getIt<TrackingRepository>(),
       getIt<TerminalLocalDataSource>(),
       getIt<SelectedDepartCubit>(),
+      disclosure: showLocationDisclosure,
     ),
   );
 

@@ -67,8 +67,9 @@ class DeviceInfoDataSourceImpl implements DeviceInfoDataSource {
     // Nettoyage : le serveur uppercase et valide `max:64` côté
     // enregistrement (voir `RegisterTerminalRequest`) — mais autant lui
     // envoyer quelque chose de propre plutôt qu'un UUID avec tirets.
-    final String cleaned =
-        rawId.replaceAll(RegExp('[^A-Za-z0-9]'), '').toUpperCase();
+    final String cleaned = rawId
+        .replaceAll(RegExp('[^A-Za-z0-9]'), '')
+        .toUpperCase();
 
     return '$prefix-${cleaned.isEmpty ? 'INCONNU' : cleaned}';
   }
@@ -101,10 +102,7 @@ class DeviceInfoDataSourceImpl implements DeviceInfoDataSource {
     if (stored != null && stored.isNotEmpty) return stored;
 
     final generated = await _generateFingerprint();
-    await _storage.write(
-      key: StorageKeys.deviceFingerprint,
-      value: generated,
-    );
+    await _storage.write(key: StorageKeys.deviceFingerprint, value: generated);
 
     return generated;
   }

@@ -42,70 +42,87 @@ void main() {
     blocTest<DepartureListCubit, DepartureListState>(
       'succès avec départs : loading puis success, date du jour transmise',
       setUp: () {
-        when(() => repository.listAssigned(date: today, status: null))
-            .thenAnswer((_) async => const Result<List<Depart>>.success(
-                  <Depart>[depart],
-                ));
+        when(
+          () => repository.listAssigned(date: today, status: null),
+        ).thenAnswer(
+          (_) async => const Result<List<Depart>>.success(<Depart>[depart]),
+        );
       },
       build: () => DepartureListCubit(repository),
       act: (cubit) => cubit.loadUpcomingToday(),
       expect: () => <dynamic>[
-        predicate<DepartureListState>((s) =>
-            s.status == DepartureListStatus.loading && s.selectedDate == null),
-        predicate<DepartureListState>((s) =>
-            s.status == DepartureListStatus.success &&
-            s.departs.length == 1 &&
-            s.selectedDate == null),
+        predicate<DepartureListState>(
+          (s) =>
+              s.status == DepartureListStatus.loading && s.selectedDate == null,
+        ),
+        predicate<DepartureListState>(
+          (s) =>
+              s.status == DepartureListStatus.success &&
+              s.departs.length == 1 &&
+              s.selectedDate == null,
+        ),
       ],
       verify: (_) {
-        verify(() => repository.listAssigned(date: today, status: null))
-            .called(1);
+        verify(
+          () => repository.listAssigned(date: today, status: null),
+        ).called(1);
       },
     );
 
     blocTest<DepartureListCubit, DepartureListState>(
       'aucun départ affecté aujourd\'hui : loading puis empty',
       setUp: () {
-        when(() => repository.listAssigned(date: today, status: null))
-            .thenAnswer(
-                (_) async => const Result<List<Depart>>.success(<Depart>[]));
+        when(
+          () => repository.listAssigned(date: today, status: null),
+        ).thenAnswer(
+          (_) async => const Result<List<Depart>>.success(<Depart>[]),
+        );
       },
       build: () => DepartureListCubit(repository),
       act: (cubit) => cubit.loadUpcomingToday(),
       expect: () => <dynamic>[
         predicate<DepartureListState>(
-            (s) => s.status == DepartureListStatus.loading),
+          (s) => s.status == DepartureListStatus.loading,
+        ),
         predicate<DepartureListState>(
-            (s) => s.status == DepartureListStatus.empty),
+          (s) => s.status == DepartureListStatus.empty,
+        ),
       ],
     );
 
     blocTest<DepartureListCubit, DepartureListState>(
       'échec réseau : loading puis error avec message',
       setUp: () {
-        when(() => repository.listAssigned(date: today, status: null))
-            .thenAnswer((_) async => const Result<List<Depart>>.failure(
-                  NetworkFailure('Pas de connexion.'),
-                ));
+        when(
+          () => repository.listAssigned(date: today, status: null),
+        ).thenAnswer(
+          (_) async => const Result<List<Depart>>.failure(
+            NetworkFailure('Pas de connexion.'),
+          ),
+        );
       },
       build: () => DepartureListCubit(repository),
       act: (cubit) => cubit.loadUpcomingToday(),
       expect: () => <dynamic>[
         predicate<DepartureListState>(
-            (s) => s.status == DepartureListStatus.loading),
-        predicate<DepartureListState>((s) =>
-            s.status == DepartureListStatus.error &&
-            s.errorMessage == 'Pas de connexion.'),
+          (s) => s.status == DepartureListStatus.loading,
+        ),
+        predicate<DepartureListState>(
+          (s) =>
+              s.status == DepartureListStatus.error &&
+              s.errorMessage == 'Pas de connexion.',
+        ),
       ],
     );
 
     blocTest<DepartureListCubit, DepartureListState>(
       'efface un filtre déjà actif (selectedDate repasse à null)',
       setUp: () {
-        when(() => repository.listAssigned(date: today, status: null))
-            .thenAnswer((_) async => const Result<List<Depart>>.success(
-                  <Depart>[depart],
-                ));
+        when(
+          () => repository.listAssigned(date: today, status: null),
+        ).thenAnswer(
+          (_) async => const Result<List<Depart>>.success(<Depart>[depart]),
+        );
       },
       build: () => DepartureListCubit(repository),
       seed: () => DepartureListState(
@@ -115,10 +132,13 @@ void main() {
       ),
       act: (cubit) => cubit.loadUpcomingToday(),
       expect: () => <dynamic>[
-        predicate<DepartureListState>((s) =>
-            s.status == DepartureListStatus.loading && s.selectedDate == null),
         predicate<DepartureListState>(
-            (s) => s.status == DepartureListStatus.success),
+          (s) =>
+              s.status == DepartureListStatus.loading && s.selectedDate == null,
+        ),
+        predicate<DepartureListState>(
+          (s) => s.status == DepartureListStatus.success,
+        ),
       ],
     );
   });
@@ -127,41 +147,51 @@ void main() {
     blocTest<DepartureListCubit, DepartureListState>(
       'la date choisie est transmise au repository et mémorisée dans le state',
       setUp: () {
-        when(() => repository.listAssigned(date: otherDayIso, status: null))
-            .thenAnswer((_) async => const Result<List<Depart>>.success(
-                  <Depart>[depart],
-                ));
+        when(
+          () => repository.listAssigned(date: otherDayIso, status: null),
+        ).thenAnswer(
+          (_) async => const Result<List<Depart>>.success(<Depart>[depart]),
+        );
       },
       build: () => DepartureListCubit(repository),
       act: (cubit) => cubit.load(otherDay),
       expect: () => <dynamic>[
-        predicate<DepartureListState>((s) =>
-            s.status == DepartureListStatus.loading &&
-            s.selectedDate == otherDay),
-        predicate<DepartureListState>((s) =>
-            s.status == DepartureListStatus.success &&
-            s.selectedDate == otherDay),
+        predicate<DepartureListState>(
+          (s) =>
+              s.status == DepartureListStatus.loading &&
+              s.selectedDate == otherDay,
+        ),
+        predicate<DepartureListState>(
+          (s) =>
+              s.status == DepartureListStatus.success &&
+              s.selectedDate == otherDay,
+        ),
       ],
       verify: (_) {
-        verify(() => repository.listAssigned(date: otherDayIso, status: null))
-            .called(1);
+        verify(
+          () => repository.listAssigned(date: otherDayIso, status: null),
+        ).called(1);
       },
     );
 
     blocTest<DepartureListCubit, DepartureListState>(
       'aucun départ ce jour-là : loading puis empty',
       setUp: () {
-        when(() => repository.listAssigned(date: otherDayIso, status: null))
-            .thenAnswer(
-                (_) async => const Result<List<Depart>>.success(<Depart>[]));
+        when(
+          () => repository.listAssigned(date: otherDayIso, status: null),
+        ).thenAnswer(
+          (_) async => const Result<List<Depart>>.success(<Depart>[]),
+        );
       },
       build: () => DepartureListCubit(repository),
       act: (cubit) => cubit.load(otherDay),
       expect: () => <dynamic>[
         predicate<DepartureListState>(
-            (s) => s.status == DepartureListStatus.loading),
+          (s) => s.status == DepartureListStatus.loading,
+        ),
         predicate<DepartureListState>(
-            (s) => s.status == DepartureListStatus.empty),
+          (s) => s.status == DepartureListStatus.empty,
+        ),
       ],
     );
   });
@@ -170,10 +200,11 @@ void main() {
     blocTest<DepartureListCubit, DepartureListState>(
       'sans filtre actif : rejoue loadUpcomingToday (date du jour)',
       setUp: () {
-        when(() => repository.listAssigned(date: today, status: null))
-            .thenAnswer((_) async => const Result<List<Depart>>.success(
-                  <Depart>[depart],
-                ));
+        when(
+          () => repository.listAssigned(date: today, status: null),
+        ).thenAnswer(
+          (_) async => const Result<List<Depart>>.success(<Depart>[depart]),
+        );
       },
       build: () => DepartureListCubit(repository),
       seed: () => const DepartureListState(
@@ -183,23 +214,27 @@ void main() {
       act: (cubit) => cubit.retry(),
       expect: () => <dynamic>[
         predicate<DepartureListState>(
-            (s) => s.status == DepartureListStatus.loading),
+          (s) => s.status == DepartureListStatus.loading,
+        ),
         predicate<DepartureListState>(
-            (s) => s.status == DepartureListStatus.success),
+          (s) => s.status == DepartureListStatus.success,
+        ),
       ],
       verify: (_) {
-        verify(() => repository.listAssigned(date: today, status: null))
-            .called(1);
+        verify(
+          () => repository.listAssigned(date: today, status: null),
+        ).called(1);
       },
     );
 
     blocTest<DepartureListCubit, DepartureListState>(
       'avec un filtre actif : rejoue load(date) sur la même date',
       setUp: () {
-        when(() => repository.listAssigned(date: otherDayIso, status: null))
-            .thenAnswer((_) async => const Result<List<Depart>>.success(
-                  <Depart>[depart],
-                ));
+        when(
+          () => repository.listAssigned(date: otherDayIso, status: null),
+        ).thenAnswer(
+          (_) async => const Result<List<Depart>>.success(<Depart>[depart]),
+        );
       },
       build: () => DepartureListCubit(repository),
       seed: () => DepartureListState(
@@ -209,16 +244,21 @@ void main() {
       ),
       act: (cubit) => cubit.retry(),
       expect: () => <dynamic>[
-        predicate<DepartureListState>((s) =>
-            s.status == DepartureListStatus.loading &&
-            s.selectedDate == otherDay),
-        predicate<DepartureListState>((s) =>
-            s.status == DepartureListStatus.success &&
-            s.selectedDate == otherDay),
+        predicate<DepartureListState>(
+          (s) =>
+              s.status == DepartureListStatus.loading &&
+              s.selectedDate == otherDay,
+        ),
+        predicate<DepartureListState>(
+          (s) =>
+              s.status == DepartureListStatus.success &&
+              s.selectedDate == otherDay,
+        ),
       ],
       verify: (_) {
-        verify(() => repository.listAssigned(date: otherDayIso, status: null))
-            .called(1);
+        verify(
+          () => repository.listAssigned(date: otherDayIso, status: null),
+        ).called(1);
       },
     );
   });
@@ -227,7 +267,8 @@ void main() {
     'clearDateFilter revient à la vue par défaut (loadUpcomingToday)',
     setUp: () {
       when(() => repository.listAssigned(date: today, status: null)).thenAnswer(
-          (_) async => const Result<List<Depart>>.success(<Depart>[depart]));
+        (_) async => const Result<List<Depart>>.success(<Depart>[depart]),
+      );
     },
     build: () => DepartureListCubit(repository),
     seed: () => DepartureListState(
@@ -237,14 +278,19 @@ void main() {
     ),
     act: (cubit) => cubit.clearDateFilter(),
     expect: () => <dynamic>[
-      predicate<DepartureListState>((s) =>
-          s.status == DepartureListStatus.loading && s.selectedDate == null),
-      predicate<DepartureListState>((s) =>
-          s.status == DepartureListStatus.success && s.selectedDate == null),
+      predicate<DepartureListState>(
+        (s) =>
+            s.status == DepartureListStatus.loading && s.selectedDate == null,
+      ),
+      predicate<DepartureListState>(
+        (s) =>
+            s.status == DepartureListStatus.success && s.selectedDate == null,
+      ),
     ],
     verify: (_) {
-      verify(() => repository.listAssigned(date: today, status: null))
-          .called(1);
+      verify(
+        () => repository.listAssigned(date: today, status: null),
+      ).called(1);
     },
   );
 }

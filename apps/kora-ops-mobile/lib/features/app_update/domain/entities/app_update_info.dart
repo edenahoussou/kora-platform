@@ -79,17 +79,17 @@ class AppUpdateInfo extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        latestVersion,
-        latestBuild,
-        serverMandatory,
-        minimumVersion,
-        minimumBuild,
-        releaseUuid,
-        releaseNotes,
-        downloadUrl,
-        downloadPageUrl,
-        sha256,
-        sizeBytes,
-        publishedAt,
-      ];
+    latestVersion,
+    latestBuild,
+    serverMandatory,
+    minimumVersion,
+    minimumBuild,
+    releaseUuid,
+    releaseNotes,
+    downloadUrl,
+    downloadPageUrl,
+    sha256,
+    sizeBytes,
+    publishedAt,
+  ];
 }

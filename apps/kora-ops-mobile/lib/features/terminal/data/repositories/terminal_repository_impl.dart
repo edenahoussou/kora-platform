@@ -56,9 +56,7 @@ class TerminalRepositoryImpl implements TerminalRepository {
   Future<void> forget() => _local.clear();
 
   @override
-  Future<Result<Terminal>> acknowledgeSync(
-    Map<String, dynamic> summary,
-  ) async {
+  Future<Result<Terminal>> acknowledgeSync(Map<String, dynamic> summary) async {
     try {
       final Terminal terminal = await _remote.acknowledgeSync(summary);
       await _local.saveTerminal(terminal);
@@ -97,32 +95,38 @@ class TerminalRepositoryImpl implements TerminalRepository {
   }
 
   Failure _failureOfCode(TerminalApiException error) => switch (error.code) {
-        TerminalApiException.unknown => TerminalUnknownFailure(error.message),
-        TerminalApiException.lost ||
-        TerminalApiException.maintenance ||
-        TerminalApiException.inactive =>
-          TerminalNotUsableFailure(error.code, error.message),
-        _ => ServerFailure(error.message),
-      };
+    TerminalApiException.unknown => TerminalUnknownFailure(error.message),
+    TerminalApiException.lost ||
+    TerminalApiException.maintenance ||
+    TerminalApiException.inactive => TerminalNotUsableFailure(
+      error.code,
+      error.message,
+    ),
+    _ => ServerFailure(error.message),
+  };
 
   Failure _failureOf(DioException error) {
     final apiError = error.error;
     final message = apiError is ApiException ? apiError.message : null;
 
     return switch (apiError) {
-      UnauthorizedApiException() =>
-        AuthenticationFailure(message ?? 'Authentification requise.'),
+      UnauthorizedApiException() => AuthenticationFailure(
+        message ?? 'Authentification requise.',
+      ),
       ForbiddenApiException() => TerminalNotUsableFailure(
-          TerminalApiException.inactive,
-          message ?? 'Ce terminal est désactivé. Contactez votre agence.',
-        ),
-      ValidationApiException() =>
-        ValidationFailure(message ?? 'Numéro de série invalide.'),
+        TerminalApiException.inactive,
+        message ?? 'Ce terminal est désactivé. Contactez votre agence.',
+      ),
+      ValidationApiException() => ValidationFailure(
+        message ?? 'Numéro de série invalide.',
+      ),
       NetworkApiException() => const NetworkFailure(),
-      TimeoutApiException() =>
-        const NetworkFailure('Le serveur met trop de temps à répondre.'),
-      ServerApiException() =>
-        ServerFailure(message ?? 'Le serveur est momentanément indisponible.'),
+      TimeoutApiException() => const NetworkFailure(
+        'Le serveur met trop de temps à répondre.',
+      ),
+      ServerApiException() => ServerFailure(
+        message ?? 'Le serveur est momentanément indisponible.',
+      ),
       _ => ServerFailure(message ?? 'Une erreur est survenue.'),
     };
   }

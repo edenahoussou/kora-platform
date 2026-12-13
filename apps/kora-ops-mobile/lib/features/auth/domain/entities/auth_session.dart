@@ -30,16 +30,21 @@ class AuthSession extends Equatable {
   String get authorizationHeader => '$tokenType $token';
 
   AuthSession copyWith({AuthUser? user}) => AuthSession(
-        token: token,
-        tokenType: tokenType,
-        expiresAt: expiresAt,
-        user: user ?? this.user,
-        device: device,
-      );
+    token: token,
+    tokenType: tokenType,
+    expiresAt: expiresAt,
+    user: user ?? this.user,
+    device: device,
+  );
 
   @override
-  List<Object?> get props =>
-      <Object?>[token, tokenType, expiresAt, user, device];
+  List<Object?> get props => <Object?>[
+    token,
+    tokenType,
+    expiresAt,
+    user,
+    device,
+  ];
 }
 
 /// Ce que rend une tentative de connexion : soit une session, soit une

@@ -69,7 +69,9 @@ class AppRouter {
   /// survivent à la navigation entre écrans.
   Widget _withAuthFlow(Widget child) {
     return BlocProvider<AuthFlowBloc>.value(
-        value: getIt<AuthFlowBloc>(), child: child);
+      value: getIt<AuthFlowBloc>(),
+      child: child,
+    );
   }
 
   late final GoRouter router = GoRouter(
@@ -79,8 +81,9 @@ class AppRouter {
     redirect: (context, state) => _authGuard.redirect(state.matchedLocation),
     routes: <RouteBase>[
       GoRoute(
-          path: AppRoutes.splash,
-          builder: (context, state) => const SplashPage()),
+        path: AppRoutes.splash,
+        builder: (context, state) => const SplashPage(),
+      ),
       GoRoute(
         path: AppRoutes.onboarding,
         builder: (context, state) => OnboardingPage(
@@ -143,9 +146,8 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.borderManifestPdf,
-        builder: (context, state) => BorderManifestPdfPage(
-          args: state.extra! as BorderManifestPdfArgs,
-        ),
+        builder: (context, state) =>
+            BorderManifestPdfPage(args: state.extra! as BorderManifestPdfArgs),
       ),
       GoRoute(
         path: AppRoutes.boardingPdfPreview,
@@ -223,9 +225,8 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.tripExpenseForm,
-        builder: (context, state) => TripExpenseFormPage(
-          args: state.extra! as TripExpenseFormArgs,
-        ),
+        builder: (context, state) =>
+            TripExpenseFormPage(args: state.extra! as TripExpenseFormArgs),
       ),
       // Mise à jour non obligatoire (MEZ-150) — « Plus tard » reporte la
       // proposition de 24 h puis referme l'écran.
@@ -271,22 +272,25 @@ class AppRouter {
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                  path: AppRoutes.home,
-                  builder: (context, state) => const AccueilPage()),
+                path: AppRoutes.home,
+                builder: (context, state) => const AccueilPage(),
+              ),
             ],
           ),
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                  path: AppRoutes.tournee,
-                  builder: (context, state) => const TourneePage()),
+                path: AppRoutes.tournee,
+                builder: (context, state) => const TourneePage(),
+              ),
             ],
           ),
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                  path: AppRoutes.scanBoarding,
-                  builder: (context, state) => const ScanBoardingPage()),
+                path: AppRoutes.scanBoarding,
+                builder: (context, state) => const ScanBoardingPage(),
+              ),
             ],
           ),
           StatefulShellBranch(
@@ -300,8 +304,9 @@ class AppRouter {
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                  path: AppRoutes.profil,
-                  builder: (context, state) => const ProfilPage()),
+                path: AppRoutes.profil,
+                builder: (context, state) => const ProfilPage(),
+              ),
             ],
           ),
         ],
@@ -349,10 +354,12 @@ class _ScaffoldWithBottomNavState extends State<_ScaffoldWithBottomNav> {
     _lastBackPress = now;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(
-        content: Text('Appuyez de nouveau pour quitter'),
-        duration: _exitWindow,
-      ));
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Appuyez de nouveau pour quitter'),
+          duration: _exitWindow,
+        ),
+      );
   }
 
   @override

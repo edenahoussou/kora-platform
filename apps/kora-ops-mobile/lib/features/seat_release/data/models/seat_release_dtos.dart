@@ -40,12 +40,12 @@ abstract final class SeatReleaseDtos {
   }
 
   static SeatReleaseOutcomeStatus _statusOf(String? status) => switch (status) {
-        'accepted' => SeatReleaseOutcomeStatus.accepted,
-        'conflict' => SeatReleaseOutcomeStatus.conflict,
-        'pending' => SeatReleaseOutcomeStatus.pendingSync,
-        'rejected' => SeatReleaseOutcomeStatus.rejected,
-        _ => SeatReleaseOutcomeStatus.error,
-      };
+    'accepted' => SeatReleaseOutcomeStatus.accepted,
+    'conflict' => SeatReleaseOutcomeStatus.conflict,
+    'pending' => SeatReleaseOutcomeStatus.pendingSync,
+    'rejected' => SeatReleaseOutcomeStatus.rejected,
+    _ => SeatReleaseOutcomeStatus.error,
+  };
 
   /// Code métier d'une erreur hors enveloppe `data` (`ticket_unknown`,
   /// 404) — même convention que les autres DTOs.

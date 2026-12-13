@@ -31,17 +31,16 @@ void main() {
     String uuid = 'notif-1',
     bool isRead = false,
     OpsNotificationSeverity severity = OpsNotificationSeverity.warning,
-  }) =>
-      OpsNotification(
-        uuid: uuid,
-        type: 'manifest_stale',
-        severity: severity,
-        title: 'Manifeste à actualiser',
-        message: 'Le manifeste a changé côté serveur.',
-        action: OpsNotificationAction.refreshManifest,
-        isRead: isRead,
-        createdAt: DateTime(2026, 9, 21, 7, 40),
-      );
+  }) => OpsNotification(
+    uuid: uuid,
+    type: 'manifest_stale',
+    severity: severity,
+    title: 'Manifeste à actualiser',
+    message: 'Le manifeste a changé côté serveur.',
+    action: OpsNotificationAction.refreshManifest,
+    isRead: isRead,
+    createdAt: DateTime(2026, 9, 21, 7, 40),
+  );
 
   setUp(() {
     repository = MockNotificationRepository();
@@ -52,12 +51,15 @@ void main() {
         StreamController<List<ConnectivityResult>>.broadcast();
 
     when(() => authCubit.stream).thenAnswer((_) => authController.stream);
-    when(() => connectivity.onConnectivityChanged)
-        .thenAnswer((_) => connectivityController.stream);
-    when(() => connectivity.checkConnectivity())
-        .thenAnswer((_) async => <ConnectivityResult>[ConnectivityResult.wifi]);
-    when(() => repository.readCache())
-        .thenAnswer((_) async => <OpsNotification>[]);
+    when(
+      () => connectivity.onConnectivityChanged,
+    ).thenAnswer((_) => connectivityController.stream);
+    when(
+      () => connectivity.checkConnectivity(),
+    ).thenAnswer((_) async => <ConnectivityResult>[ConnectivityResult.wifi]);
+    when(
+      () => repository.readCache(),
+    ).thenAnswer((_) async => <OpsNotification>[]);
     when(() => repository.list()).thenAnswer(
       (_) async =>
           const Result<List<OpsNotification>>.success(<OpsNotification>[]),
@@ -84,24 +86,28 @@ void main() {
       'restaure le cache local avant même que le réseau ait répondu '
       '(critère "restaurer les alertes non acquittées après redémarrage")',
       setUp: () {
-        when(() => repository.readCache())
-            .thenAnswer((_) async => <OpsNotification>[notification()]);
+        when(
+          () => repository.readCache(),
+        ).thenAnswer((_) async => <OpsNotification>[notification()]);
         // Le réseau ne répond jamais dans ce test : seul l'état issu du
         // cache doit apparaître.
-        when(() => repository.list()).thenAnswer(
-          (_) => Completer<Result<List<OpsNotification>>>().future,
-        );
+        when(
+          () => repository.list(),
+        ).thenAnswer((_) => Completer<Result<List<OpsNotification>>>().future);
       },
       build: buildCubit,
       act: (cubit) => unawaited(cubit.bootstrap()),
       wait: const Duration(milliseconds: 10),
       expect: () => <dynamic>[
-        predicate<NotificationState>((s) =>
-            s.notifications.length == 1 &&
-            s.notifications.first.uuid == 'notif-1' &&
-            s.unreadCount == 1),
         predicate<NotificationState>(
-            (s) => s.status == NotificationStatus.loading),
+          (s) =>
+              s.notifications.length == 1 &&
+              s.notifications.first.uuid == 'notif-1' &&
+              s.unreadCount == 1,
+        ),
+        predicate<NotificationState>(
+          (s) => s.status == NotificationStatus.loading,
+        ),
       ],
     );
 
@@ -109,8 +115,9 @@ void main() {
       'récupère les compteurs non lus/critiques une fois le réseau résolu',
       setUp: () {
         when(() => repository.list()).thenAnswer(
-          (_) async => Result<List<OpsNotification>>.success(
-              <OpsNotification>[notification()]),
+          (_) async => Result<List<OpsNotification>>.success(<OpsNotification>[
+            notification(),
+          ]),
         );
         when(() => repository.unreadCounts()).thenAnswer(
           (_) async =>
@@ -121,11 +128,14 @@ void main() {
       act: (cubit) => cubit.bootstrap(),
       expect: () => <dynamic>[
         predicate<NotificationState>(
-            (s) => s.status == NotificationStatus.loading),
-        predicate<NotificationState>((s) =>
-            s.status == NotificationStatus.success &&
-            s.notifications.length == 1 &&
-            s.unreadCount == 1),
+          (s) => s.status == NotificationStatus.loading,
+        ),
+        predicate<NotificationState>(
+          (s) =>
+              s.status == NotificationStatus.success &&
+              s.notifications.length == 1 &&
+              s.unreadCount == 1,
+        ),
       ],
     );
 
@@ -178,11 +188,13 @@ void main() {
       build: buildCubit,
       act: (cubit) async {
         await cubit.bootstrap();
-        connectivityController
-            .add(<ConnectivityResult>[ConnectivityResult.none]);
+        connectivityController.add(<ConnectivityResult>[
+          ConnectivityResult.none,
+        ]);
         await Future<void>.delayed(const Duration(milliseconds: 10));
-        connectivityController
-            .add(<ConnectivityResult>[ConnectivityResult.wifi]);
+        connectivityController.add(<ConnectivityResult>[
+          ConnectivityResult.wifi,
+        ]);
         await Future<void>.delayed(const Duration(milliseconds: 10));
       },
       verify: (_) {
@@ -198,8 +210,9 @@ void main() {
       build: buildCubit,
       act: (cubit) async {
         await cubit.bootstrap();
-        connectivityController
-            .add(<ConnectivityResult>[ConnectivityResult.wifi]);
+        connectivityController.add(<ConnectivityResult>[
+          ConnectivityResult.wifi,
+        ]);
         await Future<void>.delayed(const Duration(milliseconds: 10));
       },
       verify: (_) {
@@ -221,7 +234,8 @@ void main() {
       act: (cubit) => cubit.markAsRead('notif-1'),
       expect: () => <dynamic>[
         predicate<NotificationState>(
-            (s) => s.notifications.single.isRead == true && s.unreadCount == 0),
+          (s) => s.notifications.single.isRead == true && s.unreadCount == 0,
+        ),
       ],
       verify: (_) {
         verify(() => repository.markRead('notif-1')).called(1);
@@ -242,10 +256,12 @@ void main() {
       build: buildCubit,
       act: (cubit) => cubit.markAllAsRead(),
       expect: () => <dynamic>[
-        predicate<NotificationState>((s) =>
-            s.notifications.every((n) => n.isRead) &&
-            s.unreadCount == 0 &&
-            s.criticalUnreadCount == 0),
+        predicate<NotificationState>(
+          (s) =>
+              s.notifications.every((n) => n.isRead) &&
+              s.unreadCount == 0 &&
+              s.criticalUnreadCount == 0,
+        ),
       ],
       verify: (_) {
         verify(() => repository.markAllRead()).called(1);

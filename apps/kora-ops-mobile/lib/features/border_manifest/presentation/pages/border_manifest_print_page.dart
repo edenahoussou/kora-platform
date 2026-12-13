@@ -47,14 +47,14 @@ class _BorderManifestPrintPageState extends State<BorderManifestPrintPage> {
     final ManifesteState manifest = context.read<ManifesteCubit>().state;
 
     await context.read<BorderManifestPrintCubit>().load(
-          BorderManifestInput(
-            depart: depart,
-            passengers: manifest.passengers,
-            isInternational: manifest.isInternational,
-            manifestVersion: manifest.manifestVersion,
-            fetchedAt: manifest.fetchedAt,
-          ),
-        );
+      BorderManifestInput(
+        depart: depart,
+        passengers: manifest.passengers,
+        isInternational: manifest.isInternational,
+        manifestVersion: manifest.manifestVersion,
+        fetchedAt: manifest.fetchedAt,
+      ),
+    );
   }
 
   Future<void> _refreshManifest() async {
@@ -66,7 +66,8 @@ class _BorderManifestPrintPageState extends State<BorderManifestPrintPage> {
     final bool confirmed = await KoraDialogs.confirm(
       context,
       title: 'Réimprimer le manifeste ?',
-      description: 'Les ${cubit.state.copiesTotal} exemplaires ont déjà été '
+      description:
+          'Les ${cubit.state.copiesTotal} exemplaires ont déjà été '
           'imprimés. Une nouvelle impression produira '
           '${cubit.state.copiesTotal} exemplaires supplémentaires.',
       confirmLabel: 'Réimprimer',
@@ -87,51 +88,56 @@ class _BorderManifestPrintPageState extends State<BorderManifestPrintPage> {
       body: SafeArea(
         child: depart == null
             ? const Center(
-                child:
-                    Text('Sélectionnez une course depuis l\'onglet Tournée.'),
+                child: Text(
+                  'Sélectionnez une course depuis l\'onglet Tournée.',
+                ),
               )
             : BlocBuilder<BorderManifestPrintCubit, BorderManifestPrintState>(
                 builder:
                     (BuildContext context, BorderManifestPrintState state) {
-                  return ListView(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    children: <Widget>[
-                      _SummaryCard(depart: depart, state: state),
-                      const SizedBox(height: AppSpacing.md),
-                      _CopiesCard(state: state),
-                      if (state.message != null) ...<Widget>[
-                        const SizedBox(height: AppSpacing.md),
-                        _Notice(
-                          message: state.message!,
-                          color: state.phase ==
-                                  BorderManifestPrintPhase.awaitingConfirmation
-                              ? AppColors.warning
-                              : AppColors.danger,
-                        ),
-                      ],
-                      if (state.phase ==
-                          BorderManifestPrintPhase.refused) ...<Widget>[
-                        const SizedBox(height: AppSpacing.md),
-                        _RefusalCard(issues: state.issues),
-                      ],
-                      const SizedBox(height: AppSpacing.lg),
-                      _Actions(
-                        state: state,
-                        onPrint: () => context
-                            .read<BorderManifestPrintCubit>()
-                            .printCopies(),
-                        onResume: () =>
-                            context.read<BorderManifestPrintCubit>().resume(),
-                        onReprint: () =>
-                            _reprint(context.read<BorderManifestPrintCubit>()),
-                        onConfirm: (bool printed) => context
-                            .read<BorderManifestPrintCubit>()
-                            .confirmInFlightCopy(printed: printed),
-                        onRefresh: _refreshManifest,
-                      ),
-                    ],
-                  );
-                },
+                      return ListView(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        children: <Widget>[
+                          _SummaryCard(depart: depart, state: state),
+                          const SizedBox(height: AppSpacing.md),
+                          _CopiesCard(state: state),
+                          if (state.message != null) ...<Widget>[
+                            const SizedBox(height: AppSpacing.md),
+                            _Notice(
+                              message: state.message!,
+                              color:
+                                  state.phase ==
+                                      BorderManifestPrintPhase
+                                          .awaitingConfirmation
+                                  ? AppColors.warning
+                                  : AppColors.danger,
+                            ),
+                          ],
+                          if (state.phase ==
+                              BorderManifestPrintPhase.refused) ...<Widget>[
+                            const SizedBox(height: AppSpacing.md),
+                            _RefusalCard(issues: state.issues),
+                          ],
+                          const SizedBox(height: AppSpacing.lg),
+                          _Actions(
+                            state: state,
+                            onPrint: () => context
+                                .read<BorderManifestPrintCubit>()
+                                .printCopies(),
+                            onResume: () => context
+                                .read<BorderManifestPrintCubit>()
+                                .resume(),
+                            onReprint: () => _reprint(
+                              context.read<BorderManifestPrintCubit>(),
+                            ),
+                            onConfirm: (bool printed) => context
+                                .read<BorderManifestPrintCubit>()
+                                .confirmInFlightCopy(printed: printed),
+                            onRefresh: _refreshManifest,
+                          ),
+                        ],
+                      );
+                    },
               ),
       ),
     );
@@ -153,11 +159,15 @@ class _SummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(depart.lineCode ?? depart.lineName ?? depart.route,
-              style: AppTextStyles.heading2(colors.textPrimary)),
+          Text(
+            depart.lineCode ?? depart.lineName ?? depart.route,
+            style: AppTextStyles.heading2(colors.textPrimary),
+          ),
           const SizedBox(height: AppSpacing.xs),
-          Text('${depart.date} · ${depart.heure}',
-              style: TextStyle(color: colors.textMuted)),
+          Text(
+            '${depart.date} · ${depart.heure}',
+            style: TextStyle(color: colors.textMuted),
+          ),
           const SizedBox(height: AppSpacing.xs),
           Text(
             passengers == null
@@ -216,30 +226,30 @@ class _CopyRow extends StatelessWidget {
 
     final (IconData icon, Color color, String label) = switch (status) {
       BorderCopyStatus.pending => (
-          Icons.radio_button_unchecked,
-          colors.textMuted,
-          'En attente',
-        ),
+        Icons.radio_button_unchecked,
+        colors.textMuted,
+        'En attente',
+      ),
       BorderCopyStatus.printing => (
-          Icons.print,
-          AppColors.digital,
-          'Impression en cours…',
-        ),
+        Icons.print,
+        AppColors.digital,
+        'Impression en cours…',
+      ),
       BorderCopyStatus.printed => (
-          Icons.check_circle,
-          AppColors.success,
-          'Imprimé',
-        ),
+        Icons.check_circle,
+        AppColors.success,
+        'Imprimé',
+      ),
       BorderCopyStatus.failed => (
-          Icons.error,
-          AppColors.danger,
-          'Échec — sera réimprimé à la reprise',
-        ),
+        Icons.error,
+        AppColors.danger,
+        'Échec — sera réimprimé à la reprise',
+      ),
       BorderCopyStatus.unconfirmed => (
-          Icons.help,
-          AppColors.warning,
-          'À confirmer',
-        ),
+        Icons.help,
+        AppColors.warning,
+        'À confirmer',
+      ),
     };
 
     return Padding(
@@ -256,8 +266,10 @@ class _CopyRow extends StatelessWidget {
             Icon(icon, size: 20, color: color),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: Text('Exemplaire $copy/$total',
-                style: TextStyle(color: colors.textPrimary)),
+            child: Text(
+              'Exemplaire $copy/$total',
+              style: TextStyle(color: colors.textPrimary),
+            ),
           ),
           Flexible(
             child: Text(
@@ -329,8 +341,10 @@ class _RefusalCard extends StatelessWidget {
           for (final String issue in issues)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-              child:
-                  Text('• $issue', style: TextStyle(color: colors.textPrimary)),
+              child: Text(
+                '• $issue',
+                style: TextStyle(color: colors.textPrimary),
+              ),
             ),
         ],
       ),
@@ -361,66 +375,66 @@ class _Actions extends StatelessWidget {
 
     return switch (state.phase) {
       BorderManifestPrintPhase.loading => const Center(
-          child: Padding(
-            padding: EdgeInsets.all(AppSpacing.md),
-            child: CircularProgressIndicator(),
-          ),
+        child: Padding(
+          padding: EdgeInsets.all(AppSpacing.md),
+          child: CircularProgressIndicator(),
         ),
+      ),
       BorderManifestPrintPhase.ready => KoraButton(
-          label: 'Imprimer $total exemplaires',
-          icon: Icons.print,
-          onPressed: onPrint,
-        ),
+        label: 'Imprimer $total exemplaires',
+        icon: Icons.print,
+        onPressed: onPrint,
+      ),
       BorderManifestPrintPhase.printing => const KoraButton(
-          label: 'Impression en cours…',
-          icon: Icons.print,
-          isLoading: true,
-          onPressed: null,
-        ),
+        label: 'Impression en cours…',
+        icon: Icons.print,
+        isLoading: true,
+        onPressed: null,
+      ),
       BorderManifestPrintPhase.interrupted => KoraButton(
-          label: 'Reprendre (exemplaire ${state.copiesConfirmed + 1}/$total)',
-          icon: Icons.replay,
-          onPressed: onResume,
-        ),
+        label: 'Reprendre (exemplaire ${state.copiesConfirmed + 1}/$total)',
+        icon: Icons.replay,
+        onPressed: onResume,
+      ),
       BorderManifestPrintPhase.awaitingConfirmation => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            KoraButton(
-              label: 'Oui, l\'exemplaire est sorti',
-              icon: Icons.check,
-              onPressed: () => onConfirm(true),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            KoraButton(
-              label: 'Non, il n\'est pas sorti',
-              icon: Icons.close,
-              variant: KoraButtonVariant.ghost,
-              onPressed: () => onConfirm(false),
-            ),
-          ],
-        ),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          KoraButton(
+            label: 'Oui, l\'exemplaire est sorti',
+            icon: Icons.check,
+            onPressed: () => onConfirm(true),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          KoraButton(
+            label: 'Non, il n\'est pas sorti',
+            icon: Icons.close,
+            variant: KoraButtonVariant.ghost,
+            onPressed: () => onConfirm(false),
+          ),
+        ],
+      ),
       BorderManifestPrintPhase.completed => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            const _Notice(
-              message: 'Tous les exemplaires ont été imprimés.',
-              color: AppColors.success,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            KoraButton(
-              label: 'Réimprimer $total exemplaires',
-              icon: Icons.print,
-              variant: KoraButtonVariant.ghost,
-              onPressed: onReprint,
-            ),
-          ],
-        ),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const _Notice(
+            message: 'Tous les exemplaires ont été imprimés.',
+            color: AppColors.success,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          KoraButton(
+            label: 'Réimprimer $total exemplaires',
+            icon: Icons.print,
+            variant: KoraButtonVariant.ghost,
+            onPressed: onReprint,
+          ),
+        ],
+      ),
       BorderManifestPrintPhase.refused => KoraButton(
-          label: 'Rafraîchir le manifeste',
-          icon: Icons.refresh,
-          variant: KoraButtonVariant.ghost,
-          onPressed: onRefresh,
-        ),
+        label: 'Rafraîchir le manifeste',
+        icon: Icons.refresh,
+        variant: KoraButtonVariant.ghost,
+        onPressed: onRefresh,
+      ),
     };
   }
 }

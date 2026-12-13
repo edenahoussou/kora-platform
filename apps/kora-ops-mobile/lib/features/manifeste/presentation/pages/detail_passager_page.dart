@@ -42,12 +42,14 @@ class DetailPassagerPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Passenger? passenger =
-        context.watch<ManifesteCubit>().byId(passengerId);
+    final Passenger? passenger = context.watch<ManifesteCubit>().byId(
+      passengerId,
+    );
     final Depart? depart = context.watch<SelectedDepartCubit>().state;
     final String departRoute = depart?.route ?? '—';
     final AuthState authState = context.watch<AuthCubit>().state;
-    final bool canReverseBoarding = authState is AuthAuthenticated &&
+    final bool canReverseBoarding =
+        authState is AuthAuthenticated &&
         authState.user.can('boarding.reverse');
     final bool isPendingRelease = context
         .watch<ManifesteCubit>()
@@ -75,7 +77,8 @@ class DetailPassagerPage extends StatelessWidget {
     // "Annuler l'embarquement" (MEZ-87) : jamais l'un sans l'autre — voir
     // docstring `Passenger.boardingEventUuid` (reste renseigné même après
     // une annulation, donc `statut == embarque` est le signal fiable).
-    final bool canShowReverseButton = canReverseBoarding &&
+    final bool canShowReverseButton =
+        canReverseBoarding &&
         passenger.statut == BoardingStatus.embarque &&
         passenger.boardingEventUuid != null;
 
@@ -103,8 +106,11 @@ class DetailPassagerPage extends StatelessWidget {
         SpeedDialAction(
           icon: Icons.edit_outlined,
           label: 'Corriger les informations',
-          onPressed: () => _correctPassenger(context, passenger,
-              showBorderFields: isInternational),
+          onPressed: () => _correctPassenger(
+            context,
+            passenger,
+            showBorderFields: isInternational,
+          ),
         ),
       if (depart != null)
         SpeedDialAction(
@@ -168,11 +174,13 @@ class DetailPassagerPage extends StatelessWidget {
                           children: <Widget>[
                             _NavyStat(label: 'Siège', value: passenger.siege),
                             _NavyStat(
-                                label: 'Origine',
-                                value: passenger.segmentOrigine),
+                              label: 'Origine',
+                              value: passenger.segmentOrigine,
+                            ),
                             _NavyStat(
-                                label: 'Destination',
-                                value: passenger.segmentDestination),
+                              label: 'Destination',
+                              value: passenger.segmentDestination,
+                            ),
                           ],
                         ),
                       ],
@@ -183,51 +191,62 @@ class DetailPassagerPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Billet',
-                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                          'Billet',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         const SizedBox(height: AppSpacing.sm),
                         _InfoRow(
-                            label: 'Numéro',
-                            value: passenger.ticketId.toUpperCase()),
+                          label: 'Numéro',
+                          value: passenger.ticketId.toUpperCase(),
+                        ),
                         _InfoRow(
-                            label: 'Téléphone',
-                            value: passenger.telephone ?? '—'),
+                          label: 'Téléphone',
+                          value: passenger.telephone ?? '—',
+                        ),
                         _InfoRow(label: 'Email', value: passenger.email ?? '—'),
                         if (isInternational) ...<Widget>[
                           _InfoRow(
-                              label: 'Pièce',
-                              value: passenger.documentType == null
-                                  ? '—'
-                                  : (kDocumentTypeLabels[
-                                          passenger.documentType] ??
-                                      passenger.documentType!)),
+                            label: 'Pièce',
+                            value: passenger.documentType == null
+                                ? '—'
+                                : (kDocumentTypeLabels[passenger
+                                          .documentType] ??
+                                      passenger.documentType!),
+                          ),
                           _InfoRow(
-                              label: passenger.documentType == 'passport'
-                                  ? 'N° de passeport'
-                                  : 'N° de pièce',
-                              value: passenger.documentNumero ?? '—'),
+                            label: passenger.documentType == 'passport'
+                                ? 'N° de passeport'
+                                : 'N° de pièce',
+                            value: passenger.documentNumero ?? '—',
+                          ),
                           _InfoRow(
-                              label: 'Nationalité',
-                              value: passenger.nationalite == null
-                                  ? '—'
-                                  : (kCountryLabels[passenger.nationalite] ??
-                                      passenger.nationalite!)),
+                            label: 'Nationalité',
+                            value: passenger.nationalite == null
+                                ? '—'
+                                : (kCountryLabels[passenger.nationalite] ??
+                                      passenger.nationalite!),
+                          ),
                           _InfoRow(
-                              label: 'Naissance',
-                              value: passenger.dateNaissance ?? '—'),
+                            label: 'Naissance',
+                            value: passenger.dateNaissance ?? '—',
+                          ),
                           _InfoRow(
-                              label: 'Fièvre jaune',
-                              value: switch (passenger.fievreJauneVaccine) {
-                                true => 'Vacciné',
-                                false => 'Non vacciné',
-                                null => 'Non renseigné',
-                              }),
+                            label: 'Fièvre jaune',
+                            value: switch (passenger.fievreJauneVaccine) {
+                              true => 'Vacciné',
+                              false => 'Non vacciné',
+                              null => 'Non renseigné',
+                            },
+                          ),
                         ],
                         const SizedBox(height: AppSpacing.sm),
                         Row(
                           children: <Widget>[
-                            Text('Statut : ',
-                                style: Theme.of(context).textTheme.bodyMedium),
+                            Text(
+                              'Statut : ',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
                             StatutBadge(statut: passenger.statut),
                             if (isPendingRelease ||
                                 isPendingCorrection) ...<Widget>[
@@ -323,8 +342,9 @@ class DetailPassagerPage extends StatelessWidget {
           // 23/09/2026).
           Positioned.fill(
             child: ActionSpeedDial(
-                actions: speedDialActions,
-                heroTag: 'speed-dial-detail-passager'),
+              actions: speedDialActions,
+              heroTag: 'speed-dial-detail-passager',
+            ),
           ),
         ],
       ),
@@ -334,30 +354,40 @@ class DetailPassagerPage extends StatelessWidget {
   /// Formulaire de correction des informations du passager (nom,
   /// téléphone, passeport, vaccin...). Possible avant comme après
   /// l'embarquement ; hors ligne, la correction est mise en file.
-  Future<void> _correctPassenger(BuildContext context, Passenger passenger,
-      {required bool showBorderFields}) async {
+  Future<void> _correctPassenger(
+    BuildContext context,
+    Passenger passenger, {
+    required bool showBorderFields,
+  }) async {
     final PassengerCorrectionOutcome? outcome =
         await showPassengerCorrectionSheet(
-      context,
-      passenger: passenger,
-      showBorderFields: showBorderFields,
-    );
+          context,
+          passenger: passenger,
+          showBorderFields: showBorderFields,
+        );
     if (outcome == null || !context.mounted) return;
 
     if (outcome == PassengerCorrectionOutcome.pendingSync) {
-      await KoraDialogs.warning(context,
-          title: 'Enregistré hors ligne',
-          description:
-              'La correction sera envoyée dès le retour de la connexion.');
+      await KoraDialogs.warning(
+        context,
+        title: 'Enregistré hors ligne',
+        description:
+            'La correction sera envoyée dès le retour de la connexion.',
+      );
     } else {
-      await KoraDialogs.success(context,
-          title: 'Informations corrigées',
-          description: 'Les informations du passager ont été mises à jour.');
+      await KoraDialogs.success(
+        context,
+        title: 'Informations corrigées',
+        description: 'Les informations du passager ont été mises à jour.',
+      );
     }
   }
 
   Future<void> _showTicket(
-      BuildContext context, Depart depart, Passenger passenger) {
+    BuildContext context,
+    Depart depart,
+    Passenger passenger,
+  ) {
     final ticket = MockOpsDataSource.ticketFor(passenger, depart.id);
     return showTicketSheet(
       context,
@@ -383,7 +413,10 @@ class DetailPassagerPage extends StatelessWidget {
   /// `SeatReleaseRepository.release`. Le serveur reste seul arbitre de la
   /// compatibilité, `compatibleStopsFor` n'est qu'un confort d'UX.
   Future<void> _releaseEarlyDropOff(
-      BuildContext context, Depart depart, Passenger passenger) async {
+    BuildContext context,
+    Depart depart,
+    Passenger passenger,
+  ) async {
     final ManifesteCubit manifesteCubit = context.read<ManifesteCubit>();
     final List<Stop> stops = compatibleStopsFor(depart, passenger);
 
@@ -417,17 +450,26 @@ class DetailPassagerPage extends StatelessWidget {
 
     await result.when(
       onSuccess: (outcome) async {
-        await _handleSeatReleaseOutcome(context, manifesteCubit, outcome,
-            fallbackTicketUuid: passenger.id,
-            acceptedStatut: BoardingStatus.descenduAnticipe);
+        await _handleSeatReleaseOutcome(
+          context,
+          manifesteCubit,
+          outcome,
+          fallbackTicketUuid: passenger.id,
+          acceptedStatut: BoardingStatus.descenduAnticipe,
+        );
       },
-      onFailure: (failure) => KoraDialogs.error(context,
-          title: 'Descente anticipée', description: failure.message),
+      onFailure: (failure) => KoraDialogs.error(
+        context,
+        title: 'Descente anticipée',
+        description: failure.message,
+      ),
     );
   }
 
   Future<void> _reverseBoarding(
-      BuildContext context, Passenger passenger) async {
+    BuildContext context,
+    Passenger passenger,
+  ) async {
     final ManifesteCubit manifesteCubit = context.read<ManifesteCubit>();
     final String? reason = await KoraDialogs.prompt(
       context,
@@ -451,13 +493,18 @@ class DetailPassagerPage extends StatelessWidget {
       onSuccess: (_) async {
         await manifesteCubit.markBoardingReversed(passenger.id);
         if (context.mounted) {
-          await KoraDialogs.success(context,
-              title: 'Embarquement annulé',
-              description: '${passenger.nomComplet} redevient "en attente".');
+          await KoraDialogs.success(
+            context,
+            title: 'Embarquement annulé',
+            description: '${passenger.nomComplet} redevient "en attente".',
+          );
         }
       },
-      onFailure: (failure) => KoraDialogs.error(context,
-          title: 'Annulation impossible', description: failure.message),
+      onFailure: (failure) => KoraDialogs.error(
+        context,
+        title: 'Annulation impossible',
+        description: failure.message,
+      ),
     );
   }
 
@@ -473,16 +520,24 @@ class DetailPassagerPage extends StatelessWidget {
     switch (outcome.status) {
       case SeatReleaseOutcomeStatus.accepted:
         await manifesteCubit.markSeatReleaseAccepted(
-            ticketUuid, acceptedStatut);
+          ticketUuid,
+          acceptedStatut,
+        );
         if (context.mounted) {
-          await KoraDialogs.success(context,
-              title: 'Libération enregistrée', description: outcome.message);
+          await KoraDialogs.success(
+            context,
+            title: 'Libération enregistrée',
+            description: outcome.message,
+          );
         }
       case SeatReleaseOutcomeStatus.pendingSync:
         manifesteCubit.markSeatReleasePending(ticketUuid);
         if (context.mounted) {
-          await KoraDialogs.warning(context,
-              title: 'Enregistré hors ligne', description: outcome.message);
+          await KoraDialogs.warning(
+            context,
+            title: 'Enregistré hors ligne',
+            description: outcome.message,
+          );
         }
       case SeatReleaseOutcomeStatus.conflict:
       case SeatReleaseOutcomeStatus.rejected:
@@ -523,13 +578,17 @@ class _StopPickerSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text('Arrêt de descente',
-                style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              'Arrêt de descente',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 4),
             Text(
               'Entre ${passenger.segmentOrigine} et ${passenger.segmentDestination}',
-              style:
-                  TextStyle(color: context.koraColors.textMuted, fontSize: 12),
+              style: TextStyle(
+                color: context.koraColors.textMuted,
+                fontSize: 12,
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             if (stops.isEmpty)
@@ -540,7 +599,8 @@ class _StopPickerSheet extends StatelessWidget {
             else
               ConstrainedBox(
                 constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height * 0.5),
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+                ),
                 child: ListView.separated(
                   shrinkWrap: true,
                   itemCount: stops.length,
@@ -577,7 +637,10 @@ class _PendingSyncTag extends StatelessWidget {
       child: const Text(
         'En attente de sync',
         style: TextStyle(
-            fontSize: 10, color: Colors.orange, fontWeight: FontWeight.w700),
+          fontSize: 10,
+          color: Colors.orange,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }
@@ -595,16 +658,21 @@ class _NavyStat extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(label,
-              style: TextStyle(
-                  color: AppColors.white.withValues(alpha: 0.6), fontSize: 10)),
+          Text(
+            label,
+            style: TextStyle(
+              color: AppColors.white.withValues(alpha: 0.6),
+              fontSize: 10,
+            ),
+          ),
           const SizedBox(height: 2),
           Text(
             value,
             style: const TextStyle(
-                color: AppColors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 13),
+              color: AppColors.white,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+            ),
             overflow: TextOverflow.ellipsis,
           ),
         ],
@@ -626,14 +694,16 @@ class _InfoRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: <Widget>[
-          Text(label,
-              style:
-                  TextStyle(color: context.koraColors.textMuted, fontSize: 12)),
-          Text(value,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(fontWeight: FontWeight.w700)),
+          Text(
+            label,
+            style: TextStyle(color: context.koraColors.textMuted, fontSize: 12),
+          ),
+          Text(
+            value,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
         ],
       ),
     );

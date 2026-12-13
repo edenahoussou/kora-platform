@@ -27,5 +27,7 @@ abstract class PassengerCorrectionRepository {
   /// Réapplique les corrections en attente sur [passengers] fraîchement
   /// téléchargés (le serveur n'a pas encore reçu ces corrections).
   Future<List<Passenger>> overlayPending(
-      String departureUuid, List<Passenger> passengers);
+    String departureUuid,
+    List<Passenger> passengers,
+  );
 }

@@ -51,8 +51,8 @@ class AppUpdateRepositoryImpl implements AppUpdateRepository {
 
   @override
   Future<void> remember(AppUpdateInfo? info) => _local.saveLastKnownBlock(
-        info == null ? null : AppUpdateDtos.toBlock(info),
-      );
+    info == null ? null : AppUpdateDtos.toBlock(info),
+  );
 
   @override
   Future<Result<String>> downloadAndVerify(
@@ -154,22 +154,21 @@ class AppUpdateRepositoryImpl implements AppUpdateRepository {
 
     return switch (apiError) {
       NetworkApiException() => const NetworkFailure(),
-      TimeoutApiException() =>
-        const NetworkFailure('Le serveur met trop de temps à répondre.'),
+      TimeoutApiException() => const NetworkFailure(
+        'Le serveur met trop de temps à répondre.',
+      ),
       ApiException() => ServerFailure(
-          message ??
-              'Le serveur de mise à jour est momentanément indisponible.',
-        ),
+        message ?? 'Le serveur de mise à jour est momentanément indisponible.',
+      ),
       _ => switch (error.type) {
-          DioExceptionType.connectionError ||
-          DioExceptionType.connectionTimeout ||
-          DioExceptionType.receiveTimeout ||
-          DioExceptionType.sendTimeout =>
-            const NetworkFailure(),
-          _ => const ServerFailure(
-              'Le serveur de mise à jour est momentanément indisponible.',
-            ),
-        },
+        DioExceptionType.connectionError ||
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.sendTimeout => const NetworkFailure(),
+        _ => const ServerFailure(
+          'Le serveur de mise à jour est momentanément indisponible.',
+        ),
+      },
     };
   }
 }

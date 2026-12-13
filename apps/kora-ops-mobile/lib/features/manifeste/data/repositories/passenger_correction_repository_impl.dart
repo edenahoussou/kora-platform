@@ -39,7 +39,8 @@ class PassengerCorrectionRepositoryImpl
   }) async {
     if (correction.isEmpty) {
       return const Result<PassengerCorrectionOutcome>.success(
-          PassengerCorrectionOutcome.saved);
+        PassengerCorrectionOutcome.saved,
+      );
     }
 
     try {
@@ -51,10 +52,12 @@ class PassengerCorrectionRepositoryImpl
       );
       await _applyToCache(departureUuid, ticketUuid, correction);
       return const Result<PassengerCorrectionOutcome>.success(
-          PassengerCorrectionOutcome.saved);
+        PassengerCorrectionOutcome.saved,
+      );
     } on PassengerCorrectionRejectedException catch (error) {
       return Result<PassengerCorrectionOutcome>.failure(
-          ValidationFailure(error.message));
+        ValidationFailure(error.message),
+      );
     } on DioException catch (error) {
       if (_isNetworkUnreachable(error)) {
         await _queue.enqueue(
@@ -66,7 +69,8 @@ class PassengerCorrectionRepositoryImpl
         );
         await _applyToCache(departureUuid, ticketUuid, correction);
         return const Result<PassengerCorrectionOutcome>.success(
-            PassengerCorrectionOutcome.pendingSync);
+          PassengerCorrectionOutcome.pendingSync,
+        );
       }
       return const Result<PassengerCorrectionOutcome>.failure(
         ServerFailure('Le serveur est momentanément indisponible.'),
@@ -76,8 +80,9 @@ class PassengerCorrectionRepositoryImpl
 
   @override
   Future<int> flushPending(String departureUuid) async {
-    final List<PendingPassengerCorrection> pending =
-        await _queue.pending(departureUuid);
+    final List<PendingPassengerCorrection> pending = await _queue.pending(
+      departureUuid,
+    );
     int sent = 0;
 
     for (final PendingPassengerCorrection op in pending) {
@@ -103,15 +108,18 @@ class PassengerCorrectionRepositoryImpl
 
   @override
   Future<Set<String>> pendingTicketUuids(String departureUuid) async =>
-      (await _queue.pending(departureUuid))
-          .map((PendingPassengerCorrection op) => op.ticketUuid)
-          .toSet();
+      (await _queue.pending(
+        departureUuid,
+      )).map((PendingPassengerCorrection op) => op.ticketUuid).toSet();
 
   @override
   Future<List<Passenger>> overlayPending(
-      String departureUuid, List<Passenger> passengers) async {
-    final List<PendingPassengerCorrection> pending =
-        await _queue.pending(departureUuid);
+    String departureUuid,
+    List<Passenger> passengers,
+  ) async {
+    final List<PendingPassengerCorrection> pending = await _queue.pending(
+      departureUuid,
+    );
     if (pending.isEmpty) return passengers;
 
     final Map<String, Passenger> byId = <String, Passenger>{
@@ -127,10 +135,14 @@ class PassengerCorrectionRepositoryImpl
     return passengers.map((Passenger p) => byId[p.id] ?? p).toList();
   }
 
-  Future<void> _applyToCache(String departureUuid, String ticketUuid,
-      PassengerCorrection correction) async {
-    final CachedManifest? cached =
-        await _manifestCache.readCache(departureUuid);
+  Future<void> _applyToCache(
+    String departureUuid,
+    String ticketUuid,
+    PassengerCorrection correction,
+  ) async {
+    final CachedManifest? cached = await _manifestCache.readCache(
+      departureUuid,
+    );
     if (cached == null) return;
     for (final Passenger p in cached.passengers) {
       if (p.id != ticketUuid) continue;

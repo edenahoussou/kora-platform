@@ -95,23 +95,19 @@ class BoardingLocalDataSourceImpl implements BoardingLocalDataSource {
     if (!outcome.status.isConclusive) return;
 
     final Database db = await _database.database;
-    await db.insert(
-      'boarding_operations',
-      <String, Object?>{
-        'operation_uuid': operationUuid,
-        'departure_uuid': departureUuid,
-        'qr_payload': qrPayload,
-        'short_code': shortCode,
-        'ticket_uuid': outcome.ticketUuid,
-        'local_recorded_at': localRecordedAt.toIso8601String(),
-        'server_recorded_at': synced ? DateTime.now().toIso8601String() : null,
-        'sync_status': synced ? 'synced' : 'pending',
-        'result_status': outcome.status.name,
-        'result_message': outcome.message,
-        'created_at': DateTime.now().toIso8601String(),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('boarding_operations', <String, Object?>{
+      'operation_uuid': operationUuid,
+      'departure_uuid': departureUuid,
+      'qr_payload': qrPayload,
+      'short_code': shortCode,
+      'ticket_uuid': outcome.ticketUuid,
+      'local_recorded_at': localRecordedAt.toIso8601String(),
+      'server_recorded_at': synced ? DateTime.now().toIso8601String() : null,
+      'sync_status': synced ? 'synced' : 'pending',
+      'result_status': outcome.status.name,
+      'result_message': outcome.message,
+      'created_at': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
@@ -137,14 +133,15 @@ class BoardingLocalDataSourceImpl implements BoardingLocalDataSource {
     );
 
     return rows
-        .map((row) => PendingBoardingOperation(
-              operationUuid: row['operation_uuid'] as String,
-              departureUuid: row['departure_uuid'] as String,
-              qrPayload: row['qr_payload'] as String?,
-              shortCode: row['short_code'] as String?,
-              localRecordedAt:
-                  DateTime.parse(row['local_recorded_at'] as String),
-            ))
+        .map(
+          (row) => PendingBoardingOperation(
+            operationUuid: row['operation_uuid'] as String,
+            departureUuid: row['departure_uuid'] as String,
+            qrPayload: row['qr_payload'] as String?,
+            shortCode: row['short_code'] as String?,
+            localRecordedAt: DateTime.parse(row['local_recorded_at'] as String),
+          ),
+        )
         .toList();
   }
 

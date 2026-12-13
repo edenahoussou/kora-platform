@@ -108,7 +108,11 @@ class _OdometerSheetState extends State<_OdometerSheet> {
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
-          AppSpacing.md, 0, AppSpacing.md, keyboard + AppSpacing.md),
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        keyboard + AppSpacing.md,
+      ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

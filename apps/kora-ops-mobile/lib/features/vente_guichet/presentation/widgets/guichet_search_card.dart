@@ -81,10 +81,7 @@ class GuichetSearchCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              KoraButton(
-                label: 'Rechercher les départs',
-                onPressed: onSearch,
-              ),
+              KoraButton(label: 'Rechercher les départs', onPressed: onSearch),
             ],
           ),
         ),
@@ -342,8 +339,9 @@ class _SearchMeta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const BorderRadius radius =
-        BorderRadius.vertical(bottom: Radius.circular(14));
+    const BorderRadius radius = BorderRadius.vertical(
+      bottom: Radius.circular(14),
+    );
 
     return Container(
       margin: const EdgeInsets.only(top: 1, left: 11, right: 11),
@@ -440,8 +438,18 @@ class _MetaTile extends StatelessWidget {
 }
 
 const List<String> _frMonths = <String>[
-  'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
-  'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
+  'janv.',
+  'févr.',
+  'mars',
+  'avr.',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
 ];
 
 String _frDate(DateTime d) => '${d.day} ${_frMonths[d.month - 1]} ${d.year}';

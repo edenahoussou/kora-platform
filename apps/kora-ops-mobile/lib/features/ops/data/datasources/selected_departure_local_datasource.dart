@@ -27,8 +27,9 @@ class SelectedDepartureLocalDataSourceImpl
   @override
   Future<Depart?> readSnapshot() async {
     try {
-      final String? raw =
-          await _storage.read(key: StorageKeys.selectedDepartureSnapshot);
+      final String? raw = await _storage.read(
+        key: StorageKeys.selectedDepartureSnapshot,
+      );
       if (raw == null || raw.isEmpty) return null;
 
       return _fromJson(jsonDecode(raw) as Map<String, dynamic>);
@@ -46,7 +47,8 @@ class SelectedDepartureLocalDataSourceImpl
       );
     } on Object catch (error) {
       throw CacheException(
-          'Impossible d’enregistrer le départ sélectionné : $error');
+        'Impossible d’enregistrer le départ sélectionné : $error',
+      );
     }
   }
 
@@ -56,35 +58,37 @@ class SelectedDepartureLocalDataSourceImpl
   }
 
   Map<String, dynamic> _toJson(Depart depart) => <String, dynamic>{
-        'id': depart.id,
-        'route': depart.route,
-        'date': depart.date,
-        'heure': depart.heure,
-        'vehiculeImmat': depart.vehiculeImmat,
-        'totalPlaces': depart.totalPlaces,
-        'placesOccupees': depart.placesOccupees,
-        'lineCode': depart.lineCode,
-        'lineName': depart.lineName,
-        'status': depart.status,
-        'stops': depart.stops
-            .map((s) => <String, dynamic>{
-                  'uuid': s.uuid,
-                  'name': s.name,
-                  'city': s.city,
-                  'country': s.country,
-                  'order': s.order,
-                })
-            .toList(),
-        'crew': depart.crew == null
-            ? null
-            : <String, dynamic>{
-                'driver': _memberJson(depart.crew!.driver),
-                'secondaryDriver': _memberJson(depart.crew!.secondaryDriver),
-                'conductor': _memberJson(depart.crew!.conductor),
-                'mechanic': _memberJson(depart.crew!.mechanic),
-              },
-        'manifestVersion': depart.manifestVersion,
-      };
+    'id': depart.id,
+    'route': depart.route,
+    'date': depart.date,
+    'heure': depart.heure,
+    'vehiculeImmat': depart.vehiculeImmat,
+    'totalPlaces': depart.totalPlaces,
+    'placesOccupees': depart.placesOccupees,
+    'lineCode': depart.lineCode,
+    'lineName': depart.lineName,
+    'status': depart.status,
+    'stops': depart.stops
+        .map(
+          (s) => <String, dynamic>{
+            'uuid': s.uuid,
+            'name': s.name,
+            'city': s.city,
+            'country': s.country,
+            'order': s.order,
+          },
+        )
+        .toList(),
+    'crew': depart.crew == null
+        ? null
+        : <String, dynamic>{
+            'driver': _memberJson(depart.crew!.driver),
+            'secondaryDriver': _memberJson(depart.crew!.secondaryDriver),
+            'conductor': _memberJson(depart.crew!.conductor),
+            'mechanic': _memberJson(depart.crew!.mechanic),
+          },
+    'manifestVersion': depart.manifestVersion,
+  };
 
   Map<String, dynamic>? _memberJson(CrewMember? member) => member == null
       ? null
@@ -94,15 +98,17 @@ class SelectedDepartureLocalDataSourceImpl
     final rawStops = json['stops'];
     final List<Stop> stops = rawStops is List
         ? rawStops
-            .whereType<Map<dynamic, dynamic>>()
-            .map((s) => Stop(
+              .whereType<Map<dynamic, dynamic>>()
+              .map(
+                (s) => Stop(
                   uuid: '${s['uuid']}',
                   name: s['name'] as String? ?? '',
                   city: s['city'] as String?,
                   country: s['country'] as String?,
                   order: s['order'] as int?,
-                ))
-            .toList()
+                ),
+              )
+              .toList()
         : const <Stop>[];
 
     CrewMember? memberOf(Object? value) {

@@ -4,8 +4,11 @@ import '../../app/theme/app_radius.dart';
 import '../../app/theme/kora_colors.dart';
 
 class KoraBottomNavItem {
-  const KoraBottomNavItem(
-      {required this.icon, required this.activeIcon, required this.label});
+  const KoraBottomNavItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+  });
 
   final IconData icon;
   final IconData activeIcon;
@@ -18,34 +21,41 @@ class KoraBottomNavItem {
 /// doré discret, inactifs en gris — fidèle trait pour trait à la bottom
 /// nav de `kora-passager`.
 class KoraBottomNav extends StatelessWidget {
-  const KoraBottomNav(
-      {required this.currentIndex, required this.onTap, super.key});
+  const KoraBottomNav({
+    required this.currentIndex,
+    required this.onTap,
+    super.key,
+  });
 
   final int currentIndex;
   final ValueChanged<int> onTap;
 
   static const List<KoraBottomNavItem> items = <KoraBottomNavItem>[
     KoraBottomNavItem(
-        icon: Icons.home_outlined,
-        activeIcon: Icons.home_rounded,
-        label: 'Accueil'),
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+      label: 'Accueil',
+    ),
     KoraBottomNavItem(
-        icon: Icons.directions_bus_outlined,
-        activeIcon: Icons.directions_bus_filled,
-        label: 'Tournée'),
+      icon: Icons.directions_bus_outlined,
+      activeIcon: Icons.directions_bus_filled,
+      label: 'Tournée',
+    ),
     KoraBottomNavItem(
       icon: Icons.qr_code_scanner_outlined,
       activeIcon: Icons.qr_code_scanner,
       label: 'Scan',
     ),
     KoraBottomNavItem(
-        icon: Icons.move_down_outlined,
-        activeIcon: Icons.move_down,
-        label: 'Descente'),
+      icon: Icons.move_down_outlined,
+      activeIcon: Icons.move_down,
+      label: 'Descente',
+    ),
     KoraBottomNavItem(
-        icon: Icons.person_outline_rounded,
-        activeIcon: Icons.person_rounded,
-        label: 'Profil'),
+      icon: Icons.person_outline_rounded,
+      activeIcon: Icons.person_rounded,
+      label: 'Profil',
+    ),
   ];
 
   @override
@@ -58,9 +68,10 @@ class KoraBottomNav extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.xl),
         boxShadow: <BoxShadow>[
           BoxShadow(
-              color: koraColors.shadow,
-              blurRadius: 24,
-              offset: const Offset(0, 10)),
+            color: koraColors.shadow,
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
         ],
       ),
       child: SafeArea(
@@ -82,8 +93,10 @@ class KoraBottomNav extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.lg),
                   onTap: () => onTap(index),
                   child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(vertical: 5, horizontal: 2),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 5,
+                      horizontal: 2,
+                    ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
@@ -107,8 +120,9 @@ class KoraBottomNav extends StatelessWidget {
                           item.label,
                           style: TextStyle(
                             fontSize: 10,
-                            fontWeight:
-                                isActive ? FontWeight.w700 : FontWeight.w500,
+                            fontWeight: isActive
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                             color: isActive ? activeColor : inactiveColor,
                           ),
                         ),

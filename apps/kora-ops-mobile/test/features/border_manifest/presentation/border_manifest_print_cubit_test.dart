@@ -89,8 +89,9 @@ void main() {
         status: TerminalStatus.active,
       ),
     );
-    when(() => terminals.logActivity(any(), context: any(named: 'context')))
-        .thenAnswer((Invocation call) async {
+    when(
+      () => terminals.logActivity(any(), context: any(named: 'context')),
+    ).thenAnswer((Invocation call) async {
       final Map<String, dynamic>? context =
           call.namedArguments[#context] as Map<String, dynamic>?;
       if (context != null) logs.add(context);
@@ -100,9 +101,13 @@ void main() {
   /// Numéros d'exemplaires effectivement sortis de l'imprimante, dans
   /// l'ordre (lus dans la ligne « Exemplaire: n/3 » du document).
   List<int> printedCopyNumbers() => printer.printedBorderManifests
-      .map((List<String> lines) => int.parse(RegExp(r'Exemplaire: (\d+)/3')
-          .firstMatch(lines.join('\n'))!
-          .group(1)!))
+      .map(
+        (List<String> lines) => int.parse(
+          RegExp(
+            r'Exemplaire: (\d+)/3',
+          ).firstMatch(lines.join('\n'))!.group(1)!,
+        ),
+      )
       .toList();
 
   group('load', () {
@@ -142,10 +147,14 @@ void main() {
     test('manifeste incomplet : refusé, le passager est nommé', () async {
       final BorderManifestPrintCubit cubit = buildCubit();
 
-      await cubit.load(borderInput(passengers: <Passenger>[
-        borderPassenger(),
-        borderPassenger(id: 't2', name: 'Koffi Mensah', nationality: null),
-      ]));
+      await cubit.load(
+        borderInput(
+          passengers: <Passenger>[
+            borderPassenger(),
+            borderPassenger(id: 't2', name: 'Koffi Mensah', nationality: null),
+          ],
+        ),
+      );
 
       expect(cubit.state.phase, BorderManifestPrintPhase.refused);
       expect(cubit.state.issues.single, contains('Koffi Mensah'));
@@ -248,40 +257,44 @@ void main() {
       await cubit.close();
     });
 
-    test('ouvrir l\'écran après une impression terminée : état « terminé »',
-        () async {
-      final BorderManifestPrintCubit first = buildCubit();
-      await first.load(borderInput());
-      await first.printCopies();
-      await first.close();
+    test(
+      'ouvrir l\'écran après une impression terminée : état « terminé »',
+      () async {
+        final BorderManifestPrintCubit first = buildCubit();
+        await first.load(borderInput());
+        await first.printCopies();
+        await first.close();
 
-      final BorderManifestPrintCubit reopened = buildCubit();
-      await reopened.load(borderInput());
+        final BorderManifestPrintCubit reopened = buildCubit();
+        await reopened.load(borderInput());
 
-      expect(reopened.state.phase, BorderManifestPrintPhase.completed);
-      expect(reopened.state.copiesConfirmed, 3);
-      expect(printedCopyNumbers(), <int>[1, 2, 3]);
-      await reopened.close();
-    });
+        expect(reopened.state.phase, BorderManifestPrintPhase.completed);
+        expect(reopened.state.copiesConfirmed, 3);
+        expect(printedCopyNumbers(), <int>[1, 2, 3]);
+        await reopened.close();
+      },
+    );
   });
 
   group('manifeste refusé', () {
-    test('rien n\'est envoyé à l\'imprimante, le refus est journalisé',
-        () async {
-      final BorderManifestPrintCubit cubit = buildCubit();
-      await cubit.load(borderInput(
-        passengers: <Passenger>[borderPassenger(document: null)],
-      ));
+    test(
+      'rien n\'est envoyé à l\'imprimante, le refus est journalisé',
+      () async {
+        final BorderManifestPrintCubit cubit = buildCubit();
+        await cubit.load(
+          borderInput(passengers: <Passenger>[borderPassenger(document: null)]),
+        );
 
-      await cubit.printCopies();
+        await cubit.printCopies();
 
-      expect(printer.printedBorderManifests, isEmpty);
-      expect(store.jobs, isEmpty);
-      expect(cubit.state.phase, BorderManifestPrintPhase.refused);
-      expect(logs.single['result'], 'refused');
-      expect(logs.single['document'], 'border_manifest');
-      await cubit.close();
-    });
+        expect(printer.printedBorderManifests, isEmpty);
+        expect(store.jobs, isEmpty);
+        expect(cubit.state.phase, BorderManifestPrintPhase.refused);
+        expect(logs.single['result'], 'refused');
+        expect(logs.single['document'], 'border_manifest');
+        await cubit.close();
+      },
+    );
 
     test('sans load préalable, printCopies ne fait rien', () async {
       final BorderManifestPrintCubit cubit = buildCubit();
@@ -294,90 +307,103 @@ void main() {
   });
 
   group('absence de papier', () {
-    test('l\'exemplaire 2 échoue : interrompu, message clair, 1 confirmé',
-        () async {
-      printer
-        ..failOnCopies.add(2)
-        ..failureKind = PrinterFailureKind.outOfPaper;
-      final BorderManifestPrintCubit cubit = buildCubit();
-      await cubit.load(borderInput());
+    test(
+      'l\'exemplaire 2 échoue : interrompu, message clair, 1 confirmé',
+      () async {
+        printer
+          ..failOnCopies.add(2)
+          ..failureKind = PrinterFailureKind.outOfPaper;
+        final BorderManifestPrintCubit cubit = buildCubit();
+        await cubit.load(borderInput());
 
-      await cubit.printCopies();
+        await cubit.printCopies();
 
-      expect(cubit.state.phase, BorderManifestPrintPhase.interrupted);
-      expect(cubit.state.message, PrinterFailureKind.outOfPaper.userMessage());
-      expect(cubit.state.job?.confirmedCopies, 1);
-      expect(cubit.state.copyStatuses, <BorderCopyStatus>[
-        BorderCopyStatus.printed,
-        BorderCopyStatus.failed,
-        BorderCopyStatus.pending,
-      ]);
-      expect(printedCopyNumbers(), <int>[1]);
-      await cubit.close();
-    });
+        expect(cubit.state.phase, BorderManifestPrintPhase.interrupted);
+        expect(
+          cubit.state.message,
+          PrinterFailureKind.outOfPaper.userMessage(),
+        );
+        expect(cubit.state.job?.confirmedCopies, 1);
+        expect(cubit.state.copyStatuses, <BorderCopyStatus>[
+          BorderCopyStatus.printed,
+          BorderCopyStatus.failed,
+          BorderCopyStatus.pending,
+        ]);
+        expect(printedCopyNumbers(), <int>[1]);
+        await cubit.close();
+      },
+    );
 
-    test('la reprise imprime les exemplaires restants, sans réimprimer le 1',
-        () async {
-      printer
-        ..failOnCopies.add(2)
-        ..failureKind = PrinterFailureKind.outOfPaper;
-      final BorderManifestPrintCubit cubit = buildCubit();
-      await cubit.load(borderInput());
-      await cubit.printCopies();
+    test(
+      'la reprise imprime les exemplaires restants, sans réimprimer le 1',
+      () async {
+        printer
+          ..failOnCopies.add(2)
+          ..failureKind = PrinterFailureKind.outOfPaper;
+        final BorderManifestPrintCubit cubit = buildCubit();
+        await cubit.load(borderInput());
+        await cubit.printCopies();
 
-      // Le convoyeur recharge le papier.
-      printer.failOnCopies.clear();
-      await cubit.resume();
+        // Le convoyeur recharge le papier.
+        printer.failOnCopies.clear();
+        await cubit.resume();
 
-      expect(printedCopyNumbers(), <int>[1, 2, 3]);
-      expect(cubit.state.phase, BorderManifestPrintPhase.completed);
-      expect(store.jobs, hasLength(1));
-      await cubit.close();
-    });
+        expect(printedCopyNumbers(), <int>[1, 2, 3]);
+        expect(cubit.state.phase, BorderManifestPrintPhase.completed);
+        expect(store.jobs, hasLength(1));
+        await cubit.close();
+      },
+    );
 
-    test('toujours sans papier à la reprise : reste interrompu, sans doublon',
-        () async {
-      printer
-        ..failOnCopies.add(2)
-        ..failureKind = PrinterFailureKind.outOfPaper;
-      final BorderManifestPrintCubit cubit = buildCubit();
-      await cubit.load(borderInput());
-      await cubit.printCopies();
+    test(
+      'toujours sans papier à la reprise : reste interrompu, sans doublon',
+      () async {
+        printer
+          ..failOnCopies.add(2)
+          ..failureKind = PrinterFailureKind.outOfPaper;
+        final BorderManifestPrintCubit cubit = buildCubit();
+        await cubit.load(borderInput());
+        await cubit.printCopies();
 
-      await cubit.resume();
-      await cubit.resume();
+        await cubit.resume();
+        await cubit.resume();
 
-      expect(cubit.state.phase, BorderManifestPrintPhase.interrupted);
-      expect(printedCopyNumbers(), <int>[1]);
-      expect(cubit.state.job?.confirmedCopies, 1);
-      await cubit.close();
-    });
+        expect(cubit.state.phase, BorderManifestPrintPhase.interrupted);
+        expect(printedCopyNumbers(), <int>[1]);
+        expect(cubit.state.job?.confirmedCopies, 1);
+        await cubit.close();
+      },
+    );
 
-    test('après fermeture de l\'écran, l\'impression interrompue est reprise',
-        () async {
-      printer
-        ..failOnCopies.add(3)
-        ..failureKind = PrinterFailureKind.outOfPaper;
-      final BorderManifestPrintCubit first = buildCubit();
-      await first.load(borderInput());
-      await first.printCopies();
-      await first.close();
+    test(
+      'après fermeture de l\'écran, l\'impression interrompue est reprise',
+      () async {
+        printer
+          ..failOnCopies.add(3)
+          ..failureKind = PrinterFailureKind.outOfPaper;
+        final BorderManifestPrintCubit first = buildCubit();
+        await first.load(borderInput());
+        await first.printCopies();
+        await first.close();
 
-      printer.failOnCopies.clear();
-      final BorderManifestPrintCubit reopened = buildCubit();
-      await reopened.load(borderInput());
+        printer.failOnCopies.clear();
+        final BorderManifestPrintCubit reopened = buildCubit();
+        await reopened.load(borderInput());
 
-      expect(reopened.state.phase, BorderManifestPrintPhase.interrupted);
-      expect(reopened.state.copiesConfirmed, 2);
-      expect(
-          reopened.state.message, PrinterFailureKind.outOfPaper.userMessage());
+        expect(reopened.state.phase, BorderManifestPrintPhase.interrupted);
+        expect(reopened.state.copiesConfirmed, 2);
+        expect(
+          reopened.state.message,
+          PrinterFailureKind.outOfPaper.userMessage(),
+        );
 
-      await reopened.resume();
+        await reopened.resume();
 
-      expect(printedCopyNumbers(), <int>[1, 2, 3]);
-      expect(reopened.state.phase, BorderManifestPrintPhase.completed);
-      await reopened.close();
-    });
+        expect(printedCopyNumbers(), <int>[1, 2, 3]);
+        expect(reopened.state.phase, BorderManifestPrintPhase.completed);
+        await reopened.close();
+      },
+    );
 
     test('imprimante absente : message dédié', () async {
       printer
@@ -390,7 +416,9 @@ void main() {
 
       expect(cubit.state.phase, BorderManifestPrintPhase.interrupted);
       expect(
-          cubit.state.message, PrinterFailureKind.notConnected.userMessage());
+        cubit.state.message,
+        PrinterFailureKind.notConnected.userMessage(),
+      );
       expect(cubit.state.job?.confirmedCopies, 0);
       await cubit.close();
     });
@@ -411,21 +439,24 @@ void main() {
       await cubit.close();
     });
 
-    test('exception quelconque : interrompu avec un message générique',
-        () async {
-      final ScriptedPrinter scripted =
-          ScriptedPrinter(error: StateError('boom interne'));
-      final BorderManifestPrintCubit cubit = buildCubit(scripted);
-      await cubit.load(borderInput());
+    test(
+      'exception quelconque : interrompu avec un message générique',
+      () async {
+        final ScriptedPrinter scripted = ScriptedPrinter(
+          error: StateError('boom interne'),
+        );
+        final BorderManifestPrintCubit cubit = buildCubit(scripted);
+        await cubit.load(borderInput());
 
-      await cubit.printCopies();
+        await cubit.printCopies();
 
-      expect(cubit.state.phase, BorderManifestPrintPhase.interrupted);
-      expect(cubit.state.message, 'Erreur inattendue pendant l\'impression.');
-      // Le détail interne n'est jamais montré au convoyeur.
-      expect(cubit.state.message, isNot(contains('boom')));
-      await cubit.close();
-    });
+        expect(cubit.state.phase, BorderManifestPrintPhase.interrupted);
+        expect(cubit.state.message, 'Erreur inattendue pendant l\'impression.');
+        // Le détail interne n'est jamais montré au convoyeur.
+        expect(cubit.state.message, isNot(contains('boom')));
+        await cubit.close();
+      },
+    );
   });
 
   group('crash pendant l\'impression puis reprise', () {
@@ -494,24 +525,26 @@ void main() {
       await cubit.close();
     });
 
-    test('« il n\'est pas sorti » : la reprise réimprime le 2 puis le 3',
-        () async {
-      await simulateCrashDuringCopy2();
-      final BorderManifestPrintCubit cubit = buildCubit();
-      await cubit.load(borderInput());
+    test(
+      '« il n\'est pas sorti » : la reprise réimprime le 2 puis le 3',
+      () async {
+        await simulateCrashDuringCopy2();
+        final BorderManifestPrintCubit cubit = buildCubit();
+        await cubit.load(borderInput());
 
-      await cubit.confirmInFlightCopy(printed: false);
+        await cubit.confirmInFlightCopy(printed: false);
 
-      expect(cubit.state.phase, BorderManifestPrintPhase.interrupted);
-      expect(cubit.state.job?.confirmedCopies, 1);
-      expect(cubit.state.message, contains('n\'est pas sorti'));
+        expect(cubit.state.phase, BorderManifestPrintPhase.interrupted);
+        expect(cubit.state.job?.confirmedCopies, 1);
+        expect(cubit.state.message, contains('n\'est pas sorti'));
 
-      await cubit.resume();
+        await cubit.resume();
 
-      expect(printedCopyNumbers(), <int>[2, 3]);
-      expect(cubit.state.phase, BorderManifestPrintPhase.completed);
-      await cubit.close();
-    });
+        expect(printedCopyNumbers(), <int>[2, 3]);
+        expect(cubit.state.phase, BorderManifestPrintPhase.completed);
+        await cubit.close();
+      },
+    );
 
     test('un constat sans exemplaire en doute est ignoré', () async {
       final BorderManifestPrintCubit cubit = buildCubit();
@@ -544,53 +577,61 @@ void main() {
       await cubit.close();
     });
 
-    test('crash entre deux exemplaires (rien en vol) : reprise directe',
-        () async {
-      final BorderManifestPrintJob job = await repository.createJob(
-        departureUuid: kDepartureUuid,
-        requestedCopies: 3,
-      );
-      await repository.markCopyStarted(job.jobUuid, 1);
-      await repository.markCopyConfirmed(job.jobUuid, 1);
+    test(
+      'crash entre deux exemplaires (rien en vol) : reprise directe',
+      () async {
+        final BorderManifestPrintJob job = await repository.createJob(
+          departureUuid: kDepartureUuid,
+          requestedCopies: 3,
+        );
+        await repository.markCopyStarted(job.jobUuid, 1);
+        await repository.markCopyConfirmed(job.jobUuid, 1);
 
-      final BorderManifestPrintCubit cubit = buildCubit();
-      await cubit.load(borderInput());
+        final BorderManifestPrintCubit cubit = buildCubit();
+        await cubit.load(borderInput());
 
-      expect(cubit.state.phase, BorderManifestPrintPhase.interrupted);
+        expect(cubit.state.phase, BorderManifestPrintPhase.interrupted);
 
-      await cubit.resume();
+        await cubit.resume();
 
-      expect(printedCopyNumbers(), <int>[2, 3]);
-      await cubit.close();
-    });
+        expect(printedCopyNumbers(), <int>[2, 3]);
+        await cubit.close();
+      },
+    );
   });
 
   group('journalisation', () {
-    test('chaque exemplaire et la fin de l\'impression sont journalisés',
-        () async {
-      final BorderManifestPrintCubit cubit = buildCubit();
-      await cubit.load(borderInput());
+    test(
+      'chaque exemplaire et la fin de l\'impression sont journalisés',
+      () async {
+        final BorderManifestPrintCubit cubit = buildCubit();
+        await cubit.load(borderInput());
 
-      await cubit.printCopies();
+        await cubit.printCopies();
 
-      expect(
-        logs.map((Map<String, dynamic> l) => l['result']).toList(),
-        <String>['copy_printed', 'copy_printed', 'copy_printed', 'completed'],
-      );
-      final Map<String, dynamic> last = logs.last;
-      expect(last['document'], 'border_manifest');
-      expect(last['mode'], 'thermal');
-      expect(last['departure_uuid'], kDepartureUuid);
-      expect(last['copies_requested'], 3);
-      expect(last['copies_confirmed'], 3);
-      expect(last['user_uuid'], 'user-42');
-      expect(last['terminal_serial'], 'P501-000123');
-      expect(last['recorded_at'], fixedNow.toIso8601String());
-      expect(last['passenger_count'], 2);
-      verify(() => terminals.logActivity(TerminalActivityType.print,
-          context: any(named: 'context'))).called(4);
-      await cubit.close();
-    });
+        expect(
+          logs.map((Map<String, dynamic> l) => l['result']).toList(),
+          <String>['copy_printed', 'copy_printed', 'copy_printed', 'completed'],
+        );
+        final Map<String, dynamic> last = logs.last;
+        expect(last['document'], 'border_manifest');
+        expect(last['mode'], 'thermal');
+        expect(last['departure_uuid'], kDepartureUuid);
+        expect(last['copies_requested'], 3);
+        expect(last['copies_confirmed'], 3);
+        expect(last['user_uuid'], 'user-42');
+        expect(last['terminal_serial'], 'P501-000123');
+        expect(last['recorded_at'], fixedNow.toIso8601String());
+        expect(last['passenger_count'], 2);
+        verify(
+          () => terminals.logActivity(
+            TerminalActivityType.print,
+            context: any(named: 'context'),
+          ),
+        ).called(4);
+        await cubit.close();
+      },
+    );
 
     test('un échec matériel est journalisé avec sa nature', () async {
       printer
@@ -630,8 +671,10 @@ void main() {
       await cubit.load(borderInput());
       await cubit.printCopies();
 
-      final String everything =
-          logs.map((Map<String, dynamic> l) => '$l').join(' ').toLowerCase();
+      final String everything = logs
+          .map((Map<String, dynamic> l) => '$l')
+          .join(' ')
+          .toLowerCase();
 
       expect(everything, isNot(contains('traor')));
       expect(everything, isNot(contains('mensah')));
@@ -640,8 +683,9 @@ void main() {
     });
 
     test('une panne du journal n\'empêche pas l\'impression', () async {
-      when(() => terminals.logActivity(any(), context: any(named: 'context')))
-          .thenThrow(Exception('réseau'));
+      when(
+        () => terminals.logActivity(any(), context: any(named: 'context')),
+      ).thenThrow(Exception('réseau'));
       final BorderManifestPrintCubit cubit = buildCubit();
       await cubit.load(borderInput());
 

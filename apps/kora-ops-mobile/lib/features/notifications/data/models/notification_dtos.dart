@@ -30,13 +30,13 @@ abstract final class NotificationDtos {
     final Object? departureJson = json['departure'];
     final OpsNotificationDeparture? departure =
         departureJson is Map && departureJson['uuid'] != null
-            ? OpsNotificationDeparture(
-                uuid: '${departureJson['uuid']}',
-                lineCode: departureJson['line_code'] as String?,
-                date: departureJson['date'] as String?,
-                time: departureJson['time'] as String?,
-              )
-            : null;
+        ? OpsNotificationDeparture(
+            uuid: '${departureJson['uuid']}',
+            lineCode: departureJson['line_code'] as String?,
+            date: departureJson['date'] as String?,
+            time: departureJson['time'] as String?,
+          )
+        : null;
 
     final Object? rawData = json['data'];
 
@@ -48,7 +48,8 @@ abstract final class NotificationDtos {
       message: json['message'] as String? ?? '',
       action: OpsNotificationAction.fromValue(json['action'] as String?),
       isRead: json['is_read'] as bool? ?? false,
-      createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ??
+      createdAt:
+          DateTime.tryParse(json['created_at'] as String? ?? '') ??
           DateTime.now(),
       eventUuid: json['event_uuid'] as String?,
       readAt: json['read_at'] != null

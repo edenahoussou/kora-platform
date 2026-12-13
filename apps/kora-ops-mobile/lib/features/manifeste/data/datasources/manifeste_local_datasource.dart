@@ -88,8 +88,9 @@ class ManifesteLocalDataSourceImpl implements ManifesteLocalDataSource {
     return CachedManifest(
       passengers: rows.map(_passengerOf).toList(),
       version: metaRows.first['manifest_version'] as String?,
-      fetchedAt:
-          DateTime.tryParse(metaRows.first['fetched_at'] as String? ?? ''),
+      fetchedAt: DateTime.tryParse(
+        metaRows.first['fetched_at'] as String? ?? '',
+      ),
       isInternational: switch (metaRows.first['international']) {
         1 => true,
         0 => false,
@@ -146,17 +147,14 @@ class ManifesteLocalDataSourceImpl implements ManifesteLocalDataSource {
       // backend en pratique) : c'est cette ligne qui marque "ce départ a
       // déjà été téléchargé au moins une fois" — voir readCache, qui s'en
       // sert pour distinguer un cache vide d'une absence de cache.
-      await txn.insert(
-        'manifest_meta',
-        <String, Object?>{
-          'departure_uuid': departureUuid,
-          'manifest_version': manifestVersion,
-          'international':
-              isInternational == null ? null : (isInternational ? 1 : 0),
-          'fetched_at': fetchedAt,
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await txn.insert('manifest_meta', <String, Object?>{
+        'departure_uuid': departureUuid,
+        'manifest_version': manifestVersion,
+        'international': isInternational == null
+            ? null
+            : (isInternational ? 1 : 0),
+        'fetched_at': fetchedAt,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 
@@ -203,31 +201,31 @@ class ManifesteLocalDataSourceImpl implements ManifesteLocalDataSource {
   }
 
   Passenger _passengerOf(Map<String, Object?> row) => Passenger(
-        id: row['ticket_uuid'] as String? ?? '',
-        nomComplet: row['passenger_name'] as String? ?? 'Passager',
-        siege: row['seat_code'] as String? ?? '—',
-        statut: BoardingStatus.values.firstWhere(
-          (BoardingStatus s) => s.name == row['segment_status'],
-          orElse: () => BoardingStatus.enAttente,
-        ),
-        segmentOrigine: row['origin_stop'] as String? ?? '—',
-        segmentDestination: row['destination_stop'] as String? ?? '—',
-        ticketId: row['short_code'] as String? ?? '',
-        originStopUuid: row['origin_stop_uuid'] as String?,
-        destinationStopUuid: row['destination_stop_uuid'] as String?,
-        boardingEventUuid: row['boarding_event_uuid'] as String?,
-        nationalite: row['nationality'] as String?,
-        documentNumero: row['document_number'] as String?,
-        prenom: row['first_name'] as String?,
-        nom: row['last_name'] as String?,
-        telephone: row['phone'] as String?,
-        email: row['email'] as String?,
-        documentType: row['document_type'] as String?,
-        dateNaissance: row['birth_date'] as String?,
-        fievreJauneVaccine: switch (row['yellow_fever']) {
-          1 => true,
-          0 => false,
-          _ => null,
-        },
-      );
+    id: row['ticket_uuid'] as String? ?? '',
+    nomComplet: row['passenger_name'] as String? ?? 'Passager',
+    siege: row['seat_code'] as String? ?? '—',
+    statut: BoardingStatus.values.firstWhere(
+      (BoardingStatus s) => s.name == row['segment_status'],
+      orElse: () => BoardingStatus.enAttente,
+    ),
+    segmentOrigine: row['origin_stop'] as String? ?? '—',
+    segmentDestination: row['destination_stop'] as String? ?? '—',
+    ticketId: row['short_code'] as String? ?? '',
+    originStopUuid: row['origin_stop_uuid'] as String?,
+    destinationStopUuid: row['destination_stop_uuid'] as String?,
+    boardingEventUuid: row['boarding_event_uuid'] as String?,
+    nationalite: row['nationality'] as String?,
+    documentNumero: row['document_number'] as String?,
+    prenom: row['first_name'] as String?,
+    nom: row['last_name'] as String?,
+    telephone: row['phone'] as String?,
+    email: row['email'] as String?,
+    documentType: row['document_type'] as String?,
+    dateNaissance: row['birth_date'] as String?,
+    fievreJauneVaccine: switch (row['yellow_fever']) {
+      1 => true,
+      0 => false,
+      _ => null,
+    },
+  );
 }

@@ -1,63 +1,98 @@
 import 'package:equatable/equatable.dart';
 
-/// Nature de l'opération conclue au guichet.
-enum GuichetSaleKind {
-  /// Place tenue sans encaissement : le billet reste à payer.
-  reserved,
+/// Un billet émis par le serveur, un par voyageur — ce que le voyageur
+/// présente à l'embarquement (QR signé, ou code court à défaut).
+class GuichetTicket extends Equatable {
+  const GuichetTicket({
+    required this.uuid,
+    required this.shortCode,
+    required this.qrCode,
+    required this.passengerName,
+    required this.seatCode,
+  });
 
-  /// Encaissement immédiat : le billet est payé.
-  sold,
+  final String uuid;
+
+  /// Code court lisible (« K7F3A2 »), à saisir si le QR ne passe pas.
+  final String shortCode;
+
+  /// Charge utile signée du QR, telle que le serveur l'a émise. Vide tant
+  /// que le serveur ne l'a pas encore produite.
+  final String qrCode;
+
+  final String passengerName;
+  final String seatCode;
+
+  @override
+  List<Object?> get props => <Object?>[
+    uuid,
+    shortCode,
+    qrCode,
+    passengerName,
+    seatCode,
+  ];
 }
 
-/// Ce que le serveur renvoie quand la vente (ou la réservation) aboutit.
+/// Ce que le serveur confirme quand la vente aboutit (paiement confirmé).
 ///
-/// Le terminal n'invente rien : la **référence**, le montant et l'état
-/// payé/à payer viennent du serveur. En démo, ils sont fabriqués de façon
+/// Le terminal n'invente rien : la **référence**, le montant et les
+/// billets viennent du serveur. En démo, ils sont fabriqués de façon
 /// cohérente, le temps que le backend publie les routes guichet.
 class GuichetSaleOutcome extends Equatable {
   const GuichetSaleOutcome({
+    required this.reservationUuid,
     required this.reference,
-    required this.kind,
     required this.totalAmount,
     required this.currency,
     required this.seatCodes,
     required this.lineLabel,
     required this.departsAt,
     required this.issuedAt,
-    this.holdUntil,
+    this.tickets = const <GuichetTicket>[],
   });
 
-  /// Référence courte à communiquer au voyageur (« KG-7F3A2B »).
-  final String reference;
+  final String reservationUuid;
 
-  final GuichetSaleKind kind;
+  /// Référence courte de la réservation (« A1B2C3D4 »).
+  final String reference;
 
   final int totalAmount;
   final String currency;
 
-  /// Les sièges couverts par l'opération (« 5A », « 5B »).
+  /// Les sièges couverts par la vente (« 5A », « 5B »).
   final List<String> seatCodes;
 
   final String lineLabel;
   final DateTime departsAt;
   final DateTime issuedAt;
 
-  /// Pour une réservation : échéance au-delà de laquelle la tenue tombe.
-  /// `null` pour une vente encaissée.
-  final DateTime? holdUntil;
+  /// Les billets émis ; vide tant que le serveur ne les a pas produits
+  /// (l'émission suit le paiement de quelques secondes).
+  final List<GuichetTicket> tickets;
 
-  bool get isReserved => kind == GuichetSaleKind.reserved;
+  GuichetSaleOutcome withTickets(List<GuichetTicket> value) =>
+      GuichetSaleOutcome(
+        reservationUuid: reservationUuid,
+        reference: reference,
+        totalAmount: totalAmount,
+        currency: currency,
+        seatCodes: seatCodes,
+        lineLabel: lineLabel,
+        departsAt: departsAt,
+        issuedAt: issuedAt,
+        tickets: value,
+      );
 
   @override
   List<Object?> get props => <Object?>[
-        reference,
-        kind,
-        totalAmount,
-        currency,
-        seatCodes,
-        lineLabel,
-        departsAt,
-        issuedAt,
-        holdUntil,
-      ];
+    reservationUuid,
+    reference,
+    totalAmount,
+    currency,
+    seatCodes,
+    lineLabel,
+    departsAt,
+    issuedAt,
+    tickets,
+  ];
 }

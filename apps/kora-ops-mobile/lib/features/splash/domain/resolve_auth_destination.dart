@@ -17,7 +17,9 @@ import '../../terminal/presentation/cubit/terminal_cubit.dart';
 /// directement — voir `AuthGuard`, qui applique exactement la même règle
 /// pour toute navigation ultérieure.
 String resolveAuthDestination(
-    AuthState authState, TerminalState terminalState) {
+  AuthState authState,
+  TerminalState terminalState,
+) {
   switch (authState) {
     case AuthAuthenticated(:final user):
       // Chauffeur dispensé de terminal (voir `needsTerminal`) : accueil

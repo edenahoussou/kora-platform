@@ -33,11 +33,14 @@ abstract final class KoraDialogs {
   /// invisibles (échange du 24/09/2026).
   static Color _outlineColor(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? AppColors.white
-          : AppColors.kora;
+      ? AppColors.white
+      : AppColors.kora;
 
-  static Future<void> success(BuildContext context,
-      {required String title, String? description}) {
+  static Future<void> success(
+    BuildContext context, {
+    required String title,
+    String? description,
+  }) {
     return showProDialog(
       context,
       type: DialogType.success,
@@ -47,8 +50,11 @@ abstract final class KoraDialogs {
     );
   }
 
-  static Future<void> error(BuildContext context,
-      {required String title, String? description}) {
+  static Future<void> error(
+    BuildContext context, {
+    required String title,
+    String? description,
+  }) {
     return showProDialog(
       context,
       type: DialogType.error,
@@ -58,8 +64,11 @@ abstract final class KoraDialogs {
     );
   }
 
-  static Future<void> warning(BuildContext context,
-      {required String title, String? description}) {
+  static Future<void> warning(
+    BuildContext context, {
+    required String title,
+    String? description,
+  }) {
     return showProDialog(
       context,
       type: DialogType.warning,
@@ -69,8 +78,11 @@ abstract final class KoraDialogs {
     );
   }
 
-  static Future<void> info(BuildContext context,
-      {required String title, String? description}) {
+  static Future<void> info(
+    BuildContext context, {
+    required String title,
+    String? description,
+  }) {
     return showProDialog(
       context,
       type: DialogType.info,
@@ -101,8 +113,10 @@ abstract final class KoraDialogs {
     final Completer<bool> completer = Completer<bool>();
 
     void closeDialog() {
-      final NavigatorState rootNavigator =
-          Navigator.of(context, rootNavigator: true);
+      final NavigatorState rootNavigator = Navigator.of(
+        context,
+        rootNavigator: true,
+      );
       if (rootNavigator.canPop()) rootNavigator.pop();
     }
 
@@ -116,13 +130,14 @@ abstract final class KoraDialogs {
       iconBackgroundColor: AppColors.kora,
       buttons: <DialogButton>[
         DialogButton(
-            text: cancelLabel,
-            style: DialogButtonStyle.outlined,
-            onPressed: () {
-              if (!completer.isCompleted) completer.complete(false);
-              closeDialog();
-            },
-            color: _outlineColor(context)),
+          text: cancelLabel,
+          style: DialogButtonStyle.outlined,
+          onPressed: () {
+            if (!completer.isCompleted) completer.complete(false);
+            closeDialog();
+          },
+          color: _outlineColor(context),
+        ),
         DialogButton(
           text: confirmLabel,
           isPrimary: true,
@@ -149,30 +164,37 @@ abstract final class KoraDialogs {
   ///
   /// [message] n'est plus affiché (le chargement de la connexion n'a pas de
   /// texte) ; le paramètre est conservé pour ne pas toucher aux appelants.
-  static void showLoading(BuildContext context,
-      {String message = 'Chargement…'}) {
+  static void showLoading(
+    BuildContext context, {
+    String message = 'Chargement…',
+  }) {
     showGeneralDialog<void>(
       context: context,
       barrierDismissible: false,
       barrierColor: Colors.transparent,
       transitionDuration: Duration.zero,
-      pageBuilder: (BuildContext dialogContext, Animation<double> _,
-              Animation<double> __) =>
-          PopScope(
-        canPop: false,
-        // Voile plein écran à la couleur de fond du mode actif (clair /
-        // sombre) à 85 % d'opacité : l'écran derrière reste à peine
-        // perceptible et le spinner doré bien visible. Il absorbe aussi
-        // les touches.
-        child: SizedBox.expand(
-          child: ColoredBox(
-            color: dialogContext.koraColors.background.withValues(alpha: 0.85),
-            child: const Center(
-              child: CircularProgressIndicator(color: AppColors.gold),
+      pageBuilder:
+          (
+            BuildContext dialogContext,
+            Animation<double> _,
+            Animation<double> __,
+          ) => PopScope(
+            canPop: false,
+            // Voile plein écran à la couleur de fond du mode actif (clair /
+            // sombre) à 85 % d'opacité : l'écran derrière reste à peine
+            // perceptible et le spinner doré bien visible. Il absorbe aussi
+            // les touches.
+            child: SizedBox.expand(
+              child: ColoredBox(
+                color: dialogContext.koraColors.background.withValues(
+                  alpha: 0.85,
+                ),
+                child: const Center(
+                  child: CircularProgressIndicator(color: AppColors.gold),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
     );
   }
 
@@ -240,12 +262,13 @@ abstract final class KoraDialogs {
                 backgroundColor: _primaryColor,
                 foregroundColor: AppColors.onGold,
                 disabledBackgroundColor: _primaryColor.withValues(alpha: 0.5),
-                disabledForegroundColor:
-                    AppColors.onGold.withValues(alpha: 0.5),
+                disabledForegroundColor: AppColors.onGold.withValues(
+                  alpha: 0.5,
+                ),
               ),
               onPressed: valid
                   ? () =>
-                      Navigator.of(dialogContext).pop(controller.text.trim())
+                        Navigator.of(dialogContext).pop(controller.text.trim())
                   : null,
               child: Text(confirmLabel),
             ),

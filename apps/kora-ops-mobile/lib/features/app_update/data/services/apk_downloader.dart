@@ -19,12 +19,12 @@ class ApkDownloader {
   /// est publique et un APK de plusieurs dizaines de Mo sur réseau mobile
   /// dépasse largement les délais des appels API.
   static Dio _defaultDio() => Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 30),
-          receiveTimeout: const Duration(minutes: 10),
-          followRedirects: true,
-        ),
-      );
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(minutes: 10),
+      followRedirects: true,
+    ),
+  );
 
   /// Télécharge [url] vers [targetPath] et vérifie [expectedSha256].
   /// Réutilise un fichier déjà présent et conforme (téléchargement

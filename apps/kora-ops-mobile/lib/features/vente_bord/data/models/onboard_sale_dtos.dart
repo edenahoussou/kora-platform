@@ -86,32 +86,34 @@ abstract final class OnboardSaleDtos {
 
   static OnboardSaleWindow saleWindow(Object? body) {
     final Map<dynamic, dynamic> data = _data(body);
-    final List<OnboardStop> stops = _list(data['stops'])
-        .map(_map)
-        .map((Map<dynamic, dynamic> row) {
-          final String? uuid = _string(row['uuid']);
-          if (uuid == null) return null;
+    final List<OnboardStop> stops =
+        _list(data['stops'])
+            .map(_map)
+            .map((Map<dynamic, dynamic> row) {
+              final String? uuid = _string(row['uuid']);
+              if (uuid == null) return null;
 
-          return OnboardStop(
-            uuid: uuid,
-            name: _string(row['name']) ?? '—',
-            order: _int(row['order']) ?? 0,
-            // `== true` : un arrêt dont le serveur ne dit rien n'est pas
-            // une montée possible.
-            boardable: row['boardable'] == true,
-            served: row['served'] == true,
-            city: _string(row['city']),
-          );
-        })
-        .whereType<OnboardStop>()
-        .toList()
-      ..sort((OnboardStop a, OnboardStop b) => a.order.compareTo(b.order));
+              return OnboardStop(
+                uuid: uuid,
+                name: _string(row['name']) ?? '—',
+                order: _int(row['order']) ?? 0,
+                // `== true` : un arrêt dont le serveur ne dit rien n'est pas
+                // une montée possible.
+                boardable: row['boardable'] == true,
+                served: row['served'] == true,
+                city: _string(row['city']),
+              );
+            })
+            .whereType<OnboardStop>()
+            .toList()
+          ..sort((OnboardStop a, OnboardStop b) => a.order.compareTo(b.order));
 
     return OnboardSaleWindow(
       sellable: data['sellable'] == true,
       stops: stops,
       reason: _string(data['reason']),
-      currentStopUuid: _string(data['currentStopUuid']) ??
+      currentStopUuid:
+          _string(data['currentStopUuid']) ??
           _string(data['current_stop_uuid']),
     );
   }
@@ -130,7 +132,8 @@ abstract final class OnboardSaleDtos {
             code: code,
             // Deux formes acceptées : `available` explicite, ou le couple
             // `sellable` + `availability_status` du contrat voyageur.
-            available: row['available'] == true ||
+            available:
+                row['available'] == true ||
                 (row['sellable'] == true &&
                     _string(row['availability_status']) == 'available'),
             row: _int(row['row']),
@@ -143,10 +146,13 @@ abstract final class OnboardSaleDtos {
 
   static OnboardFare? fare(Object? body) {
     final Map<dynamic, dynamic> data = _data(body);
-    final String? uuid =
-        _string(data['uuid']) ?? _string(data['quote_uuid']);
+    final String? uuid = _string(data['uuid']) ?? _string(data['quote_uuid']);
     final int? amount =
-        _int(data['amount']) ?? _int(data['total']) ?? _int(data['total_amount']);
+        _int(data['amount']) ??
+        _int(data['total']) ??
+        _int(data['total_amount']);
+    final int? totalAmount =
+        _int(data['total_amount']) ?? _int(data['totalAmount']);
     if (uuid == null || amount == null) return null;
 
     return OnboardFare(
@@ -154,19 +160,22 @@ abstract final class OnboardSaleDtos {
       amount: amount,
       currency: _string(data['currency']) ?? 'XOF',
       expiresAt: _dateTime(data['expiresAt']) ?? _dateTime(data['expires_at']),
+      totalAmount: totalAmount,
     );
   }
 
   static OnboardHold? hold(Object? body) {
     final Map<dynamic, dynamic> data = _data(body);
-    final String? uuid = _string(data['uuid']) ??
+    final String? uuid =
+        _string(data['uuid']) ??
         _string(data['reservation_uuid']) ??
         _string(data['reservationUuid']);
     if (uuid == null) return null;
 
     return OnboardHold(
       reservationUuid: uuid,
-      seatCode: _string(data['seat_code']) ??
+      seatCode:
+          _string(data['seat_code']) ??
           _string(data['seatCode']) ??
           _firstSeatCode(data) ??
           '—',
@@ -181,7 +190,8 @@ abstract final class OnboardSaleDtos {
       final List<dynamic> rows = _list(data[key]);
       if (rows.isEmpty) continue;
       final Map<dynamic, dynamic> first = _map(rows.first);
-      final String? code = _string(first['seat_code']) ??
+      final String? code =
+          _string(first['seat_code']) ??
           _string(first['seatCode']) ??
           _string(first['code']);
       if (code != null) return code;
@@ -204,19 +214,20 @@ abstract final class OnboardSaleDtos {
       if (code == null) continue;
       if (method['enabled'] == false) continue;
 
-      final List<String> requires = _list(method['requires'])
-          .map(_string)
-          .whereType<String>()
-          .toList();
+      final List<String> requires = _list(
+        method['requires'],
+      ).map(_string).whereType<String>().toList();
       final List<dynamic> providers = _list(method['providers']);
 
       if (providers.isEmpty) {
-        options.add(OnboardPaymentOption(
-          code: code,
-          label: _string(method['label']) ?? code,
-          enabled: method['enabled'] != false,
-          requires: requires,
-        ));
+        options.add(
+          OnboardPaymentOption(
+            code: code,
+            label: _string(method['label']) ?? code,
+            enabled: method['enabled'] != false,
+            requires: requires,
+          ),
+        );
         continue;
       }
 
@@ -225,17 +236,18 @@ abstract final class OnboardSaleDtos {
         if (provider['enabled'] == false) continue;
         final String? providerCode = _string(provider['code']);
 
-        options.add(OnboardPaymentOption(
-          code: code,
-          label: _string(provider['label']) ?? _string(method['label']) ?? code,
-          enabled: true,
-          requires: _list(provider['requires'])
-                  .map(_string)
-                  .whereType<String>()
-                  .toList()
-                  .ifEmpty(requires),
-          provider: providerCode,
-        ));
+        options.add(
+          OnboardPaymentOption(
+            code: code,
+            label:
+                _string(provider['label']) ?? _string(method['label']) ?? code,
+            enabled: true,
+            requires: _list(
+              provider['requires'],
+            ).map(_string).whereType<String>().toList().ifEmpty(requires),
+            provider: providerCode,
+          ),
+        );
       }
     }
 
@@ -250,10 +262,13 @@ abstract final class OnboardSaleDtos {
       // Tout ce qui n'est pas explicitement confirmé ou échoué reste en
       // attente : un statut inconnu ne doit jamais valoir confirmation.
       status: switch (status) {
-        'confirmed' || 'succeeded' || 'success' =>
-          OnboardSettlementStatus.confirmed,
-        'failed' || 'refused' || 'cancelled' || 'expired' =>
-          OnboardSettlementStatus.failed,
+        'confirmed' ||
+        'succeeded' ||
+        'success' => OnboardSettlementStatus.confirmed,
+        'failed' ||
+        'refused' ||
+        'cancelled' ||
+        'expired' => OnboardSettlementStatus.failed,
         _ => OnboardSettlementStatus.pending,
       },
       paymentUuid: _string(data['uuid']) ?? _string(data['payment_uuid']),
@@ -266,8 +281,9 @@ abstract final class OnboardSaleDtos {
     // Deux formes vues côté serveur : `data` est soit la liste
     // elle-même, soit un objet qui porte `tickets`.
     final Object? data = _map(body)['data'];
-    final List<dynamic> rows =
-        data is List ? data : _list(_map(data)['tickets']);
+    final List<dynamic> rows = data is List
+        ? data
+        : _list(_map(data)['tickets']);
 
     return rows
         .map(_map)
@@ -284,13 +300,16 @@ abstract final class OnboardSaleDtos {
             reference: reference,
             seatCode:
                 _string(row['seat_code']) ?? _string(row['seatCode']) ?? '—',
-            travellerName: _string(row['passenger_name']) ??
+            travellerName:
+                _string(row['passenger_name']) ??
                 _string(_map(row['passenger'])['name']) ??
                 '—',
-            originName: _string(segment['origin']) ??
+            originName:
+                _string(segment['origin']) ??
                 _string(row['origin_name']) ??
                 '—',
-            destinationName: _string(segment['destination']) ??
+            destinationName:
+                _string(segment['destination']) ??
                 _string(row['destination_name']) ??
                 '—',
             amount: _int(row['amount']) ?? 0,

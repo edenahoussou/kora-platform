@@ -43,8 +43,10 @@ class PreferencesPage extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Text('Apparence',
-                              style: Theme.of(context).textTheme.titleMedium),
+                          Text(
+                            'Apparence',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
                           Text(
                             switch (mode) {
                               ThemeMode.light => 'Clair',
@@ -52,8 +54,9 @@ class PreferencesPage extends StatelessWidget {
                               ThemeMode.system => 'Automatique (système)',
                             },
                             style: TextStyle(
-                                color: context.koraColors.textMuted,
-                                fontSize: 12),
+                              color: context.koraColors.textMuted,
+                              fontSize: 12,
+                            ),
                           ),
                         ],
                       ),
@@ -83,15 +86,18 @@ class PreferencesPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Synchronisation',
-                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                          'Synchronisation',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         Text(
                           pending > 0
                               ? '$pending opération(s) en attente'
                               : 'À jour',
                           style: TextStyle(
-                              color: context.koraColors.textMuted,
-                              fontSize: 12),
+                            color: context.koraColors.textMuted,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
@@ -111,13 +117,16 @@ class PreferencesPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Adaptateurs P501',
-                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                          'Adaptateurs P501',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         Text(
                           'Tester le scanner et l\'imprimante',
                           style: TextStyle(
-                              color: context.koraColors.textMuted,
-                              fontSize: 12),
+                            color: context.koraColors.textMuted,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
@@ -179,10 +188,13 @@ class _PushNotificationsCardState extends State<_PushNotificationsCard> {
       if (ok) _enabled = value;
     });
     if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text(
-            'Connexion requise pour modifier les notifications. Réessayez une fois en ligne.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Connexion requise pour modifier les notifications. Réessayez une fois en ligne.',
+          ),
+        ),
+      );
     }
   }
 
@@ -213,12 +225,16 @@ class _PushNotificationsCardState extends State<_PushNotificationsCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text('Notifications push',
-                    style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Notifications push',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 Text(
                   _subtitle,
                   style: TextStyle(
-                      color: context.koraColors.textMuted, fontSize: 12),
+                    color: context.koraColors.textMuted,
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),

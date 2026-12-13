@@ -21,7 +21,7 @@ import '../../presentation/pages/camera_scan_page.dart';
 /// identique à celui du P501.
 class PhoneCameraBarcodeScanner implements BarcodeScanner {
   PhoneCameraBarcodeScanner({GlobalKey<NavigatorState>? navigatorKey})
-      : _navigatorKey = navigatorKey ?? rootNavigatorKey;
+    : _navigatorKey = navigatorKey ?? rootNavigatorKey;
 
   final GlobalKey<NavigatorState> _navigatorKey;
 
@@ -29,9 +29,7 @@ class PhoneCameraBarcodeScanner implements BarcodeScanner {
   Future<String> scan() async {
     final NavigatorState? navigator = _navigatorKey.currentState;
     if (navigator == null) {
-      throw const ScannerException(
-        'Caméra indisponible : aucun écran actif.',
-      );
+      throw const ScannerException('Caméra indisponible : aucun écran actif.');
     }
 
     final String? code = await navigator.push<String>(

@@ -26,35 +26,34 @@ Passenger borderPassenger({
   String? nationality = 'BJ',
   String? document = 'PP123456',
   BoardingStatus status = BoardingStatus.enAttente,
-}) =>
-    Passenger(
-      id: id,
-      nomComplet: name,
-      siege: seat,
-      statut: status,
-      segmentOrigine: 'Cotonou',
-      segmentDestination: destination,
-      ticketId: 'AB12CD',
-      nationalite: nationality,
-      documentNumero: document,
-    );
+}) => Passenger(
+  id: id,
+  nomComplet: name,
+  siege: seat,
+  statut: status,
+  segmentOrigine: 'Cotonou',
+  segmentDestination: destination,
+  ticketId: 'AB12CD',
+  nationalite: nationality,
+  documentNumero: document,
+);
 
 BorderManifestInput borderInput({
   List<Passenger>? passengers,
   bool? isInternational = true,
   String? version = 'abcdef1234567890',
-}) =>
-    BorderManifestInput(
-      depart: kInternationalDepart,
-      passengers: passengers ??
-          <Passenger>[
-            borderPassenger(),
-            borderPassenger(id: 'ticket-2', name: 'Koffi Mensah', seat: '1B'),
-          ],
-      isInternational: isInternational,
-      manifestVersion: version,
-      fetchedAt: DateTime(2026, 8, 14, 6, 45),
-    );
+}) => BorderManifestInput(
+  depart: kInternationalDepart,
+  passengers:
+      passengers ??
+      <Passenger>[
+        borderPassenger(),
+        borderPassenger(id: 'ticket-2', name: 'Koffi Mensah', seat: '1B'),
+      ],
+  isInternational: isInternational,
+  manifestVersion: version,
+  fetchedAt: DateTime(2026, 8, 14, 6, 45),
+);
 
 /// Stockage en mémoire des jobs d'impression — remplace sqlite dans les
 /// tests. Partager la **même** instance entre deux repositories/cubits
@@ -81,8 +80,10 @@ class InMemoryBorderManifestPrintDataSource
       jobs.values
           .where((BorderManifestPrintJob j) => j.departureUuid == departureUuid)
           .toList()
-        ..sort((BorderManifestPrintJob a, BorderManifestPrintJob b) =>
-            b.createdAt.compareTo(a.createdAt));
+        ..sort(
+          (BorderManifestPrintJob a, BorderManifestPrintJob b) =>
+              b.createdAt.compareTo(a.createdAt),
+        );
 
   @override
   Future<BorderManifestPrintJob?> findUnfinished(String departureUuid) async {

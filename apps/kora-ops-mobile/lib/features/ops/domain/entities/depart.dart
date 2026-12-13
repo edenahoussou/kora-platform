@@ -94,18 +94,18 @@ class Depart extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        id,
-        route,
-        date,
-        heure,
-        vehiculeImmat,
-        totalPlaces,
-        placesOccupees,
-        lineCode,
-        lineName,
-        status,
-        stops,
-        crew,
-        manifestVersion,
-      ];
+    id,
+    route,
+    date,
+    heure,
+    vehiculeImmat,
+    totalPlaces,
+    placesOccupees,
+    lineCode,
+    lineName,
+    status,
+    stops,
+    crew,
+    manifestVersion,
+  ];
 }

@@ -40,8 +40,9 @@ void main() {
 
     test('le marqueur QR est présent et centré', () {
       final List<String> lines = TicketFormatter.format(payload);
-      final String qrLine =
-          lines.firstWhere((String l) => l.contains('QR CODE'));
+      final String qrLine = lines.firstWhere(
+        (String l) => l.contains('QR CODE'),
+      );
 
       expect(qrLine.trim(), '[ QR CODE ]');
       expect(qrLine.length, TicketFormatter.lineWidth);

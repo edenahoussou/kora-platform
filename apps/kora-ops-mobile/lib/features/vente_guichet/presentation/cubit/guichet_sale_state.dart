@@ -1,28 +1,40 @@
 part of 'guichet_sale_cubit.dart';
 
-/// Où en est la vente guichet. L'ordre est celui du parcours.
+/// Où en est la vente guichet — les cinq étapes de la vente guichet web :
+/// trajet, places, voyageurs, paiement, billets.
 enum GuichetSaleStep {
   /// Liste des départs trouvés pour ce trajet (composé à l'accueil).
   departures,
 
-  /// Détail du départ choisi, avant le choix du siège — comme l'app
-  /// passager, qui montre le voyage avant de choisir sa place.
-  detail,
-
   /// Plan de salle du départ choisi.
   seat,
 
-  // Étapes suivantes (voyageur, tarif, encaissement, billet) : incréments
-  // à venir. Déclarées ici pour que le parcours ait sa colonne vertébrale
-  // dès maintenant.
+  /// Identité des voyageurs, un par place.
   traveller,
-  fare,
+
+  /// Encaissement de la réservation créée par le serveur.
   settlement,
+
+  /// Paiement confirmé : les billets émis.
   issued,
 }
 
 /// Ce qu'une demande en cours empêche de faire.
-enum GuichetSaleBusy { none, searching, loadingSeats, settling }
+enum GuichetSaleBusy {
+  none,
+  searching,
+  loadingSeats,
+
+  /// Réservation des places et enregistrement des voyageurs.
+  booking,
+
+  /// Lecture des moyens de paiement.
+  settling,
+  paying,
+
+  /// Lecture des billets émis après le paiement.
+  loadingTickets,
+}
 
 class GuichetSaleState extends Equatable {
   const GuichetSaleState({
@@ -36,6 +48,9 @@ class GuichetSaleState extends Equatable {
     this.departure,
     this.travellers = const <GuichetTraveller>[],
     this.outcome,
+    this.booking,
+    this.paymentOptions = const <GuichetPaymentOption>[],
+    this.payment,
     this.hasSearched = false,
     this.errorMessage,
   });
@@ -61,6 +76,16 @@ class GuichetSaleState extends Equatable {
   /// Le résultat de l'opération (réservation ou vente), une fois conclue.
   final GuichetSaleOutcome? outcome;
 
+  /// La réservation créée par le serveur (places retenues, voyageurs
+  /// enregistrés). Son montant fait foi pour l'encaissement.
+  final GuichetBooking? booking;
+
+  /// Les moyens d'encaissement proposés par le serveur.
+  final List<GuichetPaymentOption> paymentOptions;
+
+  /// Le paiement en cours, tel que le serveur le décrit.
+  final GuichetPayment? payment;
+
   /// Une recherche a déjà été lancée — distingue « pas encore cherché »
   /// de « cherché, aucun départ ».
   final bool hasSearched;
@@ -83,10 +108,15 @@ class GuichetSaleState extends Equatable {
     GuichetDeparture? departure,
     List<GuichetTraveller>? travellers,
     GuichetSaleOutcome? outcome,
+    GuichetBooking? booking,
+    List<GuichetPaymentOption>? paymentOptions,
+    GuichetPayment? payment,
     bool? hasSearched,
     String? errorMessage,
     bool clearError = false,
     bool clearDeparture = false,
+    bool clearBooking = false,
+    bool clearPayment = false,
   }) {
     return GuichetSaleState(
       step: step ?? this.step,
@@ -99,6 +129,9 @@ class GuichetSaleState extends Equatable {
       departure: clearDeparture ? null : (departure ?? this.departure),
       travellers: travellers ?? this.travellers,
       outcome: outcome ?? this.outcome,
+      booking: clearBooking ? null : (booking ?? this.booking),
+      paymentOptions: paymentOptions ?? this.paymentOptions,
+      payment: clearPayment ? null : (payment ?? this.payment),
       hasSearched: hasSearched ?? this.hasSearched,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
@@ -106,17 +139,20 @@ class GuichetSaleState extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        step,
-        busy,
-        criteria,
-        seatCount,
-        departures,
-        seats,
-        selectedSeatCodes,
-        departure,
-        travellers,
-        outcome,
-        hasSearched,
-        errorMessage,
-      ];
+    step,
+    busy,
+    criteria,
+    seatCount,
+    departures,
+    seats,
+    selectedSeatCodes,
+    departure,
+    travellers,
+    outcome,
+    booking,
+    paymentOptions,
+    payment,
+    hasSearched,
+    errorMessage,
+  ];
 }

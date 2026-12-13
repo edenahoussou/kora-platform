@@ -4,30 +4,32 @@ import 'package:kora_ops_mobile/features/manifeste/domain/entities/passenger_cor
 import 'package:kora_ops_mobile/features/ops/domain/entities/passenger.dart';
 
 Passenger _passenger({String? prenom, String? nom}) => Passenger(
-      id: 'ticket-1',
-      nomComplet: 'Awa Traoré Diallo',
-      siege: '1A',
-      statut: BoardingStatus.enAttente,
-      segmentOrigine: 'Cotonou',
-      segmentDestination: 'Lomé',
-      ticketId: 'AB12CD',
-      telephone: '+22900000000',
-      nationalite: 'BJ',
-      documentNumero: 'PP123456',
-      documentType: 'passport',
-      fievreJauneVaccine: true,
-      prenom: prenom,
-      nom: nom,
-    );
+  id: 'ticket-1',
+  nomComplet: 'Awa Traoré Diallo',
+  siege: '1A',
+  statut: BoardingStatus.enAttente,
+  segmentOrigine: 'Cotonou',
+  segmentDestination: 'Lomé',
+  ticketId: 'AB12CD',
+  telephone: '+22900000000',
+  nationalite: 'BJ',
+  documentNumero: 'PP123456',
+  documentType: 'passport',
+  fievreJauneVaccine: true,
+  prenom: prenom,
+  nom: nom,
+);
 
 void main() {
   group('Passenger.withCorrection', () {
     test('ne modifie que les champs corrigés', () {
       final Passenger updated = _passenger(prenom: 'Awa', nom: 'Traoré Diallo')
-          .withCorrection(const PassengerCorrection(<String, Object?>{
-        PassengerCorrectionKeys.documentNumber: 'PP999888',
-        PassengerCorrectionKeys.yellowFever: false,
-      }));
+          .withCorrection(
+            const PassengerCorrection(<String, Object?>{
+              PassengerCorrectionKeys.documentNumber: 'PP999888',
+              PassengerCorrectionKeys.yellowFever: false,
+            }),
+          );
 
       expect(updated.documentNumero, 'PP999888');
       expect(updated.fievreJauneVaccine, isFalse);
@@ -38,26 +40,31 @@ void main() {
 
     test('recompose le nom complet et efface un champ facultatif (null)', () {
       final Passenger updated = _passenger(prenom: 'Awa', nom: 'Traoré Diallo')
-          .withCorrection(const PassengerCorrection(<String, Object?>{
-        PassengerCorrectionKeys.firstName: 'Awa-Marie',
-        PassengerCorrectionKeys.phone: null,
-      }));
+          .withCorrection(
+            const PassengerCorrection(<String, Object?>{
+              PassengerCorrectionKeys.firstName: 'Awa-Marie',
+              PassengerCorrectionKeys.phone: null,
+            }),
+          );
 
       expect(updated.nomComplet, 'Awa-Marie Traoré Diallo');
       expect(updated.telephone, isNull);
     });
 
-    test('découpe le nom complet quand prénom/nom sont inconnus (ancien cache)',
-        () {
-      final Passenger passenger = _passenger();
-      expect(passenger.editableName, ('Awa', 'Traoré Diallo'));
+    test(
+      'découpe le nom complet quand prénom/nom sont inconnus (ancien cache)',
+      () {
+        final Passenger passenger = _passenger();
+        expect(passenger.editableName, ('Awa', 'Traoré Diallo'));
 
-      final Passenger updated =
-          passenger.withCorrection(const PassengerCorrection(<String, Object?>{
-        PassengerCorrectionKeys.lastName: 'Diallo',
-      }));
-      expect(updated.nomComplet, 'Awa Diallo');
-    });
+        final Passenger updated = passenger.withCorrection(
+          const PassengerCorrection(<String, Object?>{
+            PassengerCorrectionKeys.lastName: 'Diallo',
+          }),
+        );
+        expect(updated.nomComplet, 'Awa Diallo');
+      },
+    );
   });
 
   group('ManifesteDtos.passenger', () {

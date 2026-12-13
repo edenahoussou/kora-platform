@@ -25,24 +25,31 @@ class DepartureListCubit extends Cubit<DepartureListState> {
   /// tous les départs du jour. `state.selectedDate` reste `null` — ce
   /// n'est pas un filtre choisi par le convoyeur, juste la vue de base.
   Future<void> loadUpcomingToday() async {
-    emit(state.copyWith(
-      status: DepartureListStatus.loading,
-      clearSelectedDate: true,
-    ));
+    emit(
+      state.copyWith(
+        status: DepartureListStatus.loading,
+        clearSelectedDate: true,
+      ),
+    );
 
-    final result =
-        await _repository.listAssigned(date: _isoDate(DateTime.now()));
+    final result = await _repository.listAssigned(
+      date: _isoDate(DateTime.now()),
+    );
     result.when(
-      onSuccess: (departs) => emit(state.copyWith(
-        status: departs.isEmpty
-            ? DepartureListStatus.empty
-            : DepartureListStatus.success,
-        departs: departs,
-      )),
-      onFailure: (Failure failure) => emit(state.copyWith(
-        status: DepartureListStatus.error,
-        errorMessage: failure.message,
-      )),
+      onSuccess: (departs) => emit(
+        state.copyWith(
+          status: departs.isEmpty
+              ? DepartureListStatus.empty
+              : DepartureListStatus.success,
+          departs: departs,
+        ),
+      ),
+      onFailure: (Failure failure) => emit(
+        state.copyWith(
+          status: DepartureListStatus.error,
+          errorMessage: failure.message,
+        ),
+      ),
     );
   }
 
@@ -50,23 +57,26 @@ class DepartureListCubit extends Cubit<DepartureListState> {
   /// [date] — une consultation volontaire d'un autre jour, pas la vue de
   /// travail par défaut.
   Future<void> load(DateTime date) async {
-    emit(state.copyWith(
-      status: DepartureListStatus.loading,
-      selectedDate: date,
-    ));
+    emit(
+      state.copyWith(status: DepartureListStatus.loading, selectedDate: date),
+    );
 
     final result = await _repository.listAssigned(date: _isoDate(date));
     result.when(
-      onSuccess: (departs) => emit(state.copyWith(
-        status: departs.isEmpty
-            ? DepartureListStatus.empty
-            : DepartureListStatus.success,
-        departs: departs,
-      )),
-      onFailure: (Failure failure) => emit(state.copyWith(
-        status: DepartureListStatus.error,
-        errorMessage: failure.message,
-      )),
+      onSuccess: (departs) => emit(
+        state.copyWith(
+          status: departs.isEmpty
+              ? DepartureListStatus.empty
+              : DepartureListStatus.success,
+          departs: departs,
+        ),
+      ),
+      onFailure: (Failure failure) => emit(
+        state.copyWith(
+          status: DepartureListStatus.error,
+          errorMessage: failure.message,
+        ),
+      ),
     );
   }
 

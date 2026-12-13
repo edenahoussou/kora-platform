@@ -33,7 +33,8 @@ class DescenteAnticipeePage extends StatelessWidget {
       ..sort((Passenger a, Passenger b) => a.siege.compareTo(b.siege));
 
     return sorted.map((Passenger p) {
-      final bool freed = p.statut == BoardingStatus.refuse ||
+      final bool freed =
+          p.statut == BoardingStatus.refuse ||
           p.statut == BoardingStatus.descenduAnticipe;
       return Seat(
         numero: p.siege,
@@ -57,7 +58,9 @@ class DescenteAnticipeePage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               const Align(
-                  alignment: Alignment.centerLeft, child: SyncStatusBanner()),
+                alignment: Alignment.centerLeft,
+                child: SyncStatusBanner(),
+              ),
               const SizedBox(height: AppSpacing.sm),
               Expanded(
                 child: depart == null
@@ -66,21 +69,21 @@ class DescenteAnticipeePage extends StatelessWidget {
                             'Sélectionnez un départ à gérer pour voir les places libérées.',
                       )
                     : switch (manifesteState.status) {
-                        ManifesteStatus.loading =>
-                          const SkeletonCard(height: 260),
+                        ManifesteStatus.loading => const SkeletonCard(
+                          height: 260,
+                        ),
                         ManifesteStatus.error => AppStatePlaceholder.error(
-                            message: manifesteState.errorMessage ??
-                                'Erreur inattendue.',
-                            actionLabel: 'Réessayer',
-                            onAction: () =>
-                                context.read<ManifesteCubit>().load(),
-                          ),
+                          message:
+                              manifesteState.errorMessage ??
+                              'Erreur inattendue.',
+                          actionLabel: 'Réessayer',
+                          onAction: () => context.read<ManifesteCubit>().load(),
+                        ),
                         _ => _SeatMapView(
-                            depart: depart,
-                            passengers: manifesteState.passengers,
-                            seats:
-                                _seatsFromManifest(manifesteState.passengers),
-                          ),
+                          depart: depart,
+                          passengers: manifesteState.passengers,
+                          seats: _seatsFromManifest(manifesteState.passengers),
+                        ),
                       },
               ),
             ],
@@ -110,8 +113,9 @@ class _SeatMapView extends StatelessWidget {
   /// incohérente) n'ouvre rien plutôt que planter.
   void _onSeatTap(BuildContext context, Seat seat) {
     final Passenger? passenger = passengers.cast<Passenger?>().firstWhere(
-        (Passenger? p) => p?.siege == seat.numero,
-        orElse: () => null);
+      (Passenger? p) => p?.siege == seat.numero,
+      orElse: () => null,
+    );
     if (passenger == null) return;
 
     final ticket = MockOpsDataSource.ticketFor(passenger, depart.id);
@@ -127,8 +131,9 @@ class _SeatMapView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final int liberes =
-        seats.where((Seat s) => s.statut == SeatStatus.libere).length;
+    final int liberes = seats
+        .where((Seat s) => s.statut == SeatStatus.libere)
+        .length;
 
     return RefreshIndicator(
       onRefresh: () => context.read<ManifesteCubit>().load(),

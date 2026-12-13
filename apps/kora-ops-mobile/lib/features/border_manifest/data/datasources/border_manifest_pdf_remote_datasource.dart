@@ -59,25 +59,26 @@ class BorderManifestPdfRemoteDataSourceImpl
             details: _detailsOf(apiError?['passengers']),
           ),
         422 => ApiException(
-            message ?? 'Manifeste frontière impossible pour ce départ.',
-            statusCode: 422,
-          ),
+          message ?? 'Manifeste frontière impossible pour ce départ.',
+          statusCode: 422,
+        ),
         404 => ApiException(
-            message ?? 'Terminal ou départ introuvable.',
-            statusCode: 404,
-          ),
+          message ?? 'Terminal ou départ introuvable.',
+          statusCode: 404,
+        ),
         null => const NetworkException(),
         _ => ServerException(
-            message ?? 'Le manifeste frontière n\'a pas pu être généré.',
-          ),
+          message ?? 'Le manifeste frontière n\'a pas pu être généré.',
+        ),
       };
     }
   }
 
   Map<String, dynamic>? _errorBody(Object? rawBody) {
     try {
-      final dynamic body =
-          rawBody is List<int> ? jsonDecode(utf8.decode(rawBody)) : rawBody;
+      final dynamic body = rawBody is List<int>
+          ? jsonDecode(utf8.decode(rawBody))
+          : rawBody;
       if (body is Map<String, dynamic>) {
         final dynamic error = body['error'];
         if (error is Map<String, dynamic>) return error;

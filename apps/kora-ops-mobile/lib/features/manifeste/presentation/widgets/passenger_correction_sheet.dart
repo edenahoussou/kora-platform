@@ -168,8 +168,9 @@ class _PassengerCorrectionSheetState extends State<PassengerCorrectionSheet> {
       changes[PassengerCorrectionKeys.lastName] = _lastName.text.trim();
     }
 
-    final String? phone =
-        _blankToNull(_phone.text.replaceAll(RegExp(r'[\s.-]'), ''));
+    final String? phone = _blankToNull(
+      _phone.text.replaceAll(RegExp(r'[\s.-]'), ''),
+    );
     if (phone != _blankToNull(_p.telephone ?? '')) {
       changes[PassengerCorrectionKeys.phone] = phone;
     }
@@ -204,7 +205,8 @@ class _PassengerCorrectionSheetState extends State<PassengerCorrectionSheet> {
 
   Future<void> _pickBirthDate() async {
     final DateTime now = DateTime.now();
-    final DateTime initial = DateTime.tryParse(_birthDate.text) ??
+    final DateTime initial =
+        DateTime.tryParse(_birthDate.text) ??
         DateTime(now.year - 30, now.month, now.day);
     final DateTime? picked = await showDatePicker(
       context: context,
@@ -214,7 +216,8 @@ class _PassengerCorrectionSheetState extends State<PassengerCorrectionSheet> {
     );
     if (picked == null) return;
     setState(() {
-      _birthDate.text = '${picked.year.toString().padLeft(4, '0')}-'
+      _birthDate.text =
+          '${picked.year.toString().padLeft(4, '0')}-'
           '${picked.month.toString().padLeft(2, '0')}-'
           '${picked.day.toString().padLeft(2, '0')}';
     });
@@ -234,12 +237,12 @@ class _PassengerCorrectionSheetState extends State<PassengerCorrectionSheet> {
       _submitting = true;
       _error = null;
     });
-    final Result<PassengerCorrectionOutcome> result =
-        await widget.cubit.correctPassenger(
-      ticketUuid: _p.id,
-      correction: correction,
-      reason: _blankToNull(_reason.text),
-    );
+    final Result<PassengerCorrectionOutcome> result = await widget.cubit
+        .correctPassenger(
+          ticketUuid: _p.id,
+          correction: correction,
+          reason: _blankToNull(_reason.text),
+        );
     if (!mounted) return;
 
     result.when(
@@ -270,20 +273,28 @@ class _PassengerCorrectionSheetState extends State<PassengerCorrectionSheet> {
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
-          AppSpacing.md, 0, AppSpacing.md, keyboard + AppSpacing.md),
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        keyboard + AppSpacing.md,
+      ),
       child: Form(
         key: _formKey,
         child: ListView(
           shrinkWrap: true,
           children: <Widget>[
-            Text('Corriger les informations',
-                style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              'Corriger les informations',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 4),
             Text(
               'Siège ${_p.siege} · billet ${_p.ticketId.toUpperCase()}. '
               'Corrigez uniquement ce qui a été mal saisi.',
-              style:
-                  TextStyle(color: context.koraColors.textMuted, fontSize: 12),
+              style: TextStyle(
+                color: context.koraColors.textMuted,
+                fontSize: 12,
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             TextFormField(
@@ -317,8 +328,10 @@ class _PassengerCorrectionSheetState extends State<PassengerCorrectionSheet> {
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9+\s.-]')),
               ],
               validator: (String? v) {
-                final String value =
-                    (v ?? '').replaceAll(RegExp(r'[\s.-]'), '');
+                final String value = (v ?? '').replaceAll(
+                  RegExp(r'[\s.-]'),
+                  '',
+                );
                 if (value.isEmpty) return null;
                 return _phonePattern.hasMatch(value)
                     ? null
@@ -330,8 +343,9 @@ class _PassengerCorrectionSheetState extends State<PassengerCorrectionSheet> {
               controller: _email,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
-              decoration:
-                  const InputDecoration(labelText: 'Email (facultatif)'),
+              decoration: const InputDecoration(
+                labelText: 'Email (facultatif)',
+              ),
               validator: (String? v) {
                 final String value = (v ?? '').trim();
                 if (value.isEmpty) return null;
@@ -342,8 +356,10 @@ class _PassengerCorrectionSheetState extends State<PassengerCorrectionSheet> {
             ),
             if (widget.showBorderFields) ...<Widget>[
               const SizedBox(height: AppSpacing.md),
-              Text('Contrôle frontière',
-                  style: Theme.of(context).textTheme.titleSmall),
+              Text(
+                'Contrôle frontière',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
               const SizedBox(height: AppSpacing.sm),
               DropdownButtonFormField<String?>(
                 initialValue: _documentType,
@@ -351,10 +367,14 @@ class _PassengerCorrectionSheetState extends State<PassengerCorrectionSheet> {
                 decoration: const InputDecoration(labelText: 'Type de pièce'),
                 items: <DropdownMenuItem<String?>>[
                   const DropdownMenuItem<String?>(
-                      value: null, child: Text('Non renseigné')),
+                    value: null,
+                    child: Text('Non renseigné'),
+                  ),
                   ...documentTypes.entries.map(
                     (MapEntry<String, String> e) => DropdownMenuItem<String?>(
-                        value: e.key, child: Text(e.value)),
+                      value: e.key,
+                      child: Text(e.value),
+                    ),
                   ),
                 ],
                 onChanged: (String? v) => setState(() => _documentType = v),
@@ -387,10 +407,14 @@ class _PassengerCorrectionSheetState extends State<PassengerCorrectionSheet> {
                 decoration: const InputDecoration(labelText: 'Nationalité'),
                 items: <DropdownMenuItem<String?>>[
                   const DropdownMenuItem<String?>(
-                      value: null, child: Text('Non renseignée')),
+                    value: null,
+                    child: Text('Non renseignée'),
+                  ),
                   ...countries.entries.map(
                     (MapEntry<String, String> e) => DropdownMenuItem<String?>(
-                        value: e.key, child: Text('${e.value} (${e.key})')),
+                      value: e.key,
+                      child: Text('${e.value} (${e.key})'),
+                    ),
                   ),
                 ],
                 onChanged: (String? v) => setState(() => _nationality = v),
@@ -415,14 +439,19 @@ class _PassengerCorrectionSheetState extends State<PassengerCorrectionSheet> {
               DropdownButtonFormField<bool?>(
                 initialValue: _yellowFever,
                 isExpanded: true,
-                decoration:
-                    const InputDecoration(labelText: 'Vaccin fièvre jaune'),
+                decoration: const InputDecoration(
+                  labelText: 'Vaccin fièvre jaune',
+                ),
                 items: const <DropdownMenuItem<bool?>>[
                   DropdownMenuItem<bool?>(
-                      value: null, child: Text('Non renseigné')),
+                    value: null,
+                    child: Text('Non renseigné'),
+                  ),
                   DropdownMenuItem<bool?>(value: true, child: Text('Vacciné')),
                   DropdownMenuItem<bool?>(
-                      value: false, child: Text('Non vacciné')),
+                    value: false,
+                    child: Text('Non vacciné'),
+                  ),
                 ],
                 onChanged: (bool? v) => setState(() => _yellowFever = v),
               ),

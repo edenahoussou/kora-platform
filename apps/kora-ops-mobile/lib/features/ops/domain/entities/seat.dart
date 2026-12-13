@@ -24,6 +24,10 @@ class Seat extends Equatable {
   final String? libereAPartirDe;
 
   @override
-  List<Object?> get props =>
-      <Object?>[numero, statut, passengerName, libereAPartirDe];
+  List<Object?> get props => <Object?>[
+    numero,
+    statut,
+    passengerName,
+    libereAPartirDe,
+  ];
 }

@@ -40,14 +40,16 @@ class ManifesteRepositoryImpl implements ManifesteRepository {
 
     if (!await _isOnline()) {
       if (cached != null) {
-        return Result<ManifestSnapshot>.success(ManifestSnapshot(
-          passengers: cached.passengers,
-          version: cached.version,
-          fetchedAt: cached.fetchedAt,
-          isStale: true,
-          isFromCache: true,
-          isInternational: cached.isInternational,
-        ));
+        return Result<ManifestSnapshot>.success(
+          ManifestSnapshot(
+            passengers: cached.passengers,
+            version: cached.version,
+            fetchedAt: cached.fetchedAt,
+            isStale: true,
+            isFromCache: true,
+            isInternational: cached.isInternational,
+          ),
+        );
       }
       return const Result<ManifestSnapshot>.failure(
         NetworkFailure(
@@ -59,11 +61,14 @@ class ManifesteRepositoryImpl implements ManifesteRepository {
     try {
       if (cached == null) {
         return Result<ManifestSnapshot>.success(
-            await _fetchFresh(departureUuid));
+          await _fetchFresh(departureUuid),
+        );
       }
 
-      final ManifestVersionCheck check =
-          await _remote.checkVersion(departureUuid, cached.version);
+      final ManifestVersionCheck check = await _remote.checkVersion(
+        departureUuid,
+        cached.version,
+      );
 
       if (!check.accessible) {
         return const Result<ManifestSnapshot>.failure(
@@ -79,32 +84,37 @@ class ManifesteRepositoryImpl implements ManifesteRepository {
       // à chaque chargement, ce qui reste léger : une page, ≤ 200 lignes).
       if (check.stale || cached.isInternational == null) {
         return Result<ManifestSnapshot>.success(
-            await _fetchFresh(departureUuid));
+          await _fetchFresh(departureUuid),
+        );
       }
 
       // Vérifié à jour : on sert le cache tel quel, sans le
       // retélécharger — voir docstring `ManifesteRepository.load`.
-      return Result<ManifestSnapshot>.success(ManifestSnapshot(
-        passengers: cached.passengers,
-        version: check.currentVersion ?? cached.version,
-        fetchedAt: cached.fetchedAt,
-        isStale: false,
-        isFromCache: true,
-        isInternational: cached.isInternational,
-      ));
+      return Result<ManifestSnapshot>.success(
+        ManifestSnapshot(
+          passengers: cached.passengers,
+          version: check.currentVersion ?? cached.version,
+          fetchedAt: cached.fetchedAt,
+          isStale: false,
+          isFromCache: true,
+          isInternational: cached.isInternational,
+        ),
+      );
     } on DioException catch (error) {
       if (_isNetworkUnreachable(error) && cached != null) {
         // La vérification de version elle-même a échoué (réseau
         // instable) alors qu'on se croyait en ligne — on retombe sur le
         // cache plutôt que de bloquer l'agent, marqué non vérifié.
-        return Result<ManifestSnapshot>.success(ManifestSnapshot(
-          passengers: cached.passengers,
-          version: cached.version,
-          fetchedAt: cached.fetchedAt,
-          isStale: true,
-          isFromCache: true,
-          isInternational: cached.isInternational,
-        ));
+        return Result<ManifestSnapshot>.success(
+          ManifestSnapshot(
+            passengers: cached.passengers,
+            version: cached.version,
+            fetchedAt: cached.fetchedAt,
+            isStale: true,
+            isFromCache: true,
+            isInternational: cached.isInternational,
+          ),
+        );
       }
       return Result<ManifestSnapshot>.failure(_failureOf(error));
     }
@@ -115,12 +125,11 @@ class ManifesteRepositoryImpl implements ManifesteRepository {
     required String departureUuid,
     required String ticketUuid,
     required BoardingStatus statut,
-  }) =>
-      _local.updateCachedStatus(
-        departureUuid: departureUuid,
-        ticketUuid: ticketUuid,
-        statut: statut,
-      );
+  }) => _local.updateCachedStatus(
+    departureUuid: departureUuid,
+    ticketUuid: ticketUuid,
+    statut: statut,
+  );
 
   Future<ManifestSnapshot> _fetchFresh(String departureUuid) async {
     final ManifesteFetchResult fetched = await _remote.fetch(departureUuid);
@@ -155,12 +164,15 @@ class ManifesteRepositoryImpl implements ManifesteRepository {
     final message = apiError is ApiException ? apiError.message : null;
 
     return switch (apiError) {
-      UnauthorizedApiException() =>
-        AuthenticationFailure(message ?? 'Authentification requise.'),
-      ForbiddenApiException() =>
-        AuthenticationFailure(message ?? 'Accès refusé à ce départ.'),
-      ServerApiException() =>
-        ServerFailure(message ?? 'Le serveur est momentanément indisponible.'),
+      UnauthorizedApiException() => AuthenticationFailure(
+        message ?? 'Authentification requise.',
+      ),
+      ForbiddenApiException() => AuthenticationFailure(
+        message ?? 'Accès refusé à ce départ.',
+      ),
+      ServerApiException() => ServerFailure(
+        message ?? 'Le serveur est momentanément indisponible.',
+      ),
       _ => ServerFailure(message ?? 'Impossible de charger le manifeste.'),
     };
   }

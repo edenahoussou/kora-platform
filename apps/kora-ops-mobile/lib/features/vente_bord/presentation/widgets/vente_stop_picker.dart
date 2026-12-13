@@ -49,9 +49,11 @@ class _VenteStopPickerState extends State<VenteStopPicker> {
     final String query = _query.trim().toLowerCase();
     if (query.isEmpty) return widget.stops;
     return widget.stops
-        .where((OnboardStop stop) =>
-            stop.name.toLowerCase().contains(query) ||
-            (stop.city ?? '').toLowerCase().contains(query))
+        .where(
+          (OnboardStop stop) =>
+              stop.name.toLowerCase().contains(query) ||
+              (stop.city ?? '').toLowerCase().contains(query),
+        )
         .toList();
   }
 
@@ -219,9 +221,7 @@ class _StopTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadius.base),
               ),
               child: Icon(
-                isSelected
-                    ? Icons.my_location_rounded
-                    : Icons.circle_outlined,
+                isSelected ? Icons.my_location_rounded : Icons.circle_outlined,
                 size: 17,
                 color: isSelected ? AppColors.kora : AppColors.kora,
               ),
@@ -282,7 +282,11 @@ class _NoStopFound extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(Icons.search_off_rounded, size: 34, color: koraColors.textMuted),
+            Icon(
+              Icons.search_off_rounded,
+              size: 34,
+              color: koraColors.textMuted,
+            ),
             const SizedBox(height: AppSpacing.md),
             Text(
               'Aucun arrêt ne correspond à « $query ».',

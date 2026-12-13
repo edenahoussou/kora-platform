@@ -28,12 +28,19 @@ class TrackingCubit extends Cubit<TrackingState> {
   TrackingCubit(
     this._repository,
     this._terminalLocalDataSource,
-    this._selectedDepartCubit,
-  ) : super(const TrackingState()) {
-    _selectedDepartSubscription =
-        _selectedDepartCubit.stream.listen(_onDepartureChanged);
+    this._selectedDepartCubit, {
+    this.disclosure,
+  }) : super(const TrackingState()) {
+    _selectedDepartSubscription = _selectedDepartCubit.stream.listen(
+      _onDepartureChanged,
+    );
     _statusSubscription = _repository.statusStream.listen(_onRuntimeStatus);
   }
+
+  /// Message d'explication montré AVANT la boîte de dialogue système
+  /// (exigence Google Play pour la localisation en arrière-plan) :
+  /// `false` = le convoyeur refuse, on ne demande rien. `null` en test.
+  final Future<bool> Function()? disclosure;
 
   final TrackingRepository _repository;
   final TerminalLocalDataSource _terminalLocalDataSource;
@@ -79,11 +86,13 @@ class TrackingCubit extends Cubit<TrackingState> {
   /// automatiquement une deuxième fois, voir [onAppResumed].
   Future<void> bootstrap() async {
     await _repository.bootstrap();
-    final TrackingAvailability availability =
-        await _requestPermissionIfDenied(await _repository.checkAvailability());
+    final TrackingAvailability availability = await _requestPermissionIfDenied(
+      await _repository.checkAvailability(),
+    );
     final int pendingCount = await _repository.totalPendingCount();
     emit(
-        state.copyWith(availability: availability, pendingCount: pendingCount));
+      state.copyWith(availability: availability, pendingCount: pendingCount),
+    );
   }
 
   /// À appeler à chaque retour au premier plan de l'app (voir
@@ -106,8 +115,8 @@ class TrackingCubit extends Cubit<TrackingState> {
   /// [_start] ne montre jamais de boîte de dialogue, il ne fait que
   /// vérifier l'état déjà là.
   Future<void> onAppResumed() async {
-    final TrackingAvailability availability =
-        await _repository.checkAvailability();
+    final TrackingAvailability availability = await _repository
+        .checkAvailability();
     emit(state.copyWith(availability: availability));
 
     if (availability != TrackingAvailability.ready || state.isActive) return;
@@ -123,7 +132,8 @@ class TrackingCubit extends Cubit<TrackingState> {
   /// AUTOMATIQUES ([bootstrap]) : un appui explicite du convoyeur passe
   /// par [_requestNow], qui ignore volontairement cette limite.
   Future<TrackingAvailability> _requestPermissionIfDenied(
-      TrackingAvailability current) async {
+    TrackingAvailability current,
+  ) async {
     if (current != TrackingAvailability.permissionDenied) return current;
     if (_hasRequestedThisSession) return current;
 
@@ -142,6 +152,10 @@ class TrackingCubit extends Cubit<TrackingState> {
 
     _isRequestingPermission = true;
     try {
+      final Future<bool> Function()? disclosure = this.disclosure;
+      if (disclosure != null && !await disclosure()) {
+        return state.availability;
+      }
       return await _repository.requestAvailability();
     } finally {
       _isRequestingPermission = false;
@@ -182,8 +196,8 @@ class TrackingCubit extends Cubit<TrackingState> {
   }
 
   Future<void> _start(Depart depart) async {
-    final String? terminalSerial =
-        await _terminalLocalDataSource.readSerialNumber();
+    final String? terminalSerial = await _terminalLocalDataSource
+        .readSerialNumber();
     if (terminalSerial == null || terminalSerial.isEmpty) return;
 
     final TrackingAvailability availability = await _repository.start(
@@ -191,31 +205,37 @@ class TrackingCubit extends Cubit<TrackingState> {
       terminalSerial: terminalSerial,
     );
 
-    emit(state.copyWith(
-      isActive: availability == TrackingAvailability.ready,
-      availability: availability,
-    ));
+    emit(
+      state.copyWith(
+        isActive: availability == TrackingAvailability.ready,
+        availability: availability,
+      ),
+    );
   }
 
   Future<void> _stop(TrackingStopReason reason) async {
     await _repository.stop(reason: reason);
-    emit(state.copyWith(
-      isActive: false,
-      isOnline: true,
-      isSyncing: false,
-      pendingCount: 0,
-    ));
+    emit(
+      state.copyWith(
+        isActive: false,
+        isOnline: true,
+        isSyncing: false,
+        pendingCount: 0,
+      ),
+    );
   }
 
   void _onRuntimeStatus(TrackingRuntimeStatus status) {
-    emit(state.copyWith(
-      isActive: true,
-      isOnline: status.isOnline,
-      isSyncing: status.isSyncing,
-      pendingCount: status.pendingCount,
-      lastPositionAt: status.lastPositionAt,
-      lastError: status.lastError,
-    ));
+    emit(
+      state.copyWith(
+        isActive: true,
+        isOnline: status.isOnline,
+        isSyncing: status.isSyncing,
+        pendingCount: status.pendingCount,
+        lastPositionAt: status.lastPositionAt,
+        lastError: status.lastError,
+      ),
+    );
   }
 
   @override

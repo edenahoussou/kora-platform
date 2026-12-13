@@ -22,12 +22,11 @@ import '../domain/entities/ops_notification.dart';
 Future<void> runNotificationAction(
   BuildContext context,
   OpsNotification notification,
-) =>
-    runOpsNotificationAction(
-      context,
-      notification.action,
-      departureUuid: notification.departure?.uuid,
-    );
+) => runOpsNotificationAction(
+  context,
+  notification.action,
+  departureUuid: notification.departure?.uuid,
+);
 
 /// Cœur de [runNotificationAction], sans dépendre d'une [OpsNotification]
 /// complète — réutilisé par `PushNotificationService` au tap d'un push
@@ -77,10 +76,7 @@ String? notificationActionLabel(OpsNotificationAction action) =>
 /// pas besoin d'un rafraîchissement séparé. Sans départ associé, ou si
 /// le chargement échoue autrement, on renvoie vers Tournée pour une
 /// sélection manuelle plutôt que de bloquer le convoyeur.
-Future<void> _openDeparture(
-  BuildContext context,
-  String? uuid,
-) async {
+Future<void> _openDeparture(BuildContext context, String? uuid) async {
   if (uuid == null) {
     context.go(AppRoutes.tournee);
     return;

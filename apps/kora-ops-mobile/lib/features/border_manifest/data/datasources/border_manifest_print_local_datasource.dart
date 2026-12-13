@@ -87,24 +87,24 @@ class BorderManifestPrintLocalDataSourceImpl
   }
 
   Map<String, Object?> _toRow(BorderManifestPrintJob job) => <String, Object?>{
-        'job_uuid': job.jobUuid,
-        'departure_uuid': job.departureUuid,
-        'requested_copies': job.requestedCopies,
-        'confirmed_copies': job.confirmedCopies,
-        'in_flight_copy': job.inFlightCopy,
-        'status': job.status.name,
-        'last_error': job.lastError,
-        'manifest_version': job.manifestVersion,
-        'user_uuid': job.userUuid,
-        'terminal_serial': job.terminalSerial,
-        'created_at': job.createdAt.toIso8601String(),
-        'updated_at': job.updatedAt.toIso8601String(),
-      };
+    'job_uuid': job.jobUuid,
+    'departure_uuid': job.departureUuid,
+    'requested_copies': job.requestedCopies,
+    'confirmed_copies': job.confirmedCopies,
+    'in_flight_copy': job.inFlightCopy,
+    'status': job.status.name,
+    'last_error': job.lastError,
+    'manifest_version': job.manifestVersion,
+    'user_uuid': job.userUuid,
+    'terminal_serial': job.terminalSerial,
+    'created_at': job.createdAt.toIso8601String(),
+    'updated_at': job.updatedAt.toIso8601String(),
+  };
 
   BorderManifestPrintJob _fromRow(Map<String, Object?> row) {
     final DateTime createdAt =
         DateTime.tryParse(row['created_at'] as String? ?? '') ??
-            DateTime.fromMillisecondsSinceEpoch(0);
+        DateTime.fromMillisecondsSinceEpoch(0);
 
     return BorderManifestPrintJob(
       jobUuid: row['job_uuid']! as String,

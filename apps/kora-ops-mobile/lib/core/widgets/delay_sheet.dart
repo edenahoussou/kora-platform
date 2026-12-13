@@ -53,8 +53,9 @@ class _DelaySheet extends StatefulWidget {
 class _DelaySheetState extends State<_DelaySheet> {
   // Contrôleurs portés par le State : disposés uniquement quand le sheet
   // est réellement démonté (pas en course avec l'animation de fermeture).
-  late final TextEditingController _minutes =
-      TextEditingController(text: widget.initialMinutes.toString());
+  late final TextEditingController _minutes = TextEditingController(
+    text: widget.initialMinutes.toString(),
+  );
   final TextEditingController _reason = TextEditingController();
 
   bool get _isValid {
@@ -92,7 +93,11 @@ class _DelaySheetState extends State<_DelaySheet> {
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
-          AppSpacing.md, 0, AppSpacing.md, keyboard + AppSpacing.md),
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        keyboard + AppSpacing.md,
+      ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -104,7 +109,9 @@ class _DelaySheetState extends State<_DelaySheet> {
               Text(
                 widget.description!,
                 style: TextStyle(
-                    color: context.koraColors.textMuted, fontSize: 12),
+                  color: context.koraColors.textMuted,
+                  fontSize: 12,
+                ),
               ),
             ],
             const SizedBox(height: AppSpacing.md),

@@ -179,10 +179,7 @@ class OnboardingScanScene extends StatelessWidget {
       slash: false,
       child: Stack(
         children: [
-          Align(
-            alignment: Alignment(0, -0.18),
-            child: _ScanFrame(),
-          ),
+          Align(alignment: Alignment(0, -0.18), child: _ScanFrame()),
           _ScenePill(
             glyph: Icons.qr_code_scanner_rounded,
             title: 'Billet valide',
@@ -271,10 +268,7 @@ class OnboardingSynchroScene extends StatelessWidget {
       slashTop: 176,
       child: Stack(
         children: [
-          Align(
-            alignment: Alignment(0, -0.2),
-            child: _SyncBadge(),
-          ),
+          Align(alignment: Alignment(0, -0.2), child: _SyncBadge()),
           _ScenePill(
             glyph: Icons.sync_rounded,
             title: 'File d\'attente vidée',

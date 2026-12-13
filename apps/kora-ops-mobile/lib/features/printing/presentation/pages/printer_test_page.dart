@@ -35,20 +35,26 @@ class PrinterTestPage extends StatelessWidget {
           child: BlocConsumer<PrintingCubit, PrintingState>(
             listener: (BuildContext context, PrintingState state) {
               if (state case PrintingFailure(:final String message)) {
-                KoraDialogs.error(context,
-                    title: 'Erreur', description: message);
+                KoraDialogs.error(
+                  context,
+                  title: 'Erreur',
+                  description: message,
+                );
               }
               if (state is PrintingSuccess) {
-                KoraDialogs.success(context,
-                    title: 'Ticket imprimé',
-                    description: 'Impression réussie ✓');
+                KoraDialogs.success(
+                  context,
+                  title: 'Ticket imprimé',
+                  description: 'Impression réussie ✓',
+                );
               }
             },
             builder: (BuildContext context, PrintingState state) {
               final bool isBusy =
                   state is PrintingScanning || state is PrintingInProgress;
-              final String? lastScannedCode =
-                  state is PrintingIdle ? state.lastScannedCode : null;
+              final String? lastScannedCode = state is PrintingIdle
+                  ? state.lastScannedCode
+                  : null;
               final List<String>? previewLines = switch (state) {
                 PrintingIdle(:final List<String>? lastPreviewLines) =>
                   lastPreviewLines,
@@ -67,8 +73,10 @@ class PrinterTestPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Scanner',
-                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                          'Scanner',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
                           lastScannedCode == null
@@ -94,8 +102,10 @@ class PrinterTestPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Imprimante 58mm',
-                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                          'Imprimante 58mm',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         const SizedBox(height: AppSpacing.sm),
                         KoraButton(
                           label: 'Imprimer un ticket de test',
@@ -104,8 +114,8 @@ class PrinterTestPage extends StatelessWidget {
                           onPressed: isBusy
                               ? null
                               : () => context
-                                  .read<PrintingCubit>()
-                                  .printTestTicket(),
+                                    .read<PrintingCubit>()
+                                    .printTestTicket(),
                         ),
                         if (previewLines != null) ...<Widget>[
                           const SizedBox(height: AppSpacing.md),
@@ -143,8 +153,11 @@ class _TicketPreview extends StatelessWidget {
       ),
       child: Text(
         lines.join('\n'),
-        style:
-            const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.4),
+        style: const TextStyle(
+          fontFamily: 'monospace',
+          fontSize: 12,
+          height: 1.4,
+        ),
       ),
     );
   }

@@ -36,12 +36,14 @@ const bool kUseMockHardwareOverride = false;
 ///
 /// `--dart-define=FORCE_TERMINAL_FOR_ALL=true` pour l'imposer sur un build
 /// précis sans toucher au serveur.
-const bool kForceTerminalForAll =
-    bool.fromEnvironment('FORCE_TERMINAL_FOR_ALL', defaultValue: false);
+const bool kForceTerminalForAll = bool.fromEnvironment(
+  'FORCE_TERMINAL_FOR_ALL',
+  defaultValue: false,
+);
 
 extension TerminalModeX on TerminalMode {
   static TerminalMode fromString(String value) => switch (value.toLowerCase()) {
-        'phone' || 'telephone' || 'téléphone' => TerminalMode.phone,
-        _ => TerminalMode.p501,
-      };
+    'phone' || 'telephone' || 'téléphone' => TerminalMode.phone,
+    _ => TerminalMode.p501,
+  };
 }

@@ -26,8 +26,9 @@ class TripLogRepositoryImpl implements TripLogRepository {
   @override
   Future<TripLog> cached(String departureUuid) async {
     final Map<String, dynamic>? json = await _local.readCache(departureUuid);
-    final TripLog base =
-        json == null ? TripLog.empty(departureUuid) : TripLogDtos.tripLog(json);
+    final TripLog base = json == null
+        ? TripLog.empty(departureUuid)
+        : TripLogDtos.tripLog(json);
     return _withPending(base, departureUuid);
   }
 
@@ -61,15 +62,19 @@ class TripLogRepositoryImpl implements TripLogRepository {
 
     // Contrôle local (le serveur reste l'arbitre) : arrivée < départ.
     final TripLog current = await cached(departureUuid);
-    final int? startKm =
-        kind == OdometerKind.end ? current.start?.valueKm : valueKm;
-    final int? endKm =
-        kind == OdometerKind.start ? current.end?.valueKm : valueKm;
+    final int? startKm = kind == OdometerKind.end
+        ? current.start?.valueKm
+        : valueKm;
+    final int? endKm = kind == OdometerKind.start
+        ? current.end?.valueKm
+        : valueKm;
     if (startKm != null && endKm != null && endKm < startKm) {
-      return Result<TripLog>.failure(ValidationFailure(
-        'Le kilométrage d\'arrivée ($endKm km) ne peut pas être inférieur '
-        'à celui du départ ($startKm km).',
-      ));
+      return Result<TripLog>.failure(
+        ValidationFailure(
+          'Le kilométrage d\'arrivée ($endKm km) ne peut pas être inférieur '
+          'à celui du départ ($startKm km).',
+        ),
+      );
     }
 
     try {
@@ -141,7 +146,7 @@ class TripLogRepositoryImpl implements TripLogRepository {
             valueKm: (op.payload['value_km'] as num?)?.toInt() ?? 0,
             recordedAt:
                 DateTime.tryParse(op.payload['recorded_at'] as String? ?? '') ??
-                    op.createdAt,
+                op.createdAt,
             clientUuid: op.operationUuid,
           );
           await _local.writeCache(op.departureUuid, json);
@@ -163,8 +168,9 @@ class TripLogRepositoryImpl implements TripLogRepository {
         // Refus définitif (validation, départ plus affecté…) : sortie de
         // la file pour ne pas bloquer les suivantes.
         final Object? apiError = error.error;
-        final String? apiMessage =
-            apiError is ApiException ? apiError.message : null;
+        final String? apiMessage = apiError is ApiException
+            ? apiError.message
+            : null;
         await _local.markFailed(
           op.operationUuid,
           apiMessage ?? error.message ?? 'Refusé par le serveur.',
@@ -184,26 +190,29 @@ class TripLogRepositoryImpl implements TripLogRepository {
   /// relevé en attente remplace celui du serveur, une dépense en attente
   /// est ajoutée en tête (sauf si le serveur la connaît déjà).
   Future<TripLog> _withPending(TripLog base, String departureUuid) async {
-    final List<PendingTripLogOperation> pending =
-        await _local.listPending(departureUuid: departureUuid);
+    final List<PendingTripLogOperation> pending = await _local.listPending(
+      departureUuid: departureUuid,
+    );
     if (pending.isEmpty) return base;
 
     OdometerReading? start = base.start;
     OdometerReading? end = base.end;
     final List<TripExpense> pendingExpenses = <TripExpense>[];
-    final Set<String> known =
-        base.expenses.map((TripExpense e) => e.clientUuid).toSet();
+    final Set<String> known = base.expenses
+        .map((TripExpense e) => e.clientUuid)
+        .toSet();
 
     for (final PendingTripLogOperation op in pending) {
       if (op.isOdometer) {
-        final OdometerKind kind =
-            OdometerKind.fromValue(op.payload['kind'] as String?);
+        final OdometerKind kind = OdometerKind.fromValue(
+          op.payload['kind'] as String?,
+        );
         final OdometerReading reading = OdometerReading(
           kind: kind,
           valueKm: (op.payload['value_km'] as num?)?.toInt() ?? 0,
           recordedAt:
               DateTime.tryParse(op.payload['recorded_at'] as String? ?? '') ??
-                  op.createdAt,
+              op.createdAt,
           pendingSync: true,
         );
         if (kind == OdometerKind.start) {
@@ -213,15 +222,18 @@ class TripLogRepositoryImpl implements TripLogRepository {
         }
       } else if (!known.contains(op.operationUuid)) {
         pendingExpenses.add(
-          TripLogDtos.draftFromJson(op.payload, photoPath: op.photoPath)
-              .toPendingExpense(),
+          TripLogDtos.draftFromJson(
+            op.payload,
+            photoPath: op.photoPath,
+          ).toPendingExpense(),
         );
       }
     }
 
     return TripLog(
-      departureUuid:
-          base.departureUuid.isEmpty ? departureUuid : base.departureUuid,
+      departureUuid: base.departureUuid.isEmpty
+          ? departureUuid
+          : base.departureUuid,
       busRegistration: base.busRegistration,
       lastKnownOdometerKm: base.lastKnownOdometerKm,
       start: start,
@@ -233,7 +245,9 @@ class TripLogRepositoryImpl implements TripLogRepository {
   Future<void> _refreshCacheQuietly(String departureUuid) async {
     try {
       await _local.writeCache(
-          departureUuid, await _remote.fetch(departureUuid));
+        departureUuid,
+        await _remote.fetch(departureUuid),
+      );
     } on Object {
       // Le cache sera rafraîchi au prochain affichage.
     }
@@ -271,17 +285,22 @@ class TripLogRepositoryImpl implements TripLogRepository {
     final int? status = error.response?.statusCode;
 
     return switch (apiError) {
-      UnauthorizedApiException() =>
-        AuthenticationFailure(message ?? 'Authentification requise.'),
-      ForbiddenApiException() =>
-        AuthenticationFailure(message ?? 'Ce départ ne vous est pas affecté.'),
+      UnauthorizedApiException() => AuthenticationFailure(
+        message ?? 'Authentification requise.',
+      ),
+      ForbiddenApiException() => AuthenticationFailure(
+        message ?? 'Ce départ ne vous est pas affecté.',
+      ),
       NetworkApiException() => const NetworkFailure(),
-      TimeoutApiException() =>
-        const NetworkFailure('Le serveur met trop de temps à répondre.'),
-      ServerApiException() =>
-        ServerFailure(message ?? 'Le serveur est momentanément indisponible.'),
-      _ when status == 422 || status == 409 =>
-        ValidationFailure(message ?? fallback),
+      TimeoutApiException() => const NetworkFailure(
+        'Le serveur met trop de temps à répondre.',
+      ),
+      ServerApiException() => ServerFailure(
+        message ?? 'Le serveur est momentanément indisponible.',
+      ),
+      _ when status == 422 || status == 409 => ValidationFailure(
+        message ?? fallback,
+      ),
       _ => ServerFailure(message ?? fallback),
     };
   }

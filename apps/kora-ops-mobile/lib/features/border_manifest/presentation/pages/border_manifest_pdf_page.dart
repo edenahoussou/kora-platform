@@ -49,8 +49,9 @@ class _BorderManifestPdfPageState extends State<BorderManifestPdfPage> {
   void _retry() => setState(() => _pdfBytes = _load());
 
   Future<Uint8List> _load() async {
-    final result = await getIt<BorderManifestPdfRepository>()
-        .fetch(departureUuid: widget.args.departureUuid);
+    final result = await getIt<BorderManifestPdfRepository>().fetch(
+      departureUuid: widget.args.departureUuid,
+    );
 
     return result.when<Future<Uint8List>>(
       onSuccess: (Uint8List bytes) async {
@@ -109,8 +110,9 @@ class _BorderManifestPdfPageState extends State<BorderManifestPdfPage> {
 
             if (snapshot.hasError) {
               final Object? error = snapshot.error;
-              final String message =
-                  error is StateError ? error.message : '$error';
+              final String message = error is StateError
+                  ? error.message
+                  : '$error';
               return Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),

@@ -15,7 +15,7 @@ part 'terminal_state.dart';
 /// § Terminal P501, même rôle qu'`AuthCubit` pour la session).
 class TerminalCubit extends Cubit<TerminalState> {
   TerminalCubit(this._repository, AuthCubit authCubit)
-      : super(const TerminalInitial()) {
+    : super(const TerminalInitial()) {
     // La session OPS (`TerminalSession` côté backend) est liée au jeton
     // Sanctum courant : un nouveau login change de jeton, donc l'ancienne
     // session OPS ne couvre plus les appels `ops/*` même si le terminal

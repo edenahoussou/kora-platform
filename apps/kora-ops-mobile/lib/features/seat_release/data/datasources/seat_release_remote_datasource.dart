@@ -11,7 +11,10 @@ import '../models/seat_release_dtos.dart';
 /// que `BoardingApiException`.
 class SeatReleaseApiException implements Exception {
   const SeatReleaseApiException(
-      this.code, this.message, this.recommendedAction);
+    this.code,
+    this.message,
+    this.recommendedAction,
+  );
 
   static const String ticketUnknown = 'ticket_unknown';
 

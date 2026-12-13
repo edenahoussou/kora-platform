@@ -16,11 +16,12 @@ import 'notification_button.dart';
 /// celui-ci n'a pas de navigation retour, il est la racine visuelle de
 /// chaque onglet.
 class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const MainAppBar(
-      {required this.eyebrow,
-      required this.title,
-      this.extraActions,
-      super.key});
+  const MainAppBar({
+    required this.eyebrow,
+    required this.title,
+    this.extraActions,
+    super.key,
+  });
 
   final String eyebrow;
   final String title;
@@ -49,12 +50,16 @@ class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.circular(AppRadius.md)),
+              color: AppColors.white,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.sm),
-              child: Image.asset('assets/images/kora_logo.png',
-                  height: 22, fit: BoxFit.contain),
+              child: Image.asset(
+                'assets/images/kora_logo.png',
+                height: 22,
+                fit: BoxFit.contain,
+              ),
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -63,8 +68,10 @@ class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Text(eyebrow.toUpperCase(),
-                    style: AppTextStyles.eyebrow(koraColors.textMuted)),
+                Text(
+                  eyebrow.toUpperCase(),
+                  style: AppTextStyles.eyebrow(koraColors.textMuted),
+                ),
                 Text(
                   title,
                   style: AppTextStyles.heading2(koraColors.textPrimary),
@@ -78,8 +85,9 @@ class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
       actions: <Widget>[
         ...?extraActions,
         const Padding(
-            padding: EdgeInsets.only(right: AppSpacing.md),
-            child: NotificationButton()),
+          padding: EdgeInsets.only(right: AppSpacing.md),
+          child: NotificationButton(),
+        ),
       ],
     );
   }

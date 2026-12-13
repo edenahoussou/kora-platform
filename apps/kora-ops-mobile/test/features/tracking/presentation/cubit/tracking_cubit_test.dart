@@ -28,15 +28,17 @@ void main() {
     registerFallbackValue(TrackingStopReason.manualClose);
     // `local.saveSnapshot(any())` plus bas exige un fallback pour `Depart`
     // (mocktail, mode null-safe) — jamais réellement interagi avec.
-    registerFallbackValue(const Depart(
-      id: 'fallback',
-      route: '',
-      date: '',
-      heure: '',
-      vehiculeImmat: '',
-      totalPlaces: 0,
-      placesOccupees: 0,
-    ));
+    registerFallbackValue(
+      const Depart(
+        id: 'fallback',
+        route: '',
+        date: '',
+        heure: '',
+        vehiculeImmat: '',
+        totalPlaces: 0,
+        placesOccupees: 0,
+      ),
+    );
   });
 
   late MockTrackingRepository repository;
@@ -96,21 +98,28 @@ void main() {
     terminalLocalDataSource = MockTerminalLocalDataSource();
     statusController = StreamController<TrackingRuntimeStatus>.broadcast();
 
-    when(() => repository.statusStream)
-        .thenAnswer((_) => statusController.stream);
-    when(() => terminalLocalDataSource.readSerialNumber())
-        .thenAnswer((_) async => terminalSerial);
-    when(() => repository.start(
-          departureUuid: any(named: 'departureUuid'),
-          terminalSerial: any(named: 'terminalSerial'),
-        )).thenAnswer((_) async => TrackingAvailability.ready);
-    when(() => repository.stop(reason: any(named: 'reason')))
-        .thenAnswer((_) async {});
+    when(
+      () => repository.statusStream,
+    ).thenAnswer((_) => statusController.stream);
+    when(
+      () => terminalLocalDataSource.readSerialNumber(),
+    ).thenAnswer((_) async => terminalSerial);
+    when(
+      () => repository.start(
+        departureUuid: any(named: 'departureUuid'),
+        terminalSerial: any(named: 'terminalSerial'),
+      ),
+    ).thenAnswer((_) async => TrackingAvailability.ready);
+    when(
+      () => repository.stop(reason: any(named: 'reason')),
+    ).thenAnswer((_) async {});
     when(() => repository.bootstrap()).thenAnswer((_) async {});
-    when(() => repository.checkAvailability())
-        .thenAnswer((_) async => TrackingAvailability.ready);
-    when(() => repository.requestAvailability())
-        .thenAnswer((_) async => TrackingAvailability.ready);
+    when(
+      () => repository.checkAvailability(),
+    ).thenAnswer((_) async => TrackingAvailability.ready);
+    when(
+      () => repository.requestAvailability(),
+    ).thenAnswer((_) async => TrackingAvailability.ready);
     when(() => repository.totalPendingCount()).thenAnswer((_) async => 0);
 
     final MockSelectedDepartureLocalDataSource local =
@@ -139,10 +148,12 @@ void main() {
       await selectedDepartCubit.select(departed);
       await Future<void>.delayed(Duration.zero);
 
-      verify(() => repository.start(
-            departureUuid: departureUuid,
-            terminalSerial: terminalSerial,
-          )).called(1);
+      verify(
+        () => repository.start(
+          departureUuid: departureUuid,
+          terminalSerial: terminalSerial,
+        ),
+      ).called(1);
       expect(cubit.state.isActive, isTrue);
     });
 
@@ -155,8 +166,9 @@ void main() {
       await selectedDepartCubit.select(arrived);
       await Future<void>.delayed(Duration.zero);
 
-      verify(() => repository.stop(reason: TrackingStopReason.arrived))
-          .called(1);
+      verify(
+        () => repository.stop(reason: TrackingStopReason.arrived),
+      ).called(1);
       expect(cubit.state.isActive, isFalse);
     });
 
@@ -169,23 +181,27 @@ void main() {
       await selectedDepartCubit.select(cancelled);
       await Future<void>.delayed(Duration.zero);
 
-      verify(() => repository.stop(reason: TrackingStopReason.cancelled))
-          .called(1);
+      verify(
+        () => repository.stop(reason: TrackingStopReason.cancelled),
+      ).called(1);
     });
 
-    test('arrête le suivi quand le départ est désélectionné (clôture)',
-        () async {
-      final TrackingCubit cubit = buildCubit();
-      addTearDown(cubit.close);
+    test(
+      'arrête le suivi quand le départ est désélectionné (clôture)',
+      () async {
+        final TrackingCubit cubit = buildCubit();
+        addTearDown(cubit.close);
 
-      await selectedDepartCubit.select(departed);
-      await Future<void>.delayed(Duration.zero);
-      selectedDepartCubit.clear();
-      await Future<void>.delayed(Duration.zero);
+        await selectedDepartCubit.select(departed);
+        await Future<void>.delayed(Duration.zero);
+        selectedDepartCubit.clear();
+        await Future<void>.delayed(Duration.zero);
 
-      verify(() => repository.stop(reason: TrackingStopReason.manualClose))
-          .called(1);
-    });
+        verify(
+          () => repository.stop(reason: TrackingStopReason.manualClose),
+        ).called(1);
+      },
+    );
 
     test('ne démarre rien pour un statut intermédiaire (boarding)', () async {
       buildCubit();
@@ -193,48 +209,94 @@ void main() {
       await selectedDepartCubit.select(boarding);
       await Future<void>.delayed(Duration.zero);
 
-      verifyNever(() => repository.start(
-            departureUuid: any(named: 'departureUuid'),
-            terminalSerial: any(named: 'terminalSerial'),
-          ));
+      verifyNever(
+        () => repository.start(
+          departureUuid: any(named: 'departureUuid'),
+          terminalSerial: any(named: 'terminalSerial'),
+        ),
+      );
     });
 
     test('ne démarre pas si aucun terminal n\'est lié', () async {
-      when(() => terminalLocalDataSource.readSerialNumber())
-          .thenAnswer((_) async => null);
+      when(
+        () => terminalLocalDataSource.readSerialNumber(),
+      ).thenAnswer((_) async => null);
       buildCubit();
 
       await selectedDepartCubit.select(departed);
       await Future<void>.delayed(Duration.zero);
 
-      verifyNever(() => repository.start(
-            departureUuid: any(named: 'departureUuid'),
-            terminalSerial: any(named: 'terminalSerial'),
-          ));
+      verifyNever(
+        () => repository.start(
+          departureUuid: any(named: 'departureUuid'),
+          terminalSerial: any(named: 'terminalSerial'),
+        ),
+      );
     });
   });
 
   group('disponibilité (permission/GPS/précision)', () {
-    test('reflète une condition bloquante quand le suivi ne peut pas démarrer',
-        () async {
-      when(() => repository.start(
+    test(
+      'reflète une condition bloquante quand le suivi ne peut pas démarrer',
+      () async {
+        when(
+          () => repository.start(
             departureUuid: any(named: 'departureUuid'),
             terminalSerial: any(named: 'terminalSerial'),
-          )).thenAnswer((_) async => TrackingAvailability.permissionDenied);
+          ),
+        ).thenAnswer((_) async => TrackingAvailability.permissionDenied);
 
-      final TrackingCubit cubit = buildCubit();
+        final TrackingCubit cubit = buildCubit();
+        addTearDown(cubit.close);
+
+        await selectedDepartCubit.select(departed);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(cubit.state.isActive, isFalse);
+        expect(cubit.state.availability, TrackingAvailability.permissionDenied);
+      },
+    );
+
+    test('message d\'explication refusé : aucune boîte de dialogue système '
+        '(exigence Google Play)', () async {
+      final List<String> asked = <String>[];
+      final TrackingCubit cubit = TrackingCubit(
+        repository,
+        terminalLocalDataSource,
+        selectedDepartCubit,
+        disclosure: () async {
+          asked.add('disclosure');
+          return false;
+        },
+      );
       addTearDown(cubit.close);
 
-      await selectedDepartCubit.select(departed);
-      await Future<void>.delayed(Duration.zero);
+      await cubit.requestPermission();
 
-      expect(cubit.state.isActive, isFalse);
-      expect(cubit.state.availability, TrackingAvailability.permissionDenied);
+      expect(asked, <String>['disclosure']);
+      verifyNever(() => repository.requestAvailability());
+    });
+
+    test('message d\'explication accepté : la demande système suit', () async {
+      when(
+        () => repository.requestAvailability(),
+      ).thenAnswer((_) async => TrackingAvailability.ready);
+      final TrackingCubit cubit = TrackingCubit(
+        repository,
+        terminalLocalDataSource,
+        selectedDepartCubit,
+        disclosure: () async => true,
+      );
+      addTearDown(cubit.close);
+
+      expect(await cubit.requestPermission(), TrackingAvailability.ready);
+      verify(() => repository.requestAvailability()).called(1);
     });
 
     test('requestPermission() relaie la disponibilité mise à jour', () async {
-      when(() => repository.requestAvailability())
-          .thenAnswer((_) async => TrackingAvailability.gpsDisabled);
+      when(
+        () => repository.requestAvailability(),
+      ).thenAnswer((_) async => TrackingAvailability.gpsDisabled);
 
       final TrackingCubit cubit = buildCubit();
       addTearDown(cubit.close);
@@ -245,16 +307,17 @@ void main() {
       expect(cubit.state.availability, TrackingAvailability.gpsDisabled);
     });
 
-    test(
-        'bootstrap() redemande la permission une fois si refusée, mais '
+    test('bootstrap() redemande la permission une fois si refusée, mais '
         'onAppResumed() ne la redemande plus ensuite — non-régression de '
         'la boucle du 24/09/2026 (la boîte de dialogue système elle-même '
         'redéclenche un retour au premier plan ; en redemander à chaque '
         'resume rouvrait donc une boîte de dialogue à l\'infini)', () async {
-      when(() => repository.checkAvailability())
-          .thenAnswer((_) async => TrackingAvailability.permissionDenied);
-      when(() => repository.requestAvailability())
-          .thenAnswer((_) async => TrackingAvailability.permissionDenied);
+      when(
+        () => repository.checkAvailability(),
+      ).thenAnswer((_) async => TrackingAvailability.permissionDenied);
+      when(
+        () => repository.requestAvailability(),
+      ).thenAnswer((_) async => TrackingAvailability.permissionDenied);
 
       final TrackingCubit cubit = buildCubit();
       addTearDown(cubit.close);
@@ -273,21 +336,23 @@ void main() {
       expect(cubit.state.availability, TrackingAvailability.permissionDenied);
     });
 
-    test(
-        'un appui explicite du convoyeur redemande, même après la tentative '
+    test('un appui explicite du convoyeur redemande, même après la tentative '
         'automatique unique de bootstrap()', () async {
-      when(() => repository.checkAvailability())
-          .thenAnswer((_) async => TrackingAvailability.permissionDenied);
-      when(() => repository.requestAvailability())
-          .thenAnswer((_) async => TrackingAvailability.permissionDenied);
+      when(
+        () => repository.checkAvailability(),
+      ).thenAnswer((_) async => TrackingAvailability.permissionDenied);
+      when(
+        () => repository.requestAvailability(),
+      ).thenAnswer((_) async => TrackingAvailability.permissionDenied);
 
       final TrackingCubit cubit = buildCubit();
       addTearDown(cubit.close);
 
       await cubit.bootstrap(); // tentative automatique, épuise le "une fois"
       clearInteractions(repository);
-      when(() => repository.requestAvailability())
-          .thenAnswer((_) async => TrackingAvailability.ready);
+      when(
+        () => repository.requestAvailability(),
+      ).thenAnswer((_) async => TrackingAvailability.ready);
 
       final TrackingAvailability result = await cubit.requestPermission();
 
@@ -297,30 +362,35 @@ void main() {
   });
 
   group('statut d\'exécution (file, réseau, synchro)', () {
-    test('reflète file en attente et hors-ligne pendant un suivi actif',
-        () async {
-      final TrackingCubit cubit = buildCubit();
-      addTearDown(cubit.close);
+    test(
+      'reflète file en attente et hors-ligne pendant un suivi actif',
+      () async {
+        final TrackingCubit cubit = buildCubit();
+        addTearDown(cubit.close);
 
-      await selectedDepartCubit.select(departed);
-      await Future<void>.delayed(Duration.zero);
+        await selectedDepartCubit.select(departed);
+        await Future<void>.delayed(Duration.zero);
 
-      statusController.add(const TrackingRuntimeStatus(
-        isOnline: false,
-        isSyncing: false,
-        pendingCount: 4,
-        lastPositionAt: null,
-      ));
-      await Future<void>.delayed(Duration.zero);
+        statusController.add(
+          const TrackingRuntimeStatus(
+            isOnline: false,
+            isSyncing: false,
+            pendingCount: 4,
+            lastPositionAt: null,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
 
-      expect(cubit.state.isActive, isTrue);
-      expect(cubit.state.isOnline, isFalse);
-      expect(cubit.state.pendingCount, 4);
-    });
+        expect(cubit.state.isActive, isTrue);
+        expect(cubit.state.isOnline, isFalse);
+        expect(cubit.state.pendingCount, 4);
+      },
+    );
 
     test('bootstrap() relit la disponibilité et la file en attente', () async {
-      when(() => repository.checkAvailability())
-          .thenAnswer((_) async => TrackingAvailability.insufficientAccuracy);
+      when(
+        () => repository.checkAvailability(),
+      ).thenAnswer((_) async => TrackingAvailability.insufficientAccuracy);
       when(() => repository.totalPendingCount()).thenAnswer((_) async => 2);
 
       final TrackingCubit cubit = buildCubit();
@@ -330,7 +400,9 @@ void main() {
 
       verify(() => repository.bootstrap()).called(1);
       expect(
-          cubit.state.availability, TrackingAvailability.insufficientAccuracy);
+        cubit.state.availability,
+        TrackingAvailability.insufficientAccuracy,
+      );
       expect(cubit.state.pendingCount, 2);
     });
   });

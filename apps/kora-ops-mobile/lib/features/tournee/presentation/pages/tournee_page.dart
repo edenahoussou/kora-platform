@@ -97,12 +97,12 @@ class _TourneePageState extends State<TourneePage> {
 
     final _DateFilterChoice? choice =
         await showModalBottomSheet<_DateFilterChoice>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (BuildContext sheetContext) =>
-          _DateFilterSheet(isFiltered: current != null),
-    );
+          context: context,
+          backgroundColor: Colors.transparent,
+          isScrollControlled: true,
+          builder: (BuildContext sheetContext) =>
+              _DateFilterSheet(isFiltered: current != null),
+        );
 
     if (!mounted || choice == null) return;
 
@@ -153,7 +153,9 @@ class _TourneePageState extends State<TourneePage> {
             children: <Widget>[
               const SizedBox(height: AppSpacing.sm),
               const Align(
-                  alignment: Alignment.centerLeft, child: SyncStatusBanner()),
+                alignment: Alignment.centerLeft,
+                child: SyncStatusBanner(),
+              ),
               const SizedBox(height: AppSpacing.sm),
               BlocBuilder<DepartureListCubit, DepartureListState>(
                 buildWhen: (a, b) => a.selectedDate != b.selectedDate,
@@ -179,23 +181,32 @@ class _TourneePageState extends State<TourneePage> {
                               .clearDateFilter(),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.sm, vertical: 6),
+                              horizontal: AppSpacing.sm,
+                              vertical: 6,
+                            ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
-                                const Icon(Icons.event_outlined,
-                                    size: 16, color: AppColors.kora),
+                                const Icon(
+                                  Icons.event_outlined,
+                                  size: 16,
+                                  color: AppColors.kora,
+                                ),
                                 const SizedBox(width: 6),
                                 Text(
                                   'Filtré : $label',
                                   style: const TextStyle(
-                                      color: AppColors.kora,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12),
+                                    color: AppColors.kora,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
                                 ),
                                 const SizedBox(width: 6),
-                                const Icon(Icons.close_rounded,
-                                    size: 16, color: AppColors.kora),
+                                const Icon(
+                                  Icons.close_rounded,
+                                  size: 16,
+                                  color: AppColors.kora,
+                                ),
                               ],
                             ),
                           ),
@@ -209,122 +220,127 @@ class _TourneePageState extends State<TourneePage> {
                 child: BlocBuilder<DepartureListCubit, DepartureListState>(
                   builder: (context, state) {
                     return switch (state.status) {
-                      DepartureListStatus.loading =>
-                        const SkeletonList(itemCount: 4),
+                      DepartureListStatus.loading => const SkeletonList(
+                        itemCount: 4,
+                      ),
                       DepartureListStatus.empty => AppStatePlaceholder.empty(
-                          message: state.selectedDate == null
-                              ? 'Aucun départ ne vous est affecté aujourd\'hui.'
-                              : 'Aucun départ ce jour-là.',
-                        ),
+                        message: state.selectedDate == null
+                            ? 'Aucun départ ne vous est affecté aujourd\'hui.'
+                            : 'Aucun départ ce jour-là.',
+                      ),
                       DepartureListStatus.error => AppStatePlaceholder.error(
-                          message: state.errorMessage ??
-                              'Impossible de charger vos départs.',
-                          actionLabel: 'Réessayer',
-                          onAction: () =>
-                              context.read<DepartureListCubit>().retry(),
-                        ),
+                        message:
+                            state.errorMessage ??
+                            'Impossible de charger vos départs.',
+                        actionLabel: 'Réessayer',
+                        onAction: () =>
+                            context.read<DepartureListCubit>().retry(),
+                      ),
                       DepartureListStatus.success => ListView.separated(
-                          itemCount: state.departs.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: AppSpacing.sm),
-                          itemBuilder: (BuildContext context, int index) {
-                            final Depart depart = state.departs[index];
-                            final bool isSelected = depart.id == current?.id;
-                            final bool isSelecting = _selectingId == depart.id;
-                            // Seul le départ du JOUR est actionnable — les
-                            // autres (consultation d'un autre jour via le
-                            // filtre) restent consultables mais pas
-                            // cliquables.
-                            final bool isToday = depart.date == today;
+                        itemCount: state.departs.length,
+                        separatorBuilder: (_, __) =>
+                            const SizedBox(height: AppSpacing.sm),
+                        itemBuilder: (BuildContext context, int index) {
+                          final Depart depart = state.departs[index];
+                          final bool isSelected = depart.id == current?.id;
+                          final bool isSelecting = _selectingId == depart.id;
+                          // Seul le départ du JOUR est actionnable — les
+                          // autres (consultation d'un autre jour via le
+                          // filtre) restent consultables mais pas
+                          // cliquables.
+                          final bool isToday = depart.date == today;
 
-                            return Opacity(
-                              opacity: isToday ? 1 : 0.55,
-                              child: KoraCard(
-                                variant: isSelected
-                                    ? KoraCardVariant.gold
-                                    : KoraCardVariant.surface,
-                                onTap: isToday && _selectingId == null
-                                    ? () => _select(depart)
-                                    : null,
-                                child: Row(
-                                  children: <Widget>[
-                                    Icon(
-                                      Icons.directions_bus_filled,
-                                      color: isSelected
-                                          ? AppColors.onGold
-                                          : context.koraColors.textPrimary,
-                                    ),
-                                    const SizedBox(width: AppSpacing.md),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: <Widget>[
-                                          // "Ville de départ → Ville
-                                          // d'arrivée" (échange du
-                                          // 26/09/2026) — voir
-                                          // `DepartureDtos._fromJson`, qui
-                                          // dérive `route` des arrêts.
-                                          Text(
-                                            depart.route,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleMedium
-                                                ?.copyWith(
-                                                  color: isSelected
-                                                      ? AppColors.onGold
-                                                      : null,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '${depart.date} · ${depart.heure} · ${depart.vehiculeImmat}',
-                                            style: TextStyle(
-                                              color: isSelected
-                                                  ? AppColors.onGold
-                                                      .withValues(alpha: 0.7)
-                                                  : context
-                                                      .koraColors.textMuted,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (isSelecting)
-                                      const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2),
-                                      )
-                                    else if (!isToday)
-                                      Icon(Icons.lock_outline,
-                                          size: 18,
-                                          color: context.koraColors.textMuted)
-                                    else ...<Widget>[
-                                      Text(
-                                        '${depart.totalPlaces} places',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          color: isSelected
-                                              ? AppColors.onGold
-                                              : context.koraColors.textPrimary,
+                          return Opacity(
+                            opacity: isToday ? 1 : 0.55,
+                            child: KoraCard(
+                              variant: isSelected
+                                  ? KoraCardVariant.gold
+                                  : KoraCardVariant.surface,
+                              onTap: isToday && _selectingId == null
+                                  ? () => _select(depart)
+                                  : null,
+                              child: Row(
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.directions_bus_filled,
+                                    color: isSelected
+                                        ? AppColors.onGold
+                                        : context.koraColors.textPrimary,
+                                  ),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        // "Ville de départ → Ville
+                                        // d'arrivée" (échange du
+                                        // 26/09/2026) — voir
+                                        // `DepartureDtos._fromJson`, qui
+                                        // dérive `route` des arrêts.
+                                        Text(
+                                          depart.route,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                color: isSelected
+                                                    ? AppColors.onGold
+                                                    : null,
+                                              ),
                                         ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${depart.date} · ${depart.heure} · ${depart.vehiculeImmat}',
+                                          style: TextStyle(
+                                            color: isSelected
+                                                ? AppColors.onGold.withValues(
+                                                    alpha: 0.7,
+                                                  )
+                                                : context.koraColors.textMuted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (isSelecting)
+                                    const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
                                       ),
-                                      Icon(
-                                        Icons.chevron_right,
+                                    )
+                                  else if (!isToday)
+                                    Icon(
+                                      Icons.lock_outline,
+                                      size: 18,
+                                      color: context.koraColors.textMuted,
+                                    )
+                                  else ...<Widget>[
+                                    Text(
+                                      '${depart.totalPlaces} places',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
                                         color: isSelected
                                             ? AppColors.onGold
-                                            : context.koraColors.textMuted,
+                                            : context.koraColors.textPrimary,
                                       ),
-                                    ],
+                                    ),
+                                    Icon(
+                                      Icons.chevron_right,
+                                      color: isSelected
+                                          ? AppColors.onGold
+                                          : context.koraColors.textMuted,
+                                    ),
                                   ],
-                                ),
+                                ],
                               ),
-                            );
-                          },
-                        ),
+                            ),
+                          );
+                        },
+                      ),
                     };
                   },
                 ),
@@ -355,7 +371,11 @@ class _DateFilterSheet extends StatelessWidget {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
-            AppSpacing.sm, 0, AppSpacing.sm, AppSpacing.sm),
+          AppSpacing.sm,
+          0,
+          AppSpacing.sm,
+          AppSpacing.sm,
+        ),
         child: Container(
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
@@ -363,9 +383,10 @@ class _DateFilterSheet extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.xl),
             boxShadow: <BoxShadow>[
               BoxShadow(
-                  color: koraColors.shadow,
-                  blurRadius: 24,
-                  offset: const Offset(0, -4)),
+                color: koraColors.shadow,
+                blurRadius: 24,
+                offset: const Offset(0, -4),
+              ),
             ],
           ),
           child: Column(
@@ -383,8 +404,10 @@ class _DateFilterSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              Text('Filtrer la Tournée',
-                  style: AppTextStyles.heading2(koraColors.textPrimary)),
+              Text(
+                'Filtrer la Tournée',
+                style: AppTextStyles.heading2(koraColors.textPrimary),
+              ),
               const SizedBox(height: 2),
               Text(
                 'Choisissez les départs à afficher.',
@@ -411,9 +434,10 @@ class _DateFilterSheet extends StatelessWidget {
                 onTap: () => Navigator.pop(context, _DateFilterChoice.pick),
               ),
               SizedBox(
-                  height: MediaQuery.of(context).padding.bottom == 0
-                      ? AppSpacing.xs
-                      : 0),
+                height: MediaQuery.of(context).padding.bottom == 0
+                    ? AppSpacing.xs
+                    : 0,
+              ),
             ],
           ),
         ),
@@ -480,15 +504,22 @@ class _SheetOption extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(title, style: Theme.of(context).textTheme.titleMedium),
-                    Text(subtitle,
-                        style: TextStyle(
-                            color: koraColors.textMuted, fontSize: 12)),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: koraColors.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
                   ],
                 ),
               ),
               if (selected)
-                const Icon(Icons.check_circle_rounded,
-                    color: AppColors.gold, size: 22),
+                const Icon(
+                  Icons.check_circle_rounded,
+                  color: AppColors.gold,
+                  size: 22,
+                ),
             ],
           ),
         ),

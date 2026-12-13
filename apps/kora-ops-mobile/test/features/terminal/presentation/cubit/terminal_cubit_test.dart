@@ -53,14 +53,16 @@ void main() {
       'émet TerminalLinked(fromCache: true) immédiatement si un terminal '
       'est en cache, sans attendre le handshake de rafraîchissement',
       setUp: () {
-        when(() => repository.cachedTerminal())
-            .thenAnswer((_) async => terminal);
+        when(
+          () => repository.cachedTerminal(),
+        ).thenAnswer((_) async => terminal);
         // Handshake de rafraîchissement jamais résolu dans ce test (via un
         // Completer non complété, pour ne pas laisser de Timer réel
         // pendant après la fin du test) : vérifie que bootstrap() ne
         // l'attend pas (voir docstring — non bloquant).
-        when(() => repository.handshake(any()))
-            .thenAnswer((_) => Completer<Result<Terminal>>().future);
+        when(
+          () => repository.handshake(any()),
+        ).thenAnswer((_) => Completer<Result<Terminal>>().future);
       },
       build: () => TerminalCubit(repository, authCubit),
       act: (cubit) => cubit.bootstrap(),
@@ -74,8 +76,9 @@ void main() {
     blocTest<TerminalCubit, TerminalState>(
       'succès → TerminalLinking puis TerminalLinked',
       setUp: () {
-        when(() => repository.handshake('P501-000123'))
-            .thenAnswer((_) async => const Result<Terminal>.success(terminal));
+        when(
+          () => repository.handshake('P501-000123'),
+        ).thenAnswer((_) async => const Result<Terminal>.success(terminal));
       },
       build: () => TerminalCubit(repository, authCubit),
       act: (cubit) => cubit.link('P501-000123'),
@@ -128,10 +131,7 @@ void main() {
       },
       build: () => TerminalCubit(repository, authCubit),
       act: (cubit) => cubit.link('P501-000123'),
-      expect: () => <dynamic>[
-        const TerminalLinking(),
-        isA<TerminalError>(),
-      ],
+      expect: () => <dynamic>[const TerminalLinking(), isA<TerminalError>()],
     );
   });
 
@@ -158,11 +158,12 @@ void main() {
     blocTest<TerminalCubit, TerminalState>(
       'terminal en cache → handshake rejoué avec le nouveau jeton, TerminalLinked à jour',
       setUp: () {
-        when(() => repository.cachedTerminal())
-            .thenAnswer((_) async => terminal);
-        when(() => repository.handshake('P501-000123')).thenAnswer(
-          (_) async => const Result<Terminal>.success(terminal),
-        );
+        when(
+          () => repository.cachedTerminal(),
+        ).thenAnswer((_) async => terminal);
+        when(
+          () => repository.handshake('P501-000123'),
+        ).thenAnswer((_) async => const Result<Terminal>.success(terminal));
       },
       build: () => TerminalCubit(repository, authCubit),
       act: (_) => authCubit.authenticate(user),

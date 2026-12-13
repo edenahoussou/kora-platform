@@ -23,8 +23,9 @@ List<Stop> compatibleStopsFor(Depart depart, Passenger passenger) {
   if (originUuid == null || destinationUuid == null) return stops;
 
   final int originIndex = stops.indexWhere((Stop s) => s.uuid == originUuid);
-  final int destinationIndex =
-      stops.indexWhere((Stop s) => s.uuid == destinationUuid);
+  final int destinationIndex = stops.indexWhere(
+    (Stop s) => s.uuid == destinationUuid,
+  );
   if (originIndex == -1 ||
       destinationIndex == -1 ||
       originIndex >= destinationIndex) {

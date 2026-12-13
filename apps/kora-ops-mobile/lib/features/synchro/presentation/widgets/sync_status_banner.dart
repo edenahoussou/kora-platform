@@ -23,16 +23,16 @@ class SyncStatusBanner extends StatelessWidget {
         final Color color = !state.isOnline
             ? AppColors.danger
             : totalPending > 0
-                ? AppColors.warning
-                : AppColors.success;
+            ? AppColors.warning
+            : AppColors.success;
 
         final String label = !state.isOnline
             ? 'Hors ligne${totalPending > 0 ? ' · $totalPending en attente' : ''}'
             : state.isSyncing
-                ? 'Synchronisation…'
-                : totalPending > 0
-                    ? '$totalPending en attente'
-                    : 'En ligne';
+            ? 'Synchronisation…'
+            : totalPending > 0
+            ? '$totalPending en attente'
+            : 'En ligne';
 
         final Widget dot = Container(
           width: 8,
@@ -46,7 +46,9 @@ class SyncStatusBanner extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
+                color: color.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
               child: dot,
             ),
           );
@@ -63,9 +65,14 @@ class SyncStatusBanner extends StatelessWidget {
             children: <Widget>[
               dot,
               const SizedBox(width: 6),
-              Text(label,
-                  style: TextStyle(
-                      color: color, fontSize: 11, fontWeight: FontWeight.w700)),
+              Text(
+                label,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ],
           ),
         );

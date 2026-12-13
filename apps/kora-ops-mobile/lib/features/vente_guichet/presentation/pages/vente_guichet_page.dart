@@ -7,10 +7,9 @@ import '../../domain/entities/guichet_catalog.dart';
 import '../cubit/guichet_sale_cubit.dart';
 import '../widgets/guichet_billet_view.dart';
 import '../widgets/guichet_departs_view.dart';
-import '../widgets/guichet_detail_view.dart';
+import '../widgets/guichet_paiement_view.dart';
 import '../widgets/guichet_progress.dart';
 import '../widgets/guichet_siege_view.dart';
-import '../widgets/guichet_tarif_view.dart';
 import '../widgets/guichet_voyageurs_view.dart';
 
 /// Ce que l'accueil transmet au parcours guichet : le trajet déjà composé
@@ -46,38 +45,50 @@ class _VenteGuichetPageState extends State<VenteGuichetPage> {
   Widget build(BuildContext context) {
     return BlocBuilder<GuichetSaleCubit, GuichetSaleState>(
       builder: (BuildContext context, GuichetSaleState state) {
-        return Scaffold(
-          appBar: ScreenHeader(
-            eyebrow: 'Vente guichet',
-            title: _titleFor(state.step),
-            onBack: () {
-              // Sur les étapes amont, le bouton retour recule d'une étape
-              // plutôt que de quitter d'un coup le parcours.
-              final GuichetSaleCubit cubit = context.read<GuichetSaleCubit>();
-              if (state.step == GuichetSaleStep.departures) {
-                Navigator.of(context).pop();
-              } else {
-                cubit.back();
-              }
-            },
-          ),
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                0,
-                AppSpacing.md,
-                AppSpacing.md,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (GuichetProgress.rankOf(state.step) != null) ...<Widget>[
-                    GuichetProgress(step: state.step),
-                    const SizedBox(height: AppSpacing.md),
+        // Le retour système (bouton Android, geste) fait comme la flèche
+        // de l'en-tête : il recule d'une étape au lieu de quitter la vente
+        // et de perdre la saisie. On ne quitte d'un coup que depuis la
+        // liste des départs ou une fois les billets émis.
+        final bool leaves =
+            state.step == GuichetSaleStep.departures ||
+            state.step == GuichetSaleStep.issued;
+
+        return PopScope(
+          canPop: leaves,
+          onPopInvokedWithResult: (bool didPop, Object? result) {
+            if (didPop) return;
+            context.read<GuichetSaleCubit>().back();
+          },
+          child: Scaffold(
+            appBar: ScreenHeader(
+              eyebrow: 'Vente guichet',
+              title: _titleFor(state.step),
+              onBack: () {
+                if (leaves) {
+                  Navigator.of(context).pop();
+                } else {
+                  context.read<GuichetSaleCubit>().back();
+                }
+              },
+            ),
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (GuichetProgress.rankOf(state.step) != null) ...<Widget>[
+                      GuichetProgress(step: state.step),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    Expanded(child: _body(state)),
                   ],
-                  Expanded(child: _body(state)),
-                ],
+                ),
               ),
             ),
           ),
@@ -89,24 +100,18 @@ class _VenteGuichetPageState extends State<VenteGuichetPage> {
   Widget _body(GuichetSaleState state) {
     return switch (state.step) {
       GuichetSaleStep.departures => const GuichetDepartsView(),
-      GuichetSaleStep.detail => const GuichetDetailView(),
       GuichetSaleStep.seat => const GuichetSiegeView(),
       GuichetSaleStep.traveller => const GuichetVoyageursView(),
-      // Tarif + encaissement partagent la même vue : elle gère l'état
-      // occupé pendant que le serveur conclut réservation ou vente.
-      GuichetSaleStep.fare => const GuichetTarifView(),
-      GuichetSaleStep.settlement => const GuichetTarifView(),
+      GuichetSaleStep.settlement => const GuichetPaiementView(),
       GuichetSaleStep.issued => const GuichetBilletView(),
     };
   }
 
   String _titleFor(GuichetSaleStep step) => switch (step) {
-        GuichetSaleStep.departures => 'Choisir le départ',
-        GuichetSaleStep.detail => 'Le voyage',
-        GuichetSaleStep.seat => 'Choisir la place',
-        GuichetSaleStep.traveller => 'Le voyageur',
-        GuichetSaleStep.fare => 'Tarif',
-        GuichetSaleStep.settlement => 'Encaissement',
-        GuichetSaleStep.issued => 'Billet émis',
-      };
+    GuichetSaleStep.departures => 'Choisir le départ',
+    GuichetSaleStep.seat => 'Choisir la place',
+    GuichetSaleStep.traveller => 'Informations voyageurs',
+    GuichetSaleStep.settlement => 'Paiement',
+    GuichetSaleStep.issued => 'Billets',
+  };
 }

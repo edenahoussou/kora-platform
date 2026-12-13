@@ -7,8 +7,18 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 // dépendre de l'init locale `intl` ni d'un util propre au passager.
 
 const List<String> _frMonths = <String>[
-  'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
-  'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre',
+  'Janvier',
+  'Février',
+  'Mars',
+  'Avril',
+  'Mai',
+  'Juin',
+  'Juillet',
+  'Août',
+  'Septembre',
+  'Octobre',
+  'Novembre',
+  'Décembre',
 ];
 
 /// « Août 2026 ».

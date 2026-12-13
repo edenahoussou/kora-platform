@@ -1,6 +1,7 @@
 import '../../../../core/result/result.dart';
 import '../../../vente_bord/domain/entities/onboard_seat.dart';
 import '../entities/guichet_catalog.dart';
+import '../entities/guichet_payment.dart';
 import '../entities/guichet_sale_outcome.dart';
 import '../entities/guichet_traveller.dart';
 
@@ -12,37 +13,59 @@ import '../entities/guichet_traveller.dart';
 /// la réservation et l'encaissement. Le terminal compose la recherche,
 /// affiche ce qu'on lui répond, et n'invente jamais un départ ni un prix.
 ///
-/// Les entités de « fin de parcours » (siège, voyageur, tarif,
-/// encaissement, billet) sont **partagées avec la vente à bord**
-/// (`features/vente_bord/domain`) : vendre un siège est le même geste,
-/// qu'on monte en route ou qu'on achète au comptoir. Seul l'amont diffère
-/// — ici on cherche un trajet au lieu de partir d'un départ déjà affecté.
+/// En attendant des routes guichet propres au convoyeur, l'implémentation
+/// réelle s'appuie sur l'API de l'app passager (`bus/*`, `bookings/*`,
+/// `payments/*`) : pas d'espèces, et le serveur classe ces ventes au
+/// canal de l'app.
 abstract class GuichetSaleRepository {
   /// Les villes desservies, pour composer un trajet.
   Future<Result<List<GuichetCity>>> cities();
 
-  /// Les départs qui desservent le trajet cherché, ce jour-là.
+  /// Les départs directs qui desservent le trajet cherché, ce jour-là,
+  /// pour [passengers] voyageurs.
   ///
   /// Une liste vide est un résultat, pas une erreur : aucun départ ne
   /// relie ces deux villes à cette date.
   Future<Result<List<GuichetDeparture>>> searchDepartures(
-    GuichetSearchCriteria criteria,
-  );
+    GuichetSearchCriteria criteria, {
+    int passengers = 1,
+  });
 
   /// Le plan de salle du départ choisi : les sièges encore vendables sur
   /// le tronçon [GuichetDeparture.originStopUuid] →
   /// [GuichetDeparture.destinationStopUuid].
   Future<Result<List<OnboardSeat>>> seats(GuichetDeparture departure);
 
-  /// Conclut l'opération : **réserver** (tenue de place sans encaissement)
-  /// ou **vendre** (encaissement immédiat), selon [kind]. Le serveur émet
-  /// la référence, fige le montant et renvoie l'état payé / à payer.
+  /// Fige le prix, retient les places et enregistre les voyageurs.
   ///
-  /// [travellers] porte l'identité saisie par siège ; une liaison
-  /// internationale exige la pièce d'identité (côté formulaire).
-  Future<Result<GuichetSaleOutcome>> settle({
+  /// [idempotencyKey] protège d'un doublon : la même clé rejouée (double
+  /// appui, réseau coupé au mauvais moment) rend la même réservation.
+  Future<Result<GuichetBooking>> book({
     required GuichetDeparture departure,
     required List<GuichetTraveller> travellers,
-    required GuichetSaleKind kind,
+    required String idempotencyKey,
   });
+
+  /// Les moyens d'encaissement que le serveur accepte pour le guichet.
+  Future<Result<List<GuichetPaymentOption>>> paymentOptions();
+
+  /// Lance l'encaissement : le payeur reçoit la demande sur son téléphone.
+  ///
+  /// Sous la même [idempotencyKey], une seconde demande rend le paiement
+  /// déjà ouvert au lieu d'en créer un autre.
+  Future<Result<GuichetPayment>> pay({
+    required String reservationUuid,
+    required GuichetPaymentOption option,
+    required String phone,
+    required String idempotencyKey,
+    String? network,
+  });
+
+  /// Demande au serveur où en est le paiement (il interroge le
+  /// prestataire).
+  Future<Result<GuichetPayment>> verifyPayment(String paymentUuid);
+
+  /// Les billets émis pour la réservation, un par voyageur. Une liste
+  /// vide signifie que l'émission n'est pas encore terminée.
+  Future<Result<List<GuichetTicket>>> tickets(String reservationUuid);
 }

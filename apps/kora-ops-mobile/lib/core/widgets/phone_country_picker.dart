@@ -40,7 +40,15 @@ Future<PhoneCountry?> pickPhoneCountry(BuildContext context) {
 
 /// Les pays desservis par KORA, épinglés en tête des deux feuilles.
 const List<String> _corridors = <String>[
-  'BJ', 'TG', 'NG', 'NE', 'BF', 'CI', 'GH', 'SN', 'ML',
+  'BJ',
+  'TG',
+  'NG',
+  'NE',
+  'BF',
+  'CI',
+  'GH',
+  'SN',
+  'ML',
 ];
 
 /// Habillage KORA de la feuille du paquet, commun indicatif / nationalité.

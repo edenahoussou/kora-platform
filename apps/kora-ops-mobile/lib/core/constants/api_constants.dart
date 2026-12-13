@@ -95,13 +95,35 @@ abstract final class ApiConstants {
 
   /// Où en est l’encaissement, selon le serveur.
   static String opsOnboardSaleSettlement(
-          String departureUuid, String paymentUuid) =>
-      '${_onboardSale(departureUuid)}/settlements/$paymentUuid';
+    String departureUuid,
+    String paymentUuid,
+  ) => '${_onboardSale(departureUuid)}/settlements/$paymentUuid';
 
   /// Billets émis pour la réservation.
   static String opsOnboardSaleTickets(
-          String departureUuid, String reservationUuid) =>
-      '${_onboardSale(departureUuid)}/reservations/$reservationUuid/tickets';
+    String departureUuid,
+    String reservationUuid,
+  ) => '${_onboardSale(departureUuid)}/reservations/$reservationUuid/tickets';
+
+  /// Vente guichet par le convoyeur — **API de l'app passager**, en
+  /// attendant des routes guichet propres au convoyeur (voir
+  /// docs/api/plan-api-vente-guichet-convoyeur.md). Même jeton Bearer que
+  /// le reste de l'app ; le serveur y classe la vente au canal de l'app
+  /// et n'y accepte pas les espèces.
+  static const String busCities = '$_v1/bus/cities';
+  static const String busItineraries = '$_v1/bus/itineraries';
+  static String busDepartureSeats(String departureUuid) =>
+      '$_v1/bus/departures/$departureUuid/seats';
+  static const String busItineraryQuotes = '$_v1/bus/itinerary-quotes';
+  static const String busItineraryHolds = '$_v1/bus/itinerary-holds';
+  static String bookingPassengers(String reservationUuid) =>
+      '$_v1/bookings/$reservationUuid/passengers';
+  static String bookingTickets(String reservationUuid) =>
+      '$_v1/bookings/$reservationUuid/tickets';
+  static const String paymentMethods = '$_v1/payments/methods';
+  static const String paymentInitiate = '$_v1/payments/initiate';
+  static String paymentVerify(String paymentUuid) =>
+      '$_v1/payments/$paymentUuid/verify';
 
   /// Signalement d'incident par le convoyeur (MEZ-98).
   static const String opsIncidents = '$_v1/ops/incidents';
@@ -121,8 +143,9 @@ abstract final class ApiConstants {
   /// Correction par le convoyeur des informations d'un passager
   /// (`PATCH`, voir `OpsPassengerCorrectionController`).
   static String opsPassengerCorrection(
-          String departureUuid, String ticketUuid) =>
-      '$_v1/ops/departures/$departureUuid/tickets/$ticketUuid/passenger';
+    String departureUuid,
+    String ticketUuid,
+  ) => '$_v1/ops/departures/$departureUuid/tickets/$ticketUuid/passenger';
   static const String opsBoarding = '$_v1/ops/boarding';
   static String opsBoardingReverse(String boardingEventUuid) =>
       '$_v1/ops/boarding/$boardingEventUuid/reverse';

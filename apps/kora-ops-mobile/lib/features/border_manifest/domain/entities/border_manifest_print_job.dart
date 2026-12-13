@@ -97,8 +97,9 @@ class BorderManifestPrintJob extends Equatable {
       inFlightCopy: identical(inFlightCopy, _unset)
           ? this.inFlightCopy
           : inFlightCopy as int?,
-      lastError:
-          identical(lastError, _unset) ? this.lastError : lastError as String?,
+      lastError: identical(lastError, _unset)
+          ? this.lastError
+          : lastError as String?,
       manifestVersion: manifestVersion,
       userUuid: userUuid,
       terminalSerial: terminalSerial,
@@ -109,17 +110,17 @@ class BorderManifestPrintJob extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        jobUuid,
-        departureUuid,
-        requestedCopies,
-        confirmedCopies,
-        status,
-        inFlightCopy,
-        lastError,
-        manifestVersion,
-        userUuid,
-        terminalSerial,
-        createdAt,
-        updatedAt,
-      ];
+    jobUuid,
+    departureUuid,
+    requestedCopies,
+    confirmedCopies,
+    status,
+    inFlightCopy,
+    lastError,
+    manifestVersion,
+    userUuid,
+    terminalSerial,
+    createdAt,
+    updatedAt,
+  ];
 }

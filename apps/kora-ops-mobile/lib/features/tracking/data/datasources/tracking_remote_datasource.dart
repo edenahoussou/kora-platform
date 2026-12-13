@@ -68,24 +68,24 @@ class TrackingRemoteDataSourceImpl implements TrackingRemoteDataSource {
   }
 
   Map<String, dynamic> _wireOf(TrackingPosition position) => <String, dynamic>{
-        'position_uuid': position.positionUuid,
-        'sequence': position.sequence,
-        // .toUtc() est essentiel — même piège que pour les incidents
-        // (voir `IncidentRemoteDataSourceImpl.report`) : DateTime.now()
-        // est en heure locale de l'appareil, .toIso8601String() seul ne
-        // porte ni « Z » ni offset, ce que Carbon interprète à tort comme
-        // déjà en UTC côté serveur.
-        'recorded_at': position.recordedAt.toUtc().toIso8601String(),
-        'status': position.status.value,
-        'source': position.source.name,
-        if (position.latitude != null) 'latitude': position.latitude,
-        if (position.longitude != null) 'longitude': position.longitude,
-        if (position.accuracyMeters != null)
-          'accuracy_meters': position.accuracyMeters,
-        if (position.speedKmh != null) 'speed_kmh': position.speedKmh,
-        if (position.headingDegrees != null)
-          'heading_degrees': position.headingDegrees,
-      };
+    'position_uuid': position.positionUuid,
+    'sequence': position.sequence,
+    // .toUtc() est essentiel — même piège que pour les incidents
+    // (voir `IncidentRemoteDataSourceImpl.report`) : DateTime.now()
+    // est en heure locale de l'appareil, .toIso8601String() seul ne
+    // porte ni « Z » ni offset, ce que Carbon interprète à tort comme
+    // déjà en UTC côté serveur.
+    'recorded_at': position.recordedAt.toUtc().toIso8601String(),
+    'status': position.status.value,
+    'source': position.source.name,
+    if (position.latitude != null) 'latitude': position.latitude,
+    if (position.longitude != null) 'longitude': position.longitude,
+    if (position.accuracyMeters != null)
+      'accuracy_meters': position.accuracyMeters,
+    if (position.speedKmh != null) 'speed_kmh': position.speedKmh,
+    if (position.headingDegrees != null)
+      'heading_degrees': position.headingDegrees,
+  };
 
   Map<String, dynamic> _unwrap(Object? body) {
     if (body is! Map) return const <String, dynamic>{};

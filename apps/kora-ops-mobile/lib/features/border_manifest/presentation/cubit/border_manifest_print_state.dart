@@ -107,12 +107,12 @@ class BorderManifestPrintState extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        phase,
-        payload,
-        issues,
-        job,
-        printingCopy,
-        message,
-        requestedCopies,
-      ];
+    phase,
+    payload,
+    issues,
+    job,
+    printingCopy,
+    message,
+    requestedCopies,
+  ];
 }

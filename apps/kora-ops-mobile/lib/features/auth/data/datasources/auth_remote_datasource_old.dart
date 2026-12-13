@@ -58,10 +58,7 @@ abstract class AuthRemoteDataSource {
   /// [resetPin]) : l'utilisateur est déjà connecté, connaître son PIN
   /// actuel suffit à prouver son identité. Voir `ChangePinRequest` côté
   /// backend, déjà en place (`POST /auth/pin/change`).
-  Future<void> changePin({
-    required String currentPin,
-    required String newPin,
-  });
+  Future<void> changePin({required String currentPin, required String newPin});
 
   Future<void> unlockAccount(OtpVerification verification);
 }
@@ -138,24 +135,22 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   Future<void> resetPin({
     required OtpVerification verification,
     required String pin,
-  }) =>
-      _post(ApiConstants.pinReset, <String, dynamic>{
-        'otp_challenge_uuid': verification.challengeUuid,
-        'verification_token': verification.verificationToken,
-        'pin': pin,
-        'pin_confirmation': pin,
-      });
+  }) => _post(ApiConstants.pinReset, <String, dynamic>{
+    'otp_challenge_uuid': verification.challengeUuid,
+    'verification_token': verification.verificationToken,
+    'pin': pin,
+    'pin_confirmation': pin,
+  });
 
   @override
   Future<void> changePin({
     required String currentPin,
     required String newPin,
-  }) =>
-      _post(ApiConstants.pinChange, <String, dynamic>{
-        'current_pin': currentPin,
-        'new_pin': newPin,
-        'new_pin_confirmation': newPin,
-      });
+  }) => _post(ApiConstants.pinChange, <String, dynamic>{
+    'current_pin': currentPin,
+    'new_pin': newPin,
+    'new_pin_confirmation': newPin,
+  });
 
   @override
   Future<void> unlockAccount(OtpVerification verification) =>

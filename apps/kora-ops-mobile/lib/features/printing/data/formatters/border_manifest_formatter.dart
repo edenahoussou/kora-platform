@@ -77,9 +77,11 @@ abstract final class BorderManifestFormatter {
     BorderManifestPayload payload, {
     required int copyNumber,
     required int totalCopies,
-  }) =>
-      format(payload, copyNumber: copyNumber, totalCopies: totalCopies)
-          .join('\n');
+  }) => format(
+    payload,
+    copyNumber: copyNumber,
+    totalCopies: totalCopies,
+  ).join('\n');
 
   /// Vérifie que le document respecte le format 58 mm (aucune ligne au-delà
   /// de [lineWidth], au moins une ligne). Utilisé par les tests et par
@@ -130,8 +132,9 @@ abstract final class BorderManifestFormatter {
   }
 
   static String _centered(String text) {
-    final String clipped =
-        text.length <= lineWidth ? text : text.substring(0, lineWidth);
+    final String clipped = text.length <= lineWidth
+        ? text
+        : text.substring(0, lineWidth);
     final int totalPadding = lineWidth - clipped.length;
     final int left = totalPadding ~/ 2;
     return (' ' * left) + clipped;
@@ -161,8 +164,10 @@ abstract final class BorderManifestFormatter {
   /// caractère près. Les lignes de continuation sont préfixées de
   /// [continuationIndent]. Ne perd jamais un caractère non blanc.
   static List<String> _wrap(String text, {String continuationIndent = ''}) {
-    final List<String> words =
-        text.split(RegExp(r'\s+')).where((String w) => w.isNotEmpty).toList();
+    final List<String> words = text
+        .split(RegExp(r'\s+'))
+        .where((String w) => w.isNotEmpty)
+        .toList();
     if (words.isEmpty) return const <String>[''];
 
     final List<String> lines = <String>[];

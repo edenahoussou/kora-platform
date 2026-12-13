@@ -55,13 +55,15 @@ class _GuichetPassagersPickerPageState
                                 Text(
                                   'Voyageurs',
                                   style: AppTextStyles.titleMedium(
-                                      AppColors.kora),
+                                    AppColors.kora,
+                                  ),
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
                                   'De 1 à ${widget.maxPassengers} par vente',
-                                  style:
-                                      AppTextStyles.body(koraColors.textMuted),
+                                  style: AppTextStyles.body(
+                                    koraColors.textMuted,
+                                  ),
                                 ),
                               ],
                             ),
@@ -130,8 +132,10 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Text(eyebrow.toUpperCase(),
-                    style: AppTextStyles.eyebrow(koraColors.textMuted)),
+                Text(
+                  eyebrow.toUpperCase(),
+                  style: AppTextStyles.eyebrow(koraColors.textMuted),
+                ),
                 const SizedBox(height: 3),
                 Text(title, style: AppTextStyles.heading1(AppColors.kora)),
               ],

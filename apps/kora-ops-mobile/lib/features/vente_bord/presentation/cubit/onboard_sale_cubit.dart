@@ -34,9 +34,9 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
     this._repository, {
     required String departureUuid,
     String Function()? newUuid,
-  })  : _departureUuid = departureUuid,
-        _newUuid = newUuid ?? (() => const Uuid().v4()),
-        super(const OnboardSaleState());
+  }) : _departureUuid = departureUuid,
+       _newUuid = newUuid ?? (() => const Uuid().v4()),
+       super(const OnboardSaleState());
 
   final OnboardSaleRepository _repository;
   final String _departureUuid;
@@ -65,39 +65,48 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
   /// Première chose faite à l'ouverture : demander au serveur si la vente
   /// est seulement possible, et entre quels arrêts.
   Future<void> open() async {
-    emit(state.copyWith(
-      step: OnboardSaleStep.opening,
-      busy: OnboardSaleBusy.loading,
-      clearError: true,
-    ));
+    emit(
+      state.copyWith(
+        step: OnboardSaleStep.opening,
+        busy: OnboardSaleBusy.loading,
+        clearError: true,
+      ),
+    );
 
-    final Result<OnboardSaleWindow> result =
-        await _repository.saleWindow(_departureUuid);
+    final Result<OnboardSaleWindow> result = await _repository.saleWindow(
+      _departureUuid,
+    );
     if (isClosed) return;
 
     result.when(
       onSuccess: (OnboardSaleWindow window) {
         if (!window.sellable || window.boardableStops.isEmpty) {
-          emit(state.copyWith(
-            step: OnboardSaleStep.blocked,
-            busy: OnboardSaleBusy.none,
-            window: window,
-            blockedReason: _readableReason(window.reason),
-          ));
+          emit(
+            state.copyWith(
+              step: OnboardSaleStep.blocked,
+              busy: OnboardSaleBusy.none,
+              window: window,
+              blockedReason: _readableReason(window.reason),
+            ),
+          );
 
           return;
         }
-        emit(state.copyWith(
-          step: OnboardSaleStep.segment,
-          busy: OnboardSaleBusy.none,
-          window: window,
-        ));
+        emit(
+          state.copyWith(
+            step: OnboardSaleStep.segment,
+            busy: OnboardSaleBusy.none,
+            window: window,
+          ),
+        );
       },
-      onFailure: (Failure failure) => emit(state.copyWith(
-        step: OnboardSaleStep.blocked,
-        busy: OnboardSaleBusy.none,
-        blockedReason: failure.message,
-      )),
+      onFailure: (Failure failure) => emit(
+        state.copyWith(
+          step: OnboardSaleStep.blocked,
+          busy: OnboardSaleBusy.none,
+          blockedReason: failure.message,
+        ),
+      ),
     );
   }
 
@@ -105,22 +114,26 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
   /// destination, la place et le tarif n'ont plus de sens si on monte
   /// ailleurs.
   void chooseOrigin(OnboardStop stop) {
-    emit(state.copyWith(
-      origin: stop,
-      clearDestination: true,
-      clearSeats: true,
-      clearFare: true,
-      clearError: true,
-    ));
+    emit(
+      state.copyWith(
+        origin: stop,
+        clearDestination: true,
+        clearSeats: true,
+        clearFare: true,
+        clearError: true,
+      ),
+    );
   }
 
   void chooseDestination(OnboardStop stop) {
-    emit(state.copyWith(
-      destination: stop,
-      clearSeats: true,
-      clearFare: true,
-      clearError: true,
-    ));
+    emit(
+      state.copyWith(
+        destination: stop,
+        clearSeats: true,
+        clearFare: true,
+        clearError: true,
+      ),
+    );
   }
 
   /// Fixe le nombre de places à vendre (un billet par place). Si on réduit
@@ -131,12 +144,14 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
     if (selected.length > clamped) {
       selected = selected.take(clamped).toSet();
     }
-    emit(state.copyWith(
-      seatCount: clamped,
-      selectedSeatCodes: selected,
-      clearFare: true,
-      clearError: true,
-    ));
+    emit(
+      state.copyWith(
+        seatCount: clamped,
+        selectedSeatCodes: selected,
+        clearFare: true,
+        clearError: true,
+      ),
+    );
   }
 
   /// Passe au plan de salle et demande les places vendables **sur ce
@@ -147,11 +162,13 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
     final OnboardStop? destination = state.destination;
     if (origin == null || destination == null) return;
 
-    emit(state.copyWith(
-      step: OnboardSaleStep.seat,
-      busy: OnboardSaleBusy.loading,
-      clearError: true,
-    ));
+    emit(
+      state.copyWith(
+        step: OnboardSaleStep.seat,
+        busy: OnboardSaleBusy.loading,
+        clearError: true,
+      ),
+    );
 
     final Result<List<OnboardSeat>> result = await _repository.seats(
       departureUuid: _departureUuid,
@@ -161,14 +178,14 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
     if (isClosed) return;
 
     result.when(
-      onSuccess: (List<OnboardSeat> seats) => emit(state.copyWith(
-        busy: OnboardSaleBusy.none,
-        seats: seats,
-      )),
-      onFailure: (Failure failure) => emit(state.copyWith(
-        busy: OnboardSaleBusy.none,
-        errorMessage: failure.message,
-      )),
+      onSuccess: (List<OnboardSeat> seats) =>
+          emit(state.copyWith(busy: OnboardSaleBusy.none, seats: seats)),
+      onFailure: (Failure failure) => emit(
+        state.copyWith(
+          busy: OnboardSaleBusy.none,
+          errorMessage: failure.message,
+        ),
+      ),
     );
   }
 
@@ -198,29 +215,32 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
     if (origin == null || destination == null) return;
     if (travellers.length != state.seatCount) return;
 
-    emit(state.copyWith(
-      travellers: travellers,
-      step: OnboardSaleStep.fare,
-      busy: OnboardSaleBusy.loading,
-      clearError: true,
-    ));
+    emit(
+      state.copyWith(
+        travellers: travellers,
+        step: OnboardSaleStep.fare,
+        busy: OnboardSaleBusy.loading,
+        clearError: true,
+      ),
+    );
 
     final Result<OnboardFare> result = await _repository.quote(
       departureUuid: _departureUuid,
       originStopUuid: origin.uuid,
       destinationStopUuid: destination.uuid,
+      passengers: state.seatCount,
     );
     if (isClosed) return;
 
     result.when(
-      onSuccess: (OnboardFare fare) => emit(state.copyWith(
-        busy: OnboardSaleBusy.none,
-        fare: fare,
-      )),
-      onFailure: (Failure failure) => emit(state.copyWith(
-        busy: OnboardSaleBusy.none,
-        errorMessage: failure.message,
-      )),
+      onSuccess: (OnboardFare fare) =>
+          emit(state.copyWith(busy: OnboardSaleBusy.none, fare: fare)),
+      onFailure: (Failure failure) => emit(
+        state.copyWith(
+          busy: OnboardSaleBusy.none,
+          errorMessage: failure.message,
+        ),
+      ),
     );
   }
 
@@ -244,11 +264,13 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
     if (state.isBusy) return;
 
     if (fare.isExpired) {
-      emit(state.copyWith(
-        clearFare: true,
-        errorMessage:
-            'Le tarif a expiré. Redemandez-le avant de retenir la place.',
-      ));
+      emit(
+        state.copyWith(
+          clearFare: true,
+          errorMessage:
+              'Le tarif a expiré. Redemandez-le avant de retenir la place.',
+        ),
+      );
 
       return;
     }
@@ -268,17 +290,21 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
 
     await result.when(
       onSuccess: (OnboardHold hold) async {
-        emit(state.copyWith(
-          hold: hold,
-          step: OnboardSaleStep.settlement,
-          busy: OnboardSaleBusy.none,
-        ));
+        emit(
+          state.copyWith(
+            hold: hold,
+            step: OnboardSaleStep.settlement,
+            busy: OnboardSaleBusy.none,
+          ),
+        );
         await loadPaymentOptions();
       },
-      onFailure: (Failure failure) async => emit(state.copyWith(
-        busy: OnboardSaleBusy.none,
-        errorMessage: failure.message,
-      )),
+      onFailure: (Failure failure) async => emit(
+        state.copyWith(
+          busy: OnboardSaleBusy.none,
+          errorMessage: failure.message,
+        ),
+      ),
     );
   }
 
@@ -290,19 +316,20 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
   Future<void> loadPaymentOptions() async {
     emit(state.copyWith(busy: OnboardSaleBusy.loading, clearError: true));
 
-    final Result<List<OnboardPaymentOption>> result =
-        await _repository.paymentOptions(_departureUuid);
+    final Result<List<OnboardPaymentOption>> result = await _repository
+        .paymentOptions(_departureUuid);
     if (isClosed) return;
 
     result.when(
-      onSuccess: (List<OnboardPaymentOption> options) => emit(state.copyWith(
-        busy: OnboardSaleBusy.none,
-        paymentOptions: options,
-      )),
-      onFailure: (Failure failure) => emit(state.copyWith(
-        busy: OnboardSaleBusy.none,
-        errorMessage: failure.message,
-      )),
+      onSuccess: (List<OnboardPaymentOption> options) => emit(
+        state.copyWith(busy: OnboardSaleBusy.none, paymentOptions: options),
+      ),
+      onFailure: (Failure failure) => emit(
+        state.copyWith(
+          busy: OnboardSaleBusy.none,
+          errorMessage: failure.message,
+        ),
+      ),
     );
   }
 
@@ -312,6 +339,7 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
     int? amountReceived,
     String? payerPhone,
     String? mobileMoneyNetwork,
+    String? providerReference,
   }) async {
     final OnboardHold? hold = state.hold;
     final String? key = _idempotencyKey;
@@ -327,15 +355,18 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
       amountReceived: amountReceived,
       payerPhone: payerPhone,
       mobileMoneyNetwork: mobileMoneyNetwork,
+      providerReference: providerReference,
     );
     if (isClosed) return;
 
     await result.when(
       onSuccess: _applySettlement,
-      onFailure: (Failure failure) async => emit(state.copyWith(
-        busy: OnboardSaleBusy.none,
-        errorMessage: failure.message,
-      )),
+      onFailure: (Failure failure) async => emit(
+        state.copyWith(
+          busy: OnboardSaleBusy.none,
+          errorMessage: failure.message,
+        ),
+      ),
     );
   }
 
@@ -357,11 +388,14 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
       case OnboardSettlementStatus.confirmed:
         await _loadTicket();
       case OnboardSettlementStatus.failed:
-        emit(state.copyWith(
-          busy: OnboardSaleBusy.none,
-          errorMessage: settlement.message ??
-              'Encaissement refusé. Aucun billet n’a été émis.',
-        ));
+        emit(
+          state.copyWith(
+            busy: OnboardSaleBusy.none,
+            errorMessage:
+                settlement.message ??
+                'Encaissement refusé. Aucun billet n’a été émis.',
+          ),
+        );
       case OnboardSettlementStatus.pending:
         _schedulePoll(settlement);
     }
@@ -372,20 +406,25 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
     if (paymentUuid == null) {
       // Attente annoncée sans rien à interroger : on s'arrête là plutôt
       // que de tourner dans le vide.
-      emit(state.copyWith(
-        busy: OnboardSaleBusy.none,
-        errorMessage: 'Encaissement en attente, sans référence à vérifier.',
-      ));
+      emit(
+        state.copyWith(
+          busy: OnboardSaleBusy.none,
+          errorMessage: 'Encaissement en attente, sans référence à vérifier.',
+        ),
+      );
 
       return;
     }
 
     if (_settlementAttempts >= _maxSettlementAttempts) {
-      emit(state.copyWith(
-        busy: OnboardSaleBusy.none,
-        errorMessage: 'Le paiement n’est toujours pas confirmé. '
-            'Vérifiez auprès du voyageur, puis réessayez.',
-      ));
+      emit(
+        state.copyWith(
+          busy: OnboardSaleBusy.none,
+          errorMessage:
+              'Le paiement n’est toujours pas confirmé. '
+              'Vérifiez auprès du voyageur, puis réessayez.',
+        ),
+      );
 
       return;
     }
@@ -399,8 +438,7 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
   }
 
   Future<void> _checkSettlement(String paymentUuid) async {
-    final Result<OnboardSettlement> result =
-        await _repository.settlementStatus(
+    final Result<OnboardSettlement> result = await _repository.settlementStatus(
       departureUuid: _departureUuid,
       paymentUuid: paymentUuid,
     );
@@ -413,8 +451,10 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
         // paiement peut très bien aboutir pendant que le réseau hoquette.
         // On continue d'interroger, sans jamais conclure à notre place.
         emit(state.copyWith(errorMessage: failure.message));
-        _schedulePoll(state.settlement ??
-            const OnboardSettlement(status: OnboardSettlementStatus.pending));
+        _schedulePoll(
+          state.settlement ??
+              const OnboardSettlement(status: OnboardSettlementStatus.pending),
+        );
       },
     );
   }
@@ -435,25 +475,32 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
         if (tickets.isEmpty) {
           // Encaissement confirmé, billet pas encore émis : c'est une
           // attente normale, pas un échec. On reste sur l'encaissement.
-          emit(state.copyWith(
-            busy: OnboardSaleBusy.none,
-            errorMessage: 'Paiement confirmé. Le billet arrive — '
-                'actualisez dans un instant.',
-          ));
+          emit(
+            state.copyWith(
+              busy: OnboardSaleBusy.none,
+              errorMessage:
+                  'Paiement confirmé. Le billet arrive — '
+                  'actualisez dans un instant.',
+            ),
+          );
 
           return;
         }
-        emit(state.copyWith(
-          busy: OnboardSaleBusy.none,
-          tickets: tickets,
-          step: OnboardSaleStep.issued,
-          clearError: true,
-        ));
+        emit(
+          state.copyWith(
+            busy: OnboardSaleBusy.none,
+            tickets: tickets,
+            step: OnboardSaleStep.issued,
+            clearError: true,
+          ),
+        );
       },
-      onFailure: (Failure failure) => emit(state.copyWith(
-        busy: OnboardSaleBusy.none,
-        errorMessage: failure.message,
-      )),
+      onFailure: (Failure failure) => emit(
+        state.copyWith(
+          busy: OnboardSaleBusy.none,
+          errorMessage: failure.message,
+        ),
+      ),
     );
   }
 
@@ -483,12 +530,11 @@ class OnboardSaleCubit extends Cubit<OnboardSaleState> {
   /// Traduit le code du serveur, en gardant le texte serveur quand il
   /// n'est pas connu : mieux vaut un message brut qu'un message faux.
   String _readableReason(String? reason) => switch (reason) {
-        'not_assigned' => 'Ce départ ne vous est pas affecté.',
-        'departure_arrived' =>
-          'Le départ est arrivé : la vente à bord est fermée.',
-        'departure_cancelled' => 'Ce départ a été annulé.',
-        'sale_closed' => 'La vente à bord est fermée sur ce départ.',
-        final String other => other,
-        null => 'La vente à bord n’est pas ouverte sur ce départ.',
-      };
+    'not_assigned' => 'Ce départ ne vous est pas affecté.',
+    'departure_arrived' => 'Le départ est arrivé : la vente à bord est fermée.',
+    'departure_cancelled' => 'Ce départ a été annulé.',
+    'sale_closed' => 'La vente à bord est fermée sur ce départ.',
+    final String other => other,
+    null => 'La vente à bord n’est pas ouverte sur ce départ.',
+  };
 }

@@ -13,27 +13,23 @@ class GuichetProgress extends StatelessWidget {
 
   final GuichetSaleStep step;
 
-  static const int _total = 6;
+  static const int _total = 5;
 
   static int? rankOf(GuichetSaleStep step) => switch (step) {
-        GuichetSaleStep.departures => 1,
-        GuichetSaleStep.detail => 2,
-        GuichetSaleStep.seat => 3,
-        GuichetSaleStep.traveller => 4,
-        GuichetSaleStep.fare => 5,
-        GuichetSaleStep.settlement => 5,
-        GuichetSaleStep.issued => _total,
-      };
+    GuichetSaleStep.departures => 1,
+    GuichetSaleStep.seat => 2,
+    GuichetSaleStep.traveller => 3,
+    GuichetSaleStep.settlement => 4,
+    GuichetSaleStep.issued => _total,
+  };
 
   static String labelOf(GuichetSaleStep step) => switch (step) {
-        GuichetSaleStep.departures => 'Les départs',
-        GuichetSaleStep.detail => 'Le voyage',
-        GuichetSaleStep.seat => 'La place',
-        GuichetSaleStep.traveller => 'Le voyageur',
-        GuichetSaleStep.fare => 'Le tarif',
-        GuichetSaleStep.settlement => 'Le paiement',
-        GuichetSaleStep.issued => 'Le billet',
-      };
+    GuichetSaleStep.departures => 'Trajet',
+    GuichetSaleStep.seat => 'Places',
+    GuichetSaleStep.traveller => 'Voyageurs',
+    GuichetSaleStep.settlement => 'Paiement',
+    GuichetSaleStep.issued => 'Billets',
+  };
 
   @override
   Widget build(BuildContext context) {

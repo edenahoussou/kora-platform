@@ -33,8 +33,9 @@ import 'app_routes.dart';
 class AuthGuard extends ChangeNotifier {
   AuthGuard(this._authCubit, this._terminalCubit) {
     _authSubscription = _authCubit.stream.listen((_) => notifyListeners());
-    _terminalSubscription =
-        _terminalCubit.stream.listen((_) => notifyListeners());
+    _terminalSubscription = _terminalCubit.stream.listen(
+      (_) => notifyListeners(),
+    );
   }
 
   final AuthCubit _authCubit;

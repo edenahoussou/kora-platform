@@ -25,6 +25,7 @@ abstract class OnboardSaleRemoteDataSource {
     required String departureUuid,
     required String originStopUuid,
     required String destinationStopUuid,
+    int passengers = 1,
   });
 
   Future<OnboardHold?> hold({
@@ -47,6 +48,7 @@ abstract class OnboardSaleRemoteDataSource {
     String? payerPhone,
     String? mobileMoneyNetwork,
     String? provider,
+    String? providerReference,
   });
 
   Future<OnboardSettlement> settlementStatus({
@@ -96,13 +98,14 @@ class OnboardSaleRemoteDataSourceImpl implements OnboardSaleRemoteDataSource {
     required String departureUuid,
     required String originStopUuid,
     required String destinationStopUuid,
+    int passengers = 1,
   }) async {
     final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.opsOnboardSaleQuotes(departureUuid),
       data: <String, dynamic>{
         'origin_stop_uuid': originStopUuid,
         'destination_stop_uuid': destinationStopUuid,
-        'passengers': 1,
+        'passengers': passengers,
       },
     );
 
@@ -157,6 +160,7 @@ class OnboardSaleRemoteDataSourceImpl implements OnboardSaleRemoteDataSource {
     String? payerPhone,
     String? mobileMoneyNetwork,
     String? provider,
+    String? providerReference,
   }) async {
     final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.opsOnboardSaleSettle(departureUuid),
@@ -169,6 +173,7 @@ class OnboardSaleRemoteDataSourceImpl implements OnboardSaleRemoteDataSource {
         if (payerPhone != null) 'payer_phone': payerPhone,
         if (mobileMoneyNetwork != null)
           'mobile_money_network': mobileMoneyNetwork,
+        if (providerReference != null) 'provider_reference': providerReference,
       },
     );
 

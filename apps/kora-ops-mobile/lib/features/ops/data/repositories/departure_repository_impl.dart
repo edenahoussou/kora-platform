@@ -25,8 +25,10 @@ class DepartureRepositoryImpl implements DepartureRepository {
     String? status,
   }) async {
     try {
-      final List<Depart> departs =
-          await _remote.list(date: date, status: status);
+      final List<Depart> departs = await _remote.list(
+        date: date,
+        status: status,
+      );
       return Result<List<Depart>>.success(departs);
     } on DioException catch (error) {
       return Result<List<Depart>>.failure(_failureOf(error));
@@ -80,15 +82,19 @@ class DepartureRepositoryImpl implements DepartureRepository {
     final message = apiError is ApiException ? apiError.message : null;
 
     return switch (apiError) {
-      UnauthorizedApiException() =>
-        AuthenticationFailure(message ?? 'Authentification requise.'),
-      ForbiddenApiException() =>
-        AuthenticationFailure(message ?? 'Ce départ ne vous est pas affecté.'),
+      UnauthorizedApiException() => AuthenticationFailure(
+        message ?? 'Authentification requise.',
+      ),
+      ForbiddenApiException() => AuthenticationFailure(
+        message ?? 'Ce départ ne vous est pas affecté.',
+      ),
       NetworkApiException() => const NetworkFailure(),
-      TimeoutApiException() =>
-        const NetworkFailure('Le serveur met trop de temps à répondre.'),
-      ServerApiException() =>
-        ServerFailure(message ?? 'Le serveur est momentanément indisponible.'),
+      TimeoutApiException() => const NetworkFailure(
+        'Le serveur met trop de temps à répondre.',
+      ),
+      ServerApiException() => ServerFailure(
+        message ?? 'Le serveur est momentanément indisponible.',
+      ),
       _ => ServerFailure(message ?? 'Impossible de charger les départs.'),
     };
   }

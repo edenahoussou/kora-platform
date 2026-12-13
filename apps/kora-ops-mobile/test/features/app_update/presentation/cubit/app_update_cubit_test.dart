@@ -13,19 +13,21 @@ class MockAppUpdateRepository extends Mock implements AppUpdateRepository {}
 
 const AppVersion installed = AppVersion(1, 2, 0, build: 30);
 
-AppUpdateInfo updateInfo({bool mandatory = false, String uuid = 'r-1'}) =>
-    AppUpdateInfo(
-      latestVersion: '1.4.0',
-      latestBuild: 42,
-      serverMandatory: mandatory,
-      minimumVersion: mandatory ? '1.3.0' : null,
-      minimumBuild: mandatory ? 35 : null,
-      releaseUuid: uuid,
-      downloadUrl:
-          'https://ops.koraexpress.app/downloads/apps/ops-mobile/releases/$uuid',
-      sha256: 'abc',
-      sizeBytes: 1000,
-    );
+AppUpdateInfo updateInfo({
+  bool mandatory = false,
+  String uuid = 'r-1',
+}) => AppUpdateInfo(
+  latestVersion: '1.4.0',
+  latestBuild: 42,
+  serverMandatory: mandatory,
+  minimumVersion: mandatory ? '1.3.0' : null,
+  minimumBuild: mandatory ? 35 : null,
+  releaseUuid: uuid,
+  downloadUrl:
+      'https://ops.koraexpress.app/downloads/apps/ops-mobile/releases/$uuid',
+  sha256: 'abc',
+  sizeBytes: 1000,
+);
 
 void main() {
   late MockAppUpdateRepository repository;
@@ -37,8 +39,9 @@ void main() {
 
   setUp(() {
     repository = MockAppUpdateRepository();
-    when(() => repository.installedVersion())
-        .thenAnswer((_) async => installed);
+    when(
+      () => repository.installedVersion(),
+    ).thenAnswer((_) async => installed);
     when(() => repository.lastKnown()).thenAnswer((_) async => null);
     when(() => repository.remember(any())).thenAnswer((_) async {});
     when(() => repository.isSnoozed(any())).thenAnswer((_) async => false);
@@ -46,6 +49,21 @@ void main() {
   });
 
   group('bootstrap', () {
+    blocTest<AppUpdateCubit, AppUpdateState>(
+      'build Play Store : aucune mise à jour hors store, même obligatoire',
+      setUp: () => when(() => repository.check(installed)).thenAnswer(
+        (_) async =>
+            Result<AppUpdateInfo?>.success(updateInfo(mandatory: true)),
+      ),
+      build: () => AppUpdateCubit(repository, enabled: false),
+      act: (cubit) async {
+        await cubit.bootstrap();
+        await cubit.applyServerInfo(updateInfo(mandatory: true));
+      },
+      expect: () => <AppUpdateState>[],
+      verify: (_) => verifyNever(() => repository.check(any())),
+    );
+
     blocTest<AppUpdateCubit, AppUpdateState>(
       'bloque l’app quand une version obligatoire est publiée',
       setUp: () => when(() => repository.check(installed)).thenAnswer(
@@ -57,16 +75,18 @@ void main() {
       verify: (cubit) {
         expect(cubit.state.isBlocking, isTrue);
         expect(cubit.state.shouldPromptOptional, isFalse);
-        verify(() => repository.remember(updateInfo(mandatory: true)))
-            .called(1);
+        verify(
+          () => repository.remember(updateInfo(mandatory: true)),
+        ).called(1);
       },
     );
 
     blocTest<AppUpdateCubit, AppUpdateState>(
       'reste bloquée hors ligne grâce au dernier blocage connu',
       setUp: () {
-        when(() => repository.lastKnown())
-            .thenAnswer((_) async => updateInfo(mandatory: true));
+        when(
+          () => repository.lastKnown(),
+        ).thenAnswer((_) async => updateInfo(mandatory: true));
         when(() => repository.check(installed)).thenAnswer(
           (_) async => const Result<AppUpdateInfo?>.failure(NetworkFailure()),
         );
@@ -78,9 +98,9 @@ void main() {
 
     blocTest<AppUpdateCubit, AppUpdateState>(
       'propose une version non obligatoire sans bloquer',
-      setUp: () => when(() => repository.check(installed)).thenAnswer(
-        (_) async => Result<AppUpdateInfo?>.success(updateInfo()),
-      ),
+      setUp: () => when(
+        () => repository.check(installed),
+      ).thenAnswer((_) async => Result<AppUpdateInfo?>.success(updateInfo())),
       build: () => AppUpdateCubit(repository),
       act: (cubit) => cubit.bootstrap(),
       verify: (cubit) {
@@ -93,9 +113,9 @@ void main() {
       'ne repropose pas une version reportée (« Plus tard »)',
       setUp: () {
         when(() => repository.isSnoozed(any())).thenAnswer((_) async => true);
-        when(() => repository.check(installed)).thenAnswer(
-          (_) async => Result<AppUpdateInfo?>.success(updateInfo()),
-        );
+        when(
+          () => repository.check(installed),
+        ).thenAnswer((_) async => Result<AppUpdateInfo?>.success(updateInfo()));
       },
       build: () => AppUpdateCubit(repository),
       act: (cubit) => cubit.bootstrap(),
@@ -107,8 +127,9 @@ void main() {
 
     blocTest<AppUpdateCubit, AppUpdateState>(
       'reste inactive hors Android (version installée inconnue)',
-      setUp: () => when(() => repository.installedVersion())
-          .thenAnswer((_) async => null),
+      setUp: () => when(
+        () => repository.installedVersion(),
+      ).thenAnswer((_) async => null),
       build: () => AppUpdateCubit(repository),
       act: (cubit) => cubit.bootstrap(),
       expect: () => <AppUpdateState>[],
@@ -120,9 +141,9 @@ void main() {
     blocTest<AppUpdateCubit, AppUpdateState>(
       'passe en blocage dès qu’une réponse annonce une MAJ obligatoire, '
       'puis le lève si la release est archivée',
-      setUp: () => when(() => repository.check(installed)).thenAnswer(
-        (_) async => const Result<AppUpdateInfo?>.success(null),
-      ),
+      setUp: () => when(
+        () => repository.check(installed),
+      ).thenAnswer((_) async => const Result<AppUpdateInfo?>.success(null)),
       build: () => AppUpdateCubit(repository),
       act: (cubit) async {
         await cubit.bootstrap();
@@ -159,7 +180,9 @@ void main() {
       'est impossible quand la mise à jour est obligatoire',
       build: () => AppUpdateCubit(repository),
       seed: () => AppUpdateState(
-          installed: installed, info: updateInfo(mandatory: true)),
+        installed: installed,
+        info: updateInfo(mandatory: true),
+      ),
       act: (cubit) => cubit.postpone(),
       expect: () => <AppUpdateState>[],
     );
@@ -188,7 +211,9 @@ void main() {
       },
       build: () => AppUpdateCubit(repository),
       seed: () => AppUpdateState(
-          installed: installed, info: updateInfo(mandatory: true)),
+        installed: installed,
+        info: updateInfo(mandatory: true),
+      ),
       act: (cubit) => cubit.startUpdate(),
       expect: () => <Matcher>[
         isA<AppUpdateState>()
@@ -206,16 +231,20 @@ void main() {
 
     blocTest<AppUpdateCubit, AppUpdateState>(
       'n’installe jamais un fichier dont le sha256 ne correspond pas',
-      setUp: () => when(
-        () => repository.downloadAndVerify(
-          any(),
-          onProgress: any(named: 'onProgress'),
-        ),
-      ).thenAnswer(
-        (_) async => const Result<String>.failure(
-          AppUpdateFailure(AppUpdateFailure.integrity, 'Empreinte invalide'),
-        ),
-      ),
+      setUp: () =>
+          when(
+            () => repository.downloadAndVerify(
+              any(),
+              onProgress: any(named: 'onProgress'),
+            ),
+          ).thenAnswer(
+            (_) async => const Result<String>.failure(
+              AppUpdateFailure(
+                AppUpdateFailure.integrity,
+                'Empreinte invalide',
+              ),
+            ),
+          ),
       build: () => AppUpdateCubit(repository),
       seed: () => AppUpdateState(installed: installed, info: updateInfo()),
       act: (cubit) => cubit.startUpdate(),
@@ -238,9 +267,9 @@ void main() {
                 : ApkInstallOutcome.installerStarted,
           );
         });
-        when(() => repository.check(installed)).thenAnswer(
-          (_) async => Result<AppUpdateInfo?>.success(updateInfo()),
-        );
+        when(
+          () => repository.check(installed),
+        ).thenAnswer((_) async => Result<AppUpdateInfo?>.success(updateInfo()));
       },
       build: () => AppUpdateCubit(repository),
       seed: () => AppUpdateState(

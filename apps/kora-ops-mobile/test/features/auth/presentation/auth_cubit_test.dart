@@ -36,59 +36,67 @@ void main() {
     blocTest<AuthCubit, AuthState>(
       'émet [Loading, Authenticated] si une session valide existe déjà',
       build: () {
-        when(() => repository.currentSession())
-            .thenAnswer((_) async => Result<AuthSession?>.success(session));
+        when(
+          () => repository.currentSession(),
+        ).thenAnswer((_) async => Result<AuthSession?>.success(session));
         return buildCubit();
       },
       act: (AuthCubit cubit) => cubit.checkAuthStatus(),
-      expect: () =>
-          <AuthState>[const AuthLoading(), const AuthAuthenticated(user)],
+      expect: () => <AuthState>[
+        const AuthLoading(),
+        const AuthAuthenticated(user),
+      ],
     );
 
     blocTest<AuthCubit, AuthState>(
       'émet [Loading, Unauthenticated(savedIdentifier)] si aucune session mais un identifiant enregistré',
       build: () {
-        when(() => repository.currentSession())
-            .thenAnswer((_) async => const Result<AuthSession?>.success(null));
-        when(() => repository.lastIdentifier())
-            .thenAnswer((_) async => 'aicha.hounkpe@kora-express.com');
+        when(
+          () => repository.currentSession(),
+        ).thenAnswer((_) async => const Result<AuthSession?>.success(null));
+        when(
+          () => repository.lastIdentifier(),
+        ).thenAnswer((_) async => 'aicha.hounkpe@kora-express.com');
         return buildCubit();
       },
       act: (AuthCubit cubit) => cubit.checkAuthStatus(),
       expect: () => <AuthState>[
         const AuthLoading(),
         const AuthUnauthenticated(
-            savedIdentifier: 'aicha.hounkpe@kora-express.com'),
+          savedIdentifier: 'aicha.hounkpe@kora-express.com',
+        ),
       ],
     );
 
     blocTest<AuthCubit, AuthState>(
       'émet [Loading, Unauthenticated(null)] si aucune session ni identifiant enregistré',
       build: () {
-        when(() => repository.currentSession())
-            .thenAnswer((_) async => const Result<AuthSession?>.success(null));
+        when(
+          () => repository.currentSession(),
+        ).thenAnswer((_) async => const Result<AuthSession?>.success(null));
         when(() => repository.lastIdentifier()).thenAnswer((_) async => null);
         return buildCubit();
       },
       act: (AuthCubit cubit) => cubit.checkAuthStatus(),
-      expect: () =>
-          <AuthState>[const AuthLoading(), const AuthUnauthenticated()],
+      expect: () => <AuthState>[
+        const AuthLoading(),
+        const AuthUnauthenticated(),
+      ],
     );
 
     blocTest<AuthCubit, AuthState>(
       'émet [Loading, AuthCheckFailed] si la lecture locale échoue (ex. stockage inaccessible)',
       build: () {
-        when(() => repository.currentSession()).thenAnswer((_) async =>
-            const Result<AuthSession?>.failure(
-                UnknownFailure('stockage sécurisé inaccessible')));
+        when(() => repository.currentSession()).thenAnswer(
+          (_) async => const Result<AuthSession?>.failure(
+            UnknownFailure('stockage sécurisé inaccessible'),
+          ),
+        );
         when(() => repository.lastIdentifier()).thenAnswer((_) async => null);
         return buildCubit();
       },
       act: (AuthCubit cubit) => cubit.checkAuthStatus(),
-      expect: () => <dynamic>[
-        const AuthLoading(),
-        isA<AuthCheckFailed>(),
-      ],
+      expect: () => <dynamic>[const AuthLoading(), isA<AuthCheckFailed>()],
     );
   });
 
@@ -104,14 +112,16 @@ void main() {
       'purge la session et émet Unauthenticated(savedIdentifier conservé) sur un 401',
       build: () {
         when(() => repository.purgeLocalSession()).thenAnswer((_) async {});
-        when(() => repository.lastIdentifier())
-            .thenAnswer((_) async => 'aicha.hounkpe@kora-express.com');
+        when(
+          () => repository.lastIdentifier(),
+        ).thenAnswer((_) async => 'aicha.hounkpe@kora-express.com');
         return buildCubit();
       },
       act: (AuthCubit cubit) => cubit.sessionExpired(),
       expect: () => <AuthState>[
         const AuthUnauthenticated(
-            savedIdentifier: 'aicha.hounkpe@kora-express.com'),
+          savedIdentifier: 'aicha.hounkpe@kora-express.com',
+        ),
       ],
       verify: (_) {
         // Pas d'appel réseau ici : le serveur a déjà rejeté ce token,
@@ -127,34 +137,40 @@ void main() {
     blocTest<AuthCubit, AuthState>(
       'émet [Loading, Unauthenticated(savedIdentifier conservé)]',
       build: () {
-        when(() => repository.logout())
-            .thenAnswer((_) async => const Result<void>.success(null));
-        when(() => repository.lastIdentifier())
-            .thenAnswer((_) async => 'aicha.hounkpe@kora-express.com');
+        when(
+          () => repository.logout(),
+        ).thenAnswer((_) async => const Result<void>.success(null));
+        when(
+          () => repository.lastIdentifier(),
+        ).thenAnswer((_) async => 'aicha.hounkpe@kora-express.com');
         return buildCubit();
       },
       act: (AuthCubit cubit) => cubit.logout(),
       expect: () => <AuthState>[
         const AuthLoading(),
         const AuthUnauthenticated(
-            savedIdentifier: 'aicha.hounkpe@kora-express.com'),
+          savedIdentifier: 'aicha.hounkpe@kora-express.com',
+        ),
       ],
     );
 
     blocTest<AuthCubit, AuthState>(
       'reste déconnecté localement même si l’appel réseau de logout échoue',
       build: () {
-        when(() => repository.logout()).thenAnswer(
-            (_) async => const Result<void>.failure(NetworkFailure()));
-        when(() => repository.lastIdentifier())
-            .thenAnswer((_) async => 'aicha.hounkpe@kora-express.com');
+        when(
+          () => repository.logout(),
+        ).thenAnswer((_) async => const Result<void>.failure(NetworkFailure()));
+        when(
+          () => repository.lastIdentifier(),
+        ).thenAnswer((_) async => 'aicha.hounkpe@kora-express.com');
         return buildCubit();
       },
       act: (AuthCubit cubit) => cubit.logout(),
       expect: () => <AuthState>[
         const AuthLoading(),
         const AuthUnauthenticated(
-            savedIdentifier: 'aicha.hounkpe@kora-express.com'),
+          savedIdentifier: 'aicha.hounkpe@kora-express.com',
+        ),
       ],
     );
   });

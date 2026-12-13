@@ -45,15 +45,17 @@ class MockAuthCubit extends Mock implements AuthCubit {}
 void main() {
   setUpAll(() {
     registerFallbackValue(TerminalActivityType.scan);
-    registerFallbackValue(const Depart(
-      id: 'fallback',
-      route: '—',
-      date: '—',
-      heure: '—',
-      vehiculeImmat: '—',
-      totalPlaces: 0,
-      placesOccupees: 0,
-    ));
+    registerFallbackValue(
+      const Depart(
+        id: 'fallback',
+        route: '—',
+        date: '—',
+        heure: '—',
+        vehiculeImmat: '—',
+        totalPlaces: 0,
+        placesOccupees: 0,
+      ),
+    );
     registerFallbackValue(BoardingStatus.enAttente);
   });
 
@@ -86,13 +88,13 @@ void main() {
   );
 
   ScanBoardingCubit buildCubit() => ScanBoardingCubit(
-        scanBarcode: scanBarcode,
-        boardingRepository: boardingRepository,
-        manifesteCubit: manifesteCubit,
-        selectedDepartCubit: selectedDepartCubit,
-        terminalRepository: terminalRepository,
-        uuid: const Uuid(),
-      );
+    scanBarcode: scanBarcode,
+    boardingRepository: boardingRepository,
+    manifesteCubit: manifesteCubit,
+    selectedDepartCubit: selectedDepartCubit,
+    terminalRepository: terminalRepository,
+    uuid: const Uuid(),
+  );
 
   setUp(() async {
     scanBarcode = MockScanBarcode();
@@ -101,8 +103,9 @@ void main() {
     terminalRepository = MockTerminalRepository();
     final MockSelectedDepartureLocalDataSource selectedDepartLocal =
         MockSelectedDepartureLocalDataSource();
-    when(() => selectedDepartLocal.saveSnapshot(any()))
-        .thenAnswer((_) async {});
+    when(
+      () => selectedDepartLocal.saveSnapshot(any()),
+    ).thenAnswer((_) async {});
     when(selectedDepartLocal.clear).thenAnswer((_) async {});
     final MockAuthCubit authCubit = MockAuthCubit();
     when(() => authCubit.stream).thenAnswer((_) => const Stream.empty());
@@ -111,8 +114,12 @@ void main() {
     // `updateStatut`), qui ne les appelle pas — voir SyncCubit.enqueue.
     // `markBoarded` (utilisé par ScanBoardingCubit) ne passe pas non plus
     // par SyncCubit.
-    syncCubit = SyncCubit(MockSyncRepository(), MockBoardingRepository(),
-        MockSeatReleaseRepository(), MockIncidentRepository());
+    syncCubit = SyncCubit(
+      MockSyncRepository(),
+      MockBoardingRepository(),
+      MockSeatReleaseRepository(),
+      MockIncidentRepository(),
+    );
 
     when(() => manifesteRepository.load(depart.id)).thenAnswer(
       (_) async => Result<ManifestSnapshot>.success(
@@ -125,15 +132,17 @@ void main() {
         ),
       ),
     );
-    when(() => manifesteRepository.persistStatusUpdate(
-          departureUuid: any(named: 'departureUuid'),
-          ticketUuid: any(named: 'ticketUuid'),
-          statut: any(named: 'statut'),
-        )).thenAnswer((_) async {});
-    when(() => terminalRepository.logActivity(
-          any(),
-          context: any(named: 'context'),
-        )).thenAnswer((_) async {});
+    when(
+      () => manifesteRepository.persistStatusUpdate(
+        departureUuid: any(named: 'departureUuid'),
+        ticketUuid: any(named: 'ticketUuid'),
+        statut: any(named: 'statut'),
+      ),
+    ).thenAnswer((_) async {});
+    when(
+      () =>
+          terminalRepository.logActivity(any(), context: any(named: 'context')),
+    ).thenAnswer((_) async {});
 
     await selectedDepartCubit.select(depart);
     manifesteCubit = ManifesteCubit(
@@ -141,37 +150,46 @@ void main() {
       syncCubit: syncCubit,
       repository: manifesteRepository,
     );
-    await manifesteCubit.stream
-        .firstWhere((ManifesteState s) => s.status == ManifesteStatus.success);
+    await manifesteCubit.stream.firstWhere(
+      (ManifesteState s) => s.status == ManifesteStatus.success,
+    );
   });
 
   blocTest<ScanBoardingCubit, ScanBoardingState>(
     'scan nominal : billet valide, manifeste local mis à jour immédiatement',
     setUp: () {
-      when(() => scanBarcode())
-          .thenAnswer((_) async => const Result<String>.success('QR-1'));
-      when(() => boardingRepository.scan(
-            departureUuid: depart.id,
-            qrPayload: 'QR-1',
-            shortCode: null,
-            operationUuid: any(named: 'operationUuid'),
-            localRecordedAt: any(named: 'localRecordedAt'),
-          )).thenAnswer((_) async => const Result<BoardingOutcome>.success(
-            BoardingOutcome(
-              status: BoardingOutcomeStatus.valid,
-              message: 'Billet valide.',
-              ticketUuid: 'ticket-1',
-            ),
-          ));
+      when(
+        () => scanBarcode(),
+      ).thenAnswer((_) async => const Result<String>.success('QR-1'));
+      when(
+        () => boardingRepository.scan(
+          departureUuid: depart.id,
+          qrPayload: 'QR-1',
+          shortCode: null,
+          operationUuid: any(named: 'operationUuid'),
+          localRecordedAt: any(named: 'localRecordedAt'),
+        ),
+      ).thenAnswer(
+        (_) async => const Result<BoardingOutcome>.success(
+          BoardingOutcome(
+            status: BoardingOutcomeStatus.valid,
+            message: 'Billet valide.',
+            ticketUuid: 'ticket-1',
+          ),
+        ),
+      );
     },
     build: buildCubit,
     act: (cubit) => cubit.scan(),
     expect: () => <dynamic>[
       predicate<ScanBoardingState>(
-          (s) => s.status == ScanBoardingStatus.scanning),
-      predicate<ScanBoardingState>((s) =>
-          s.status == ScanBoardingStatus.valide &&
-          s.matchedPassenger?.id == 'ticket-1'),
+        (s) => s.status == ScanBoardingStatus.scanning,
+      ),
+      predicate<ScanBoardingState>(
+        (s) =>
+            s.status == ScanBoardingStatus.valide &&
+            s.matchedPassenger?.id == 'ticket-1',
+      ),
     ],
     verify: (_) {
       expect(manifesteCubit.byId('ticket-1')?.statut, BoardingStatus.embarque);
@@ -187,19 +205,23 @@ void main() {
           () => const Result<String>.success('QR-1'),
         ),
       );
-      when(() => boardingRepository.scan(
-            departureUuid: any(named: 'departureUuid'),
-            qrPayload: any(named: 'qrPayload'),
-            shortCode: any(named: 'shortCode'),
-            operationUuid: any(named: 'operationUuid'),
-            localRecordedAt: any(named: 'localRecordedAt'),
-          )).thenAnswer((_) async => const Result<BoardingOutcome>.success(
-            BoardingOutcome(
-              status: BoardingOutcomeStatus.valid,
-              message: 'Billet valide.',
-              ticketUuid: 'ticket-1',
-            ),
-          ));
+      when(
+        () => boardingRepository.scan(
+          departureUuid: any(named: 'departureUuid'),
+          qrPayload: any(named: 'qrPayload'),
+          shortCode: any(named: 'shortCode'),
+          operationUuid: any(named: 'operationUuid'),
+          localRecordedAt: any(named: 'localRecordedAt'),
+        ),
+      ).thenAnswer(
+        (_) async => const Result<BoardingOutcome>.success(
+          BoardingOutcome(
+            status: BoardingOutcomeStatus.valid,
+            message: 'Billet valide.',
+            ticketUuid: 'ticket-1',
+          ),
+        ),
+      );
     },
     build: buildCubit,
     act: (cubit) async {
@@ -215,104 +237,129 @@ void main() {
   blocTest<ScanBoardingCubit, ScanBoardingState>(
     'mauvais départ',
     setUp: () {
-      when(() => scanBarcode())
-          .thenAnswer((_) async => const Result<String>.success('QR-2'));
-      when(() => boardingRepository.scan(
-            departureUuid: depart.id,
-            qrPayload: 'QR-2',
-            shortCode: null,
-            operationUuid: any(named: 'operationUuid'),
-            localRecordedAt: any(named: 'localRecordedAt'),
-          )).thenAnswer((_) async => const Result<BoardingOutcome>.success(
-            BoardingOutcome(
-              status: BoardingOutcomeStatus.wrongDeparture,
-              message: 'Ce billet ne correspond pas à ce départ.',
-              ticketUuid: 'ticket-2',
-            ),
-          ));
+      when(
+        () => scanBarcode(),
+      ).thenAnswer((_) async => const Result<String>.success('QR-2'));
+      when(
+        () => boardingRepository.scan(
+          departureUuid: depart.id,
+          qrPayload: 'QR-2',
+          shortCode: null,
+          operationUuid: any(named: 'operationUuid'),
+          localRecordedAt: any(named: 'localRecordedAt'),
+        ),
+      ).thenAnswer(
+        (_) async => const Result<BoardingOutcome>.success(
+          BoardingOutcome(
+            status: BoardingOutcomeStatus.wrongDeparture,
+            message: 'Ce billet ne correspond pas à ce départ.',
+            ticketUuid: 'ticket-2',
+          ),
+        ),
+      );
     },
     build: buildCubit,
     act: (cubit) => cubit.scan(),
     expect: () => <dynamic>[
       predicate<ScanBoardingState>(
-          (s) => s.status == ScanBoardingStatus.scanning),
+        (s) => s.status == ScanBoardingStatus.scanning,
+      ),
       predicate<ScanBoardingState>(
-          (s) => s.status == ScanBoardingStatus.mauvaisDepart),
+        (s) => s.status == ScanBoardingStatus.mauvaisDepart,
+      ),
     ],
   );
 
   blocTest<ScanBoardingCubit, ScanBoardingState>(
     'billet inconnu (QR illisible/non signé)',
     setUp: () {
-      when(() => scanBarcode())
-          .thenAnswer((_) async => const Result<String>.success('GARBAGE'));
-      when(() => boardingRepository.scan(
-            departureUuid: depart.id,
-            qrPayload: 'GARBAGE',
-            shortCode: null,
-            operationUuid: any(named: 'operationUuid'),
-            localRecordedAt: any(named: 'localRecordedAt'),
-          )).thenAnswer((_) async => const Result<BoardingOutcome>.success(
-            BoardingOutcome(
-              status: BoardingOutcomeStatus.ticketUnknown,
-              message: 'Billet inconnu ou signature invalide.',
-            ),
-          ));
+      when(
+        () => scanBarcode(),
+      ).thenAnswer((_) async => const Result<String>.success('GARBAGE'));
+      when(
+        () => boardingRepository.scan(
+          departureUuid: depart.id,
+          qrPayload: 'GARBAGE',
+          shortCode: null,
+          operationUuid: any(named: 'operationUuid'),
+          localRecordedAt: any(named: 'localRecordedAt'),
+        ),
+      ).thenAnswer(
+        (_) async => const Result<BoardingOutcome>.success(
+          BoardingOutcome(
+            status: BoardingOutcomeStatus.ticketUnknown,
+            message: 'Billet inconnu ou signature invalide.',
+          ),
+        ),
+      );
     },
     build: buildCubit,
     act: (cubit) => cubit.scan(),
     expect: () => <dynamic>[
       predicate<ScanBoardingState>(
-          (s) => s.status == ScanBoardingStatus.scanning),
+        (s) => s.status == ScanBoardingStatus.scanning,
+      ),
       predicate<ScanBoardingState>(
-          (s) => s.status == ScanBoardingStatus.billetInconnu),
+        (s) => s.status == ScanBoardingStatus.billetInconnu,
+      ),
     ],
   );
 
   blocTest<ScanBoardingCubit, ScanBoardingState>(
     'hors ligne : en attente de synchronisation, affiché sans erreur',
     setUp: () {
-      when(() => scanBarcode())
-          .thenAnswer((_) async => const Result<String>.success('QR-3'));
-      when(() => boardingRepository.scan(
-            departureUuid: depart.id,
-            qrPayload: 'QR-3',
-            shortCode: null,
-            operationUuid: any(named: 'operationUuid'),
-            localRecordedAt: any(named: 'localRecordedAt'),
-          )).thenAnswer((_) async => const Result<BoardingOutcome>.success(
-            BoardingOutcome(
-              status: BoardingOutcomeStatus.pendingSync,
-              message: 'Enregistré hors ligne — en attente de synchronisation.',
-            ),
-          ));
+      when(
+        () => scanBarcode(),
+      ).thenAnswer((_) async => const Result<String>.success('QR-3'));
+      when(
+        () => boardingRepository.scan(
+          departureUuid: depart.id,
+          qrPayload: 'QR-3',
+          shortCode: null,
+          operationUuid: any(named: 'operationUuid'),
+          localRecordedAt: any(named: 'localRecordedAt'),
+        ),
+      ).thenAnswer(
+        (_) async => const Result<BoardingOutcome>.success(
+          BoardingOutcome(
+            status: BoardingOutcomeStatus.pendingSync,
+            message: 'Enregistré hors ligne — en attente de synchronisation.',
+          ),
+        ),
+      );
     },
     build: buildCubit,
     act: (cubit) => cubit.scan(),
     expect: () => <dynamic>[
       predicate<ScanBoardingState>(
-          (s) => s.status == ScanBoardingStatus.scanning),
+        (s) => s.status == ScanBoardingStatus.scanning,
+      ),
       predicate<ScanBoardingState>(
-          (s) => s.status == ScanBoardingStatus.enAttenteSync),
+        (s) => s.status == ScanBoardingStatus.enAttenteSync,
+      ),
     ],
   );
 
   blocTest<ScanBoardingCubit, ScanBoardingState>(
     'recherche manuelle par code court puis soumission',
     setUp: () {
-      when(() => boardingRepository.scan(
-            departureUuid: depart.id,
-            qrPayload: null,
-            shortCode: 'AB12CD',
-            operationUuid: any(named: 'operationUuid'),
-            localRecordedAt: any(named: 'localRecordedAt'),
-          )).thenAnswer((_) async => const Result<BoardingOutcome>.success(
-            BoardingOutcome(
-              status: BoardingOutcomeStatus.valid,
-              message: 'Billet valide.',
-              ticketUuid: 'ticket-1',
-            ),
-          ));
+      when(
+        () => boardingRepository.scan(
+          departureUuid: depart.id,
+          qrPayload: null,
+          shortCode: 'AB12CD',
+          operationUuid: any(named: 'operationUuid'),
+          localRecordedAt: any(named: 'localRecordedAt'),
+        ),
+      ).thenAnswer(
+        (_) async => const Result<BoardingOutcome>.success(
+          BoardingOutcome(
+            status: BoardingOutcomeStatus.valid,
+            message: 'Billet valide.',
+            ticketUuid: 'ticket-1',
+          ),
+        ),
+      );
     },
     build: buildCubit,
     act: (cubit) async {
@@ -321,11 +368,14 @@ void main() {
     },
     expect: () => <dynamic>[
       predicate<ScanBoardingState>(
-          (s) => s.manualResults.single.id == 'ticket-1'),
+        (s) => s.manualResults.single.id == 'ticket-1',
+      ),
       predicate<ScanBoardingState>(
-          (s) => s.status == ScanBoardingStatus.scanning),
+        (s) => s.status == ScanBoardingStatus.scanning,
+      ),
       predicate<ScanBoardingState>(
-          (s) => s.status == ScanBoardingStatus.valide),
+        (s) => s.status == ScanBoardingStatus.valide,
+      ),
     ],
   );
 
@@ -333,25 +383,30 @@ void main() {
     'aucun départ sélectionné : erreur immédiate, jamais d\'appel réseau',
     setUp: () {
       selectedDepartCubit.clear();
-      when(() => scanBarcode())
-          .thenAnswer((_) async => const Result<String>.success('QR-1'));
+      when(
+        () => scanBarcode(),
+      ).thenAnswer((_) async => const Result<String>.success('QR-1'));
     },
     build: buildCubit,
     act: (cubit) => cubit.scan(),
     expect: () => <dynamic>[
       predicate<ScanBoardingState>(
-          (s) => s.status == ScanBoardingStatus.scanning),
+        (s) => s.status == ScanBoardingStatus.scanning,
+      ),
       predicate<ScanBoardingState>(
-          (s) => s.status == ScanBoardingStatus.erreur),
+        (s) => s.status == ScanBoardingStatus.erreur,
+      ),
     ],
     verify: (_) {
-      verifyNever(() => boardingRepository.scan(
-            departureUuid: any(named: 'departureUuid'),
-            qrPayload: any(named: 'qrPayload'),
-            shortCode: any(named: 'shortCode'),
-            operationUuid: any(named: 'operationUuid'),
-            localRecordedAt: any(named: 'localRecordedAt'),
-          ));
+      verifyNever(
+        () => boardingRepository.scan(
+          departureUuid: any(named: 'departureUuid'),
+          qrPayload: any(named: 'qrPayload'),
+          shortCode: any(named: 'shortCode'),
+          operationUuid: any(named: 'operationUuid'),
+          localRecordedAt: any(named: 'localRecordedAt'),
+        ),
+      );
     },
   );
 }

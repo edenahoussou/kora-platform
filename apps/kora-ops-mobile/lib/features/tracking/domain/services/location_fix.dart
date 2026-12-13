@@ -29,12 +29,12 @@ class LocationFix extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        latitude,
-        longitude,
-        accuracyMeters,
-        timestamp,
-        source,
-        speedKmh,
-        headingDegrees,
-      ];
+    latitude,
+    longitude,
+    accuracyMeters,
+    timestamp,
+    source,
+    speedKmh,
+    headingDegrees,
+  ];
 }

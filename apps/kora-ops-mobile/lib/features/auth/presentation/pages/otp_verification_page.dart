@@ -31,9 +31,13 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
 
   final List<TextEditingController> _controllers =
       List<TextEditingController>.generate(
-          _length, (_) => TextEditingController());
-  final List<FocusNode> _focusNodes =
-      List<FocusNode>.generate(_length, (_) => FocusNode());
+        _length,
+        (_) => TextEditingController(),
+      );
+  final List<FocusNode> _focusNodes = List<FocusNode>.generate(
+    _length,
+    (_) => FocusNode(),
+  );
 
   Timer? _ticker;
   Duration _remaining = _validity;
@@ -85,16 +89,20 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
 
   Future<void> _verify(BuildContext context) async {
     if (_isExpired) {
-      await KoraDialogs.warning(context,
-          title: 'Code expiré', description: 'Demandez-en un nouveau.');
+      await KoraDialogs.warning(
+        context,
+        title: 'Code expiré',
+        description: 'Demandez-en un nouveau.',
+      );
       return;
     }
     if (_code.length < _length) return;
 
     final AuthFlowBloc flowBloc = context.read<AuthFlowBloc>();
     flowBloc.add(AuthFlowCodeSubmitted(_code));
-    final AuthFlowState next = await flowBloc.stream
-        .firstWhere((AuthFlowState state) => !state.isSubmitting);
+    final AuthFlowState next = await flowBloc.stream.firstWhere(
+      (AuthFlowState state) => !state.isSubmitting,
+    );
 
     if (!context.mounted) return;
 
@@ -163,8 +171,10 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
 
   String _formatRemaining(Duration remaining) {
     final String minutes = remaining.inMinutes.toString().padLeft(2, '0');
-    final String seconds =
-        remaining.inSeconds.remainder(60).toString().padLeft(2, '0');
+    final String seconds = remaining.inSeconds
+        .remainder(60)
+        .toString()
+        .padLeft(2, '0');
     return '$minutes:$seconds';
   }
 
@@ -172,13 +182,18 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const ScreenHeader(
-          eyebrow: 'Sécurité', title: 'Code de vérification'),
+        eyebrow: 'Sécurité',
+        title: 'Code de vérification',
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: Responsive.value<double>(context,
-                  mobile: double.infinity, tablet: 480),
+              maxWidth: Responsive.value<double>(
+                context,
+                mobile: double.infinity,
+                tablet: 480,
+              ),
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -195,8 +210,9 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
                             const TextSpan(text: 'Saisissez le code envoyé à '),
                             TextSpan(
                               text: _maskIdentifier(state.identifier),
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w800),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                             const TextSpan(text: '.'),
                           ],
@@ -237,8 +253,9 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
                             ),
                           ),
                           TextButton(
-                            onPressed:
-                                isSubmitting ? null : () => _resend(context),
+                            onPressed: isSubmitting
+                                ? null
+                                : () => _resend(context),
                             child: const Text('Renvoyer'),
                           ),
                         ],
@@ -312,12 +329,14 @@ class _CodeBoxState extends State<_CodeBox> {
         color: context.koraColors.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(
-            color: isActive ? AppColors.gold : context.koraColors.line),
+          color: isActive ? AppColors.gold : context.koraColors.line,
+        ),
         boxShadow: isActive
             ? <BoxShadow>[
                 BoxShadow(
-                    color: AppColors.gold.withValues(alpha: 0.15),
-                    spreadRadius: 3)
+                  color: AppColors.gold.withValues(alpha: 0.15),
+                  spreadRadius: 3,
+                ),
               ]
             : null,
       ),
@@ -329,13 +348,14 @@ class _CodeBoxState extends State<_CodeBox> {
         keyboardType: TextInputType.number,
         maxLength: 1,
         inputFormatters: <TextInputFormatter>[
-          FilteringTextInputFormatter.digitsOnly
+          FilteringTextInputFormatter.digitsOnly,
         ],
         onChanged: widget.onChanged,
         style: TextStyle(
-            color: context.koraColors.textPrimary,
-            fontSize: 18,
-            fontWeight: FontWeight.w900),
+          color: context.koraColors.textPrimary,
+          fontSize: 18,
+          fontWeight: FontWeight.w900,
+        ),
         decoration: const InputDecoration(
           counterText: '',
           filled: false,

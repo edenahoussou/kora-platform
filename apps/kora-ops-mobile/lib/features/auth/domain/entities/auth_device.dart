@@ -23,8 +23,14 @@ class AuthDevice extends Equatable {
   final DateTime? lastSeenAt;
 
   @override
-  List<Object?> get props =>
-      <Object?>[uuid, name, platform, status, trustedAt, lastSeenAt];
+  List<Object?> get props => <Object?>[
+    uuid,
+    name,
+    platform,
+    status,
+    trustedAt,
+    lastSeenAt,
+  ];
 }
 
 /// L'appareil courant, tel qu'on le déclare au serveur à chaque connexion.
@@ -50,11 +56,11 @@ class DeviceRegistration extends Equatable {
   final String? pushToken;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'device_name': name,
-        'platform': platform.value,
-        'device_fingerprint': fingerprint,
-        if (pushToken != null) 'push_token': pushToken,
-      };
+    'device_name': name,
+    'platform': platform.value,
+    'device_fingerprint': fingerprint,
+    if (pushToken != null) 'push_token': pushToken,
+  };
 
   @override
   List<Object?> get props => <Object?>[name, platform, fingerprint, pushToken];

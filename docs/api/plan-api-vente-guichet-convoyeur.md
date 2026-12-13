@@ -1,11 +1,17 @@
 # Plan API — Vente guichet (app Convoyeur = agent au comptoir)
 
-> Statut : **contrat proposé, non encore implémenté côté backend.** Tant
-> que ces routes ne sont pas publiées, l'app tourne sur
-> `GuichetSaleDemoRepository`, derrière `--dart-define=VENTE_GUICHET_DEMO=true`
-> (refusé en production). Voir aussi le lot à bord :
-> `plan-api-vente-a-bord-convoyeur.md`, dont ce lot réutilise toute la fin
-> de parcours (siège → encaissement → billet).
+> Statut : **branchement provisoire sur l'API de l'app passager** (depuis
+> le 2026-12-10). L'app convoyeur appelle `bus/cities`, `bus/itineraries`,
+> `bus/departures/{uuid}/seats`, `bus/itinerary-quotes`,
+> `bus/itinerary-holds` (payeur = premier voyageur),
+> `bookings/{uuid}/passengers`, `payments/methods`, `payments/initiate` et
+> `payments/{uuid}/verify` (`GuichetSaleRepositoryImpl`). Limites tant que
+> le backend ne publie pas de routes guichet convoyeur : **pas d'espèces**
+> (Mobile Money à valider sur le téléphone du payeur uniquement), canal
+> `Mobile` posé par le serveur (vente non attribuée au guichet), tenue de
+> place = délai de l'app passager. Le dépôt de démonstration reste
+> derrière `--dart-define=VENTE_GUICHET_DEMO=true`. Voir aussi le lot à
+> bord : `plan-api-vente-a-bord-convoyeur.md`.
 
 ## 1. Intention
 

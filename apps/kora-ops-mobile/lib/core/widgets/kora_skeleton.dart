@@ -19,8 +19,9 @@ class KoraShimmer extends StatelessWidget {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Shimmer.fromColors(
-      baseColor:
-          isDark ? koraColors.surface : koraColors.line.withValues(alpha: 1),
+      baseColor: isDark
+          ? koraColors.surface
+          : koraColors.line.withValues(alpha: 1),
       highlightColor: isDark
           ? koraColors.textMuted.withValues(alpha: 0.2)
           : koraColors.background,

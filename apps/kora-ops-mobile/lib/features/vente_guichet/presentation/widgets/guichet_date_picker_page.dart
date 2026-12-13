@@ -4,12 +4,32 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'kora_calendar.dart';
 
 const List<String> _frMonthsShort = <String>[
-  'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
-  'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
+  'janv.',
+  'févr.',
+  'mars',
+  'avr.',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
 ];
 const List<String> _frMonthsLong = <String>[
-  'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
-  'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre',
+  'Janvier',
+  'Février',
+  'Mars',
+  'Avril',
+  'Mai',
+  'Juin',
+  'Juillet',
+  'Août',
+  'Septembre',
+  'Octobre',
+  'Novembre',
+  'Décembre',
 ];
 
 /// Choix de la date du voyage — porté de l'écran passager
@@ -130,8 +150,10 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Text(eyebrow.toUpperCase(),
-                    style: AppTextStyles.eyebrow(koraColors.textMuted)),
+                Text(
+                  eyebrow.toUpperCase(),
+                  style: AppTextStyles.eyebrow(koraColors.textMuted),
+                ),
                 const SizedBox(height: 3),
                 Text(title, style: AppTextStyles.heading1(AppColors.kora)),
               ],

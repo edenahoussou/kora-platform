@@ -1,33 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_design_system/flutter_design_system.dart';
 
-import '../../../../app/theme/app_colors.dart';
-import '../../../../app/theme/app_spacing.dart';
-import '../../../../app/theme/app_text_styles.dart';
-import '../../../../app/theme/kora_colors.dart';
-import '../../../../core/widgets/kora_button.dart';
+import '../../../../core/widgets/sale_summary.dart';
+import '../../../ops/domain/entities/depart.dart';
 import '../../domain/entities/onboard_fare.dart';
-import '../../domain/entities/onboard_sale.dart';
 import '../cubit/onboard_sale_cubit.dart';
-import '../pages/vente_bord_page.dart';
+import '../pages/vente_bord_page.dart' show VenteErrorNote;
 import 'vente_montant.dart';
-import 'vente_montant_card.dart';
-import 'vente_section_title.dart';
 
-/// Quatrième étape : le prix, avant d'engager quoi que ce soit.
+/// Quatrième étape : le **récapitulatif**, sur le modèle de l'écran
+/// « Récapitulatif » de l'app passager — la carte bleu nuit du voyage,
+/// les voyageurs et leur siège, puis le détail du prix jusqu'au total.
 ///
-/// Le montant affiché vient du serveur et de lui seul. Le terminal ne
-/// calcule jamais un tarif : un prix calculé à bord qui divergerait du
-/// prix guichet rendrait la recette impossible à rapprocher.
+/// Le montant vient du serveur et de lui seul. Le terminal ne calcule
+/// jamais un tarif : un prix calculé à bord qui divergerait du prix
+/// guichet rendrait la recette impossible à rapprocher.
 class VenteTarifView extends StatelessWidget {
-  const VenteTarifView({super.key});
+  const VenteTarifView({required this.depart, super.key});
+
+  final Depart depart;
 
   @override
   Widget build(BuildContext context) {
     final OnboardSaleCubit cubit = context.read<OnboardSaleCubit>();
     final OnboardSaleState state = context.watch<OnboardSaleCubit>().state;
-    final KoraColors koraColors = context.koraColors;
+    final KoraColors colors = context.koraColors;
     final OnboardFare? fare = state.fare;
+    final int count = state.seatCount;
+    final List<String> seats = state.selectedSeatCodes.toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -36,85 +37,82 @@ class VenteTarifView extends StatelessWidget {
           VenteErrorNote(message: state.errorMessage!),
         Expanded(
           child: state.busy == OnboardSaleBusy.loading && fare == null
-              ? const Center(child: CircularProgressIndicator(strokeWidth: 2.4))
+              ? const Center(child: KoraLoadingIndicator())
               : fare == null
-                  ? Center(
-                      child: KoraButton(
-                        label: 'Redemander le tarif',
-                        variant: KoraButtonVariant.secondary,
-                        onPressed: () {
-                          if (state.travellers.isNotEmpty) {
-                            cubit.submitTravellers(state.travellers);
-                          }
-                        },
+              ? Center(
+                  child: KoraButton(
+                    label: 'Redemander le tarif',
+                    variant: KoraButtonVariant.secondary,
+                    onPressed: () {
+                      if (state.travellers.isNotEmpty) {
+                        cubit.submitTravellers(state.travellers);
+                      }
+                    },
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  children: <Widget>[
+                    SaleTripCard(
+                      tagLabel: 'Vente à bord',
+                      seatCodes: seats,
+                      origin: state.origin?.name ?? '—',
+                      destination: state.destination?.name ?? '—',
+                      whenLabel: _whenOf(depart),
+                      boardingLabel: state.origin == null
+                          ? null
+                          : 'Montée à ${state.origin!.name}',
+                    ),
+                    SaleSectionTitle(
+                      title: count > 1 ? 'Voyageurs' : 'Voyageur',
+                      actionLabel: 'Modifier',
+                      onAction: state.isBusy ? null : cubit.back,
+                    ),
+                    SalePassengersCard(
+                      passengers: <SalePassenger>[
+                        for (int i = 0; i < state.travellers.length; i++)
+                          SalePassenger(
+                            name: state.travellers[i].fullName,
+                            phone: state.travellers[i].phone,
+                            seatCode:
+                                state.travellers[i].seatCode ??
+                                (i < seats.length ? seats[i] : ''),
+                          ),
+                      ],
+                    ),
+                    const SaleSectionTitle(title: 'Détail du prix'),
+                    SalePriceCard(
+                      ticketsLabel: count > 1 ? '$count billets' : '1 billet',
+                      subtotal: formatMontant(
+                        fare.totalFor(count),
+                        fare.currency,
                       ),
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                      unitPrice: count > 1
+                          ? formatMontant(fare.amount, fare.currency)
+                          : null,
+                      total: formatMontant(fare.totalFor(count), fare.currency),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        VenteMontantCard(
-                          label: state.seatCount > 1
-                              ? 'À encaisser (${state.seatCount} places)'
-                              : 'À encaisser',
-                          amount: formatMontant(
-                            fare.amount * state.seatCount,
-                            fare.currency,
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 15,
+                          color: colors.textMuted,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            'Retenir la place ne l’encaisse pas encore : '
+                            'le paiement se confirme à l’étape suivante.',
+                            style: AppTextStyles.caption(colors.textMuted),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        const VenteSectionTitle(label: 'Le détail'),
-                        _Line(
-                          icon: Icons.route_rounded,
-                          label: 'Trajet',
-                          value: '${state.origin?.name ?? '—'} → '
-                              '${state.destination?.name ?? '—'}',
-                        ),
-                        _Line(
-                          icon: Icons.event_seat_rounded,
-                          label: state.seatCount > 1 ? 'Places' : 'Place',
-                          value: state.selectedSeatCodes.isEmpty
-                              ? '—'
-                              : state.selectedSeatCodes.join(', '),
-                        ),
-                        _Line(
-                          icon: Icons.person_rounded,
-                          label: state.seatCount > 1 ? 'Voyageurs' : 'Voyageur',
-                          value: state.travellers.isEmpty
-                              ? '—'
-                              : state.travellers
-                                  .map((OnboardTraveller t) => t.fullName)
-                                  .join(', '),
-                        ),
-                        if (state.seatCount == 1)
-                          _Line(
-                            icon: Icons.phone_rounded,
-                            label: 'Téléphone',
-                            value: state.travellers.isEmpty
-                                ? '—'
-                                : state.travellers.first.phone,
-                          ),
-                        const SizedBox(height: AppSpacing.md),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Icon(
-                              Icons.info_outline_rounded,
-                              size: 15,
-                              color: koraColors.textMuted,
-                            ),
-                            const SizedBox(width: AppSpacing.xs),
-                            Expanded(
-                              child: Text(
-                                'Retenir la place ne l’encaisse pas encore : '
-                                'le paiement se confirme à l’étape suivante.',
-                                style:
-                                    AppTextStyles.caption(koraColors.textMuted),
-                              ),
-                            ),
-                          ],
                         ),
                       ],
                     ),
+                  ],
+                ),
         ),
         Row(
           children: <Widget>[
@@ -139,47 +137,25 @@ class VenteTarifView extends StatelessWidget {
       ],
     );
   }
-}
 
-/// Une ligne du détail : icône, intitulé, valeur alignée à droite.
-class _Line extends StatelessWidget {
-  const _Line({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
+  /// « Jeudi 11 déc. · 14:00 » à partir de la date et de l'heure du
+  /// départ ; à défaut, les valeurs telles quelles.
+  static String _whenOf(Depart depart) {
+    final DateTime? at = _parse(depart.date, depart.heure);
 
-  final IconData icon;
-  final String label;
-  final String value;
+    return at == null ? '${depart.date} · ${depart.heure}' : saleWhenLabel(at);
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final KoraColors koraColors = context.koraColors;
+  /// Le départ arrive en « 11/12/2026 » ou en « 2026-12-11 ».
+  static DateTime? _parse(String date, String heure) {
+    final RegExpMatch? fr = RegExp(
+      r'^(\d{1,2})/(\d{1,2})/(\d{4})$',
+    ).firstMatch(date.trim());
+    final String iso = fr == null
+        ? date.trim()
+        : '${fr.group(3)}-${fr.group(2)!.padLeft(2, '0')}-'
+              '${fr.group(1)!.padLeft(2, '0')}';
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(icon, size: 16, color: AppColors.gold),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              label,
-              style: AppTextStyles.body(koraColors.textMuted),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: AppTextStyles.body(koraColors.textPrimary),
-            ),
-          ),
-        ],
-      ),
-    );
+    return DateTime.tryParse('${iso}T${heure.trim()}');
   }
 }

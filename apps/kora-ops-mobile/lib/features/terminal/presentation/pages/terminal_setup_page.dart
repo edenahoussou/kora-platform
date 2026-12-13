@@ -75,9 +75,9 @@ class _TerminalSetupPageState extends State<TerminalSetupPage> {
     if (serial == null) return;
     await Clipboard.setData(ClipboardData(text: serial));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Numéro de série copié.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Numéro de série copié.')));
   }
 
   String? _validateSerial(String? value) {
@@ -97,8 +97,11 @@ class _TerminalSetupPageState extends State<TerminalSetupPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: Responsive.value<double>(context,
-                  mobile: double.infinity, tablet: 480),
+              maxWidth: Responsive.value<double>(
+                context,
+                mobile: double.infinity,
+                tablet: 480,
+              ),
             ),
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(AppSpacing.lg),
@@ -120,15 +123,17 @@ class _TerminalSetupPageState extends State<TerminalSetupPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Liaison du téléphone',
-            style: Theme.of(context).textTheme.headlineSmall),
+        Text(
+          'Liaison du téléphone',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
         const SizedBox(height: AppSpacing.sm),
         Text(
           isLinking
               ? 'Liaison de ce téléphone en cours...'
               : 'Ce téléphone n’est pas encore enregistré comme terminal. '
-                  'Communiquez le numéro de série ci-dessous à votre agence '
-                  'pour qu’il soit enregistré et affecté.',
+                    'Communiquez le numéro de série ci-dessous à votre agence '
+                    'pour qu’il soit enregistré et affecté.',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -144,17 +149,15 @@ class _TerminalSetupPageState extends State<TerminalSetupPage> {
             _ErrorBanner(message),
           if (state case TerminalError(:final message)) _ErrorBanner(message),
           const SizedBox(height: AppSpacing.md),
-          KoraButton(
-            label: 'Réessayer',
-            onPressed: _linkPhoneIfNeeded,
-          ),
+          KoraButton(label: 'Réessayer', onPressed: _linkPhoneIfNeeded),
         ],
         const SizedBox(height: AppSpacing.sm),
         KoraButton(
           label: 'Se déconnecter',
           variant: KoraButtonVariant.ghost,
-          onPressed:
-              isLinking ? null : () => context.read<AuthCubit>().logout(),
+          onPressed: isLinking
+              ? null
+              : () => context.read<AuthCubit>().logout(),
         ),
       ],
     );
@@ -168,8 +171,10 @@ class _TerminalSetupPageState extends State<TerminalSetupPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text('Terminal P501',
-              style: Theme.of(context).textTheme.headlineSmall),
+          Text(
+            'Terminal P501',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
           const SizedBox(height: AppSpacing.sm),
           Text(
             'Saisissez le numéro de série du terminal P501 '
@@ -178,8 +183,10 @@ class _TerminalSetupPageState extends State<TerminalSetupPage> {
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: AppSpacing.lg),
-          Text('Numéro de série',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Numéro de série',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: AppSpacing.sm),
           TextFormField(
             controller: _serialController,
@@ -204,8 +211,9 @@ class _TerminalSetupPageState extends State<TerminalSetupPage> {
           KoraButton(
             label: 'Se déconnecter',
             variant: KoraButtonVariant.ghost,
-            onPressed:
-                isLinking ? null : () => context.read<AuthCubit>().logout(),
+            onPressed: isLinking
+                ? null
+                : () => context.read<AuthCubit>().logout(),
           ),
         ],
       ),
@@ -238,15 +246,16 @@ class _SerialCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text('Numéro de série de ce téléphone',
-                    style: Theme.of(context).textTheme.labelMedium),
+                Text(
+                  'Numéro de série de ce téléphone',
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
                 const SizedBox(height: AppSpacing.xxs),
                 SelectableText(
                   serial,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontFamily: 'monospace'),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleMedium?.copyWith(fontFamily: 'monospace'),
                 ),
               ],
             ),
@@ -273,10 +282,9 @@ class _ErrorBanner extends StatelessWidget {
       padding: const EdgeInsets.only(top: AppSpacing.sm),
       child: Text(
         message,
-        style: Theme.of(context)
-            .textTheme
-            .bodySmall
-            ?.copyWith(color: Theme.of(context).colorScheme.error),
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: Theme.of(context).colorScheme.error,
+        ),
       ),
     );
   }

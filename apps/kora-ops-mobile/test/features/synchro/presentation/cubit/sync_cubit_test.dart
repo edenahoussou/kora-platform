@@ -41,46 +41,55 @@ void main() {
     connectivityController =
         StreamController<List<ConnectivityResult>>.broadcast();
 
-    when(() => connectivity.onConnectivityChanged)
-        .thenAnswer((_) => connectivityController.stream);
-    when(() => connectivity.checkConnectivity())
-        .thenAnswer((_) async => <ConnectivityResult>[ConnectivityResult.wifi]);
-    when(() => boardingRepository.totalPendingCount())
-        .thenAnswer((_) async => 0);
-    when(() => seatReleaseRepository.totalPendingCount())
-        .thenAnswer((_) async => 0);
-    when(() => incidentRepository.totalPendingCount())
-        .thenAnswer((_) async => 0);
+    when(
+      () => connectivity.onConnectivityChanged,
+    ).thenAnswer((_) => connectivityController.stream);
+    when(
+      () => connectivity.checkConnectivity(),
+    ).thenAnswer((_) async => <ConnectivityResult>[ConnectivityResult.wifi]);
+    when(
+      () => boardingRepository.totalPendingCount(),
+    ).thenAnswer((_) async => 0);
+    when(
+      () => seatReleaseRepository.totalPendingCount(),
+    ).thenAnswer((_) async => 0);
+    when(
+      () => incidentRepository.totalPendingCount(),
+    ).thenAnswer((_) async => 0);
     when(() => incidentRepository.retryPending()).thenAnswer((_) async {});
   });
 
   tearDown(() => connectivityController.close());
 
   SyncCubit buildCubit() => SyncCubit(
-        syncRepository,
-        boardingRepository,
-        seatReleaseRepository,
-        incidentRepository,
-        connectivity: connectivity,
-      );
+    syncRepository,
+    boardingRepository,
+    seatReleaseRepository,
+    incidentRepository,
+    connectivity: connectivity,
+  );
 
   blocTest<SyncCubit, SyncState>(
     'bootstrap() additionne le compteur en attente des trois files '
     '(embarquements + libérations de siège + incidents), sans déclencher '
     'de synchro',
     setUp: () {
-      when(() => boardingRepository.totalPendingCount())
-          .thenAnswer((_) async => 3);
-      when(() => seatReleaseRepository.totalPendingCount())
-          .thenAnswer((_) async => 2);
-      when(() => incidentRepository.totalPendingCount())
-          .thenAnswer((_) async => 1);
+      when(
+        () => boardingRepository.totalPendingCount(),
+      ).thenAnswer((_) async => 3);
+      when(
+        () => seatReleaseRepository.totalPendingCount(),
+      ).thenAnswer((_) async => 2);
+      when(
+        () => incidentRepository.totalPendingCount(),
+      ).thenAnswer((_) async => 1);
     },
     build: buildCubit,
     act: (cubit) => cubit.bootstrap(),
     expect: () => <dynamic>[
       predicate<SyncState>(
-          (s) => s.pendingOperationsCount == 6 && s.isOnline == true),
+        (s) => s.pendingOperationsCount == 6 && s.isOnline == true,
+      ),
     ],
     verify: (_) {
       verifyNever(() => syncRepository.syncPending());
@@ -100,7 +109,10 @@ void main() {
     build: buildCubit,
     act: (cubit) => cubit.enqueue(
       const PendingOperation(
-          id: '1', label: 'Refus — Siège 12A', createdAtLabel: 'À l\'instant'),
+        id: '1',
+        label: 'Refus — Siège 12A',
+        createdAtLabel: 'À l\'instant',
+      ),
     ),
     expect: () => <dynamic>[predicate<SyncState>((s) => s.pending.length == 1)],
   );
@@ -115,19 +127,23 @@ void main() {
             SyncSummary(accepted: 2, rejected: 1),
           ),
         );
-        when(() => boardingRepository.totalPendingCount())
-            .thenAnswer((_) async => 0);
-        when(() => seatReleaseRepository.totalPendingCount())
-            .thenAnswer((_) async => 0);
+        when(
+          () => boardingRepository.totalPendingCount(),
+        ).thenAnswer((_) async => 0);
+        when(
+          () => seatReleaseRepository.totalPendingCount(),
+        ).thenAnswer((_) async => 0);
       },
       build: buildCubit,
       act: (cubit) => cubit.syncNow(),
       expect: () => <dynamic>[
         predicate<SyncState>((s) => s.isSyncing == true),
-        predicate<SyncState>((s) =>
-            s.isSyncing == false &&
-            s.lastSyncSummary?.accepted == 2 &&
-            s.lastSyncError == null),
+        predicate<SyncState>(
+          (s) =>
+              s.isSyncing == false &&
+              s.lastSyncSummary?.accepted == 2 &&
+              s.lastSyncError == null,
+        ),
       ],
       verify: (_) {
         verify(() => incidentRepository.retryPending()).called(1);
@@ -162,9 +178,11 @@ void main() {
       act: (cubit) => cubit.syncNow(),
       expect: () => <dynamic>[
         predicate<SyncState>((s) => s.isSyncing == true),
-        predicate<SyncState>((s) =>
-            s.isSyncing == false &&
-            s.lastSyncError == 'Le serveur est momentanément indisponible.'),
+        predicate<SyncState>(
+          (s) =>
+              s.isSyncing == false &&
+              s.lastSyncError == 'Le serveur est momentanément indisponible.',
+        ),
       ],
     );
   });

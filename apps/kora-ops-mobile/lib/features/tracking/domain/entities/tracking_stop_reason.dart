@@ -4,8 +4,4 @@
 /// déconnexion de l'agent en cours de route) — le serveur clôturera de
 /// toute façon la session à l'arrivée/annulation réelle du départ ; ce
 /// n'est ici qu'un arrêt LOCAL de la collecte.
-enum TrackingStopReason {
-  arrived,
-  cancelled,
-  manualClose;
-}
+enum TrackingStopReason { arrived, cancelled, manualClose }

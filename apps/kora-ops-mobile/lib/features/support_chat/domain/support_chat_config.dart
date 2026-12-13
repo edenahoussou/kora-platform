@@ -23,11 +23,11 @@ class SupportChatConfig extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        propertyId,
-        widgetId,
-        directChatUrl,
-        secureHash,
-        visitorName,
-        visitorEmail,
-      ];
+    propertyId,
+    widgetId,
+    directChatUrl,
+    secureHash,
+    visitorName,
+    visitorEmail,
+  ];
 }

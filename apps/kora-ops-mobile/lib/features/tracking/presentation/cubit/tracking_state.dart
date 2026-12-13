@@ -46,25 +46,24 @@ class TrackingState extends Equatable {
     int? pendingCount,
     DateTime? lastPositionAt,
     String? lastError,
-  }) =>
-      TrackingState(
-        isActive: isActive ?? this.isActive,
-        availability: availability ?? this.availability,
-        isOnline: isOnline ?? this.isOnline,
-        isSyncing: isSyncing ?? this.isSyncing,
-        pendingCount: pendingCount ?? this.pendingCount,
-        lastPositionAt: lastPositionAt ?? this.lastPositionAt,
-        lastError: lastError ?? this.lastError,
-      );
+  }) => TrackingState(
+    isActive: isActive ?? this.isActive,
+    availability: availability ?? this.availability,
+    isOnline: isOnline ?? this.isOnline,
+    isSyncing: isSyncing ?? this.isSyncing,
+    pendingCount: pendingCount ?? this.pendingCount,
+    lastPositionAt: lastPositionAt ?? this.lastPositionAt,
+    lastError: lastError ?? this.lastError,
+  );
 
   @override
   List<Object?> get props => <Object?>[
-        isActive,
-        availability,
-        isOnline,
-        isSyncing,
-        pendingCount,
-        lastPositionAt,
-        lastError,
-      ];
+    isActive,
+    availability,
+    isOnline,
+    isSyncing,
+    pendingCount,
+    lastPositionAt,
+    lastError,
+  ];
 }

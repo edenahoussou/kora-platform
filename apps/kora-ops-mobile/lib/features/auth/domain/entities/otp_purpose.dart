@@ -21,7 +21,7 @@ enum OtpPurpose {
   final String value;
 
   static OtpPurpose fromValue(String value) => OtpPurpose.values.firstWhere(
-        (purpose) => purpose.value == value,
-        orElse: () => OtpPurpose.loginNewDevice,
-      );
+    (purpose) => purpose.value == value,
+    orElse: () => OtpPurpose.loginNewDevice,
+  );
 }

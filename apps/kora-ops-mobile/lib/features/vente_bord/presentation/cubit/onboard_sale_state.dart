@@ -78,7 +78,9 @@ class OnboardSaleState extends Equatable {
 
   /// Le segment est complet et cohérent : on descend après être monté.
   bool get hasSegment =>
-      origin != null && destination != null && destination!.order > origin!.order;
+      origin != null &&
+      destination != null &&
+      destination!.order > origin!.order;
 
   /// Toutes les places demandées sont choisies.
   bool get hasAllSeats =>
@@ -124,8 +126,9 @@ class OnboardSaleState extends Equatable {
       origin: origin ?? this.origin,
       destination: clearDestination ? null : (destination ?? this.destination),
       seatCount: seatCount ?? this.seatCount,
-      selectedSeatCodes:
-          clearSeats ? const <String>{} : (selectedSeatCodes ?? this.selectedSeatCodes),
+      selectedSeatCodes: clearSeats
+          ? const <String>{}
+          : (selectedSeatCodes ?? this.selectedSeatCodes),
       travellers: travellers ?? this.travellers,
       fare: clearFare ? null : (fare ?? this.fare),
       hold: hold ?? this.hold,
@@ -138,21 +141,21 @@ class OnboardSaleState extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        step,
-        busy,
-        window,
-        seats,
-        paymentOptions,
-        origin,
-        destination,
-        seatCount,
-        selectedSeatCodes,
-        travellers,
-        fare,
-        hold,
-        settlement,
-        tickets,
-        errorMessage,
-        blockedReason,
-      ];
+    step,
+    busy,
+    window,
+    seats,
+    paymentOptions,
+    origin,
+    destination,
+    seatCount,
+    selectedSeatCodes,
+    travellers,
+    fare,
+    hold,
+    settlement,
+    tickets,
+    errorMessage,
+    blockedReason,
+  ];
 }

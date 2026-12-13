@@ -57,13 +57,8 @@ class AppVersion extends Equatable implements Comparable<AppVersion> {
     return version.withBuild(build);
   }
 
-  AppVersion withBuild(int? build) => AppVersion(
-        major,
-        minor,
-        patch,
-        preRelease: preRelease,
-        build: build,
-      );
+  AppVersion withBuild(int? build) =>
+      AppVersion(major, minor, patch, preRelease: preRelease, build: build);
 
   /// `1.4.0-beta.1`
   String get semver {
@@ -85,8 +80,10 @@ class AppVersion extends Equatable implements Comparable<AppVersion> {
       if (left != right) return left.compareTo(right);
     }
 
-    final int preReleaseOrder =
-        _comparePreRelease(preRelease, other.preRelease);
+    final int preReleaseOrder = _comparePreRelease(
+      preRelease,
+      other.preRelease,
+    );
     if (preReleaseOrder != 0) return preReleaseOrder;
 
     if (build == null || other.build == null) return 0;

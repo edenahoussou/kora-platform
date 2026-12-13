@@ -77,9 +77,9 @@ class VenteTrajetRappel extends StatelessWidget {
               ),
               child: Text(
                 seatCode!,
-                style: AppTextStyles.caption(AppColors.gold).copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+                style: AppTextStyles.caption(
+                  AppColors.gold,
+                ).copyWith(fontWeight: FontWeight.w800),
               ),
             ),
           ],

@@ -22,8 +22,9 @@ class MockDeviceInfoDataSource extends Mock implements DeviceInfoDataSource {}
 
 DioException _dioError(Object apiException) {
   return DioException(
-    requestOptions:
-        RequestOptions(path: '/api/v1/ops-mobile/terminal/handshake'),
+    requestOptions: RequestOptions(
+      path: '/api/v1/ops-mobile/terminal/handshake',
+    ),
     error: apiException,
     type: DioExceptionType.badResponse,
   );
@@ -50,17 +51,24 @@ void main() {
   setUp(() {
     remote = MockTerminalRemoteDataSource();
     local = MockTerminalLocalDataSource();
-    repository =
-        TerminalRepositoryImpl(remote, local, MockDeviceInfoDataSource());
+    repository = TerminalRepositoryImpl(
+      remote,
+      local,
+      MockDeviceInfoDataSource(),
+    );
   });
 
   group('phoneSerialNumber', () {
     test('délègue à DeviceInfoDataSource.phoneTerminalSerial', () async {
       final deviceInfo = MockDeviceInfoDataSource();
-      when(deviceInfo.phoneTerminalSerial)
-          .thenAnswer((_) async => 'TEL-ANDROID-ABC123DEF456');
-      final repositoryWithDevice =
-          TerminalRepositoryImpl(remote, local, deviceInfo);
+      when(
+        deviceInfo.phoneTerminalSerial,
+      ).thenAnswer((_) async => 'TEL-ANDROID-ABC123DEF456');
+      final repositoryWithDevice = TerminalRepositoryImpl(
+        remote,
+        local,
+        deviceInfo,
+      );
 
       final serial = await repositoryWithDevice.phoneSerialNumber();
 
@@ -70,8 +78,9 @@ void main() {
 
   group('handshake', () {
     test('succès : met en cache et retourne le terminal', () async {
-      when(() => remote.handshake('P501-000123'))
-          .thenAnswer((_) async => terminal);
+      when(
+        () => remote.handshake('P501-000123'),
+      ).thenAnswer((_) async => terminal);
       when(() => local.saveTerminal(terminal)).thenAnswer((_) async {});
 
       final result = await repository.handshake('P501-000123');
@@ -96,46 +105,54 @@ void main() {
       );
     });
 
-    test('terminal_lost → TerminalNotUsableFailure(code: terminal_lost)',
-        () async {
-      when(() => remote.handshake('P501-LOST')).thenThrow(
-        const TerminalApiException(TerminalApiException.lost, 'Perdu.'),
-      );
+    test(
+      'terminal_lost → TerminalNotUsableFailure(code: terminal_lost)',
+      () async {
+        when(() => remote.handshake('P501-LOST')).thenThrow(
+          const TerminalApiException(TerminalApiException.lost, 'Perdu.'),
+        );
 
-      final result = await repository.handshake('P501-LOST');
+        final result = await repository.handshake('P501-LOST');
 
-      result.when(
-        onSuccess: (_) => fail('devait échouer'),
-        onFailure: (failure) {
-          expect(failure, isA<TerminalNotUsableFailure>());
-          expect(
-            (failure as TerminalNotUsableFailure).code,
-            TerminalApiException.lost,
-          );
-        },
-      );
-    });
+        result.when(
+          onSuccess: (_) => fail('devait échouer'),
+          onFailure: (failure) {
+            expect(failure, isA<TerminalNotUsableFailure>());
+            expect(
+              (failure as TerminalNotUsableFailure).code,
+              TerminalApiException.lost,
+            );
+          },
+        );
+      },
+    );
 
-    test('403 sans code métier → TerminalNotUsableFailure(terminal_inactive)',
-        () async {
-      when(() => remote.handshake('P501-000123'))
-          .thenThrow(_dioError(const ForbiddenApiException('Accès refusé.')));
+    test(
+      '403 sans code métier → TerminalNotUsableFailure(terminal_inactive)',
+      () async {
+        when(
+          () => remote.handshake('P501-000123'),
+        ).thenThrow(_dioError(const ForbiddenApiException('Accès refusé.')));
 
-      final result = await repository.handshake('P501-000123');
+        final result = await repository.handshake('P501-000123');
 
-      result.when(
-        onSuccess: (_) => fail('devait échouer'),
-        onFailure: (failure) {
-          expect(failure, isA<TerminalNotUsableFailure>());
-          expect((failure as TerminalNotUsableFailure).code,
-              TerminalApiException.inactive);
-        },
-      );
-    });
+        result.when(
+          onSuccess: (_) => fail('devait échouer'),
+          onFailure: (failure) {
+            expect(failure, isA<TerminalNotUsableFailure>());
+            expect(
+              (failure as TerminalNotUsableFailure).code,
+              TerminalApiException.inactive,
+            );
+          },
+        );
+      },
+    );
 
     test('erreur réseau → NetworkFailure', () async {
-      when(() => remote.handshake('P501-000123'))
-          .thenThrow(_dioError(const NetworkApiException()));
+      when(
+        () => remote.handshake('P501-000123'),
+      ).thenThrow(_dioError(const NetworkApiException()));
 
       final result = await repository.handshake('P501-000123');
 
@@ -161,62 +178,80 @@ void main() {
 
   group('logActivity', () {
     test('enregistre localement puis envoie et marque synchronisé', () async {
-      when(() => local.recordActivity(
-            TerminalActivityType.scan,
-            context: any(named: 'context'),
-            localRecordedAt: any(named: 'localRecordedAt'),
-          )).thenAnswer((_) async => 42);
-      when(() => local.readSerialNumber())
-          .thenAnswer((_) async => 'P501-000123');
-      when(() => remote.logActivity(
-            'P501-000123',
-            TerminalActivityType.scan,
-            context: any(named: 'context'),
-          )).thenAnswer((_) async {});
+      when(
+        () => local.recordActivity(
+          TerminalActivityType.scan,
+          context: any(named: 'context'),
+          localRecordedAt: any(named: 'localRecordedAt'),
+        ),
+      ).thenAnswer((_) async => 42);
+      when(
+        () => local.readSerialNumber(),
+      ).thenAnswer((_) async => 'P501-000123');
+      when(
+        () => remote.logActivity(
+          'P501-000123',
+          TerminalActivityType.scan,
+          context: any(named: 'context'),
+        ),
+      ).thenAnswer((_) async {});
       when(() => local.markActivitySynced(42)).thenAnswer((_) async {});
 
       await repository.logActivity(TerminalActivityType.scan);
 
-      verify(() => local.recordActivity(
-            TerminalActivityType.scan,
-            context: any(named: 'context'),
-            localRecordedAt: any(named: 'localRecordedAt'),
-          )).called(1);
+      verify(
+        () => local.recordActivity(
+          TerminalActivityType.scan,
+          context: any(named: 'context'),
+          localRecordedAt: any(named: 'localRecordedAt'),
+        ),
+      ).called(1);
       verify(() => local.markActivitySynced(42)).called(1);
     });
 
-    test('échec réseau : reste enregistré localement, jamais rethrow',
-        () async {
-      when(() => local.recordActivity(
+    test(
+      'échec réseau : reste enregistré localement, jamais rethrow',
+      () async {
+        when(
+          () => local.recordActivity(
             TerminalActivityType.error,
             context: any(named: 'context'),
             localRecordedAt: any(named: 'localRecordedAt'),
-          )).thenAnswer((_) async => 7);
-      when(() => local.readSerialNumber())
-          .thenAnswer((_) async => 'P501-000123');
-      when(() => remote.logActivity(
+          ),
+        ).thenAnswer((_) async => 7);
+        when(
+          () => local.readSerialNumber(),
+        ).thenAnswer((_) async => 'P501-000123');
+        when(
+          () => remote.logActivity(
             'P501-000123',
             TerminalActivityType.error,
             context: any(named: 'context'),
-          )).thenThrow(_dioError(const NetworkApiException()));
+          ),
+        ).thenThrow(_dioError(const NetworkApiException()));
 
-      await repository.logActivity(TerminalActivityType.error);
+        await repository.logActivity(TerminalActivityType.error);
 
-      verifyNever(() => local.markActivitySynced(any()));
-    });
+        verifyNever(() => local.markActivitySynced(any()));
+      },
+    );
 
-    test('aucun terminal lié : enregistre localement, ne tente pas le réseau',
-        () async {
-      when(() => local.recordActivity(
+    test(
+      'aucun terminal lié : enregistre localement, ne tente pas le réseau',
+      () async {
+        when(
+          () => local.recordActivity(
             TerminalActivityType.print,
             context: any(named: 'context'),
             localRecordedAt: any(named: 'localRecordedAt'),
-          )).thenAnswer((_) async => 3);
-      when(() => local.readSerialNumber()).thenAnswer((_) async => null);
+          ),
+        ).thenAnswer((_) async => 3);
+        when(() => local.readSerialNumber()).thenAnswer((_) async => null);
 
-      await repository.logActivity(TerminalActivityType.print);
+        await repository.logActivity(TerminalActivityType.print);
 
-      verifyNever(() => remote.logActivity(any(), any()));
-    });
+        verifyNever(() => remote.logActivity(any(), any()));
+      },
+    );
   });
 }

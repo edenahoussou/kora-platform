@@ -25,6 +25,11 @@ class SeatReleaseOutcome extends Equatable {
   final String? operationUuid;
 
   @override
-  List<Object?> get props =>
-      <Object?>[status, message, recommendedAction, ticketUuid, operationUuid];
+  List<Object?> get props => <Object?>[
+    status,
+    message,
+    recommendedAction,
+    ticketUuid,
+    operationUuid,
+  ];
 }

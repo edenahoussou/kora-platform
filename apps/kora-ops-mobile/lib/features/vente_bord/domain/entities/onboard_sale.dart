@@ -60,18 +60,18 @@ class OnboardTraveller extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        fullName,
-        firstName,
-        lastName,
-        phone,
-        seatCode,
-        email,
-        documentType,
-        documentNumber,
-        nationality,
-        birthDate,
-        yellowFeverVaccinated,
-      ];
+    fullName,
+    firstName,
+    lastName,
+    phone,
+    seatCode,
+    email,
+    documentType,
+    documentNumber,
+    nationality,
+    birthDate,
+    yellowFeverVaccinated,
+  ];
 }
 
 /// Où en est l'encaissement, selon le serveur.
@@ -106,8 +106,12 @@ class OnboardSettlement extends Equatable {
   bool get isPending => status == OnboardSettlementStatus.pending;
 
   @override
-  List<Object?> get props =>
-      <Object?>[status, paymentUuid, message, pollingIntervalSeconds];
+  List<Object?> get props => <Object?>[
+    status,
+    paymentUuid,
+    message,
+    pollingIntervalSeconds,
+  ];
 }
 
 /// Le billet émis, tel que le serveur le renvoie.
@@ -146,14 +150,14 @@ class OnboardTicket extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        uuid,
-        reference,
-        seatCode,
-        travellerName,
-        originName,
-        destinationName,
-        amount,
-        currency,
-        qrPayload,
-      ];
+    uuid,
+    reference,
+    seatCode,
+    travellerName,
+    originName,
+    destinationName,
+    amount,
+    currency,
+    qrPayload,
+  ];
 }
