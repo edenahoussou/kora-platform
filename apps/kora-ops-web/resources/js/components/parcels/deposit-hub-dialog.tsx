@@ -188,7 +188,8 @@ export function DepositHubDialog({
                     <DialogTitle>Ajouter un lieu de dépôt</DialogTitle>
                     <DialogDescription>
                         Reliez une entité commerciale à un arrêt physique de
-                        ligne. Le lieu devient éligible aux départs qui desservent cet arrêt.
+                        ligne. Le lieu devient éligible aux départs qui
+                        desservent cet arrêt.
                     </DialogDescription>
                     <ParcelRequiredNote />
                 </DialogHeader>

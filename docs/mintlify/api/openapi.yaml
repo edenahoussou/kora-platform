@@ -553,9 +553,12 @@ components:
             components:
               type: object
               properties:
-                transport: { type: integer }
-                value_surcharge: { type: integer }
-                customs_provision: { type: integer }
+                transport:
+                  type: integer
+                value_surcharge:
+                  type: integer
+                customs_provision:
+                  type: integer
             approval_required:
               type: boolean
             total:
@@ -6415,45 +6418,18 @@ paths:
           type: string
   /api/v1/parcels/routes:
     get:
-      summary: Lister les trajets Colis desservis
-      operationId: listAvailableParcelRoutes
-      description: Les lieux actifs sont reliés selon les arrêts réellement desservis par les départs programmés.
-      tags: ['KORA App Colis']
+      summary: ''
+      operationId: getApiV1ParcelsRoutes
+      description: ''
+      parameters: []
+      responses: {}
+      tags:
+        - 'KORA App Colis'
       security: []
-      responses:
-        '200':
-          description: Lieux de dépôt et de destination disponibles
-          content:
-            application/json:
-              example:
-                data:
-                  - origin: { uuid: '00000000-0000-4000-8000-000000000002', city: Cotonou, name: Guichet Cotonou }
-                    destination: { uuid: '00000000-0000-4000-8000-000000000003', city: Parakou, name: Guichet Parakou }
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      type: object
-                      required: [origin, destination]
-                      properties:
-                        origin:
-                          type: object
-                          properties:
-                            uuid: { type: string, format: uuid }
-                            city: { type: string }
-                            name: { type: string }
-                        destination:
-                          type: object
-                          properties:
-                            uuid: { type: string, format: uuid }
-                            city: { type: string }
-                            name: { type: string }
   /api/v1/parcels/quote:
     post:
-      summary: 'Estime le prix TTC à partir du trajet et du poids déclaré, avant dépôt.'
-      operationId: estimeLePrixTTCPartirDuTrajetEtDuPoidsDclarAvantDpt
+      summary: 'Estime le prix TTC à partir des lieux et du poids déclaré, avant dépôt.'
+      operationId: estimeLePrixTTCPartirDesLieuxEtDuPoidsDclarAvantDpt
       description: 'Le calcul est autoritatif côté serveur : le client ne doit jamais envoyer un montant.'
       parameters: []
       responses:
@@ -6552,16 +6528,73 @@ paths:
             schema:
               type: object
               properties:
-                deposit_hub_uuid: { type: string, format: uuid }
-                destination_hub_uuid: { type: string, format: uuid }
-                weight_grams: { type: integer, minimum: 1, maximum: 1000000 }
-                declared_value: { type: integer, nullable: true, minimum: 0, maximum: 1000000000 }
-                goods_category: { type: string, nullable: true }
-              required: [deposit_hub_uuid, destination_hub_uuid, weight_grams]
+                deposit_hub_uuid:
+                  type: string
+                  description: 'UUID du lieu de dépôt. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000000
+                destination_hub_uuid:
+                  type: string
+                  description: 'UUID du lieu de destination. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000000
+                weight_grams:
+                  type: integer
+                  description: 'Poids déclaré en grammes, entre 1 et 1 000 000. Le prix est calculé par le serveur. Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 1000000.'
+                  example: 5000
+                declared_value:
+                  type: integer
+                  description: 'Le champ value doit être compris entre 0 et 1000000000.'
+                  example: 0
+                  nullable: true
+                goods_category:
+                  type: string
+                  description: 'Must match an existing stored value.'
+                  example: architecto
+                  nullable: true
+                is_out_of_gauge:
+                  type: boolean
+                  description: ''
+                  example: false
+                  nullable: true
+                out_of_gauge_items:
+                  type: array
+                  description: 'This field is required when <code>is_out_of_gauge</code> is <code>1</code> or <code>true</code>. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 20 éléments.'
+                  example: null
+                  items:
+                    type: object
+                    nullable: true
+                    properties:
+                      code:
+                        type: string
+                        description: 'Must match an existing stored value. Le champ value ne doit pas dépasser 32 caractères.'
+                        example: 'n'
+                      quantity:
+                        type: integer
+                        description: 'Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 99.'
+                        example: 7
+                      registration_number:
+                        type: string
+                        description: 'Le champ value ne doit pas dépasser 80 caractères.'
+                        example: z
+                        nullable: true
+                      fuel_drained:
+                        type: boolean
+                        description: ''
+                        example: false
+                        nullable: true
+                    required:
+                      - code
+                      - quantity
+              required:
+                - deposit_hub_uuid
+                - destination_hub_uuid
+                - weight_grams
             example:
-              deposit_hub_uuid: 00000000-0000-4000-8000-000000000002
-              destination_hub_uuid: 00000000-0000-4000-8000-000000000003
+              deposit_hub_uuid: 00000000-0000-4000-8000-000000000000
+              destination_hub_uuid: 00000000-0000-4000-8000-000000000000
               weight_grams: 5000
+              declared_value: 0
+              goods_category: architecto
+              is_out_of_gauge: false
       security: []
   '/api/v1/parcels/tracking/{reference}':
     get:
@@ -7352,11 +7385,11 @@ paths:
               properties:
                 deposit_hub_uuid:
                   type: string
-                  description: 'UUID public du hub de dépôt, utilisé avec destination_hub_uuid quand aucun trajet n’est fourni. This field is required when <code>trajet_uuid</code> is not present. Le champ value doit être un UUID valide.'
+                  description: 'UUID du lieu de dépôt retourné par GET /parcels/routes. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000000
                 destination_hub_uuid:
                   type: string
-                  description: 'UUID public du lieu d’arrivée.'
+                  description: 'UUID du lieu de destination retourné par GET /parcels/routes. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000000
                 idempotency_key:
                   type: string
@@ -7402,11 +7435,47 @@ paths:
                   description: 'Vrai pour un envoi hors gabarit, facturé à la pièce.'
                   example: false
                   nullable: true
+                out_of_gauge_items:
+                  type: array
+                  description: 'This field is required when <code>is_out_of_gauge</code> is <code>1</code> or <code>true</code>. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 20 éléments.'
+                  example: null
+                  items:
+                    type: object
+                    nullable: true
+                    properties:
+                      code:
+                        type: string
+                        description: 'Must match an existing stored value. Le champ value ne doit pas dépasser 32 caractères.'
+                        example: m
+                      quantity:
+                        type: integer
+                        description: 'Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 99.'
+                        example: 15
+                      registration_number:
+                        type: string
+                        description: 'Le champ value ne doit pas dépasser 80 caractères.'
+                        example: 'y'
+                        nullable: true
+                      fuel_drained:
+                        type: boolean
+                        description: ''
+                        example: false
+                        nullable: true
+                    required:
+                      - code
+                      - quantity
                 out_of_gauge_item:
                   type: string
                   description: 'Désignation de l’objet hors gabarit, obligatoire quand is_out_of_gauge est vrai.'
                   example: Vélo
                   nullable: true
+                itinerary_departure_uuids:
+                  type: array
+                  description: 'Le champ value doit être un UUID valide. Must match an existing stored value.'
+                  example:
+                    - 6b72fe4a-5b40-307c-bc24-f79acf9a1bb9
+                  items:
+                    type: string
               required:
                 - deposit_hub_uuid
                 - destination_hub_uuid
@@ -7416,9 +7485,10 @@ paths:
                 - recipient_name
                 - recipient_phone
                 - contents
+                - itinerary_departure_uuids
             example:
               deposit_hub_uuid: 00000000-0000-4000-8000-000000000000
-              destination_hub_uuid: 00000000-0000-4000-8000-000000000001
+              destination_hub_uuid: 00000000-0000-4000-8000-000000000000
               idempotency_key: 00000000-0000-4000-8000-000000000000
               weight_grams: 5000
               sender_name: 'Expéditeur test'
@@ -7430,6 +7500,8 @@ paths:
               goods_category: personal_goods
               is_out_of_gauge: false
               out_of_gauge_item: Vélo
+              itinerary_departure_uuids:
+                - 6b72fe4a-5b40-307c-bc24-f79acf9a1bb9
   '/api/v1/parcels/{uuid}':
     get:
       summary: 'Détail d’un colis du titulaire ou d’un destinataire vérifié.'
@@ -8383,7 +8455,7 @@ paths:
     get:
       summary: 'Liste les moyens de paiement autorisés pour le trajet du colis.'
       operationId: listeLesMoyensDePaiementAutorissPourLeTrajetDuColis
-      description: "Réservé à l’expéditeur propriétaire. Les prestataires sont filtrés par pays et les capacités Wallet par trajet.\nAucun secret ni payload prestataire n’est exposé."
+      description: "Réservé à l’expéditeur propriétaire. Les prestataires sont filtrés par pays et les capacités Wallet selon les réglages Colis.\nAucun secret ni payload prestataire n’est exposé."
       parameters: []
       responses:
         '200':

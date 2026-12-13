@@ -2363,13 +2363,22 @@ export default function SettingsPage({
                         <SettingsField
                             label="Délai minimal de transfert"
                             hint="Temps minimum prévu entre l’arrivée d’un car et le départ suivant."
-                            value={value('parcelRoutingConnectionMarginMinutes') as number}
+                            value={
+                                value(
+                                    'parcelRoutingConnectionMarginMinutes',
+                                ) as number
+                            }
                             type="number"
                             suffix="min"
                             disabled={!permissions.canManage}
-                            error={error('parcelRoutingConnectionMarginMinutes')}
+                            error={error(
+                                'parcelRoutingConnectionMarginMinutes',
+                            )}
                             onChange={(nextValue) =>
-                                setNumber('parcelRoutingConnectionMarginMinutes', nextValue)
+                                setNumber(
+                                    'parcelRoutingConnectionMarginMinutes',
+                                    nextValue,
+                                )
                             }
                         />
                         <SettingsField
@@ -2381,7 +2390,10 @@ export default function SettingsPage({
                             disabled={!permissions.canManage}
                             error={error('parcelRoutingMaxWaitHours')}
                             onChange={(nextValue) =>
-                                setNumber('parcelRoutingMaxWaitHours', nextValue)
+                                setNumber(
+                                    'parcelRoutingMaxWaitHours',
+                                    nextValue,
+                                )
                             }
                         />
                         <SettingsField

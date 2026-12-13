@@ -81,7 +81,8 @@ export function TariffConfirmationPanel({
                         name={
                             chargeConfirmed
                                 ? 'verified'
-                                : approvalRequired && approvalStatus !== 'approved'
+                                : approvalRequired &&
+                                    approvalStatus !== 'approved'
                                   ? 'schedule'
                                   : 'calculate'
                         }
@@ -107,11 +108,13 @@ export function TariffConfirmationPanel({
                             />
                             <div>
                                 <div className="text-[14px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                    {formatFcfa(surchargeAmount)} de majoration retenue à{' '}
+                                    {formatFcfa(surchargeAmount)} de majoration
+                                    retenue à{' '}
                                     {formatRate(appliedRateBasisPoints)}
                                 </div>
                                 <p className="mt-1 text-[12px] text-muted-foreground">
-                                    Le tarif est figé. Toute correction avant paiement réinitialise cette charge.
+                                    Le tarif est figé. Toute correction avant
+                                    paiement réinitialise cette charge.
                                 </p>
                             </div>
                         </div>
@@ -127,7 +130,8 @@ export function TariffConfirmationPanel({
                     {approvalRequired && (
                         <p className="flex items-center gap-2 text-[12px] text-emerald-600 dark:text-emerald-400">
                             <Mi name="verified_user" className="text-base" />
-                            Accord du Responsable d’Agence enregistré pour cette valeur, ce taux et ce dossier.
+                            Accord du Responsable d’Agence enregistré pour cette
+                            valeur, ce taux et ce dossier.
                         </p>
                     )}
                 </div>
@@ -161,7 +165,9 @@ export function TariffConfirmationPanel({
                                             Math.max(
                                                 0,
                                                 Math.round(
-                                                    (Number(event.target.value) || 0) * 100,
+                                                    (Number(
+                                                        event.target.value,
+                                                    ) || 0) * 100,
                                                 ),
                                             ),
                                         )
@@ -182,17 +188,21 @@ export function TariffConfirmationPanel({
                                     </strong>
                                 </span>
                                 <span>
-                                    Valeur déclarée : {formatFcfa(declaredValue)}
+                                    Valeur déclarée :{' '}
+                                    {formatFcfa(declaredValue)}
                                 </span>
                             </div>
                             {rateWasAdjusted && (
                                 <p className="mt-2 text-[12px] text-amber-600 dark:text-amber-400">
-                                    Une justification est requise pour retenir un taux différent du taux proposé.
+                                    Une justification est requise pour retenir
+                                    un taux différent du taux proposé.
                                 </p>
                             )}
-                            {appliedRateBasisPoints > referenceRateBasisPoints && (
+                            {appliedRateBasisPoints >
+                                referenceRateBasisPoints && (
                                 <p className="mt-2 text-[12px] text-amber-600 dark:text-amber-400">
-                                    Cette hausse exige l’accord du Responsable d’Agence.
+                                    Cette hausse exige l’accord du Responsable
+                                    d’Agence.
                                 </p>
                             )}
                         </div>
@@ -208,12 +218,15 @@ export function TariffConfirmationPanel({
                                 <textarea
                                     className="min-h-20 w-full resize-y rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] text-foreground outline-none focus:border-digital focus:ring-2 focus:ring-digital/20"
                                     id="mock-tariff-reason"
-                                    onChange={(event) => onReasonChange(event.target.value)}
+                                    onChange={(event) =>
+                                        onReasonChange(event.target.value)
+                                    }
                                     placeholder="Expliquez la demande pour la tracer au dossier"
                                     value={reason}
                                 />
                                 <p className="mt-1 text-[11px] text-muted-foreground">
-                                    Ce motif est conservé avec l’inspection au dossier.
+                                    Ce motif est conservé avec l’inspection au
+                                    dossier.
                                 </p>
                             </div>
                         )}
@@ -257,10 +270,12 @@ export function TariffConfirmationPanel({
                                                   : 'Un accord du Responsable d’Agence est obligatoire'}
                                         </p>
                                         <p className="mt-1 text-[12px] text-muted-foreground">
-                                            {declaredValue > highValueThresholdFcfa
+                                            {declaredValue >
+                                            highValueThresholdFcfa
                                                 ? `La valeur déclarée dépasse le seuil de ${formatFcfa(highValueThresholdFcfa)}.`
                                                 : 'Le taux demandé dépasse le taux proposé.'}{' '}
-                                            Le paiement reste bloqué jusqu’à la décision.
+                                            Le paiement reste bloqué jusqu’à la
+                                            décision.
                                         </p>
                                     </div>
                                 </div>
@@ -272,7 +287,10 @@ export function TariffConfirmationPanel({
                                             onClick={onRequestApproval}
                                             type="button"
                                         >
-                                            <Mi name="send" className="text-base text-gold" />
+                                            <Mi
+                                                name="send"
+                                                className="text-base text-gold"
+                                            />
                                             Transmettre la demande
                                         </button>
                                         {isAgencyManager && (
@@ -282,22 +300,30 @@ export function TariffConfirmationPanel({
                                                 onClick={onApprove}
                                                 type="button"
                                             >
-                                                <Mi name="verified_user" className="text-base" />
-                                                Approuver en tant que Responsable
+                                                <Mi
+                                                    name="verified_user"
+                                                    className="text-base"
+                                                />
+                                                Approuver en tant que
+                                                Responsable
                                             </button>
                                         )}
                                     </div>
                                 )}
-                                {approvalStatus === 'pending' && isAgencyManager && (
-                                    <button
-                                        className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2.5 text-[12px] font-semibold text-white transition-colors hover:bg-emerald-600/90"
-                                        onClick={onApprove}
-                                        type="button"
-                                    >
-                                        <Mi name="check_circle" className="text-base" />
-                                        Valider l’accord
-                                    </button>
-                                )}
+                                {approvalStatus === 'pending' &&
+                                    isAgencyManager && (
+                                        <button
+                                            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2.5 text-[12px] font-semibold text-white transition-colors hover:bg-emerald-600/90"
+                                            onClick={onApprove}
+                                            type="button"
+                                        >
+                                            <Mi
+                                                name="check_circle"
+                                                className="text-base"
+                                            />
+                                            Valider l’accord
+                                        </button>
+                                    )}
                             </div>
                         ) : (
                             <div className="flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
@@ -310,7 +336,8 @@ export function TariffConfirmationPanel({
                                         Aucun accord responsable requis
                                     </p>
                                     <p className="mt-1 text-[12px] text-muted-foreground">
-                                        Aucun accord responsable n’est requis selon les règles tarifaires en vigueur.
+                                        Aucun accord responsable n’est requis
+                                        selon les règles tarifaires en vigueur.
                                     </p>
                                 </div>
                             </div>
@@ -337,7 +364,8 @@ export function TariffConfirmationPanel({
                 ) : (
                     <p className="flex items-center gap-2 text-[12px] text-muted-foreground">
                         <Mi name="lock" className="text-base" />
-                        Aucun paiement ne peut être saisi avant confirmation de la charge.
+                        Aucun paiement ne peut être saisi avant confirmation de
+                        la charge.
                     </p>
                 )}
                 {!chargeConfirmed && (
