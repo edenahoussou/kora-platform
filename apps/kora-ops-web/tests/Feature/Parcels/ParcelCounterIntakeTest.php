@@ -7,6 +7,8 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\KoraPoints\Models\KoraPoint;
+use App\Modules\Parcels\Data\ParcelItineraryStatus;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Http\Resources\ParcelResource;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelHub;
@@ -116,7 +118,7 @@ test('counter intake creates a preregistered parcel with a reference and frozen 
         $fixture['origin'], $fixture['destination'], $fixture['agent'], counterIntakePayload(), true,
     );
 
-    expect($parcel->status)->toBe('preregistered');
+    expect($parcel->status)->toBe(ParcelStatus::Preregistered);
     expect($parcel->reference)->toMatch('/^KC-\d{8}-\d{5}$/');
     expect($parcel->deposit_hub_id)->toBe($fixture['origin']->id);
     expect($parcel->selling_agency_id)->toBe($fixture['originAgency']->id);
@@ -165,8 +167,8 @@ test('a parcel can be registered when a scheduled departure has insufficient cap
         $fixture['origin'], $fixture['destination'], $fixture['agent'], counterIntakePayload(), true,
     );
 
-    expect($parcel->status)->toBe('preregistered')
-        ->and($parcel->itineraries()->firstOrFail()->status)->toBe('proposed')
+    expect($parcel->status)->toBe(ParcelStatus::Preregistered)
+        ->and($parcel->itineraries()->firstOrFail()->status)->toBe(ParcelItineraryStatus::Proposed)
         ->and($parcel->itineraries()->firstOrFail()->legs()->firstOrFail()->capacity_status)->toBe('insufficient');
 });
 
@@ -238,7 +240,7 @@ test('the database rejects a duplicate idempotency key for the same agency', fun
         'selling_agency_id' => $fixture['origin']->agency_id,
         'idempotency_key' => $payload['idempotency_key'],
         'intake_fingerprint' => str_repeat('a', 64),
-        'status' => 'preregistered',
+        'status' => ParcelStatus::Preregistered,
         'sender_name' => 'Duplicate',
         'sender_phone' => '+2290191000000',
         'recipient_name' => 'Duplicate',

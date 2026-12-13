@@ -11,6 +11,7 @@ use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
+use App\Modules\Parcels\Data\ParcelTariffVersionStatus;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Models\ParcelSouteBudget;
@@ -193,7 +194,7 @@ test('the versioned quote respects the country covered by the fiscal provider', 
     $fixture = routingHubPair();
     routingDeparture($fixture, now()->addDay()->toDateString(), DepartureStatus::Scheduled);
     $this->seed(ParcelTariffV2Seeder::class);
-    ParcelTariffVersion::query()->where('version_number', 2)->update(['status' => 'published', 'effective_at' => now()]);
+    ParcelTariffVersion::query()->where('version_number', 2)->update(['status' => ParcelTariffVersionStatus::Published, 'effective_at' => now()]);
     $settings = app(IntegrationsSettings::class);
     $settings->emecfCountry = 'TG';
     $settings->save();
@@ -203,7 +204,8 @@ test('the versioned quote respects the country covered by the fiscal provider', 
         'weight_grams' => 5000,
     ];
 
-    $this->actingAs($fixture['ops'], 'web')->postJson('/parcels/data/quote', $payload)
+    $counterAgent = User::factory()->create(['agency_id' => $fixture['originAgency']->id])->assignRole('agency_agent');
+    $this->actingAs($counterAgent, 'web')->postJson('/parcels/data/quote', $payload)
         ->assertConflict()->assertJsonPath('message', __('parcels.fiscal_provider_unsupported'));
     $fixture['originAgency']->update(['country' => 'TG']);
     $this->postJson('/parcels/data/quote', $payload)
@@ -303,7 +305,7 @@ test('counter quotes and weighing use the effective version', function (): void 
 
     $this->actingAs($agent, 'web')->postJson('/parcels/data/quote', $input)->assertConflict();
     $version = ParcelTariffVersion::query()->where('version_number', 2)->firstOrFail();
-    $version->update(['status' => 'published', 'effective_at' => now()->subDay(), 'published_at' => now()]);
+    $version->update(['status' => ParcelTariffVersionStatus::Published, 'effective_at' => now()->subDay(), 'published_at' => now()]);
 
     $this->getJson('/parcels/data/configuration')->assertOk()
         ->assertJsonPath('data.routes.0.destination_hub_uuid', $fixture['destination']->uuid)

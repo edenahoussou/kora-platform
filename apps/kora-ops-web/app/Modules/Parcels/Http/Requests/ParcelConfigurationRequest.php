@@ -3,6 +3,7 @@
 namespace App\Modules\Parcels\Http\Requests;
 
 use App\Modules\Parcels\Http\Requests\Concerns\HasParcelValidationAttributes;
+use App\Modules\Parcels\Services\ParcelAccess;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ParcelConfigurationRequest extends FormRequest
@@ -11,6 +12,12 @@ class ParcelConfigurationRequest extends FormRequest
 
     public function authorize(): bool
     {
+        if ($this->route()?->getActionMethod() === 'quote') {
+            $actor = $this->user();
+
+            return $actor !== null && app(ParcelAccess::class)->canQuote($actor);
+        }
+
         return true;
     }
 
@@ -42,6 +49,7 @@ class ParcelConfigurationRequest extends FormRequest
                 'declared_value' => ['nullable', 'integer', 'between:0,1000000000'],
                 'goods_category' => ['nullable', 'string', 'exists:parcel_goods_categories,code'],
                 'is_out_of_gauge' => ['nullable', 'boolean'],
+                ...$this->outOfGaugeItemRules(true),
             ],
             'capacity' => [
                 'capacity_grams' => ['required', 'integer', 'min:0', 'max:100000000'],

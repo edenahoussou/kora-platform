@@ -77,7 +77,7 @@ it('ouvre la configuration Colis en lecture aux rôles terrain sans droits de co
 });
 
 it('refuse une action Colis avant validation lorsque la permission manque', function (): void {
-    $viewer = User::factory()->create()->assignRole('general_management');
+    $viewer = User::factory()->create()->assignRole('passenger');
 
     $this->actingAs($viewer)
         ->postJson('/parcels/data/quote', [])

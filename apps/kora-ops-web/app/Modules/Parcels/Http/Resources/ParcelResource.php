@@ -4,6 +4,7 @@ namespace App\Modules\Parcels\Http\Resources;
 
 use App\Models\User;
 use App\Modules\Parcels\Data\ParcelEventKind;
+use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelEvent;
 use App\Modules\Parcels\Models\ParcelHub;
@@ -22,7 +23,7 @@ class ParcelResource extends JsonResource
     public function toArray(Request $request): array
     {
         $parcel = $this->resource;
-        $returnCharge = in_array($parcel->status, ['return_pending', 'returned'], true);
+        $returnCharge = in_array($parcel->status, [ParcelStatus::ReturnPending, ParcelStatus::Returned], true);
         $charge = $parcel->charges->first(fn ($charge) => $charge->superseded_at === null && $charge->return_leg === $returnCharge);
         $chargeSettled = $charge?->settled_payment_id !== null;
         $activePayment = $charge?->relationLoaded('payments')
@@ -53,15 +54,15 @@ class ParcelResource extends JsonResource
                 && $user->can($permission)
                 && ($user->agency_id === $hub->agency_id || $user->can('parcels.network'));
         };
-        $awaitsHandoff = ($parcel->status === 'available' && $parcel->return_due_at?->isFuture() === true)
-            || ($parcel->status === 'returned' && $parcel->return_handed_over_at === null);
+        $awaitsHandoff = ($parcel->status === ParcelStatus::Available && $parcel->return_due_at?->isFuture() === true)
+            || ($parcel->status === ParcelStatus::Returned && $parcel->return_handed_over_at === null);
         $hasReturnCharge = $parcel->charges->contains(fn ($candidate): bool => $candidate->superseded_at === null && $candidate->return_leg);
-        $returnFeeSettled = $parcel->status !== 'returned' || ($charge !== null && $chargeSettled);
+        $returnFeeSettled = $parcel->status !== ParcelStatus::Returned || ($charge !== null && $chargeSettled);
         $trackingUrl = is_string($parcel->reference) && $parcel->reference !== ''
             ? route('api.v1.parcels.tracking', ['reference' => $parcel->reference])
             : null;
         $inspectionState = match (true) {
-            $parcel->status === 'refused' => 'refused',
+            $parcel->status === ParcelStatus::Refused => 'refused',
             $parcel->inspected_at !== null => 'accepted',
             default => 'pending_inspection',
         };
@@ -75,7 +76,7 @@ class ParcelResource extends JsonResource
             ? $parcel->itineraries->map(fn ($itinerary): array => [
                 'uuid' => $itinerary->uuid,
                 'revision' => $itinerary->revision,
-                'status' => $itinerary->status,
+                'status' => $itinerary->status->value,
                 'confirmed_at' => $itinerary->confirmed_at?->toIso8601String(),
                 'legs' => $itinerary->legs->map(fn ($leg): array => [
                     'uuid' => $leg->uuid,
@@ -99,7 +100,7 @@ class ParcelResource extends JsonResource
             'reference' => $parcel->reference,
             'tracking_url' => $trackingUrl,
             'qr_payload' => $trackingUrl,
-            'status' => $parcel->status,
+            'status' => $parcel->status->value,
             'direction' => $this->direction($parcel, $user),
             'origin' => $parcel->depositHub?->stop?->city,
             'destination' => $parcel->destinationHub?->stop?->city,
@@ -114,6 +115,7 @@ class ParcelResource extends JsonResource
             'out_of_gauge' => [
                 'is_out_of_gauge' => (bool) $parcel->is_out_of_gauge,
                 'item' => $parcel->out_of_gauge_item,
+                'items' => $parcel->out_of_gauge_items ?? [],
             ],
             'inspection_state' => $inspectionState,
             'inspection' => [
@@ -126,15 +128,16 @@ class ParcelResource extends JsonResource
             ],
             'can_approve_tariff' => $request->user()?->hasRole('agency_manager') === true
                 && $request->user()->agency_id === $parcel->depositHub?->agency_id,
-            'can_pay' => $canIntake && $parcel->status === 'weighed' && $charge !== null && ! $parcel->incidents->contains(fn ($incident) => $incident->blocking && $incident->resolved_at === null) && $parcel->expires_at->isFuture(),
-            'can_receipt' => $canIntake && $chargeSettled,
+            'can_pay' => $canIntake && $parcel->status === ParcelStatus::Weighed && $charge !== null && ! $parcel->incidents->contains(fn ($incident) => $incident->blocking && $incident->resolved_at === null) && $parcel->expires_at->isFuture(),
+            'can_resume' => $user !== null && $user->can('resumeAtCounter', $parcel),
+            'can_receipt' => $chargeSettled && $handoffHubAccess($parcel->depositHub, 'parcels.intake'),
             'can_label' => $canIntake
                 && ParcelLabelDocument::statusAllowsPrinting($parcel->status)
                 && is_string($parcel->reference)
                 && $parcel->reference !== ''
                 && $handoffHubAccess($labelHub, 'parcels.intake'),
-            'can_ready' => $parcel->status === 'registered' && $chargeSettled && $canIntake,
-            'can_assign' => in_array($parcel->status, ['ready', 'assigned', 'return_pending'], true)
+            'can_ready' => $parcel->status === ParcelStatus::Registered && $chargeSettled && $canIntake,
+            'can_assign' => in_array($parcel->status, [ParcelStatus::Ready, ParcelStatus::Assigned, ParcelStatus::ReturnPending], true)
                 && $chargeSettled
                 && $canAssign,
             'can_manifest' => $departure !== null
@@ -144,7 +147,7 @@ class ParcelResource extends JsonResource
                     && ($parcel->depositHub?->agency_id === $userAgencyId
                         || $parcel->destinationHub?->agency_id === $userAgencyId)
                 )),
-            'can_receive' => in_array($parcel->status, ['arrived', 'return_arrived'], true)
+            'can_receive' => in_array($parcel->status, [ParcelStatus::Arrived, ParcelStatus::ReturnArrived], true)
                 && $handoffHubAccess($handoffHub, 'parcels.handoff'),
             'can_release' => $awaitsHandoff && $returnFeeSettled && $handoffHubAccess($handoffHub, 'parcels.handoff'),
             'can_reissue' => $awaitsHandoff && $returnFeeSettled && $handoffHubAccess($handoffHub, 'parcels.override'),
@@ -152,10 +155,10 @@ class ParcelResource extends JsonResource
                 && $awaitsHandoff
                 && $returnFeeSettled
                 && $handoffHubAccess($handoffHub, 'parcels.override'),
-            'can_return_charge' => $parcel->status === 'returned'
+            'can_return_charge' => $parcel->status === ParcelStatus::Returned
                 && ! $hasReturnCharge
                 && $handoffHubAccess($parcel->depositHub, 'parcels.intake'),
-            'can_pay_return' => $parcel->status === 'returned'
+            'can_pay_return' => $parcel->status === ParcelStatus::Returned
                 && $charge !== null
                 && ! $chargeSettled
                 && $handoffHubAccess($parcel->depositHub, 'parcels.intake'),

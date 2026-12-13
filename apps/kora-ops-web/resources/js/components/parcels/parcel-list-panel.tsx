@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import {
     CheckCircle2,
     ChevronLeft,
@@ -13,7 +14,6 @@ import {
     PackageOpen,
     ReceiptText,
     RefreshCw,
-    Scale,
     Search,
     SlidersHorizontal,
     Tag,
@@ -22,18 +22,16 @@ import {
     Undo2,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { KoraStatusBadge } from '@/components/kora-status-badge';
 import { KoraTable } from '@/components/kora-table';
 import type { TableColumn } from '@/components/kora-table';
 import { ParcelAssignmentDialog } from '@/components/parcels/parcel-assignment-dialog';
 import { ParcelButton } from '@/components/parcels/parcel-button';
-import { ParcelDetailDialog } from '@/components/parcels/parcel-detail-dialog';
+import { ParcelDetailDrawer } from '@/components/parcels/parcel-detail-drawer';
 import { ParcelHandoffDialog } from '@/components/parcels/parcel-handoff-dialog';
 import type { ParcelHandoffMode } from '@/components/parcels/parcel-handoff-dialog';
-import { ParcelInspectionDialog } from '@/components/parcels/parcel-inspection-dialog';
-import type { ParcelInspectionPayload } from '@/components/parcels/parcel-inspection-dialog';
 import { ParcelKpi } from '@/components/parcels/parcel-kpi';
 import { ParcelPaymentDialog } from '@/components/parcels/parcel-payment-dialog';
 import { ParcelReceiptDialog } from '@/components/parcels/parcel-receipt-dialog';
@@ -43,7 +41,6 @@ import {
     parcelStatusTone,
 } from '@/components/parcels/status';
 import type {
-    LaravelValidationErrors,
     ParcelIndicatorsResponse,
     ParcelListItem,
     ParcelListKpis,
@@ -56,11 +53,12 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { show as labelRoute } from '@/routes/parcels/label';
+import { thermal as receiptRoute } from '@/routes/parcels/receipt';
+import { guichet } from '@/routes/sale/parcels';
 
 type Props = {
     canIntake: boolean;
-    onCreate: () => void;
-    refreshKey?: number;
 };
 
 const statusOptions = ['', ...Object.keys(parcelStatusLabels)];
@@ -82,20 +80,6 @@ function responseMessage(payload: unknown, fallback: string): string {
     }
 
     return fallback;
-}
-
-function validationErrors(payload: unknown): LaravelValidationErrors {
-    if (
-        payload !== null &&
-        typeof payload === 'object' &&
-        'errors' in payload &&
-        payload.errors !== null &&
-        typeof payload.errors === 'object'
-    ) {
-        return payload.errors as LaravelValidationErrors;
-    }
-
-    return {};
 }
 
 function formatGrams(value: number | null): string {
@@ -126,11 +110,7 @@ function formatDate(value: string | null): string {
     }).format(new Date(value));
 }
 
-export function ParcelListPanel({
-    canIntake,
-    onCreate,
-    refreshKey = 0,
-}: Props) {
+export function ParcelListPanel({ canIntake }: Props) {
     const [initialReference] = useState(() => {
         if (typeof window === 'undefined') {
             return '';
@@ -156,7 +136,8 @@ export function ParcelListPanel({
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [selected, setSelected] = useState<ParcelListItem | null>(null);
-    const [inspecting, setInspecting] = useState<ParcelListItem | null>(null);
+    const [detailOpen, setDetailOpen] = useState(false);
+    const detailTrigger = useRef<HTMLButtonElement>(null);
     const [paying, setPaying] = useState<ParcelListItem | null>(null);
     const [receipting, setReceipting] = useState<ParcelListItem | null>(null);
     const [assigning, setAssigning] = useState<ParcelListItem | null>(null);
@@ -252,7 +233,7 @@ export function ParcelListPanel({
         // eslint-disable-next-line react-hooks/set-state-in-effect
         void load(page, applied);
         void loadKpis();
-    }, [applied, page, refreshKey, load, loadKpis]);
+    }, [applied, page, load, loadKpis]);
 
     const refreshAll = () => {
         void load(page, applied);
@@ -361,64 +342,6 @@ export function ParcelListPanel({
         }
     };
 
-    const submitInspection = async (
-        payload: ParcelInspectionPayload,
-    ): Promise<{
-        ok: boolean;
-        message?: string;
-        errors?: LaravelValidationErrors;
-    }> => {
-        if (inspecting === null) {
-            return { ok: false, message: 'Colis introuvable.' };
-        }
-
-        try {
-            const response = await fetch(
-                `/parcels/data/${inspecting.uuid}/inspect`,
-                {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        Accept: 'application/json',
-                        'Content-Type': 'application/json',
-                        'X-XSRF-TOKEN': xsrfToken(),
-                    },
-                    body: JSON.stringify(payload),
-                },
-            );
-            const body = (await response.json().catch(() => null)) as {
-                data?: ParcelListItem;
-            } | null;
-
-            if (!response.ok || body === null) {
-                return {
-                    ok: false,
-                    message: responseMessage(
-                        body,
-                        'La pesée n’a pas été enregistrée.',
-                    ),
-                    errors: validationErrors(body),
-                };
-            }
-
-            toast.success(
-                body.data?.status === 'refused'
-                    ? `Colis ${inspecting.reference} refusé et audité.`
-                    : `Colis ${inspecting.reference} pesé, devis mis à jour.`,
-            );
-            setInspecting(null);
-            refreshAll();
-
-            return { ok: true };
-        } catch {
-            return {
-                ok: false,
-                message:
-                    'Le réseau est instable. La pesée n’a pas été enregistrée.',
-            };
-        }
-    };
-
     const renderPrimaryAction = (parcel: ParcelListItem): ReactNode => {
         if (parcel.can_receive) {
             return (
@@ -512,29 +435,17 @@ export function ParcelListPanel({
             );
         }
 
-        if (canIntake && parcel.can_pay) {
+        if (canIntake && parcel.can_resume) {
             return (
-                <ParcelButton
-                    variant="success"
-                    size="sm"
-                    onClick={() => setPaying(parcel)}
+                <Link
+                    className="btn btn-navy btn-sm"
+                    href={guichet.url({
+                        query: { preregistration: parcel.uuid },
+                    })}
                 >
-                    <CreditCard className="size-3.5" />
-                    Encaisser
-                </ParcelButton>
-            );
-        }
-
-        if (canIntake && ['preregistered', 'weighed'].includes(parcel.status)) {
-            return (
-                <ParcelButton
-                    variant="navy"
-                    size="sm"
-                    onClick={() => setInspecting(parcel)}
-                >
-                    <Scale className="size-3.5" />
-                    Peser
-                </ParcelButton>
+                    <PackageOpen className="size-3.5" />
+                    Prendre en charge
+                </Link>
             );
         }
 
@@ -649,7 +560,11 @@ export function ParcelListPanel({
                         <ParcelButton
                             variant="ghost"
                             size="sm"
-                            onClick={() => setSelected(parcel)}
+                            onClick={(event) => {
+                                detailTrigger.current = event.currentTarget;
+                                setSelected(parcel);
+                                setDetailOpen(true);
+                            }}
                         >
                             <Eye className="size-3.5" />
                             Détails
@@ -706,7 +621,9 @@ export function ParcelListPanel({
                                     {parcel.can_label && (
                                         <DropdownMenuItem asChild>
                                             <a
-                                                href={`/parcels/${parcel.uuid}/label`}
+                                                href={labelRoute.url(
+                                                    parcel.uuid,
+                                                )}
                                                 target="_blank"
                                                 rel="noreferrer"
                                             >
@@ -716,13 +633,28 @@ export function ParcelListPanel({
                                         </DropdownMenuItem>
                                     )}
                                     {parcel.can_receipt && (
-                                        <DropdownMenuItem
-                                            onClick={() =>
-                                                setReceipting(parcel)
-                                            }
-                                        >
-                                            <ReceiptText className="size-4" />
-                                            Reçu Colis
+                                        <DropdownMenuItem asChild>
+                                            <a
+                                                href={receiptRoute.url(
+                                                    parcel.uuid,
+                                                    {
+                                                        query: {
+                                                            kind:
+                                                                parcel.status ===
+                                                                    'return_pending' ||
+                                                                parcel.status ===
+                                                                    'returned'
+                                                                    ? 'return_receipt'
+                                                                    : null,
+                                                        },
+                                                    },
+                                                )}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                            >
+                                                <ReceiptText className="size-4" />
+                                                Reçu client
+                                            </a>
                                         </DropdownMenuItem>
                                     )}
                                     {parcel.can_print_handoff_proof && (
@@ -909,54 +841,15 @@ export function ParcelListPanel({
             ) : (
                 <KoraTable<ParcelListItem>
                     variant="finance"
-                    title="Liste des colis"
-                    subtitle={
-                        meta === null
-                            ? 'Périmètre OPS indisponible'
-                            : `${meta.total} colis dans le périmètre OPS`
-                    }
-                    icon={Package}
                     columns={columns}
                     data={parcels}
                     rowKey={(parcel) => parcel.uuid}
                     emptyTitle="Aucun colis dans ce périmètre"
                     emptyMessage="Ajustez la référence ou le statut."
                     emptyIcon={Package}
-                    actions={
-                        <div className="flex flex-wrap items-center gap-2">
-                            <ParcelButton
-                                variant="ghost"
-                                size="sm"
-                                onClick={refreshAll}
-                            >
-                                <RefreshCw className="size-3.5" />
-                                Actualiser
-                            </ParcelButton>
-                            {canIntake && (
-                                <ParcelButton
-                                    variant="primary"
-                                    size="sm"
-                                    onClick={onCreate}
-                                >
-                                    <Package className="size-3.5" />
-                                    Enregistrer un nouveau colis
-                                </ParcelButton>
-                            )}
-                        </div>
-                    }
                     footer={paginationFooter}
                 />
             )}
-
-            <ParcelInspectionDialog
-                parcel={inspecting}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setInspecting(null);
-                    }
-                }}
-                onSubmit={submitInspection}
-            />
 
             <ParcelPaymentDialog
                 open={paying !== null}
@@ -1016,11 +909,14 @@ export function ParcelListPanel({
                 onRefresh={refreshAll}
             />
 
-            <ParcelDetailDialog
+            <ParcelDetailDrawer
                 parcel={selected}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setSelected(null);
+                open={detailOpen}
+                onOpenChange={setDetailOpen}
+                onCloseAutoFocus={(event) => {
+                    if (detailTrigger.current?.isConnected) {
+                        event.preventDefault();
+                        detailTrigger.current.focus({ preventScroll: true });
                     }
                 }}
             />

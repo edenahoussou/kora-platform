@@ -43,6 +43,8 @@ use App\Modules\Notifications\Channels\PassengerFcmChannel;
 use App\Modules\Notifications\Channels\SmsChannel;
 use App\Modules\Notifications\Mail\TransactionalMailFooter;
 use App\Modules\Notifications\Observers\PaymentRefundNotificationObserver;
+use App\Modules\Parcels\Models\Parcel;
+use App\Modules\Parcels\Policies\ParcelPolicy;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Models\PaymentRefund;
 use App\Modules\Payments\Providers\FedaPayAdapter;
@@ -338,6 +340,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(Role::class, RolePolicy::class);
         Gate::policy(Payment::class, PassengerPaymentPolicy::class);
+        Gate::policy(Parcel::class, ParcelPolicy::class);
         Gate::policy(Wallet::class, WalletPolicy::class);
         Gate::policy(WalletTransaction::class, WalletTransactionPolicy::class);
         Gate::policy(WalletRestitution::class, WalletRestitutionPolicy::class);
