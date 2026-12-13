@@ -37,7 +37,7 @@ const toc = [
     ['modifications', '12. Modifications'],
     ['reclamation', '13. Réclamation'],
     ['contact', '14. Contact'],
-];
+] as const;
 
 const collectedData: Array<[string, string, string]> = [
     [
