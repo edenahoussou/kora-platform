@@ -163,7 +163,7 @@ final class CashSupervision
     }
 
     /**
-     * @return list<int|string>|null
+     * @return list<int>|null
      */
     private function agencyIdsFor(User $user): ?array
     {
@@ -172,8 +172,16 @@ final class CashSupervision
             return null;
         }
 
-        return $network
-            ? Agency::query()->orderBy('id')->pluck('id')->all()
-            : [$user->agency_id];
+        if ($network) {
+            /** @var list<int> $ids */
+            $ids = array_values(Agency::query()->orderBy('id')->pluck('id')->all());
+
+            return $ids;
+        }
+
+        /** @var int $agencyId */
+        $agencyId = $user->agency_id;
+
+        return [$agencyId];
     }
 }

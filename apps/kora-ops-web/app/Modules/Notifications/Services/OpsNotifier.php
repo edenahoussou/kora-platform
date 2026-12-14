@@ -538,7 +538,7 @@ class OpsNotifier
             return;
         }
 
-        $agency = $remittance->agency?->name ?? 'votre agence';
+        $agency = $remittance->agency->name ?? 'votre agence';
 
         $this->publish(
             OpsNotificationType::OnboardRemittanceDeclared,
@@ -561,7 +561,7 @@ class OpsNotifier
     {
         $remittance->loadMissing(['conductor', 'agency']);
 
-        $conductor = $remittance->conductor?->name ?? 'Un convoyeur';
+        $conductor = $remittance->conductor->name ?? 'Un convoyeur';
 
         $this->publish(
             OpsNotificationType::OnboardRemittanceConductorConfirmed,
@@ -584,7 +584,7 @@ class OpsNotifier
     {
         $receivable->loadMissing(['conductor', 'agency']);
 
-        $agency = $receivable->agency?->name ?? 'une agence';
+        $agency = $receivable->agency->name ?? 'une agence';
 
         $this->publish(
             OpsNotificationType::OnboardMomoPending,
@@ -607,7 +607,7 @@ class OpsNotifier
     {
         $remittance->loadMissing(['conductor', 'agency']);
 
-        $agency = $remittance->agency?->name ?? 'une agence';
+        $agency = $remittance->agency->name ?? 'une agence';
         $actorIsConductor = (int) $remittance->conductor_user_id === (int) $actor->getKey();
 
         $recipients = $actorIsConductor
@@ -637,7 +637,7 @@ class OpsNotifier
     {
         $receivable->loadMissing(['conductor', 'agency']);
 
-        $agency = $receivable->agency?->name ?? 'une agence';
+        $agency = $receivable->agency->name ?? 'une agence';
         $recipients = new Collection($receivable->conductor !== null ? [$receivable->conductor] : []);
         $recipients = $recipients->reject(fn (User $user): bool => $user->is($actor))->values();
 
