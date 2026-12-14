@@ -19,7 +19,7 @@ class ListCashMovementsRequest extends FormRequest
     {
         return [
             'q' => ['nullable', 'string', 'max:200'],
-            'channel' => ['nullable', Rule::in(['all', ...array_keys(CashJournalQuery::CHANNELS)])],
+            'channel' => ['nullable', Rule::in(['all', 'onboard', ...array_keys(CashJournalQuery::CHANNELS)])],
             'status' => ['nullable', Rule::in(['all', ...array_keys(CashJournalQuery::STATUSES)])],
             'direction' => ['nullable', Rule::in(['all', 'in', 'out'])],
             'nature' => ['nullable', Rule::in(CashJournalQuery::NATURES)],

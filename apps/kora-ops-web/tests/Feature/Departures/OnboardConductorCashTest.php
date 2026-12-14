@@ -260,7 +260,8 @@ it('rejects a stale confirmation after a competing rejection', function (): void
 
 it('shows the original agency both cash sales once and excludes receipts from revenue', function (): void {
     ['manager' => $manager,'conductor' => $conductor,'remittance' => $remittance] = onboardDeclaredRemittance();
-    $this->flushHeaders(); $url = '/cash/supervision?tab=people';
+    $this->flushHeaders();
+    $url = '/cash/supervision?tab=people';
     $this->actingAs($manager)->get($url)->assertOk()->assertInertia(fn ($page) => $page->component('cash-supervision')->where('totals.Espèces dues', 9000)->where('rows.0.pending', 4000));
     $this->actingAs(onboardSaleUser('agency_manager'))->get($url)->assertOk()->assertInertia(fn ($page) => $page->where('total', 0));
     $this->actingAs(onboardSaleUser('agency_agent'))->get($url)->assertForbidden();
@@ -269,4 +270,37 @@ it('shows the original agency both cash sales once and excludes receipts from re
     $this->actingAs($manager)->postJson("/cash/recovery/remittances/{$remittance->uuid}/confirm", ['amount' => 4000])->assertOk();
     $this->get('/cash/supervision?tab=journal')->assertInertia(fn ($page) => $page->where('totals.Convoyeurs', 9000)->where('totals.Espèces dues', 5000)->where('totals.Réceptionné', 4000)->where('total', 5));
     $this->get('/cash/supervision?tab=sales&export=1')->assertDownload('caisse-sales.csv');
+});
+
+it('lists onboard tracking events in the unified cash journal', function (): void {
+    ['conductor' => $conductor, 'manager' => $manager] = onboardDeclaredRemittance();
+
+    $page = $this->actingAs($manager)->get(route('cash'))
+        ->assertOk()
+        ->viewData('page');
+
+    $rows = collect($page['props']['operations']['data']);
+    expect($page['props']['operations']['total'])->toBe(3)
+        ->and($rows->pluck('event')->sort()->values()->all())->toBe([
+            'onboard_remittance_declared',
+            'onboard_sale_cash',
+            'onboard_sale_cash',
+        ]);
+
+    $sale = $rows->firstWhere('event', 'onboard_sale_cash');
+    expect($sale['agentName'])->toBe($conductor->name)
+        ->and($sale['channel'])->toBe('onboard')
+        ->and($sale['kind'])->toBe('suivi');
+
+    $this->get(route('cash', ['nature' => 'suivi']))
+        ->assertInertia(fn ($page) => $page->where('operations.total', 3));
+
+    $this->get(route('cash', ['nature' => 'movements']))
+        ->assertInertia(fn ($page) => $page->where('operations.total', 0));
+
+    $this->get(route('cash', ['channel' => 'onboard']))
+        ->assertInertia(fn ($page) => $page->where('operations.total', 3));
+
+    $this->get(route('cash', ['q' => 'convoyeur']))
+        ->assertInertia(fn ($page) => $page->where('operations.total', 3));
 });

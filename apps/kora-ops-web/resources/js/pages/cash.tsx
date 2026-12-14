@@ -450,6 +450,7 @@ export default function CashPage({
                         options={[
                             ['all', 'Tous les canaux'],
                             ['cash', 'Espèces'],
+                            ['onboard', 'Convoyeur'],
                             ['mtn_momo', 'MTN MoMo'],
                             ['moov_flooz', 'Moov Money / Flooz'],
                             ['celtiis_cash', 'Celtiis Cash'],
@@ -492,6 +493,7 @@ export default function CashPage({
                             ['all', 'Toutes les lignes'],
                             ['movements', 'Mouvements'],
                             ['lifecycle', 'Ouvertures & clôtures'],
+                            ['suivi', 'Suivi convoyeurs'],
                         ]}
                     />
                     <button

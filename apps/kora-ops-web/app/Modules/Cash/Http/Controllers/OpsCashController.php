@@ -66,7 +66,7 @@ final class OpsCashController extends Controller
         $filters = $request->filters();
         $sessions = $journal->journalScopedSessions($user, $filters)->where('agency_id', $user->agency_id);
 
-        return response()->json($journal->operations($sessions, $filters)->paginate(15)->withQueryString()->through(fn (stdClass $row): array => $this->serializeOperation($row)));
+        return response()->json($journal->operations($sessions, $filters, $journal->receivableAgencyIds($user))->paginate(15)->withQueryString()->through(fn (stdClass $row): array => $this->serializeOperation($row)));
     }
 
     public function open(StoreCashSessionRequest $request, OpenCashSessionAction $open, CashJournalQuery $journal): JsonResponse

@@ -4,6 +4,7 @@ import {
     CheckCheck,
     ChevronRight,
     DoorOpen,
+    HandCoins,
     Hourglass,
     Lock,
     ShieldAlert,
@@ -33,17 +34,18 @@ export type CashMovementRow = {
 export type CashOperationRow = {
     key: string;
     uuid: string;
-    kind: 'movement' | 'lifecycle';
+    kind: 'movement' | 'lifecycle' | 'suivi';
     event: string;
     direction: 'in' | 'out' | null;
     status: string | null;
     amount: number | null;
     reference: string | null;
     occurredAt: string | null;
-    sessionUuid: string;
+    sessionUuid: string | null;
     businessDate: string;
     agentName: string | null;
     channel: string | null;
+    destinationLabel?: string | null;
 };
 
 export type CashSessionLedger = SaleCashLedger & {
@@ -98,6 +100,16 @@ export const lifecycleEventLabels: Record<string, string> = {
     variance_approved: 'Écart approuvé',
 };
 
+export const suiviEventLabels: Record<string, string> = {
+    onboard_sale_cash: 'Vente convoyeur espèces',
+    onboard_sale_momo: 'Vente convoyeur Mobile Money',
+    onboard_remittance_declared: 'Reversement déclaré',
+    onboard_remittance_attested: 'Reversement confirmé convoyeur',
+    onboard_remittance_rejected: 'Reversement rejeté',
+    onboard_momo_verified: 'MoMo convoyeur vérifié',
+    onboard_momo_rejected: 'MoMo convoyeur rejeté',
+};
+
 export const channelLabels: Record<string, string> = {
     cash: 'Espèces',
     ...networkLabels,
@@ -111,13 +123,18 @@ export function formatOperationEvent(operation: CashOperationRow): string {
     return (
         movementTypeLabels[operation.event] ??
         lifecycleEventLabels[operation.event] ??
+        suiviEventLabels[operation.event] ??
         operation.event.replaceAll('_', ' ')
     );
 }
 
 export function operationChannelLabel(operation: CashOperationRow): string {
-    if (operation.kind !== 'movement') {
+    if (operation.kind === 'lifecycle') {
         return '—';
+    }
+
+    if (operation.kind === 'suivi') {
+        return 'Convoyeur';
     }
 
     return channelLabels[operation.channel ?? ''] ?? 'Mobile Money';
@@ -360,15 +377,19 @@ function OperationTableRow({
     onSelect?: (operation: CashOperationRow) => void;
 }) {
     const isMovement = operation.kind === 'movement';
+    const isSuivi = operation.kind === 'suivi';
     const LifecycleIcon = lifecycleIcons[operation.event] ?? DoorOpen;
     const isForced = operation.event === 'session_force_closed';
+    const selectable = !isSuivi;
 
     return (
         <tr
-            onClick={() => onSelect?.(operation)}
+            onClick={() => selectable && onSelect?.(operation)}
             className={cn(
-                'group border-b border-black/[0.045] transition-[background-color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-muted/30',
-                onSelect && 'cursor-pointer',
+                'group border-b border-black/[0.045] transition-[background-color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]',
+                selectable &&
+                    onSelect &&
+                    'cursor-pointer hover:bg-muted/30',
             )}
         >
             <td className="px-4 py-3.5">
@@ -388,9 +409,11 @@ function OperationTableRow({
                                 ? operation.direction === 'in'
                                     ? 'bg-emerald-500/10 text-emerald-600'
                                     : 'bg-orange-500/10 text-orange-600'
-                                : isForced
-                                  ? 'bg-destructive/10 text-destructive'
-                                  : 'bg-[var(--kora)]/10 text-[var(--kora)]',
+                                : isSuivi
+                                  ? 'bg-sky-500/10 text-sky-600'
+                                  : isForced
+                                    ? 'bg-destructive/10 text-destructive'
+                                    : 'bg-[var(--kora)]/10 text-[var(--kora)]',
                         )}
                     >
                         {isMovement ? (
@@ -405,6 +428,11 @@ function OperationTableRow({
                                     strokeWidth={1.6}
                                 />
                             )
+                        ) : isSuivi ? (
+                            <HandCoins
+                                className="size-4"
+                                strokeWidth={1.6}
+                            />
                         ) : (
                             <LifecycleIcon
                                 className="size-4"
@@ -421,8 +449,15 @@ function OperationTableRow({
                                 ? operation.direction === 'in'
                                     ? 'Encaissement'
                                     : 'Sortie de caisse'
-                                : 'Cycle de vie'}
+                                : isSuivi
+                                  ? 'Suivi convoyeur'
+                                  : 'Cycle de vie'}
                         </p>
+                        {isSuivi && operation.destinationLabel ? (
+                            <p className="mt-0.5 max-w-56 truncate text-[0.625rem] text-muted-foreground">
+                                {operation.destinationLabel}
+                            </p>
+                        ) : null}
                     </div>
                 </div>
             </td>
@@ -453,19 +488,23 @@ function OperationTableRow({
                         ? operation.direction === 'in'
                             ? 'text-emerald-600'
                             : 'text-orange-600'
-                        : 'text-muted-foreground',
+                        : isSuivi && operation.status === 'rejected'
+                          ? 'text-destructive'
+                          : 'text-muted-foreground',
                 )}
             >
                 {isMovement && operation.amount !== null
                     ? `${operation.direction === 'in' ? '+' : '-'}${formatMoney(operation.amount, 'XOF')}`
-                    : '—'}
+                    : isSuivi && operation.amount !== null
+                      ? formatMoney(operation.amount, 'XOF')
+                      : '—'}
             </td>
             <td className="px-4 py-3.5">
                 <div
                     className="flex justify-end gap-1.5"
                     onClick={(e) => e.stopPropagation()}
                 >
-                    {onSelect ? (
+                    {onSelect && selectable ? (
                         <button
                             type="button"
                             onClick={() => onSelect(operation)}

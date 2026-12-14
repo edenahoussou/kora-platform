@@ -47,6 +47,7 @@ class CashSessionController extends Controller
         $operations = $journal->operations(
             $scopedSessions,
             $filters,
+            $journal->receivableAgencyIds($user),
         )->paginate(15, ['*'], 'page')->withQueryString();
 
         $sessionDetailUuid = trim((string) $request->input('session_detail', ''));

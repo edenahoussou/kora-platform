@@ -6,6 +6,9 @@ use App\Models\User;
 use App\Modules\Cash\Data\CashSessionStatus;
 use App\Modules\Cash\Models\CashMovement;
 use App\Modules\Cash\Models\CashSession;
+use App\Modules\Departures\Models\OnboardReceivable;
+use App\Modules\Departures\Models\OnboardRemittance;
+use App\Modules\IdentityAccess\Models\Agency;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
@@ -25,13 +28,21 @@ class CashJournalQuery
         'reversement' => 'Reversement',
         'expense' => 'Dépense',
         'adjustment' => 'Ajustement',
+        'onboard_remittance_in' => 'Réception espèces convoyeur',
+        'onboard_sale_cash' => 'Vente convoyeur espèces',
+        'onboard_sale_momo' => 'Vente convoyeur Mobile Money',
+        'onboard_remittance_declared' => 'Reversement déclaré',
+        'onboard_remittance_attested' => 'Reversement confirmé convoyeur',
+        'onboard_remittance_rejected' => 'Reversement rejeté',
+        'onboard_momo_verified' => 'MoMo convoyeur vérifié',
+        'onboard_momo_rejected' => 'MoMo convoyeur rejeté',
     ];
 
     public const STATUSES = ['posted' => 'Publié', 'pending' => 'En attente', 'approved' => 'Approuvé', 'rejected' => 'Rejeté', 'reversed' => 'Contrepassé'];
 
     public const SESSION_STATUSES = ['open' => 'Ouverte', 'pending_approval' => 'En attente d’approbation', 'closed' => 'Clôturée'];
 
-    public const NATURES = ['all', 'movements', 'lifecycle'];
+    public const NATURES = ['all', 'movements', 'lifecycle', 'suivi'];
 
     public const LIFECYCLE_EVENTS = ['session_opened' => 'Ouverture de caisse', 'session_submitted' => 'Soumission pour approbation', 'session_closed' => 'Clôture de caisse', 'session_force_closed' => 'Clôture forcée', 'variance_approved' => 'Écart approuvé'];
 
@@ -128,24 +139,56 @@ class CashJournalQuery
     }
 
     /**
-     * Journal unifié d'un ensemble de sessions : mouvements financiers
-     * et événements de cycle de vie (ouverture, soumission, clôture, approbation).
+     * Agences dont les événements convoyeurs (ventes, reversements, MoMo)
+     * peuvent apparaître dans le journal : agence de l'utilisateur, ou tout
+     * le réseau pour les profils de supervision. Null = pas de suivi.
+     *
+     * @return list<int>|null
+     */
+    public function receivableAgencyIds(User $user): ?array
+    {
+        if ($user->can('onboard-receivables.view-network')) {
+            return array_values(Agency::query()->orderBy('id')->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
+        }
+
+        if ($user->agency_id !== null && $user->can('onboard-receivables.view')) {
+            return [$user->agency_id];
+        }
+
+        return null;
+    }
+
+    /**
+     * Journal unifié d'un ensemble de sessions : mouvements financiers,
+     * événements de cycle de vie (ouverture, soumission, clôture, approbation)
+     * et, si autorisé, événements de suivi convoyeur de l'agence.
      *
      * @param  Builder<CashSession>  $sessions  Scope de sessions déjà autorisé
-     * @param  array{q: string, channel: string, status: string, direction: string, nature?: string}  $filters
+     * @param  array{q: string, channel: string, status: string, direction: string, nature: string, from: string, to: string, agent: string, session_uuid: string}  $filters
+     * @param  list<int>|null  $onboardAgencyIds  Agences visibles pour le suivi convoyeur
      */
-    public function operations(Builder $sessions, array $filters): QueryBuilder
+    public function operations(Builder $sessions, array $filters, ?array $onboardAgencyIds = null): QueryBuilder
     {
         $sessionIds = (clone $sessions)->reorder()->select('cash_sessions.id');
-        $nature = $filters['nature'] ?? 'all';
+        $nature = $filters['nature'];
         $legs = [];
 
-        if ($nature !== 'lifecycle') {
+        if (in_array($nature, ['all', 'movements'], true)) {
             $legs[] = $this->movementOperationLeg($sessionIds);
         }
 
-        if ($nature !== 'movements') {
+        if (in_array($nature, ['all', 'lifecycle'], true)) {
             $legs = [...$legs, ...$this->lifecycleOperationLegs($sessionIds)];
+        }
+
+        if ($onboardAgencyIds !== null
+            && empty($filters['agent'])
+            && in_array($nature, ['all', 'suivi'], true)) {
+            $legs = [...$legs, ...$this->onboardOperationLegs($onboardAgencyIds)];
+        }
+
+        if ($legs === []) {
+            $legs[] = $this->movementOperationLeg($sessionIds)->whereRaw('1 = 0');
         }
 
         $union = array_shift($legs);
@@ -161,13 +204,17 @@ class CashJournalQuery
                 ...array_keys(array_filter(self::TYPES, fn (string $label): bool => str_contains(mb_strtolower($label), mb_strtolower($filters['q'])))),
                 ...array_keys(array_filter(self::LIFECYCLE_EVENTS, fn (string $label): bool => str_contains(mb_strtolower($label), mb_strtolower($filters['q'])))),
             ];
-            $operations->where(function (QueryBuilder $query) use ($term, $labelled): void {
+            $operations->where(function (QueryBuilder $query) use ($term, $labelled, $filters): void {
                 $query->whereRaw('LOWER(reference) LIKE ?', [$term])
                     ->orWhereRaw('LOWER(destination_label) LIKE ?', [$term])
                     ->orWhereRaw('LOWER(agent_name) LIKE ?', [$term])
                     ->orWhereRaw('LOWER(channel) LIKE ?', [$term])
                     ->orWhereRaw('LOWER(event) LIKE ?', [$term])
                     ->orWhereIn('event', $labelled);
+
+                if (str_contains(mb_strtolower($filters['q']), 'convoyeur')) {
+                    $query->orWhere('channel', 'onboard');
+                }
             });
         }
         if ($filters['channel'] !== 'all') {
@@ -177,6 +224,15 @@ class CashJournalQuery
             if ($filters[$field] !== 'all') {
                 $operations->where($field, $filters[$field]);
             }
+        }
+        if ($filters['from'] !== '') {
+            $operations->whereDate('business_date', '>=', $filters['from']);
+        }
+        if ($filters['to'] !== '') {
+            $operations->whereDate('business_date', '<=', $filters['to']);
+        }
+        if ($filters['session_uuid'] !== '') {
+            $operations->where('session_uuid', $filters['session_uuid']);
         }
 
         return $operations
@@ -306,6 +362,134 @@ class CashJournalQuery
             DB::raw('NULL as ledger_kind'),
             DB::raw('NULL as account_network'),
         ]);
+    }
+
+    /**
+     * Événements de suivi convoyeur : ventes encaissées à bord, cycles des
+     * reversements et décisions Mobile Money. Aucun de ces événements ne
+     * touche la caisse — la réception d'un reversement reste un mouvement.
+     *
+     * @param  list<int>  $agencyIds
+     * @return list<Builder<OnboardReceivable>|Builder<OnboardRemittance>>
+     */
+    private function onboardOperationLegs(array $agencyIds): array
+    {
+        return [
+            $this->onboardSaleLeg($agencyIds),
+            $this->onboardRemittanceLeg($agencyIds, 'onboard_remittance_declared', 'declared_at', 'pending', true),
+            $this->onboardRemittanceLeg($agencyIds, 'onboard_remittance_attested', 'conductor_confirmed_at', 'pending', false),
+            $this->onboardRemittanceLeg($agencyIds, 'onboard_remittance_rejected', 'updated_at', 'rejected', false, true),
+            $this->onboardMomoLeg($agencyIds),
+        ];
+    }
+
+    /**
+     * @param  list<int>  $agencyIds
+     * @return Builder<OnboardReceivable>
+     */
+    private function onboardSaleLeg(array $agencyIds): Builder
+    {
+        return OnboardReceivable::query()
+            ->join('payments', 'payments.id', '=', 'onboard_receivables.payment_id')
+            ->join('users', 'users.id', '=', 'onboard_receivables.conductor_user_id')
+            ->where('payments.status', 'confirmed')
+            ->whereIn('onboard_receivables.agency_id', $agencyIds)
+            ->select([
+                'onboard_receivables.uuid',
+                DB::raw("'suivi' as kind"),
+                DB::raw("case when onboard_receivables.kind = 'cash_due' then 'onboard_sale_cash' else 'onboard_sale_momo' end as event"),
+                DB::raw('NULL as direction'),
+                DB::raw("case when onboard_receivables.kind = 'momo_declared' then case onboard_receivables.verification_status when 'verified' then 'posted' when 'rejected' then 'rejected' else 'pending' end when onboard_receivables.status = 'settled' then 'posted' else 'pending' end as status"),
+                'onboard_receivables.amount',
+                DB::raw('coalesce(payments.provider_reference, payments.uuid) as reference'),
+                DB::raw('NULL as destination_label'),
+                'payments.confirmed_at as occurred_at',
+                DB::raw("'onboard' as channel"),
+                DB::raw('NULL as session_uuid'),
+                DB::raw('date(payments.confirmed_at) as business_date'),
+                'users.name as agent_name',
+                DB::raw('NULL as ledger_kind'),
+                DB::raw('NULL as account_network'),
+            ]);
+    }
+
+    /**
+     * @param  list<int>  $agencyIds
+     * @param  literal-string  $event
+     * @param  literal-string  $timeColumn
+     * @param  literal-string  $status
+     * @return Builder<OnboardRemittance>
+     */
+    private function onboardRemittanceLeg(array $agencyIds, string $event, string $timeColumn, string $status, bool $includeActor, bool $rejectedOnly = false): Builder
+    {
+        $query = OnboardRemittance::query()
+            ->join('users as conductor', 'conductor.id', '=', 'onboard_remittances.conductor_user_id')
+            ->leftJoin('users as remittance_actor', 'remittance_actor.id', '=', $includeActor ? 'onboard_remittances.declared_by' : 'onboard_remittances.conductor_confirmed_by')
+            ->whereIn('onboard_remittances.agency_id', $agencyIds);
+
+        if ($timeColumn === 'conductor_confirmed_at') {
+            $query->whereNotNull('onboard_remittances.conductor_confirmed_at');
+        }
+
+        if ($rejectedOnly) {
+            $query->where('onboard_remittances.status', 'rejected');
+        }
+
+        $agentExpression = $includeActor
+            ? 'coalesce(remittance_actor.name, conductor.name)'
+            : 'conductor.name';
+        $reasonExpression = $rejectedOnly ? 'onboard_remittances.rejection_reason' : 'NULL';
+
+        return $query->select([
+            'onboard_remittances.uuid',
+            DB::raw("'suivi' as kind"),
+            DB::raw("'{$event}' as event"),
+            DB::raw('NULL as direction'),
+            DB::raw("'{$status}' as status"),
+            'onboard_remittances.amount',
+            DB::raw('coalesce(onboard_remittances.reference, onboard_remittances.uuid) as reference'),
+            DB::raw("{$reasonExpression} as destination_label"),
+            DB::raw("onboard_remittances.{$timeColumn} as occurred_at"),
+            DB::raw("'onboard' as channel"),
+            DB::raw('NULL as session_uuid'),
+            DB::raw("date(onboard_remittances.{$timeColumn}) as business_date"),
+            DB::raw("{$agentExpression} as agent_name"),
+            DB::raw('NULL as ledger_kind'),
+            DB::raw('NULL as account_network'),
+        ]);
+    }
+
+    /**
+     * @param  list<int>  $agencyIds
+     * @return Builder<OnboardReceivable>
+     */
+    private function onboardMomoLeg(array $agencyIds): Builder
+    {
+        return OnboardReceivable::query()
+            ->join('payments', 'payments.id', '=', 'onboard_receivables.payment_id')
+            ->join('users as conductor', 'conductor.id', '=', 'onboard_receivables.conductor_user_id')
+            ->leftJoin('users as verifier', 'verifier.id', '=', 'onboard_receivables.verified_by')
+            ->where('onboard_receivables.kind', 'momo_declared')
+            ->whereIn('onboard_receivables.agency_id', $agencyIds)
+            ->whereNotNull('onboard_receivables.verified_at')
+            ->whereIn('onboard_receivables.verification_status', ['verified', 'rejected'])
+            ->select([
+                'onboard_receivables.uuid',
+                DB::raw("'suivi' as kind"),
+                DB::raw("case when onboard_receivables.verification_status = 'verified' then 'onboard_momo_verified' else 'onboard_momo_rejected' end as event"),
+                DB::raw('NULL as direction'),
+                DB::raw("case when onboard_receivables.verification_status = 'verified' then 'posted' else 'rejected' end as status"),
+                'onboard_receivables.amount',
+                DB::raw('coalesce(payments.provider_reference, payments.uuid) as reference'),
+                DB::raw('NULL as destination_label'),
+                'onboard_receivables.verified_at as occurred_at',
+                DB::raw("'onboard' as channel"),
+                DB::raw('NULL as session_uuid'),
+                DB::raw('date(onboard_receivables.verified_at) as business_date'),
+                DB::raw('coalesce(verifier.name, conductor.name) as agent_name'),
+                DB::raw('NULL as ledger_kind'),
+                DB::raw('NULL as account_network'),
+            ]);
     }
 
     /**
