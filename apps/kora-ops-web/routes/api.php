@@ -8,6 +8,7 @@ use App\Modules\Booking\Http\Controllers\ItineraryController;
 use App\Modules\Booking\Http\Controllers\ReservationController;
 use App\Modules\Booking\Http\Controllers\ReservationPassengerController;
 use App\Modules\BusNetwork\Http\Controllers\BusCatalogController;
+use App\Modules\Cash\Http\Controllers\OpsCashController;
 use App\Modules\CompanyAccounts\Http\Controllers\CompanyAccountController;
 use App\Modules\Departures\Http\Controllers\BusDepartureController;
 use App\Modules\Departures\Http\Controllers\OpsConductorCashController;
@@ -75,6 +76,17 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::get('{parcel:uuid}/payments/{payment:uuid}', 'payment')->name('payments.show');
             Route::post('{parcel:uuid}/payments/{payment:uuid}/verify', 'verify')->middleware('throttle:10,1')->name('payments.verify');
         });
+    });
+    Route::prefix('ops/cash')->name('ops.cash.')->middleware(['auth:sanctum', 'ops.session:terminal'])->controller(OpsCashController::class)->group(function (): void {
+        Route::get('context', 'context')->name('context');
+        Route::get('session', 'session')->name('session');
+        Route::post('sessions/open', 'open')->name('open');
+        Route::get('sessions/{cashSession:uuid}', 'detail')->name('detail');
+        Route::get('operations', 'operations')->name('operations');
+        Route::get('sessions/{cashSession:uuid}/summary', 'detail')->name('summary');
+        Route::post('sessions/{cashSession:uuid}/close', 'close')->name('close');
+        Route::get('sessions/{cashSession:uuid}/report', 'detail')->name('report');
+        Route::post('movements', 'movement')->name('movement');
     });
     Route::prefix('ops/parcels')->name('ops.parcels.')->middleware(['auth:sanctum', 'ops.session:terminal'])->group(function (): void {
         Route::get('departures/{departure:uuid}/manifest', [OpsParcelController::class, 'manifest'])->name('manifest');

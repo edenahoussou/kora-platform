@@ -315,3 +315,14 @@ it('recovers an interrupted issuance on retry without charging twice', function 
     onboardPay($departure, $seller, $uuid, $payload)->assertCreated();
     expect(Payment::count())->toBe(1)->and(OnboardReceivable::count())->toBe(1)->and(Ticket::count())->toBe(1);
 });
+
+it('retrieves the same financial session while sales are disabled and protects other agencies', function (): void {
+    $agent = onboardSaleUser('agency_agent');
+    onboardSaleWorld($agent);
+    $session = onboardCashSession($agent);
+    $this->withHeaders(onboardSaleHeaders($agent))->getJson('/api/v1/ops/cash/session')->assertOk()->assertJsonPath('data.uuid', $session->uuid);
+    $this->withHeaders(onboardSaleHeaders($agent))->getJson('/api/v1/ops/cash/context')->assertOk()->assertJsonPath('data.enabled', false);
+    $this->withHeaders(onboardSaleHeaders($agent))->getJson('/api/v1/ops/cash/operations')->assertOk();
+    $other = onboardCashSession(onboardSaleUser('agency_agent'));
+    $this->withHeaders(onboardSaleHeaders($agent))->getJson('/api/v1/ops/cash/sessions/'.$other->uuid)->assertForbidden();
+});
