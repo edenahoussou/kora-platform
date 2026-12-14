@@ -160,7 +160,7 @@ class CalculateItineraryQuoteAction
             $tripType = collect($legs)->contains(fn (ItineraryLegQuoteRequest $leg): bool => $leg->direction === 'inbound')
                 ? 'round_trip'
                 : 'one_way';
-            $snapshot = [
+            $snapshot = ['sale_channel' => $channel?->value,
                 'type' => 'itinerary',
                 'trip_type' => $tripType,
                 'legs_count' => count($legs),

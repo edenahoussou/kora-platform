@@ -10,6 +10,7 @@ use App\Modules\BusNetwork\Models\Seat;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\Fare;
+use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\IdentityAccess\Models\TerminalP501;
 use App\Modules\Settings\Settings\OperationsSettings;
 use Database\Seeders\KoraBusRolePermissionSeeder;
@@ -25,7 +26,7 @@ beforeEach(function (): void {
 
 function saleUser(string $role): User
 {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['agency_id' => Agency::factory()->create()->id]);
     $user->assignRole($role);
 
     return $user;
@@ -160,7 +161,9 @@ it('opens the sale to a conductor who is not assigned, and to the agency roles',
     // Retour lead : le convoyeur vend sur tous les départs, comme un agent
     // d'agence au comptoir — aucune affectation préalable n'est exigée.
     $assigned = saleUser('conductor');
-    $world = saleWorld($assigned);
+    app(OperationsSettings::class)->terminalCounterEnabled = true;
+    $world = saleWorld($assigned, 'scheduled');
+    $world['departure']->update(['departure_date' => now()->addDay()->toDateString()]);
 
     $seller = saleUser($role);
     expect($seller->id)->not->toBe($assigned->id);
@@ -524,4 +527,12 @@ it('keeps the online sale window closed for a departed departure on the passenge
             'destination_stop_uuid' => $par->uuid,
         ]],
     ])->assertStatus(422)->assertJsonValidationErrors(['departure_uuid']);
+});
+
+it('applies counter restrictions even to a dual role seller', function (): void {
+    $seller = saleUser('agency_agent');
+    $seller->assignRole('conductor');
+    app(OperationsSettings::class)->terminalCounterEnabled = true;
+    $world = saleWorld($seller);
+    $this->withHeaders(saleHeaders($seller))->getJson("/api/v1/ops/departures/{$world['departure']->uuid}/sale/context")->assertUnprocessable();
 });

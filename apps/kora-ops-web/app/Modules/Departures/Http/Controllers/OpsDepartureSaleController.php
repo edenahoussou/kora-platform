@@ -8,7 +8,6 @@ use App\Modules\Booking\Actions\CreateItineraryHoldAction;
 use App\Modules\Booking\Actions\ItineraryLegQuoteRequest;
 use App\Modules\Booking\Actions\ResolvePayerContextAction;
 use App\Modules\Booking\Actions\UpdateReservationPassengersAction;
-use App\Modules\Booking\Data\ReservationChannel;
 use App\Modules\Booking\Data\ReservationStatus;
 use App\Modules\Booking\Http\Resources\ReservationResource;
 use App\Modules\Booking\Models\ItineraryQuote;
@@ -102,13 +101,13 @@ class OpsDepartureSaleController extends Controller
      */
     public function context(Request $request, Departure $departure): JsonResponse
     {
-        $this->guard->assertSeller($request->user(), $departure);
-        $this->guard->assertSellable($departure);
+        $user = $this->guard->assertSeller($request->user(), $departure);
+        $this->guard->assertSellable($departure, $user);
 
         $departure->loadMissing(['line:id,uuid,code,name', 'bus.seats']);
 
         return response()->json(['data' => [
-            'departure' => [
+            'channel' => $this->guard->channel($user)->value, 'departure' => [
                 'uuid' => $departure->uuid,
                 'status' => $departure->status->value,
                 'departure_date' => $departure->departure_date->toDateString(),
@@ -157,8 +156,8 @@ class OpsDepartureSaleController extends Controller
         Departure $departure,
         CalculateQuoteAction $calculateQuote,
     ): JsonResponse {
-        $this->guard->assertSeller($request->user(), $departure);
-        $this->guard->assertSellable($departure);
+        $user = $this->guard->assertSeller($request->user(), $departure);
+        $this->guard->assertSellable($departure, $user);
 
         $stops = $this->guard->tripStops($departure);
         $departure->loadMissing(['bus.seats']);
@@ -225,7 +224,7 @@ class OpsDepartureSaleController extends Controller
         CalculateItineraryQuoteAction $calculateQuote,
     ): JsonResponse {
         $user = $this->guard->assertSeller($request->user(), $departure);
-        $this->guard->assertSellable($departure);
+        $this->guard->assertSellable($departure, $user);
 
         $originStop = Stop::query()->where('uuid', $request->string('origin_stop_uuid')->toString())->firstOrFail();
         $destinationStop = Stop::query()->where('uuid', $request->string('destination_stop_uuid')->toString())->firstOrFail();
@@ -242,14 +241,14 @@ class OpsDepartureSaleController extends Controller
             $passengerCount,
             $user,
             null,
-            ReservationChannel::Onboard,
+            $this->guard->channel($user),
         );
 
         $legQuote = $result->legQuotes[0];
 
         return response()->json(['data' => [
             'itinerary_quote_uuid' => $result->itineraryQuote->uuid,
-            'channel' => ReservationChannel::Onboard->value,
+            'channel' => $this->guard->channel($user)->value,
             'passenger_count' => $passengerCount,
             'total_amount' => $result->totalAmount,
             'currency' => $result->currency,
@@ -288,7 +287,7 @@ class OpsDepartureSaleController extends Controller
         ResolvePayerContextAction $resolvePayer,
     ): JsonResponse {
         $user = $this->guard->assertSeller($request->user(), $departure);
-        $this->guard->assertSellable($departure);
+        $this->guard->assertSellable($departure, $user);
 
         $quote = ItineraryQuote::query()
             ->with('legs')
@@ -298,7 +297,7 @@ class OpsDepartureSaleController extends Controller
         // Le devis consommé doit viser le départ de l'URL : sinon un
         // convoyeur bloquerait un siège sur le départ d'un collègue.
         $quoteLeg = $quote->legs->first();
-        if ($quoteLeg === null || $quoteLeg->departure_id !== $departure->id) {
+        if ($quote->legs->count() !== 1 || $quoteLeg === null || $quoteLeg->departure_id !== $departure->id) {
             throw OnboardSaleException::invalidSegment('Le devis ne correspond pas à ce départ.');
         }
 
@@ -306,7 +305,7 @@ class OpsDepartureSaleController extends Controller
             user: $user,
             itineraryQuote: $quote,
             seatAssignments: $request->seatAssignments(),
-            channel: ReservationChannel::Onboard,
+            channel: $this->guard->channel($user),
             idempotencyKey: $request->string('idempotency_key')->toString(),
             payer: $resolvePayer->handle($user, $request->payer()),
         );
@@ -341,8 +340,8 @@ class OpsDepartureSaleController extends Controller
         UpdateReservationPassengersAction $updatePassengers,
     ): JsonResponse {
         $user = $this->guard->assertSeller($request->user(), $departure);
-        $this->guard->assertSellable($departure);
-        $this->guard->assertReservationOnDeparture($departure, $reservation);
+        $this->guard->assertSellable($departure, $user);
+        $this->guard->assertReservationOnDeparture($departure, $reservation, $user);
 
         try {
             $updated = $updatePassengers->handle($reservation, $user, $request->passengersData());
@@ -402,12 +401,12 @@ class OpsDepartureSaleController extends Controller
         RecordOnboardSalePaymentAction $recordPayment,
     ): JsonResponse {
         $user = $this->guard->assertSeller($request->user(), $departure);
-        $this->guard->assertSellable($departure);
+        $this->guard->assertSellable($departure, $user);
 
         $reservation = Reservation::query()
             ->where('uuid', $request->string('reservation_uuid')->toString())
             ->firstOrFail();
-        $this->guard->assertReservationOnDeparture($departure, $reservation);
+        $this->guard->assertReservationOnDeparture($departure, $reservation, $user);
 
         try {
             $result = $recordPayment->execute($departure, $reservation, $user, $request->payload());
@@ -495,7 +494,7 @@ class OpsDepartureSaleController extends Controller
 
         $ticketsCount = Ticket::query()
             ->whereHas('reservation', fn ($query) => $query
-                ->where('channel', ReservationChannel::Onboard->value)
+                ->where('channel', $this->guard->channel($user)->value)
                 ->where('created_by_user_id', $user->getKey())
                 ->whereHas('segments', fn ($segments) => $segments->where('departure_id', $departure->getKey())))
             ->count();

@@ -14,24 +14,6 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\Settings\Settings\OperationsSettings;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
-/**
- * Garde-fous de la vente convoyeur (MEZ-196/MEZ-197, révisée après le retour
- * du lead).
- *
- * Ce qu'on appelait « vente convoyeur » — vendre à un passager qui hèle le car
- * sur la route — n'existe plus : les cars ne s'arrêtent pas en cours de
- * route. Ce qui reste est un canal de vente, celui du terminal mobile, et il
- * n'est plus lié à une affectation : le convoyeur vend sur n'importe quel
- * départ vendable, exactement comme un agent d'agence au comptoir.
- *
- * Fenêtre de vente : l'union des règles guichet et convoyeur.
- *  - `scheduled` tant que la vente en ligne est ouverte (cutoff, retard,
- *    tarif ponctuel) — délégué à ResolveDepartureSellabilityAction, pour
- *    qu'un départ ne soit jamais vendable ici et fermé au comptoir ;
- *  - `boarding` et `departed` : c'est le seul apport du canal mobile, la
- *    vente en ligne étant déjà fermée ;
- *  - `arrived` et `cancelled` : plus vendables nulle part.
- */
 class OnboardSaleGuard
 {
     /**
@@ -49,21 +31,29 @@ class OnboardSaleGuard
         private DepartureStopTimeResolver $stopTimeResolver,
     ) {}
 
-    /**
-     * L'appelant doit porter `onboard-sales.create` (convoyeur, agent ou
-     * chef d'agence) et le départ ne doit pas être annulé. Aucune
-     * affectation nominative n'est exigée.
-     *
-     * @throws OnboardSaleException
-     */
+    public function channel(User $user): ReservationChannel
+    {
+        if ($user->agency_id !== null) {
+            if ($user->hasAnyRole(['agency_agent', 'agency_manager'])) {
+                if ($user->can('terminal-counter.create') && $user->can('counter-sales.create')) {
+                    return ReservationChannel::Counter;
+                }
+            } elseif ($user->hasRole('conductor') && $user->can('onboard-sales.create')) {
+                return ReservationChannel::Onboard;
+            }
+        }
+        throw OnboardSaleException::saleNotAuthorized();
+    }
+
     public function assertSeller(?User $user, Departure $departure): User
     {
-        $this->assertEnabled();
-
-        if (! $user instanceof User || ! $user->can('onboard-sales.create')) {
+        if (! $user) {
             throw OnboardSaleException::saleNotAuthorized();
         }
-
+        $settings = app(OperationsSettings::class);
+        if (! ($this->channel($user) === ReservationChannel::Counter ? $settings->terminalCounterEnabled : $settings->onboardSalesEnabled)) {
+            throw OnboardSaleException::featureDisabled();
+        }
         if ($departure->status === DepartureStatus::Cancelled) {
             throw OnboardSaleException::departureNotSellable();
         }
@@ -71,38 +61,14 @@ class OnboardSaleGuard
         return $user;
     }
 
-    /**
-     * Paramètre de vente convoyeur.
-     * Le flag coupe la vente ; le suivi financier des créances reste
-     * accessible à la direction pour solder l'existant.
-     *
-     * @throws OnboardSaleException
-     */
-    public function assertEnabled(): void
+    public function assertSellable(Departure $departure, User $user): void
     {
-        if (! app(OperationsSettings::class)->onboardSalesEnabled) {
-            throw OnboardSaleException::featureDisabled();
-        }
-    }
-
-    /**
-     * Le départ doit être vendable : soit la vente en ligne est encore
-     * ouverte, soit le bus est en embarquement ou en route.
-     *
-     * @throws OnboardSaleException
-     */
-    public function assertSellable(Departure $departure): void
-    {
-        $status = $departure->status->value;
-
-        if (in_array($status, self::TERRAIN_ONLY_STATUSES, true)) {
+        if ($this->channel($user) === ReservationChannel::Onboard && in_array($departure->status->value, self::TERRAIN_ONLY_STATUSES, true)) {
             return;
         }
-
-        if ($status === DepartureStatus::Scheduled->value && $this->sellability->handle($departure)->isSellable) {
+        if ($departure->status === DepartureStatus::Scheduled && $this->sellability->handle($departure)->isSellable) {
             return;
         }
-
         throw OnboardSaleException::departureNotSellable();
     }
 
@@ -147,9 +113,9 @@ class OnboardSaleGuard
      *
      * @throws OnboardSaleException
      */
-    public function assertReservationOnDeparture(Departure $departure, Reservation $reservation): void
+    public function assertReservationOnDeparture(Departure $departure, Reservation $reservation, User $user): void
     {
-        $belongs = $reservation->channel === ReservationChannel::Onboard
+        $belongs = $reservation->channel === $this->channel($user)
             && $departure->reservationSegments()
                 ->where('reservation_id', $reservation->getKey())
                 ->exists();

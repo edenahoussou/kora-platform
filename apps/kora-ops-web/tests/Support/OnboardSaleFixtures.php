@@ -9,6 +9,7 @@ use App\Modules\BusNetwork\Models\Seat;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\Fare;
+use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\IdentityAccess\Models\TerminalP501;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -21,7 +22,7 @@ use Illuminate\Testing\TestResponse;
  */
 function onboardSaleUser(string $role, ?int $agencyId = null): User
 {
-    $user = User::factory()->create(['agency_id' => $agencyId]);
+    $user = User::factory()->create(['agency_id' => $agencyId ?? Agency::factory()->create()->id]);
     $user->assignRole($role);
 
     return $user;
