@@ -363,16 +363,16 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                                 <tr>
                                     <th className="px-4 py-3">Convoyeur</th>
                                     <th className="px-4 py-3">Agence</th>
-                                    <th className="px-4 py-3 text-right">
+                                    <th className="px-4 py-3 text-center">
                                         Espèces dues
                                     </th>
-                                    <th className="px-4 py-3 text-right">
+                                    <th className="px-4 py-3 text-center">
                                         En attente
                                     </th>
-                                    <th className="px-4 py-3 text-right">
+                                    <th className="px-4 py-3 text-center">
                                         MoMo à vérifier
                                     </th>
-                                    <th className="px-4 py-3 text-right">
+                                    <th className="px-4 py-3 text-center">
                                         MoMo rejeté
                                     </th>
                                     <th className="px-4 py-3 text-right">
@@ -427,25 +427,25 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                                                     {conductor.agency ??
                                                         'Non renseigné'}
                                                 </td>
-                                                <td className="px-4 py-3.5 text-right text-xs font-black text-foreground">
+                                                <td className="px-4 py-3.5 text-center text-xs font-black text-foreground">
                                                     {formatMoney(
                                                         conductor.cashDue,
                                                         'XOF',
                                                     )}
                                                 </td>
-                                                <td className="px-4 py-3.5 text-right text-xs font-bold text-amber-600 dark:text-amber-400">
+                                                <td className="px-4 py-3.5 text-center text-xs font-bold text-amber-600 dark:text-amber-400">
                                                     {formatMoney(
                                                         conductor.cashPending,
                                                         'XOF',
                                                     )}
                                                 </td>
-                                                <td className="px-4 py-3.5 text-right text-xs font-bold text-sky-600 dark:text-sky-400">
+                                                <td className="px-4 py-3.5 text-center text-xs font-bold text-sky-600 dark:text-sky-400">
                                                     {formatMoney(
                                                         conductor.momoPending,
                                                         'XOF',
                                                     )}
                                                 </td>
-                                                <td className="px-4 py-3.5 text-right text-xs font-bold">
+                                                <td className="px-4 py-3.5 text-center text-xs font-bold">
                                                     {conductor.momoRejected >
                                                     0 ? (
                                                         <span className="text-destructive">
@@ -598,7 +598,7 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                                             Déclaré par
                                         </th>
                                         <th className="px-4 py-3">Référence</th>
-                                        <th className="px-4 py-3 text-right">
+                                        <th className="px-4 py-3 text-center">
                                             Montant
                                         </th>
                                         <th className="px-4 py-3">
@@ -705,7 +705,7 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                                                         {remittance.reference ??
                                                             'Non renseigné'}
                                                     </td>
-                                                    <td className="px-4 py-3.5 text-right text-xs font-black text-foreground">
+                                                    <td className="px-4 py-3.5 text-center text-xs font-black text-foreground">
                                                         {formatMoney(
                                                             remittance.amount,
                                                             'XOF',
@@ -885,7 +885,7 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                                     <th className="px-4 py-3">
                                         Référence paiement
                                     </th>
-                                    <th className="px-4 py-3 text-right">
+                                    <th className="px-4 py-3 text-center">
                                         Montant
                                     </th>
                                     <th className="px-4 py-3 text-right">
@@ -951,7 +951,7 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                                                     {item.reference ??
                                                         'Non renseigné'}
                                                 </td>
-                                                <td className="px-4 py-3.5 text-right text-xs font-black text-foreground">
+                                                <td className="px-4 py-3.5 text-center text-xs font-black text-foreground">
                                                     {formatMoney(
                                                         item.amount,
                                                         'XOF',
