@@ -120,7 +120,7 @@ final class CashSupervision
             $state = match (true) {
                 $r->receiver_confirmed_at !== null && $r->receiver_confirmed_at <= $until => 'confirmed',$r->status->value === 'rejected' && $r->updated_at <= $until => 'rejected',$confirmed => 'attested',default => 'declared'
             };
-            $row = ['uuid' => $r->uuid, 'type' => 'Reversement', 'nature' => 'suivi', 'channel' => 'onboard', 'support' => 'unknown', 'seller' => $seller, 'agency' => $r->agency?->name, 'agencyUuid' => $r->agency?->uuid, 'name' => $r->conductor?->name, 'author' => $r->declarer?->name, 'amount' => (int) $r->amount, 'status' => $state, 'note' => $r->rejection_reason, 'reference' => $r->reference ?? $r->uuid, 'date' => $r->created_at?->toDateTimeString(), 'confirmed' => $confirmed ? $r->conductor_confirmed_at?->toDateTimeString() : null, 'due' => $people[$key]['due'] ?? 0];
+            $row = ['uuid' => $r->uuid, 'type' => 'Reversement convoyeur', 'nature' => 'suivi', 'channel' => 'onboard', 'support' => 'unknown', 'seller' => $seller, 'agency' => $r->agency?->name, 'agencyUuid' => $r->agency?->uuid, 'name' => $r->conductor?->name, 'author' => $r->declarer?->name, 'amount' => (int) $r->amount, 'status' => $state, 'note' => $r->rejection_reason, 'reference' => $r->reference ?? $r->uuid, 'date' => $r->created_at?->toDateTimeString(), 'confirmed' => $confirmed ? $r->conductor_confirmed_at?->toDateTimeString() : null, 'due' => $people[$key]['due'] ?? 0];
             if ($row['date'] >= $from || in_array($state, ['declared', 'attested'], true)) {
                 $rows[] = ['opening' => $row['date'] < $from] + $row;
             }

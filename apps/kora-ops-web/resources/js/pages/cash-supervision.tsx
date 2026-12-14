@@ -67,7 +67,7 @@ const tabs: Record<string, string> = {
     sales: 'Ventes',
     people: 'Convoyeurs',
     debts: 'Créances',
-    remittances: 'Reversements',
+    remittances: 'Reversements convoyeurs',
     momo: 'Mobile Money',
 };
 const states: Record<string, string> = {
@@ -84,7 +84,7 @@ const states: Record<string, string> = {
     approved: 'Approuvé',
 };
 const actions = {
-    declare: 'Déclarer un reversement',
+    declare: 'Déclarer un reversement convoyeur',
     collect: 'Réceptionner les espèces',
     contest: 'Contester le reversement',
     validate: 'Vérifier le dépôt',
@@ -596,7 +596,7 @@ export default function CashSupervision({
                                                     </p>
                                                     {r.remittances && (
                                                         <p>
-                                                            Reversements ·{' '}
+                                                            Reversements convoyeurs ·{' '}
                                                             {r.remittances}
                                                         </p>
                                                     )}

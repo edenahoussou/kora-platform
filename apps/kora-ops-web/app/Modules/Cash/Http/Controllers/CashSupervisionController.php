@@ -42,7 +42,7 @@ final class CashSupervisionController
                     throw new \RuntimeException('Flux indisponible.');
                 }
                 $fields = ['date', 'type', 'nature', 'agency', 'name', 'author', 'channel', 'support', 'terminal', 'method', 'operator', 'amount', 'count', 'due', 'pending', 'momo', 'age', 'reference', 'status', 'tickets', 'payment', 'session', 'remittances', 'note', 'uuid'];
-                fputcsv($out, ['Date', 'Opération', 'Nature', 'Agence', 'Vendeur', 'Auteur', 'Canal', 'Support', 'Terminal', 'Paiement', 'Opérateur', 'Montant', 'Billets', 'Dû', 'En attente', 'MoMo', 'Ancienneté (jours)', 'Référence', 'Statut', 'Billets et voyageurs', 'Référence paiement', 'Session', 'Reversements', 'Motif', 'UUID'], ';', escape: '');
+                fputcsv($out, ['Date', 'Opération', 'Nature', 'Agence', 'Vendeur', 'Auteur', 'Canal', 'Support', 'Terminal', 'Paiement', 'Opérateur', 'Montant', 'Billets', 'Dû', 'En attente', 'MoMo', 'Ancienneté (jours)', 'Référence', 'Statut', 'Billets et voyageurs', 'Référence paiement', 'Session', 'Reversements convoyeurs', 'Motif', 'UUID'], ';', escape: '');
                 foreach ($rows as $row) {
                     fputcsv($out, array_map(fn ($key) => is_numeric($row[$key] ?? null) ? $row[$key] : preg_replace('/^\s*[=+@-]/u', "'$0", (string) ($row[$key] ?? '')), $fields), ';', escape: '');
                 }

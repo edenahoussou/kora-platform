@@ -52,7 +52,7 @@ class RecordOnboardRemittanceAction
                 ->distinct()->pluck('agency_id');
             if ($agencies->count() > 1) {
                 throw ValidationException::withMessages([
-                    'conductor_uuid' => 'Plusieurs agences sont concernées. Chaque agence d’origine doit déclarer son reversement.',
+                    'conductor_uuid' => 'Plusieurs agences sont concernées. Chaque agence d’origine doit déclarer son reversement convoyeur.',
                 ]);
             }
             $agencyId = $agencies->first() ?? $conductor->agency_id;
@@ -98,7 +98,7 @@ class RecordOnboardRemittanceAction
     ): array {
         if ($amount <= 0) {
             throw ValidationException::withMessages([
-                'amount' => 'Le montant du reversement doit être strictement positif.',
+                'amount' => 'Le montant du reversement convoyeur doit être strictement positif.',
             ]);
         }
 
@@ -130,7 +130,7 @@ class RecordOnboardRemittanceAction
                 // encaissement manquant.
                 throw ValidationException::withMessages([
                     $errorField => $totalOutstanding > 0
-                        ? 'Toutes les créances espèces de ce porteur sont déjà couvertes par des reversements en attente de confirmation.'
+                        ? 'Toutes les créances espèces de ce porteur sont déjà couvertes par des reversements convoyeurs en attente de confirmation.'
                         : $emptyMessage,
                 ]);
             }

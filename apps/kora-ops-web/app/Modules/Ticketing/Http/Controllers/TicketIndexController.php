@@ -203,7 +203,7 @@ class TicketIndexController extends Controller
             'support' => $payment->sale_support ?? $reservation->sale_support ?? 'unknown',
             'seller' => $snapshot['name'] ?? (in_array($channel, ['online', 'mobile'], true) ? 'Achat autonome' : '—'),
             'agency' => $snapshot['agency_name'] ?? $reservation->sellingAgency->name ?? '—',
-            'origin' => ['Créateur' => $reservation?->creator?->name, 'Rôle' => $snapshot['role'] ?? null, 'Terminal' => $snapshot['terminal'] ?? null, 'Encaissement' => $payment?->verified_at?->format('d/m/Y H:i'), 'Paiement' => $payment?->method?->value] + ($financial ? ['Référence' => $payment->provider_reference ?? $payment?->uuid, 'Session' => $payment?->cashSession?->uuid, 'Créance' => $debt?->uuid, 'État' => $debt->verification_status->value ?? $debt?->status->value, 'Reversements' => $debt?->allocations->pluck('remittance.uuid')->implode(', ')] : []),
+            'origin' => ['Créateur' => $reservation?->creator?->name, 'Rôle' => $snapshot['role'] ?? null, 'Terminal' => $snapshot['terminal'] ?? null, 'Encaissement' => $payment?->verified_at?->format('d/m/Y H:i'), 'Paiement' => $payment?->method?->value] + ($financial ? ['Référence' => $payment->provider_reference ?? $payment?->uuid, 'Session' => $payment?->cashSession?->uuid, 'Créance' => $debt?->uuid, 'État' => $debt->verification_status->value ?? $debt?->status->value, 'Reversements convoyeurs' => $debt?->allocations->pluck('remittance.uuid')->implode(', ')] : []),
             'originCity' => $originCity,
             'destinationCity' => $destinationCity,
             'route' => $originCity.' → '.$destinationCity,

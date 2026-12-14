@@ -33,12 +33,12 @@ class ConfirmOnboardRemittanceAction
             $side = $this->sideOf($actor, $remittance);
 
             if ($side === null) {
-                abort(403, 'Seuls le convoyeur concerné et son agence peuvent confirmer ce reversement.');
+                abort(403, 'Seuls le convoyeur concerné et son agence peuvent confirmer ce reversement convoyeur.');
             }
 
             if ($remittance->status === OnboardRemittanceStatus::Rejected) {
                 throw ValidationException::withMessages([
-                    'remittance' => 'Ce reversement a été rejeté : il ne peut plus être confirmé.',
+                    'remittance' => 'Ce reversement convoyeur a été rejeté : il ne peut plus être confirmé.',
                 ]);
             }
 
@@ -173,7 +173,7 @@ class ConfirmOnboardRemittanceAction
             'cash_session_id' => $session->id, 'cash_register_id' => $session->cash_register_id, 'cash_ledger_id' => $ledger->id,
             'onboard_remittance_id' => $remittance->id, 'source_type' => OnboardRemittance::class, 'source_id' => $remittance->id,
             'type' => 'onboard_remittance_in', 'direction' => 'in', 'status' => 'posted', 'amount' => $amount, 'currency' => $remittance->currency,
-            'description' => 'Remise convoyeur '.$remittance->uuid, 'created_by' => $actor->id, 'occurred_at' => now(),
+            'description' => 'Reversement convoyeur '.$remittance->uuid, 'created_by' => $actor->id, 'occurred_at' => now(),
         ]);
         $ledger->increment('expected_balance', $amount);
         $session->increment('total_cash', $amount);

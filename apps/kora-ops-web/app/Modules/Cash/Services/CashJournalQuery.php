@@ -31,9 +31,9 @@ class CashJournalQuery
         'onboard_remittance_in' => 'Réception espèces convoyeur',
         'onboard_sale_cash' => 'Vente convoyeur espèces',
         'onboard_sale_momo' => 'Vente convoyeur Mobile Money',
-        'onboard_remittance_declared' => 'Reversement déclaré',
-        'onboard_remittance_attested' => 'Reversement confirmé convoyeur',
-        'onboard_remittance_rejected' => 'Reversement rejeté',
+        'onboard_remittance_declared' => 'Reversement convoyeur déclaré',
+        'onboard_remittance_attested' => 'Reversement convoyeur confirmé',
+        'onboard_remittance_rejected' => 'Reversement convoyeur rejeté',
         'onboard_momo_verified' => 'MoMo convoyeur vérifié',
         'onboard_momo_rejected' => 'MoMo convoyeur rejeté',
     ];
