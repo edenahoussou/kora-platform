@@ -21,6 +21,7 @@ use App\Modules\Notifications\Models\OpsNotification;
 use App\Modules\Notifications\Models\OpsNotificationDelivery;
 use App\Modules\Notifications\Models\OpsNotificationEvent;
 use App\Modules\Notifications\Models\OpsNotificationPreference;
+use App\Modules\Notifications\Services\OpsNotificationRecipientResolver;
 use App\Modules\Notifications\Services\OpsNotifier;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Facades\Mail;
@@ -460,7 +461,7 @@ it('routes onboard mail to primary recipients only and keeps existing cash mail 
         now(),
     );
 
-    $resolver = app(\App\Modules\Notifications\Services\OpsNotificationRecipientResolver::class);
+    $resolver = app(OpsNotificationRecipientResolver::class);
     $mail = $resolver->mailRecipients($draft);
 
     expect($mail['to']->pluck('id')->all())->toBe([$w['conductor']->id])
