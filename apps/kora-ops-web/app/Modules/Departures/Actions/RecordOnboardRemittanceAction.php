@@ -9,6 +9,7 @@ use App\Modules\Departures\Data\OnboardReceivableStatus;
 use App\Modules\Departures\Data\OnboardRemittanceStatus;
 use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Models\OnboardRemittance;
+use App\Modules\Notifications\Services\OpsNotifier;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -33,6 +34,8 @@ use Illuminate\Validation\ValidationException;
  */
 class RecordOnboardRemittanceAction
 {
+    public function __construct(private OpsNotifier $notifier) {}
+
     /**
      * @return array{remittance: OnboardRemittance, allocations: array<int, array{receivable_uuid: string, amount: int}>}
      *
@@ -62,7 +65,7 @@ class RecordOnboardRemittanceAction
         $scope->where('agency_id', $agencyId);
         abort_unless($conductor->agency_id === $agencyId || (clone $scope)->exists(), 403);
 
-        return $this->remit(
+        $result = $this->remit(
             $manager,
             $scope,
             holder: [
@@ -76,6 +79,10 @@ class RecordOnboardRemittanceAction
             emptyMessage: 'Ce convoyeur n’a aucune créance espèces en attente.',
             logContext: ['conductor_uuid' => $conductor->uuid],
         );
+
+        $this->notifier->onboardRemittanceDeclared($result['remittance']);
+
+        return $result;
     }
 
     /**

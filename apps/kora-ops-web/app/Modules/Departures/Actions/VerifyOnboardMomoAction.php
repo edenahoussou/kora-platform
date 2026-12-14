@@ -7,14 +7,17 @@ use App\Modules\Departures\Data\OnboardMomoVerificationStatus;
 use App\Modules\Departures\Data\OnboardReceivableKind;
 use App\Modules\Departures\Data\OnboardReceivableStatus;
 use App\Modules\Departures\Models\OnboardReceivable;
+use App\Modules\Notifications\Services\OpsNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class VerifyOnboardMomoAction
 {
+    public function __construct(private OpsNotifier $notifier) {}
+
     public function execute(User $user, OnboardReceivable $receivable, OnboardMomoVerificationStatus $decision, ?string $note): OnboardReceivable
     {
-        return DB::transaction(function () use ($user, $receivable, $decision, $note): OnboardReceivable {
+        $result = DB::transaction(function () use ($user, $receivable, $decision, $note): OnboardReceivable {
             $receivable = OnboardReceivable::query()->whereKey($receivable->getKey())->lockForUpdate()->firstOrFail();
             abort_unless($user->can('onboard-receivables.manage') && ($user->can('onboard-receivables.view-network') || ($user->agency_id !== null && $receivable->agency_id === $user->agency_id)), 403);
             if ($receivable->kind !== OnboardReceivableKind::MomoDeclared
@@ -54,5 +57,11 @@ final class VerifyOnboardMomoAction
 
             return $receivable;
         });
+
+        if ($decision === OnboardMomoVerificationStatus::Rejected) {
+            $this->notifier->onboardMomoRejected($result, $user);
+        }
+
+        return $result;
     }
 }

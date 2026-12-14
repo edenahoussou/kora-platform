@@ -444,3 +444,31 @@ it('routes new and reassigned assistance notifications to claim-capable agencies
     expect($reassignedRecipients)->toContain($agentA->id, $agentB->id, $directorA->id, $directorB->id)
         ->not->toContain($unrelated->id);
 });
+
+it('routes onboard mail to primary recipients only and keeps existing cash mail routing unchanged', function (): void {
+    $w = pubWorld();
+
+    $draft = new OpsNotificationDraft(
+        OpsNotificationType::OnboardRemittanceDeclared,
+        'onboard_remittance_declared:test-mail',
+        'msg',
+        [],
+        collect([$w['conductor']]),
+        $w['conductor'],
+        null,
+        null,
+        now(),
+    );
+
+    $resolver = app(\App\Modules\Notifications\Services\OpsNotificationRecipientResolver::class);
+    $mail = $resolver->mailRecipients($draft);
+
+    expect($mail['to']->pluck('id')->all())->toBe([$w['conductor']->id])
+        ->and($mail['cc'])->toBeEmpty();
+
+    $cashDraft = pubDraft(OpsNotificationType::CashVarianceSubmitted, 'cash-var-mail', $w['conductor']);
+    $cashMail = $resolver->mailRecipients($cashDraft);
+
+    expect($cashMail['to']->pluck('id')->all())->toContain($w['directorA']->id)
+        ->and($cashMail['cc']->pluck('id')->all())->toContain($w['admin']->id);
+});

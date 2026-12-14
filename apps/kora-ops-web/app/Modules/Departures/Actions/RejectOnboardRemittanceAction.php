@@ -5,6 +5,7 @@ namespace App\Modules\Departures\Actions;
 use App\Models\User;
 use App\Modules\Departures\Data\OnboardRemittanceStatus;
 use App\Modules\Departures\Models\OnboardRemittance;
+use App\Modules\Notifications\Services\OpsNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -18,6 +19,8 @@ use Illuminate\Validation\ValidationException;
  */
 class RejectOnboardRemittanceAction
 {
+    public function __construct(private OpsNotifier $notifier) {}
+
     /**
      * @throws ValidationException
      */
@@ -35,7 +38,7 @@ class RejectOnboardRemittanceAction
             ]);
         }
 
-        return DB::transaction(function () use ($actor, $remittance, $reason, $side): OnboardRemittance {
+        $result = DB::transaction(function () use ($actor, $remittance, $reason, $side): OnboardRemittance {
             $remittance = OnboardRemittance::query()
                 ->whereKey($remittance->getKey())
                 ->lockForUpdate()
@@ -66,6 +69,10 @@ class RejectOnboardRemittanceAction
 
             return $remittance->refresh();
         });
+
+        $this->notifier->onboardRemittanceRejected($result, $actor);
+
+        return $result;
     }
 
     private function sideOf(User $actor, OnboardRemittance $remittance): ?string

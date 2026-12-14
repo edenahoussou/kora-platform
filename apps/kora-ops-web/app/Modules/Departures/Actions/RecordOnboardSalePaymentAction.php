@@ -16,6 +16,7 @@ use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\DynamicPricing\Actions\RecordPromotionRedemptionAction;
 use App\Modules\Fiscalization\Data\FiscalInvoiceStatus;
 use App\Modules\Fiscalization\Models\FiscalInvoice;
+use App\Modules\Notifications\Services\OpsNotifier;
 use App\Modules\Payments\Actions\CreateSalePaymentAction;
 use App\Modules\Payments\Data\MobileMoneyNetwork;
 use App\Modules\Payments\Data\PaymentMethod;
@@ -45,6 +46,7 @@ class RecordOnboardSalePaymentAction
     public function __construct(
         private readonly CreateSalePaymentAction $createPayment,
         private readonly RecordPromotionRedemptionAction $recordPromotionRedemption,
+        private readonly OpsNotifier $notifier,
     ) {}
 
     /**
@@ -55,7 +57,7 @@ class RecordOnboardSalePaymentAction
      */
     public function execute(Departure $departure, Reservation $reservation, User $seller, array $attributes): array
     {
-        return DB::transaction(function () use ($departure, $reservation, $seller, $attributes): array {
+        $result = DB::transaction(function () use ($departure, $reservation, $seller, $attributes): array {
             $lockedReservation = Reservation::query()
                 ->with(['segments', 'passengers'])
                 ->whereKey($reservation->getKey())
@@ -184,6 +186,12 @@ class RecordOnboardSalePaymentAction
                 'replayed' => false,
             ];
         });
+
+        if (! $result['replayed'] && $result['receivable']->kind === OnboardReceivableKind::MomoDeclared) {
+            $this->notifier->onboardMomoPending($result['receivable']);
+        }
+
+        return $result;
     }
 
     /**

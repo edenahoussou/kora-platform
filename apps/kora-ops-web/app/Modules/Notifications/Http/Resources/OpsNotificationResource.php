@@ -39,6 +39,8 @@ class OpsNotificationResource extends JsonResource
             $actionUrl = route('fiscal-invoices.index');
         } elseif ($type === 'fiscal_credit_note' && $user?->can('fiscalization.credit')) {
             $actionUrl = route('fiscal-invoices.index');
+        } elseif (str_starts_with($type, 'onboard_') && $user?->can('onboard-receivables.view')) {
+            $actionUrl = route('cash.reversements');
         } elseif (str_starts_with($type, 'cash_') && $user?->can('cash.approve-variance')) {
             $actionUrl = route('cash');
         } elseif (str_starts_with($type, 'assisted_booking_') && ($user?->can('assisted-bookings.view-network') || $user?->can('assisted-bookings.view-agency'))) {

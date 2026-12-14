@@ -9,12 +9,15 @@ use App\Modules\Departures\Data\OnboardReceivableStatus;
 use App\Modules\Departures\Data\OnboardRemittanceStatus;
 use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Models\OnboardRemittance;
+use App\Modules\Notifications\Services\OpsNotifier;
 use App\Modules\Payments\Actions\RecordCounterSalePaymentAction;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ConfirmOnboardRemittanceAction
 {
+    public function __construct(private OpsNotifier $notifier) {}
+
     /**
      * @return array{remittance: OnboardRemittance, side: string, settled: bool}
      *
@@ -22,7 +25,7 @@ class ConfirmOnboardRemittanceAction
      */
     public function execute(User $actor, OnboardRemittance $remittance, ?int $confirmedAmount, ?string $note): array
     {
-        return DB::transaction(function () use ($actor, $remittance, $confirmedAmount, $note): array {
+        $result = DB::transaction(function () use ($actor, $remittance, $confirmedAmount, $note): array {
             $remittance = OnboardRemittance::query()
                 ->whereKey($remittance->getKey())
                 ->lockForUpdate()
@@ -114,6 +117,12 @@ class ConfirmOnboardRemittanceAction
                 'settled' => $settled,
             ];
         });
+
+        if ($result['side'] === 'conductor' && $result['settled'] === false) {
+            $this->notifier->onboardRemittanceConductorConfirmed($result['remittance']);
+        }
+
+        return $result;
     }
 
     /**

@@ -7,6 +7,8 @@ use App\Modules\AssistedBooking\Models\AssistedBooking;
 use App\Modules\Boarding\Models\BoardingEvent;
 use App\Modules\Cash\Models\CashSession;
 use App\Modules\Departures\Models\Departure;
+use App\Modules\Departures\Models\OnboardReceivable;
+use App\Modules\Departures\Models\OnboardRemittance;
 use App\Modules\Fiscalization\Models\FiscalInvoice;
 use App\Modules\FleetLite\Data\IncidentType;
 use App\Modules\FleetLite\Models\Incident;
@@ -522,6 +524,134 @@ class OpsNotifier
             $this->resolver->crewOf($departure),
             $this->subjectOf($departure),
             $departure,
+        );
+    }
+
+    /**
+     * L'agence a déclaré un reversement espèces : le convoyeur doit le confirmer.
+     */
+    public function onboardRemittanceDeclared(OnboardRemittance $remittance): void
+    {
+        $remittance->loadMissing(['conductor', 'agency']);
+
+        if ($remittance->conductor === null) {
+            return;
+        }
+
+        $agency = $remittance->agency?->name ?? 'votre agence';
+
+        $this->publish(
+            OpsNotificationType::OnboardRemittanceDeclared,
+            'onboard_remittance_declared:'.$remittance->uuid,
+            sprintf('L\'agence %s a déclaré un reversement vous concernant. Confirmez-le pour valider la remise.', $agency),
+            [
+                'remittance_uuid' => $remittance->uuid,
+                'agency_uuid' => $remittance->agency?->uuid,
+                'conductor_uuid' => $remittance->conductor->uuid,
+            ],
+            new Collection([$remittance->conductor]),
+            $remittance->conductor,
+        );
+    }
+
+    /**
+     * Le convoyeur a confirmé sa remise : le chef d'agence peut la réceptionner.
+     */
+    public function onboardRemittanceConductorConfirmed(OnboardRemittance $remittance): void
+    {
+        $remittance->loadMissing(['conductor', 'agency']);
+
+        $conductor = $remittance->conductor?->name ?? 'Un convoyeur';
+
+        $this->publish(
+            OpsNotificationType::OnboardRemittanceConductorConfirmed,
+            'onboard_remittance_conductor_confirmed:'.$remittance->uuid,
+            sprintf('%s a confirmé sa remise. Vous pouvez la réceptionner.', $conductor),
+            [
+                'remittance_uuid' => $remittance->uuid,
+                'agency_uuid' => $remittance->agency?->uuid,
+                'conductor_uuid' => $remittance->conductor?->uuid,
+            ],
+            $this->resolver->usersWithPermission('onboard-receivables.receive-cash', $remittance->agency_id),
+            $remittance->conductor,
+        );
+    }
+
+    /**
+     * Un paiement Mobile Money d'une vente convoyeur attend vérification.
+     */
+    public function onboardMomoPending(OnboardReceivable $receivable): void
+    {
+        $receivable->loadMissing(['conductor', 'agency']);
+
+        $agency = $receivable->agency?->name ?? 'une agence';
+
+        $this->publish(
+            OpsNotificationType::OnboardMomoPending,
+            'onboard_momo_pending:'.$receivable->uuid,
+            sprintf('Un paiement Mobile Money d\'une vente convoyeur (%s) attend vérification.', $agency),
+            [
+                'receivable_uuid' => $receivable->uuid,
+                'agency_uuid' => $receivable->agency?->uuid,
+                'conductor_uuid' => $receivable->conductor?->uuid,
+            ],
+            $this->resolver->usersWithPermission('onboard-receivables.manage', $receivable->agency_id),
+            $receivable->conductor,
+        );
+    }
+
+    /**
+     * Un reversement a été rejeté : la contrepartie de l'auteur est notifiée.
+     */
+    public function onboardRemittanceRejected(OnboardRemittance $remittance, User $actor): void
+    {
+        $remittance->loadMissing(['conductor', 'agency']);
+
+        $agency = $remittance->agency?->name ?? 'une agence';
+        $actorIsConductor = (int) $remittance->conductor_user_id === (int) $actor->getKey();
+
+        $recipients = $actorIsConductor
+            ? $this->resolver->usersWithPermission('onboard-receivables.receive-cash', $remittance->agency_id)
+            : new Collection($remittance->conductor !== null ? [$remittance->conductor] : []);
+
+        $recipients = $recipients->reject(fn (User $user): bool => $user->is($actor))->values();
+
+        $this->publish(
+            OpsNotificationType::OnboardRemittanceRejected,
+            'onboard_remittance_rejected:'.$remittance->uuid,
+            sprintf('Un reversement (%s) a été rejeté.', $agency),
+            [
+                'remittance_uuid' => $remittance->uuid,
+                'agency_uuid' => $remittance->agency?->uuid,
+                'conductor_uuid' => $remittance->conductor?->uuid,
+            ],
+            $recipients,
+            $actor,
+        );
+    }
+
+    /**
+     * Une déclaration Mobile Money a été rejetée : le convoyeur est notifié.
+     */
+    public function onboardMomoRejected(OnboardReceivable $receivable, User $actor): void
+    {
+        $receivable->loadMissing(['conductor', 'agency']);
+
+        $agency = $receivable->agency?->name ?? 'une agence';
+        $recipients = new Collection($receivable->conductor !== null ? [$receivable->conductor] : []);
+        $recipients = $recipients->reject(fn (User $user): bool => $user->is($actor))->values();
+
+        $this->publish(
+            OpsNotificationType::OnboardMomoRejected,
+            'onboard_momo_rejected:'.$receivable->uuid,
+            sprintf('Un paiement Mobile Money (%s) a été rejeté.', $agency),
+            [
+                'receivable_uuid' => $receivable->uuid,
+                'agency_uuid' => $receivable->agency?->uuid,
+                'conductor_uuid' => $receivable->conductor?->uuid,
+            ],
+            $recipients,
+            $actor,
         );
     }
 
