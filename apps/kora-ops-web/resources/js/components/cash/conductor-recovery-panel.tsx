@@ -2,7 +2,6 @@ import { router } from '@inertiajs/react';
 import {
     Banknote,
     Check,
-    ChevronDown,
     Hourglass,
     Plus,
     Smartphone,
@@ -61,9 +60,6 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
 
     const pendingRemittances = recovery.remittances.filter(
         (r) => r.status === 'declared',
-    );
-    const historyRemittances = recovery.remittances.filter(
-        (r) => r.status !== 'declared',
     );
 
     const handleOpenDeclare = (conductorUuid?: string) => {
@@ -549,104 +545,6 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                     </table>
                 </div>
             </div>
-
-            {/* Historique des reversements */}
-            {historyRemittances.length > 0 && (
-                <details className="group rounded-[var(--kora-radius)] border border-black/[0.05] bg-card shadow-sm transition-all duration-300">
-                    <summary className="flex cursor-pointer items-center justify-between p-4 text-xs font-black text-foreground select-none hover:bg-muted/30">
-                        <span>
-                            Historique des reversements récents (
-                            {historyRemittances.length})
-                        </span>
-                        <ChevronDown className="size-4 text-muted-foreground transition-transform duration-300 group-open:rotate-180" />
-                    </summary>
-
-                    <div className="cash-table-scroll border-t border-black/[0.05] overflow-x-auto">
-                        <table className="w-full min-w-[760px] text-left">
-                            <thead className="bg-muted/45 text-[0.625rem] font-black tracking-[0.14em] text-muted-foreground uppercase">
-                                <tr>
-                                    <th className="px-4 py-3">Date</th>
-                                    <th className="px-4 py-3">Convoyeur</th>
-                                    <th className="px-4 py-3">Déclaré par</th>
-                                    <th className="px-4 py-3">Référence</th>
-                                    <th className="px-4 py-3 text-right">
-                                        Montant
-                                    </th>
-                                    <th className="px-4 py-3">Statut</th>
-                                    <th className="px-4 py-3">Suivi & motif</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {historyRemittances.map((remittance) => (
-                                    <tr
-                                        key={remittance.uuid}
-                                        className="border-b border-black/[0.045] transition-colors hover:bg-muted/20"
-                                    >
-                                        <td className="px-4 py-3 text-xs font-bold text-foreground">
-                                            {formatDateTime(
-                                                remittance.declared_at ??
-                                                    remittance.created_at,
-                                            )}
-                                        </td>
-                                        <td className="px-4 py-3 text-xs font-black text-foreground">
-                                            {remittance.conductor?.name ??
-                                                'Non renseigné'}
-                                        </td>
-                                        <td className="px-4 py-3 text-xs text-muted-foreground">
-                                            {remittance.declared_by?.name ??
-                                                'Non renseigné'}
-                                        </td>
-                                        <td className="px-4 py-3 font-mono text-[0.6875rem] text-muted-foreground">
-                                            {remittance.reference ??
-                                                'Non renseigné'}
-                                        </td>
-                                        <td className="px-4 py-3 text-right text-xs font-black text-foreground">
-                                            {formatMoney(
-                                                remittance.amount,
-                                                'XOF',
-                                            )}
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <KoraStatusBadge
-                                                label={remittance.status_label}
-                                                tone={
-                                                    remittance.status ===
-                                                    'confirmed'
-                                                        ? 'emerald'
-                                                        : remittance.status ===
-                                                            'rejected'
-                                                          ? 'destructive'
-                                                          : 'muted'
-                                                }
-                                                variant="solid"
-                                            />
-                                        </td>
-                                        <td className="px-4 py-3 text-xs text-muted-foreground">
-                                            {remittance.status ===
-                                            'rejected' ? (
-                                                <span className="font-semibold text-destructive">
-                                                    Motif :{' '}
-                                                    {remittance.rejection_reason ??
-                                                        'Non renseigné'}
-                                                </span>
-                                            ) : remittance.receiver_confirmed_at ? (
-                                                <span>
-                                                    Confirmé agence le{' '}
-                                                    {formatDateTime(
-                                                        remittance.receiver_confirmed_at,
-                                                    )}
-                                                </span>
-                                            ) : (
-                                                'Non renseigné'
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                </details>
-            )}
 
             {/* Modal Déclarer un reversement convoyeur */}
             {declareOpen && (
