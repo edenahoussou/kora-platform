@@ -8,6 +8,7 @@ use App\Modules\Booking\Actions\CreateItineraryHoldAction;
 use App\Modules\Booking\Actions\ItineraryLegQuoteRequest;
 use App\Modules\Booking\Actions\ResolvePayerContextAction;
 use App\Modules\Booking\Actions\UpdateReservationPassengersAction;
+use App\Modules\Booking\Data\ReservationChannel;
 use App\Modules\Booking\Data\ReservationStatus;
 use App\Modules\Booking\Http\Resources\ReservationResource;
 use App\Modules\Booking\Models\ItineraryQuote;
@@ -28,6 +29,7 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Services\OnboardSaleGuard;
 use App\Modules\DynamicPricing\Actions\CalculateQuoteAction;
+use App\Modules\Payments\Actions\RecordCounterSalePaymentAction;
 use App\Modules\SeatInventory\Actions\BuildSeatAvailabilityAction;
 use App\Modules\Ticketing\Data\TicketIssuanceStatus;
 use App\Modules\Ticketing\Jobs\IssueReservationTicketsJob;
@@ -301,6 +303,9 @@ class OpsDepartureSaleController extends Controller
             throw OnboardSaleException::invalidSegment('Le devis ne correspond pas à ce départ.');
         }
 
+        if ($this->guard->channel($user) === ReservationChannel::Counter) {
+            app(RecordCounterSalePaymentAction::class)->openCashSession($user);
+        }
         $reservation = $createHold->handle(
             user: $user,
             itineraryQuote: $quote,
@@ -409,7 +414,7 @@ class OpsDepartureSaleController extends Controller
         $this->guard->assertReservationOnDeparture($departure, $reservation, $user);
 
         try {
-            $result = $recordPayment->execute($departure, $reservation, $user, $request->payload());
+            $result = $reservation->channel === ReservationChannel::Counter ? app(RecordCounterSalePaymentAction::class)->execute($reservation, $user, $request->payload()) : $recordPayment->execute($departure, $reservation, $user, $request->payload());
         } catch (ValidationException $exception) {
             Log::warning('Onboard sale payment validation failed', [
                 'departure_uuid' => $departure->uuid,
@@ -456,7 +461,7 @@ class OpsDepartureSaleController extends Controller
                     'short_code' => $ticket->short_code,
                     'status' => $ticket->status->value,
                 ])->values()->all(),
-                'receivable' => [
+                'receivable' => ! isset($result['receivable']) ? null : [
                     'uuid' => $result['receivable']->uuid,
                     'kind' => $result['receivable']->kind->value,
                     'status' => $result['receivable']->status->value,

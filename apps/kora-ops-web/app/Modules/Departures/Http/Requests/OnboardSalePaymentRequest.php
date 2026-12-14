@@ -29,7 +29,11 @@ class OnboardSalePaymentRequest extends FormRequest
         $isCash = $this->input('method') === PaymentMethod::Cash->value;
         $isMomo = $this->input('method') === PaymentMethod::MobileMoney->value;
 
+        $counterMomo = $isMomo && $this->user()?->hasAnyRole(['agency_agent', 'agency_manager']);
+
         return [
+            'agency_payment_account_uuid' => [new RequiredIf($counterMomo), 'nullable', 'uuid'],
+            'verified_manually' => $counterMomo ? ['required', 'accepted'] : ['sometimes', 'boolean'],
             'reservation_uuid' => ['required', 'uuid', 'exists:reservations,uuid'],
             'method' => ['required', Rule::in([PaymentMethod::Cash->value, PaymentMethod::MobileMoney->value])],
             'amount' => ['required', 'integer', 'min:0'],

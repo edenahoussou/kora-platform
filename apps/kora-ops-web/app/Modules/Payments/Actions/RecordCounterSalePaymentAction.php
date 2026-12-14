@@ -87,7 +87,7 @@ class RecordCounterSalePaymentAction
                 ->first();
 
             if ($existingPayment !== null) {
-                if (! $this->matchesReplay($existingPayment, $lockedReservation, $attributes)) {
+                if ($existingPayment->verified_by !== $agent->getKey() || ! $this->matchesReplay($existingPayment, $lockedReservation, $attributes)) {
                     throw ValidationException::withMessages([
                         'idempotency_key' => 'Cette clé de paiement a déjà été utilisée avec un contenu différent.',
                     ]);
@@ -390,7 +390,7 @@ class RecordCounterSalePaymentAction
         return true;
     }
 
-    private function openCashSession(User $agent): CashSession
+    public function openCashSession(User $agent): CashSession
     {
         if ($agent->agency_id === null) {
             throw ValidationException::withMessages([
@@ -403,7 +403,7 @@ class RecordCounterSalePaymentAction
             ->where('agency_id', $agent->agency_id)
             ->whereDate('business_date', now()->toDateString())
             ->where('status', CashSessionStatus::Open->value)
-            ->with('ledgers')
+            ->with(['ledgers' => fn ($q) => $q->where('status', 'open')])
             ->lockForUpdate()
             ->first();
 

@@ -7,6 +7,9 @@ use App\Modules\BusNetwork\Models\Line;
 use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\BusNetwork\Models\Seat;
 use App\Modules\BusNetwork\Models\Stop;
+use App\Modules\Cash\Models\CashLedger;
+use App\Modules\Cash\Models\CashRegister;
+use App\Modules\Cash\Models\CashSession;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\Fare;
 use App\Modules\IdentityAccess\Models\Agency;
@@ -185,4 +188,13 @@ function onboardPay(
             'idempotency_key' => (string) Str::uuid(),
         ], $overrides),
     );
+}
+
+function onboardCashSession(User $user): CashSession
+{
+    $register = CashRegister::factory()->create(['agency_id' => $user->agency_id]);
+    $session = CashSession::factory()->create(['agent_id' => $user->id, 'agency_id' => $user->agency_id, 'cash_register_id' => $register->id, 'expected_balance' => 0, 'opening_float' => 0]);
+    CashLedger::factory()->create(['cash_session_id' => $session->id, 'opening_balance' => 0, 'expected_balance' => 0]);
+
+    return $session;
 }

@@ -145,7 +145,7 @@ class RecordOnboardSalePaymentAction
             $isCash = $method === PaymentMethod::Cash;
             // Porteur de la créance : le convoyeur pour lui-même, l'agence
             // pour un agent ou un chef d'agence (l'espèces est en caisse).
-            $holderType = OnboardHolderType::for($seller);
+            $holderType = OnboardHolderType::User;
             $receivable = OnboardReceivable::query()->create([
                 'payment_id' => $payment->getKey(),
                 'holder_type' => $holderType,
@@ -201,15 +201,7 @@ class RecordOnboardSalePaymentAction
             ]);
         }
 
-        // Le vendeur encaisse la vente qu'il a lui-même ouverte. Un vendeur
-        // d'agence peut en plus encaisser le hold ouvert par un collègue de
-        // la même agence : au comptoir, le chef d'agence encaisse bien les
-        // ventes de ses assistants, et la créance est portée par l'agence.
-        $byColleagueInAgency = OnboardHolderType::for($seller)->isAgency()
-            && $reservation->created_by_user_id !== $seller->getKey()
-            && $reservation->creator()->where('agency_id', $seller->agency_id)->exists();
-
-        if ($reservation->created_by_user_id !== $seller->getKey() && ! $byColleagueInAgency) {
+        if ($reservation->created_by_user_id !== $seller->getKey() || $seller->agency_id === null || ! $seller->hasRole('conductor') || $seller->hasAnyRole(['agency_agent', 'agency_manager'])) {
             throw ValidationException::withMessages([
                 'reservation' => 'Cette vente n’est pas attribuée à ce vendeur.',
             ]);

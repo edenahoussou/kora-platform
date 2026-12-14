@@ -195,17 +195,20 @@ it('refuses to encash a hold opened by a seller of another agency', function ():
         ->assertJsonValidationErrors(['reservation']);
 });
 
-it('lets an agency seller encash the hold opened by a colleague of the same agency', function (): void {
-    $agency = Agency::factory()->create();
-    $agent = onboardSaleUser('agency_agent', $agency->id);
-    $manager = onboardSaleUser('agency_manager', $agency->id);
-    $world = onboardSaleWorld($agent);
+it('credits the counter session and never creates a receivable for a terminal agent', function (): void {
+    app(OperationsSettings::class)->terminalCounterEnabled = true;
+    app(OperationsSettings::class)->onboardSalesEnabled = false;
+    $agent = onboardSaleUser('agency_agent');
+    $session = onboardCashSession($agent);
+    $world = onboardSaleWorld($agent, 'scheduled');
     $departure = $world['departure'];
-
-    $reservationUuid = onboardHeldReservation($departure, $agent, $world['seats'][0], $world['stops'][0], $world['stops'][2]);
-
-    // Au comptoir, le chef d'agence encaisse les ventes de ses assistants.
-    onboardPay($departure, $manager, $reservationUuid)->assertCreated();
+    $departure->update(['departure_date' => now()->addDay()->toDateString()]);
+    $uuid = onboardHeldReservation($departure, $agent, $world['seats'][0], $world['stops'][0], $world['stops'][2]);
+    onboardPay($departure, $agent, $uuid)->assertCreated()->assertJsonPath('data.receivable', null);
+    expect((int) $session->refresh()->expected_balance)->toBe(4500);
+    $this->assertDatabaseHas('reservations', ['uuid' => $uuid, 'channel' => 'counter', 'sale_support' => 'p501']);
+    $this->assertDatabaseHas('payments', ['cash_session_id' => $session->id, 'sale_support' => 'p501']);
+    $this->assertDatabaseCount('onboard_receivables', 0);
 });
 
 it('returns 404 on every sale endpoint when the feature flag is off', function (): void {

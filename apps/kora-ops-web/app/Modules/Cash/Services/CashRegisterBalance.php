@@ -20,7 +20,7 @@ class CashRegisterBalance
             ->latest('id')
             ->first();
 
-        $query = $register->movements()
+        $query = $register->movements()->where(fn ($q) => $q->whereNull('cash_ledger_id')->orWhereHas('cashLedger', fn ($l) => $l->where('kind', 'cash')))
             ->whereIn('status', [CashMovementStatus::Posted->value, CashMovementStatus::Approved->value]);
 
         if ($latestSession instanceof CashSession && $latestSession->opened_at !== null) {
