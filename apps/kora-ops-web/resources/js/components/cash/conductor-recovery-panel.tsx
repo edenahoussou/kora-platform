@@ -780,7 +780,6 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                             </table>
                         </div>
                     </div>
-
                 </div>
             )}
 
@@ -815,9 +814,13 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                                 <CheckCheck className="size-4 text-[var(--kora)]" />
                                 <span>
                                     {selectedMomoUuids.length} déclaration
-                                    {selectedMomoUuids.length > 1 ? 's' : ''}{' '}
+                                    {selectedMomoUuids.length > 1
+                                        ? 's'
+                                        : ''}{' '}
                                     sélectionnée
-                                    {selectedMomoUuids.length > 1 ? 's' : ''}{' '}
+                                    {selectedMomoUuids.length > 1
+                                        ? 's'
+                                        : ''}{' '}
                                     (Total :{' '}
                                     {formatMoney(selectedMomoAmount, 'XOF')})
                                 </span>
@@ -1147,9 +1150,7 @@ export function DeclareRemittanceDialog({
             >
                 <div className="cash-modal-head">
                     <div>
-                        <span className="section-kicker">
-                            Suivi des fonds
-                        </span>
+                        <span className="section-kicker">Suivi des fonds</span>
                         <h3>Déclarer un reversement convoyeur</h3>
                         <p>
                             Enregistrez le versement d'espèces effectué par un
@@ -1196,7 +1197,7 @@ export function DeclareRemittanceDialog({
                             )}
                         </select>
                         {errors.conductor_uuid && (
-                            <small className="text-destructive font-bold">
+                            <small className="font-bold text-destructive">
                                 {errors.conductor_uuid}
                             </small>
                         )}
@@ -1220,7 +1221,7 @@ export function DeclareRemittanceDialog({
                             (total dû diminué des déclarations en attente)
                         </small>
                         {errors.amount && (
-                            <small className="text-destructive font-bold">
+                            <small className="font-bold text-destructive">
                                 {errors.amount}
                             </small>
                         )}
@@ -1892,8 +1893,8 @@ function BulkRejectMomoDialog({
                         </span>
                         <h3>Rejeter les déclarations Mobile Money</h3>
                         <p>
-                            Indiquez le motif de rejet pour les{' '}
-                            {uuids.length} déclarations sélectionnées.
+                            Indiquez le motif de rejet pour les {uuids.length}{' '}
+                            déclarations sélectionnées.
                         </p>
                     </div>
                     <button
