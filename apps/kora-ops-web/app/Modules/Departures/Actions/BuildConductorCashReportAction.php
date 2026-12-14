@@ -33,7 +33,7 @@ class BuildConductorCashReportAction
     public function execute(User $conductor): array
     {
         $receivables = OnboardReceivable::query()
-            ->with(['departure.line', 'payment'])
+            ->with(['departure.line', 'payment', 'agency'])
             ->where('holder_type', OnboardHolderType::User->value)
             ->where('conductor_user_id', $conductor->getKey())
             ->orderByDesc('created_at')
@@ -42,21 +42,19 @@ class BuildConductorCashReportAction
         $cashReceivables = $receivables->where('kind', OnboardReceivableKind::CashDue);
         $momoReceivables = $receivables->where('kind', OnboardReceivableKind::MomoDeclared);
 
-        $remittances = OnboardRemittance::query()
-            ->with(['declarer', 'conductorConfirmer', 'receiverConfirmer'])
+        $history = OnboardRemittance::query()
             ->where('holder_type', OnboardHolderType::User->value)
-            ->where('conductor_user_id', $conductor->getKey())
-            ->orderByDesc('created_at')
-            ->limit(50)
-            ->get();
+            ->where('conductor_user_id', $conductor->getKey());
+        $totals = (clone $history)
+            ->selectRaw('status, SUM(amount) AS total')
+            ->groupBy('status')
+            ->toBase()->pluck('total', 'status');
+        $remittances = $history->with(['declarer', 'conductorConfirmer', 'receiverConfirmer', 'agency'])
+            ->orderByDesc('created_at')->orderByDesc('id')->limit(50)->get();
 
         $collected = (int) $cashReceivables->sum(fn (OnboardReceivable $r): int => (int) $r->amount);
-        $remittedConfirmed = (int) $remittances
-            ->where('status', OnboardRemittanceStatus::Confirmed)
-            ->sum(fn (OnboardRemittance $r): int => (int) $r->amount);
-        $declaredPending = (int) $remittances
-            ->where('status', OnboardRemittanceStatus::Declared)
-            ->sum(fn (OnboardRemittance $r): int => (int) $r->amount);
+        $remittedConfirmed = (int) $totals->get(OnboardRemittanceStatus::Confirmed->value, 0);
+        $declaredPending = (int) $totals->get(OnboardRemittanceStatus::Declared->value, 0);
         $dueToAgency = (int) $cashReceivables->sum(
             fn (OnboardReceivable $r): int => $r->outstandingAmount()
         );
@@ -160,6 +158,7 @@ class BuildConductorCashReportAction
     private function serializeReceivable(OnboardReceivable $receivable): array
     {
         return [
+            'agency_uuid' => $receivable->agency?->uuid,
             'uuid' => $receivable->uuid,
             'departure_uuid' => $receivable->departure?->uuid,
             'line_code' => $receivable->departure?->line?->code,
@@ -191,6 +190,7 @@ class BuildConductorCashReportAction
         }
 
         return [
+            'agency_uuid' => $remittance->agency?->uuid,
             'uuid' => $remittance->uuid,
             'amount' => (int) $remittance->amount,
             'currency' => $remittance->currency,

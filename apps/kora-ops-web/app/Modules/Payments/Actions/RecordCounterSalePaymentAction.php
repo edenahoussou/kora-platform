@@ -46,6 +46,7 @@ use Illuminate\Validation\ValidationException;
 class RecordCounterSalePaymentAction
 {
     public function __construct(
+        private readonly CreateSalePaymentAction $createPayment,
         private readonly RecordKoraPointSaleAction $recordKoraPointSale,
         private readonly CompanyCreditService $companyCredit,
         private readonly RecordPromotionRedemptionAction $recordPromotionRedemption,
@@ -135,7 +136,7 @@ class RecordCounterSalePaymentAction
                 ]);
             }
 
-            $payment = Payment::query()->create($paymentData);
+            $payment = $this->createPayment->execute($paymentData);
 
             if ($method === PaymentMethod::Wallet) {
                 $this->debitWalletForSale->handle(
@@ -597,10 +598,9 @@ class RecordCounterSalePaymentAction
         if (Payment::query()
             ->where('provider', $network->value)
             ->where('provider_reference', $reference)
-            ->where('agency_payment_account_id', $account->getKey())
             ->exists()) {
             throw ValidationException::withMessages([
-                'provider_reference' => 'Cette référence Mobile Money a déjà été utilisée pour ce compte.',
+                'provider_reference' => 'Cette référence Mobile Money a déjà été utilisée.',
             ]);
         }
 

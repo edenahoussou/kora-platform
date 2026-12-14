@@ -12,7 +12,8 @@ Enregistre une remise d'espèces à un responsable, pour **un porteur à la fois
 Les deux champs sont exclusifs : en fournir deux renvoie `422` sur `agency_uuid`, aucun renvoie `422` sur les deux. Le montant est **affecté automatiquement FIFO** (plus ancienne créance d'abord) aux créances `cash_due` ouvertes du porteur :
 
 - **Reversements partiels multiples** : une créance passe `partially_remitted` puis `settled` au fil des remises ; une remise globale peut solder plusieurs ventes.
-- Au MVP, la réception par le responsable **vaut validation** (statut `validated`).
+- La remise est créée au statut `declared`. Seule une remise `confirmed` réduit la dette. Elle exige les confirmations du convoyeur et de son agence pour une remise nominative, ou celle de l’agence seule pour une remise de caisse.
+- Après mutation, chaque agence recouvre ses propres créances, dans l’ordre des ventes. Si plusieurs agences ont des créances ouvertes pour un convoyeur, leurs responsables doivent déclarer les remises séparément. Une déclaration réseau ambiguë renvoie `422`.
 - Le solde de chaque créance est **dérivé du journal** des affectations validées, jamais stocké.
 
 Le statut du billet vendu est **indépendant** : un passager voyage avec un billet valide même si les espèces ne sont pas encore reversées.
@@ -58,7 +59,7 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remi
     "remittance_uuid": "ba5b5207-fdc4-4340-afa7-338bfd70d173",
     "amount": 9000,
     "currency": "XOF",
-    "status": "validated",
+    "status": "declared",
     "allocations": [
       { "receivable_uuid": "f6610d3b-ebb7-4447-b7b8-11ac2e27fcb2", "amount": 9000 }
     ]
@@ -83,7 +84,7 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remi
     "remittance_uuid": "bd5f151a-2928-4c27-b7a4-0cc5f52d732a",
     "amount": 4500,
     "currency": "XOF",
-    "status": "validated",
+    "status": "declared",
     "allocations": [
       { "receivable_uuid": "8acb5554-0bfe-4110-9ff7-33d43c8c4a85", "amount": 4500 }
     ]
@@ -103,5 +104,5 @@ Une remise d'agence ne touche **jamais** les créances personnelles : la sélect
 |------|-------------|
 | `201` | Remise enregistrée et validée, affectations FIFO détaillées. |
 | `401` | Token absent ou invalide. |
-| `403` | Permission `onboard-receivables.manage` manquante ou convoyeur hors agence de l'appelant. |
+| `403` | Permission `onboard-receivables.manage` manquante ou absence de rattachement ou de créance historique dans cette agence. |
 | `422` | Montant négatif/nul, supérieur au restant dû, ou aucune créance ouverte pour ce convoyeur. |

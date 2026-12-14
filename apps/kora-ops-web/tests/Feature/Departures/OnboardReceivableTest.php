@@ -7,12 +7,13 @@ use App\Modules\Departures\Data\OnboardReceivableStatus;
 use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Models\OnboardRemittance;
 use App\Modules\IdentityAccess\Models\Agency;
+use App\Modules\Settings\Settings\OperationsSettings;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Facades\Auth;
 
 beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
-    config(['kora.departures.onboard_sales_enabled' => true]);
+    app(OperationsSettings::class)->onboardSalesEnabled = true;
 });
 
 /**

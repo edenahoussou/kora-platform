@@ -7,10 +7,10 @@ use App\Models\User;
 use App\Modules\Departures\Actions\ConfirmOnboardRemittanceAction;
 use App\Modules\Departures\Actions\RecordOnboardRemittanceAction;
 use App\Modules\Departures\Actions\RejectOnboardRemittanceAction;
+use App\Modules\Departures\Actions\VerifyOnboardMomoAction;
 use App\Modules\Departures\Data\OnboardHolderType;
 use App\Modules\Departures\Data\OnboardMomoVerificationStatus;
 use App\Modules\Departures\Data\OnboardReceivableKind;
-use App\Modules\Departures\Data\OnboardReceivableStatus;
 use App\Modules\Departures\Http\Requests\ConfirmOnboardRemittanceRequest;
 use App\Modules\Departures\Http\Requests\RejectOnboardRemittanceRequest;
 use App\Modules\Departures\Http\Requests\StoreOnboardRemittanceRequest;
@@ -21,7 +21,6 @@ use App\Modules\Departures\Models\OnboardRemittance;
 use App\Modules\IdentityAccess\Models\Agency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Suivi financier des ventes convoyeur côté direction / OPS (MEZ-197) :
@@ -128,14 +127,6 @@ class OpsOnboardReceivableController extends Controller
                 ->where('uuid', $request->string('conductor_uuid')->toString())
                 ->firstOrFail();
 
-            // Isolation agence : hors vue réseau, on ne reverse que pour un
-            // convoyeur de son agence.
-            abort_unless(
-                $user->can('onboard-receivables.view-network') || $conductor->agency_id === $user->agency_id,
-                403,
-                'Vous ne pouvez reverser que pour un convoyeur de votre agence.',
-            );
-
             $result = $recordRemittance->execute(
                 manager: $user,
                 conductor: $conductor,
@@ -169,47 +160,9 @@ class OpsOnboardReceivableController extends Controller
      * @response 200 scenario="Déclaration rapprochée" { "data": { "uuid": "…", "verification_status": "verified", "status": "settled" } }
      * @response 422 scenario="Pas une déclaration MoMo en attente" { "message": "Cette créance n’est pas une déclaration Mobile Money en attente.", "errors": { "receivable": ["…"] } }
      */
-    public function verifyMomo(VerifyOnboardMomoRequest $request, OnboardReceivable $receivable): JsonResponse
+    public function verifyMomo(VerifyOnboardMomoRequest $request, OnboardReceivable $receivable, VerifyOnboardMomoAction $verify): JsonResponse
     {
-        $user = $request->user();
-        abort_unless($user->can('onboard-receivables.view-network') || $receivable->agency_id === $user->agency_id, 403);
-
-        if ($receivable->kind !== OnboardReceivableKind::MomoDeclared
-            || $receivable->verification_status !== OnboardMomoVerificationStatus::Pending) {
-            throw ValidationException::withMessages([
-                'receivable' => 'Cette créance n’est pas une déclaration Mobile Money en attente.',
-            ]);
-        }
-
-        $decision = OnboardMomoVerificationStatus::from($request->string('decision')->toString());
-
-        $receivable->update([
-            'verification_status' => $decision,
-            'verified_by' => $user->getKey(),
-            'verified_at' => now(),
-            'verification_note' => $request->input('note'),
-            // Fonds vérifiés : plus rien à récupérer. Rejeté : la créance
-            // reste ouverte et visible comme anomalie (qualification de la
-            // dette = règle entreprise, pas technique).
-            'status' => $decision === OnboardMomoVerificationStatus::Verified
-                ? OnboardReceivableStatus::Settled
-                : $receivable->status,
-        ]);
-
-        activity('onboard-sales')
-            ->event('momo_'.$decision->value)
-            ->performedOn($receivable)
-            ->causedBy($user)
-            ->withProperties([
-                'receivable_uuid' => $receivable->uuid,
-                'payment_uuid' => $receivable->payment?->uuid,
-                'conductor_uuid' => $receivable->conductor?->uuid,
-                'amount' => (int) $receivable->amount,
-                'currency' => $receivable->currency,
-                'decision' => $decision->value,
-                'note' => $request->input('note'),
-            ])
-            ->log('onboard_sale.momo.'.$decision->value);
+        $receivable = $verify->execute($request->user(), $receivable, OnboardMomoVerificationStatus::from($request->string('decision')->toString()), $request->input('note'));
 
         return response()->json(['data' => $this->serialize($receivable->fresh(['conductor', 'departure.line', 'payment']))]);
     }

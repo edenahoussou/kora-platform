@@ -195,7 +195,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             // déclaré (espèces / MoMo déclaré, sans checkout PSP) et récap.
             // Le départ de l'URL est le périmètre — le mobile ne recherche
             // jamais un autre départ. Feature flag :
-            // `kora.departures.onboard_sales_enabled` (off par défaut).
+            // Paramètre opérations « Vente convoyeur » (désactivé par défaut).
             Route::get('{departure:uuid}/sale/context', [OpsDepartureSaleController::class, 'context'])->name('sale.context');
             Route::get('{departure:uuid}/sale/segments', [OpsDepartureSaleController::class, 'segments'])->name('sale.segments');
             Route::post('{departure:uuid}/sale/quote', [OpsDepartureSaleController::class, 'quote'])->name('sale.quote');

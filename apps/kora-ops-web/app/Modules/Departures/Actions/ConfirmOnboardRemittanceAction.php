@@ -36,41 +36,39 @@ class ConfirmOnboardRemittanceAction
      */
     public function execute(User $actor, OnboardRemittance $remittance, ?int $confirmedAmount, ?string $note): array
     {
-        $remittance->loadMissing('allocations');
-
-        // L'identité est contrôlée avant l'état : un tiers ne doit pas
-        // apprendre, via un 422, qu'une remise a été rejetée ou confirmée.
-        $side = $this->sideOf($actor, $remittance);
-
-        if ($side === null) {
-            abort(403, 'Seuls le convoyeur concerné et son agence peuvent confirmer cette remise.');
-        }
-
-        if ($remittance->status === OnboardRemittanceStatus::Rejected) {
-            throw ValidationException::withMessages([
-                'remittance' => 'Cette remise a été rejetée : elle ne peut plus être confirmée.',
-            ]);
-        }
-
-        if ($remittance->status === OnboardRemittanceStatus::Confirmed) {
-            return [
-                'remittance' => $remittance,
-                'side' => $side,
-                'settled' => true,
-            ];
-        }
-
-        if ($confirmedAmount !== null && $confirmedAmount !== (int) $remittance->amount) {
-            throw ValidationException::withMessages([
-                'amount' => "Le montant confirmé ({$confirmedAmount}) ne correspond pas au montant déclaré ({$remittance->amount}). Signalez l'écart plutôt que de confirmer.",
-            ]);
-        }
-
-        return DB::transaction(function () use ($actor, $remittance, $side, $note): array {
+        return DB::transaction(function () use ($actor, $remittance, $confirmedAmount, $note): array {
             $remittance = OnboardRemittance::query()
                 ->whereKey($remittance->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            // L'identité est contrôlée avant l'état : un tiers ne doit pas
+            // apprendre, via un 422, qu'une remise a été rejetée ou confirmée.
+            $side = $this->sideOf($actor, $remittance);
+
+            if ($side === null) {
+                abort(403, 'Seuls le convoyeur concerné et son agence peuvent confirmer cette remise.');
+            }
+
+            if ($remittance->status === OnboardRemittanceStatus::Rejected) {
+                throw ValidationException::withMessages([
+                    'remittance' => 'Cette remise a été rejetée : elle ne peut plus être confirmée.',
+                ]);
+            }
+
+            if ($remittance->status === OnboardRemittanceStatus::Confirmed) {
+                return [
+                    'remittance' => $remittance,
+                    'side' => $side,
+                    'settled' => true,
+                ];
+            }
+
+            if ($confirmedAmount !== null && $confirmedAmount !== (int) $remittance->amount) {
+                throw ValidationException::withMessages([
+                    'amount' => "Le montant confirmé ({$confirmedAmount}) ne correspond pas au montant déclaré ({$remittance->amount}). Signalez l'écart plutôt que de confirmer.",
+                ]);
+            }
 
             $timestamp = now();
 
@@ -136,6 +134,7 @@ class ConfirmOnboardRemittanceAction
 
         OnboardReceivable::query()
             ->whereIn('id', $receivableIds)
+            ->orderBy('created_at')->orderBy('id')->lockForUpdate()
             ->get()
             ->each(function (OnboardReceivable $receivable): void {
                 if ($receivable->status === OnboardReceivableStatus::Settled) {

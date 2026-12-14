@@ -50,7 +50,7 @@ Le montant est **recalculé serveur** et doit correspondre à `amount`. **Idempo
 </ParamField>
 
 <ParamField body="provider_reference" type="string">
-  Référence du dépôt MoMo (requise si `mobile_money`), utilisée pour le rapprochement.
+  Référence du dépôt MoMo (requise si `mobile_money`), unique pour cet opérateur sur tout le réseau KORA, y compris entre agences et comptes destinataires.
 </ParamField>
 
 <ParamField body="payer_phone" type="string">
@@ -157,7 +157,8 @@ curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2
 | `401` | Token absent ou invalide. |
 | `403` | `sale_not_authorized` — compte sans la permission `onboard-sales.create`. |
 | `404` | `feature_disabled` — la vente convoyeur n'est pas activée, ou réservation d'un autre départ. |
-| `422` | Montant incorrect, espèces insuffisantes, hold expiré, passagers incomplets, clé d'idempotence rejouée avec un contenu différent. |
+| `503` | Paiement enregistré, émission incomplète. Le même vendeur doit renvoyer la requête identique avec la même clé. |
+| `422` | Référence MoMo déjà utilisée, montant incorrect, espèces insuffisantes, hold expiré, passagers incomplets, clé d'idempotence rejouée avec un contenu différent. |
 
 <Warning>
   Comme au guichet, le `201` signifie billets **réellement émis** (émission synchrone). Ne jamais afficher un succès au passager sans ce statut.

@@ -101,7 +101,10 @@
             "@php artisan test"
         ],
         "test:db": "php artisan test tests/Feature/KoraBus",
-        "test:pgsql": "bash scripts/test-pgsql.sh",
+        "test:pgsql": [
+            "Composer\\Config::disableProcessTimeout",
+            "bash scripts/test-pgsql.sh"
+        ],
         "docs:generate": [
             "@php artisan scribe:generate --force",
             "@php -r \"@mkdir(__DIR__.'/../../docs/mintlify/api', 0775, true);\"",

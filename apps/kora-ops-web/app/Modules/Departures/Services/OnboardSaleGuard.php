@@ -11,6 +11,7 @@ use App\Modules\Departures\Actions\ResolveDepartureSellabilityAction;
 use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Exceptions\OnboardSaleException;
 use App\Modules\Departures\Models\Departure;
+use App\Modules\Settings\Settings\OperationsSettings;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
 /**
@@ -71,7 +72,7 @@ class OnboardSaleGuard
     }
 
     /**
-     * Feature flag de la vente convoyeur (`kora.departures.onboard_sales_enabled`).
+     * Paramètre de vente convoyeur.
      * Le flag coupe la vente ; le suivi financier des créances reste
      * accessible à la direction pour solder l'existant.
      *
@@ -79,7 +80,7 @@ class OnboardSaleGuard
      */
     public function assertEnabled(): void
     {
-        if (! config('kora.departures.onboard_sales_enabled', false)) {
+        if (! app(OperationsSettings::class)->onboardSalesEnabled) {
             throw OnboardSaleException::featureDisabled();
         }
     }

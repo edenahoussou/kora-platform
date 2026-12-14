@@ -16,6 +16,7 @@ use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\DynamicPricing\Actions\RecordPromotionRedemptionAction;
 use App\Modules\Fiscalization\Data\FiscalInvoiceStatus;
 use App\Modules\Fiscalization\Models\FiscalInvoice;
+use App\Modules\Payments\Actions\CreateSalePaymentAction;
 use App\Modules\Payments\Data\MobileMoneyNetwork;
 use App\Modules\Payments\Data\PaymentMethod;
 use App\Modules\Payments\Data\PaymentStatus;
@@ -42,6 +43,7 @@ use Illuminate\Validation\ValidationException;
 class RecordOnboardSalePaymentAction
 {
     public function __construct(
+        private readonly CreateSalePaymentAction $createPayment,
         private readonly RecordPromotionRedemptionAction $recordPromotionRedemption,
     ) {}
 
@@ -67,7 +69,7 @@ class RecordOnboardSalePaymentAction
                 ->first();
 
             if ($existingPayment !== null) {
-                if (! $this->matchesReplay($existingPayment, $lockedReservation, $attributes)) {
+                if ($existingPayment->verified_by !== $seller->getKey() || ! $this->matchesReplay($existingPayment, $lockedReservation, $attributes)) {
                     throw ValidationException::withMessages([
                         'idempotency_key' => 'Cette clé de paiement a déjà été utilisée avec un contenu différent.',
                     ]);
@@ -103,7 +105,7 @@ class RecordOnboardSalePaymentAction
                 ]);
             }
 
-            $payment = Payment::query()->create(
+            $payment = $this->createPayment->execute(
                 $this->paymentData($method, $attributes, $lockedReservation, $seller, $total)
             );
 
@@ -253,7 +255,9 @@ class RecordOnboardSalePaymentAction
      */
     private function matchesReplay(Payment $payment, Reservation $reservation, array $attributes): bool
     {
-        if ($payment->reservation_id !== $reservation->getKey()
+        if ($payment->payer_name !== (trim((string) ($attributes['payer_name'] ?? '')) ?: null)
+            || $payment->payer_phone !== (trim((string) ($attributes['payer_phone'] ?? '')) ?: null)
+            || $payment->reservation_id !== $reservation->getKey()
             || $payment->method?->value !== (string) ($attributes['method'] ?? '')
             || (int) $payment->amount !== (int) ($attributes['amount'] ?? -1)) {
             return false;
@@ -264,8 +268,7 @@ class RecordOnboardSalePaymentAction
         }
 
         return $payment->mobile_money_network?->value === (string) ($attributes['mobile_money_network'] ?? '')
-            && $payment->provider_reference === trim((string) ($attributes['provider_reference'] ?? ''))
-            && $payment->payer_phone === trim((string) ($attributes['payer_phone'] ?? ''));
+            && $payment->provider_reference === trim((string) ($attributes['provider_reference'] ?? ''));
     }
 
     /**

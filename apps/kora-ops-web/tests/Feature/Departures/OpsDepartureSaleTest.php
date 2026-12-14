@@ -11,6 +11,7 @@ use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\Fare;
 use App\Modules\IdentityAccess\Models\TerminalP501;
+use App\Modules\Settings\Settings\OperationsSettings;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -19,7 +20,7 @@ beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
     // La vente convoyeur est derrière un feature flag (MEZ-197) : ces tests
     // la couvrent, ils l'activent explicitement.
-    config(['kora.departures.onboard_sales_enabled' => true]);
+    app(OperationsSettings::class)->onboardSalesEnabled = true;
 });
 
 function saleUser(string $role): User

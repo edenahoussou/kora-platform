@@ -6,7 +6,7 @@ api: GET /api/v1/ops/conductor-cash
 
 `GET /api/v1/ops/conductor-cash`
 
-Le convoyeur consulte sa propre caisse, tous départs confondus. Le rapport est calculé à la volée depuis les créances et les remises : aucun total n'est stocké, donc aucun total ne peut diverger du journal.
+Le convoyeur consulte sa propre caisse, tous départs confondus. Les totaux couvrent tout l’historique, y compris les remises en attente. La liste détaillée affiche les 50 dernières remises. Le champ `agency_uuid` de chaque créance et remise identifie son agence d’origine, même après mutation.
 
 ## Requête
 

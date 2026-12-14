@@ -1084,6 +1084,7 @@ export default function SettingsPage({
             'paymentTimeoutMinutes',
             'staleDepartureHours',
             'maxDepartureDelayMinutes',
+            'onboardSalesEnabled',
             'earlyDepartureMaxMinutes',
             'opsSessionTtlMinutes',
             'opsSessionMaxLifetimeMinutes',
@@ -1741,6 +1742,16 @@ export default function SettingsPage({
                             error={error('maxDepartureDelayMinutes')}
                             onChange={(nextValue) =>
                                 setNumber('maxDepartureDelayMinutes', nextValue)
+                            }
+                        />
+                        <SettingsToggle
+                            label="Vente convoyeur"
+                            hint="Autorise les ventes sur terminal mobile. Le recouvrement reste disponible après désactivation."
+                            icon={Coins}
+                            checked={Boolean(value('onboardSalesEnabled'))}
+                            disabled={!permissions.canManage}
+                            onChange={(checked) =>
+                                setValue('onboardSalesEnabled', checked)
                             }
                         />
                         <SettingsField

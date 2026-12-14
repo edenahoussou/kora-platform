@@ -41,15 +41,35 @@ class RecordOnboardRemittanceAction
      */
     public function execute(User $manager, User $conductor, int $amount, ?string $reference): array
     {
+        $scope = OnboardReceivable::query()
+            ->where('holder_type', OnboardHolderType::User)
+            ->where('conductor_user_id', $conductor->getKey())
+            ->where('kind', OnboardReceivableKind::CashDue);
+
+        $agencyId = $manager->agency_id;
+        if ($manager->can('onboard-receivables.view-network')) {
+            $agencies = (clone $scope)
+                ->where('status', '!=', OnboardReceivableStatus::Settled)
+                ->distinct()->pluck('agency_id');
+            if ($agencies->count() > 1) {
+                throw ValidationException::withMessages([
+                    'conductor_uuid' => 'Plusieurs agences sont concernées. Chaque agence d’origine doit déclarer sa remise.',
+                ]);
+            }
+            $agencyId = $agencies->first() ?? $conductor->agency_id;
+        }
+
+        abort_if($agencyId === null, 403);
+        $scope->where('agency_id', $agencyId);
+        abort_unless($conductor->agency_id === $agencyId || (clone $scope)->exists(), 403);
+
         return $this->remit(
             $manager,
-            OnboardReceivable::query()
-                ->where('holder_type', OnboardHolderType::User->value)
-                ->where('conductor_user_id', $conductor->getKey()),
+            $scope,
             holder: [
                 'holder_type' => OnboardHolderType::User,
                 'conductor_user_id' => $conductor->getKey(),
-                'agency_id' => $conductor->agency_id,
+                'agency_id' => $agencyId,
             ],
             amount: $amount,
             reference: $reference,

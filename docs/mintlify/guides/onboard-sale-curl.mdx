@@ -15,14 +15,14 @@ Ce guide rejoue le parcours de vente convoyeur **tel qu'il a été exécuté pou
 
 | Élément | Valeur |
 |---|---|
-| Activation du module | `KORA_ONBOARD_SALES_ENABLED=true` dans l'environnement de l'application |
+| Activation du module | Paramètres → Opérations → Vente convoyeur |
 | Rôles autorisés | `conductor`, `agency_agent`, `agency_manager` (vente convoyeur, permission `onboard-sales.create`) ; `agency_manager` / `daf` / `general_management` (créances) |
 | Terminal | Un terminal `p501` actif, affecté au convoyeur **ou** rattaché à l'agence de l'utilisateur |
 | En-têtes | `Authorization: Bearer <token>` + `Accept: application/json` sur tout appel ; `X-Terminal-Serial` sur tous les appels terrain |
 | Base URL | `https://staging.koraexpress.app` en recette, `http://127.0.0.1:8000` en local |
 
 <Warning>
-  Si `KORA_ONBOARD_SALES_ENABLED` est absent ou à `false`, les routes de vente existent mais répondent `404 feature_disabled`. C'est volontaire : le module est coupé par environnement, pas par code.
+  Si la vente convoyeur est désactivée, les routes de vente répondent 404 feature_disabled.
 </Warning>
 
 ## Étape 0 — Ouvrir la session terminal (obligatoire)
@@ -972,7 +972,7 @@ Rien n'est supprimé : la remise reste au journal avec son motif, mais elle ne c
 | `403` | `terminal_mismatch` | Session ouverte sur un autre terminal que celui de l'en-tête. |
 | `403` | `terminal_not_assigned` | Terminal ni affecté à l'utilisateur, ni rattaché à son agence. |
 | `403` | `sale_not_authorized` | Compte sans la permission `onboard-sales.create` (chauffeur, mécanicien) : le refus ne parle plus d'affectation, il n'y en a plus. |
-| `404` | `feature_disabled` | `KORA_ONBOARD_SALES_ENABLED` à `false`. |
+| 404 | feature_disabled | Vente convoyeur désactivée. |
 | `409` | `seat_unavailable` | Siège déjà tenu ou vendu sur ce segment ; relancer un devis. |
 | `422` | `amount` — « Le montant du paiement doit correspondre au total calculé par le serveur. » | Montant différent du `total_amount` du hold. |
 | `422` | `serial_number` requis | Handshake sans `serial_number` dans le corps. |

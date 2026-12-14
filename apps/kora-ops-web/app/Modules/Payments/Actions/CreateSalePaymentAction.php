@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Modules\Payments\Actions;
+
+use App\Modules\Payments\Models\Payment;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Validation\ValidationException;
+
+final class CreateSalePaymentAction
+{
+    /** @param array<string,mixed> $attributes */
+    public function execute(array $attributes): Payment
+    {
+        try {
+            return Payment::query()->create($attributes);
+        } catch (UniqueConstraintViolationException $exception) {
+            $message = $exception->errorInfo[2] ?? '';
+            if (! str_contains($message, 'payments_manual_momo_network_reference')
+                && ! str_contains($message, 'payments_manual_mobile_reference_unique')
+                && ! str_contains($message, 'payments.mobile_money_network, payments.provider_reference')
+                && ! str_contains($message, 'payments.provider, payments.mobile_money_network, payments.agency_payment_account_id, payments.provider_reference')) {
+                throw $exception;
+            }
+            throw ValidationException::withMessages(['provider_reference' => 'Cette référence Mobile Money a déjà été utilisée.']);
+        }
+    }
+}

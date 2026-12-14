@@ -9,6 +9,7 @@ use App\Modules\Booking\Actions\ItineraryLegQuoteRequest;
 use App\Modules\Booking\Actions\ResolvePayerContextAction;
 use App\Modules\Booking\Actions\UpdateReservationPassengersAction;
 use App\Modules\Booking\Data\ReservationChannel;
+use App\Modules\Booking\Data\ReservationStatus;
 use App\Modules\Booking\Http\Resources\ReservationResource;
 use App\Modules\Booking\Models\ItineraryQuote;
 use App\Modules\Booking\Models\Reservation;
@@ -29,6 +30,7 @@ use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Services\OnboardSaleGuard;
 use App\Modules\DynamicPricing\Actions\CalculateQuoteAction;
 use App\Modules\SeatInventory\Actions\BuildSeatAvailabilityAction;
+use App\Modules\Ticketing\Data\TicketIssuanceStatus;
 use App\Modules\Ticketing\Jobs\IssueReservationTicketsJob;
 use App\Modules\Ticketing\Models\Ticket;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -391,6 +393,7 @@ class OpsDepartureSaleController extends Controller
      *
      * @response 201 scenario="Encaissement enregistré" { "data": { "payment": { "uuid": "…", "status": "confirmed", "method": "cash", "amount": 5000, "change_amount": 500 }, "tickets": [ { "uuid": "…", "short_code": "KABCDEF1" } ], "receivable": { "uuid": "…", "kind": "cash_due", "status": "pending" } } }
      * @response 403 scenario="Convoyeur non affecté" { "error": { "code": "not_assigned", "message": "Ce départ ne vous est pas affecté." } }
+     * @response 503 scenario="Billets incomplets" { "message": "Émission des billets incomplète. Réessayez avec la même clé de paiement." }
      * @response 422 scenario="Montant incorrect" { "message": "Le montant du paiement doit correspondre au total calculé par le serveur.", "errors": { "amount": ["Le montant du paiement doit correspondre au total calculé par le serveur."] } }
      */
     public function payment(
@@ -418,16 +421,23 @@ class OpsDepartureSaleController extends Controller
             throw $exception;
         }
 
-        // Émission synchrone comme au guichet : le 2xx signifie billets
-        // réellement émis (jamais de succès optimiste côté mobile).
-        if (! $result['replayed']) {
-            IssueReservationTicketsJob::dispatchSync($result['reservation']->getKey());
+        $paid = $result['reservation'];
+        if ($paid->status === ReservationStatus::Paid) {
+            try {
+                IssueReservationTicketsJob::dispatchSync($paid->getKey());
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
         }
 
-        $tickets = Ticket::query()
-            ->where('reservation_id', $result['reservation']->getKey())
-            ->orderBy('id')
-            ->get();
+        $paid->refresh();
+        $passengers = $paid->passengers()->where('status', 'active')->pluck('id');
+        $tickets = $paid->tickets()->whereIn('reservation_passenger_id', $passengers)->orderBy('id')->get();
+        if ($paid->ticket_issuance_status !== TicketIssuanceStatus::Issued
+            || $passengers->isEmpty() || $tickets->count() !== $passengers->count()
+            || $passengers->diff($tickets->pluck('reservation_passenger_id'))->isNotEmpty()) {
+            return response()->json(['message' => 'Émission des billets incomplète. Réessayez avec la même clé de paiement.'], 503);
+        }
 
         return response()->json([
             'data' => [

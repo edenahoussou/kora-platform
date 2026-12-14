@@ -9,7 +9,7 @@
 # de la documentation (docs/mintlify/guides/onboard-sale-curl.mdx).
 #
 # Prérequis :
-#   - une instance KORA OPS avec KORA_ONBOARD_SALES_ENABLED=true ;
+#   - une instance KORA OPS avec la vente convoyeur activée dans les paramètres ;
 #   - un départ en embarquement, avec au moins 3 sièges libres ;
 #   - curl et jq.
 #

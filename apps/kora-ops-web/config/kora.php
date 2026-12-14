@@ -41,10 +41,7 @@ return [
             ],
         ],
 
-        // Vente convoyeur (MEZ-197) : désactivée par défaut, activation
-        // d'exploitation sans redéploiement. Le flag coupe la VENTE
-        // (sale/*) ; le suivi financier (onboard-receivables) reste
-        // accessible pour solder l'existant.
+        // Valeur historique importée une seule fois par la migration des paramètres.
         'onboard_sales_enabled' => (bool) env('KORA_ONBOARD_SALES_ENABLED', false),
     ],
 

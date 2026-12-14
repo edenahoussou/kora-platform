@@ -12,13 +12,16 @@ use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Payments\Data\PaymentMethod;
 use App\Modules\Payments\Data\PaymentStatus;
 use App\Modules\Payments\Models\Payment;
+use App\Modules\Settings\Settings\OperationsSettings;
+use App\Modules\Ticketing\Actions\IssueCounterSaleTicketsAction;
+use App\Modules\Ticketing\Data\TicketIssuanceStatus;
 use App\Modules\Ticketing\Models\Ticket;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
-    config(['kora.departures.onboard_sales_enabled' => true]);
+    app(OperationsSettings::class)->onboardSalesEnabled = true;
 });
 
 it('sells a seat onboard for cash, issues the ticket and tracks the crew receivable', function (): void {
@@ -206,7 +209,7 @@ it('lets an agency seller encash the hold opened by a colleague of the same agen
 });
 
 it('returns 404 on every sale endpoint when the feature flag is off', function (): void {
-    config(['kora.departures.onboard_sales_enabled' => false]);
+    app(OperationsSettings::class)->onboardSalesEnabled = false;
 
     $conductor = onboardSaleUser('conductor');
     $world = onboardSaleWorld($conductor);
@@ -265,4 +268,47 @@ it('refuses the payment when the hold has expired', function (): void {
     // Comme au guichet, la validation échoue dans la transaction : la
     // réservation n'est pas marquée expirée et aucun paiement n'est créé.
     expect(Payment::query()->count())->toBe(0);
+});
+
+it('reserves a deposit reference once per network across agencies and permits its exact retry', function (): void {
+    $seller = onboardSaleUser('conductor', Agency::factory()->create()->id);
+    $other = onboardSaleUser('conductor', Agency::factory()->create()->id);
+    $world = onboardSaleWorld($seller);
+    $departure = $world['departure'];
+    $first = onboardHeldReservation($departure, $seller, $world['seats'][0], $world['stops'][0], $world['stops'][2]);
+    $second = onboardHeldReservation($departure, $other, $world['seats'][1], $world['stops'][0], $world['stops'][2]);
+    $deposit = [
+        'method' => 'mobile_money',
+        'mobile_money_network' => 'mtn_momo',
+        'provider_reference' => 'MM-RETRY',
+        'payer_phone' => '+22997000100',
+        'cash_received_amount' => null,
+        'idempotency_key' => (string) Str::uuid(),
+    ];
+
+    onboardPay($departure, $seller, $first, $deposit)->assertCreated();
+    onboardPay($departure, $seller, $first, $deposit)->assertCreated();
+    onboardPay($departure, $other, $first, $deposit)->assertUnprocessable();
+    $deposit['idempotency_key'] = (string) Str::uuid();
+    onboardPay($departure, $other, $second, $deposit)->assertUnprocessable()->assertJsonValidationErrors('provider_reference');
+    expect(OnboardReceivable::count())->toBe(1)->and(Ticket::count())->toBe(1);
+    $deposit['mobile_money_network'] = 'moov_flooz';
+    onboardPay($departure, $other, $second, $deposit)->assertCreated();
+});
+
+it('recovers an interrupted issuance on retry without charging twice', function (): void {
+    $seller = onboardSaleUser('conductor');
+    $world = onboardSaleWorld($seller);
+    $departure = $world['departure'];
+    $uuid = onboardHeldReservation($departure, $seller, $world['seats'][0], $world['stops'][0], $world['stops'][2]);
+    $payload = ['idempotency_key' => (string) Str::uuid()];
+    $this->mock(IssueCounterSaleTicketsAction::class)
+        ->shouldReceive('execute')->once()->andThrow(new RuntimeException('Émission interrompue'));
+    onboardPay($departure, $seller, $uuid, $payload)->assertStatus(503);
+    $this->app->forgetInstance(IssueCounterSaleTicketsAction::class);
+    expect(Reservation::where('uuid', $uuid)->sole()->ticket_issuance_status)->toBe(TicketIssuanceStatus::Failed);
+    expect(Ticket::count())->toBe(0);
+    onboardPay($departure, $seller, $uuid, $payload)->assertCreated()->assertJsonCount(1, 'data.tickets');
+    onboardPay($departure, $seller, $uuid, $payload)->assertCreated();
+    expect(Payment::count())->toBe(1)->and(OnboardReceivable::count())->toBe(1)->and(Ticket::count())->toBe(1);
 });

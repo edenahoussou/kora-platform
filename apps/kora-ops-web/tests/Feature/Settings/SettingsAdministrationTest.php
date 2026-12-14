@@ -333,3 +333,13 @@ it('uses the French field label for invalid settings', function (string $group, 
     ['wallet', ['topupAmountPresets' => [0]], 'values.topupAmountPresets.0', 'Paliers de recharge'],
     ['integrations', ['firebaseProjectId' => str_repeat('x', 201)], 'firebaseProjectId', 'ID du projet Firebase'],
 ]);
+
+it('requires confirmation and audits changes to conductor sales', function (): void {
+    $admin = settingsAdministrator();
+    $url = route('administration.settings.operations.update');
+    $input = ['values' => ['onboardSalesEnabled' => ! app(OperationsSettings::class)->onboardSalesEnabled]];
+    $this->actingAs($admin)->patch($url, $input)->assertSessionHasErrors('confirmed');
+    $this->patch($url, $input + ['confirmed' => true])->assertSessionHasNoErrors();
+    expect(app(OperationsSettings::class)->onboardSalesEnabled)->toBe($input['values']['onboardSalesEnabled']);
+    $this->assertDatabaseHas('activity_log', ['event' => 'settings.updated', 'causer_id' => $admin->id]);
+});

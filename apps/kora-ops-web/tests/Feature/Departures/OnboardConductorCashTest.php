@@ -1,16 +1,20 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Departures\Actions\ConfirmOnboardRemittanceAction;
+use App\Modules\Departures\Actions\RejectOnboardRemittanceAction;
 use App\Modules\Departures\Data\OnboardRemittanceStatus;
 use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Models\OnboardRemittance;
 use App\Modules\IdentityAccess\Models\Agency;
+use App\Modules\Settings\Settings\OperationsSettings;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
-    config(['kora.departures.onboard_sales_enabled' => true]);
+    app(OperationsSettings::class)->onboardSalesEnabled = true;
 });
 
 /** @return array<string, string> */
@@ -205,4 +209,54 @@ it('scopes the conductor cash report to the caller', function (): void {
 
     expect($own->json('data.sales.cash_collected'))->toBe(4500)
         ->and($other->json('data.sales.cash_collected'))->toBe(0);
+});
+
+it('totals all remittances while displaying only the latest fifty', function (): void {
+    ['conductor' => $conductor, 'remittance' => $first] = onboardDeclaredRemittance();
+    foreach (range(1, 51) as $index) {
+        $copy = $first->replicate(['uuid']);
+        $copy->amount = 10000;
+        $copy->status = OnboardRemittanceStatus::Confirmed;
+        $copy->save();
+    }
+    $rejected = $first->replicate(['uuid']);
+    $rejected->status = OnboardRemittanceStatus::Rejected;
+    $rejected->save();
+    $this->withHeaders(onboardSaleHeaders($conductor))->getJson('/api/v1/ops/conductor-cash')
+        ->assertOk()->assertJsonCount(50, 'data.remittances')
+        ->assertJsonPath('data.cash.remitted_confirmed', 510000)
+        ->assertJsonPath('data.cash.declared_pending', 4000);
+});
+
+it('keeps both existing and new remittances with the original agency after transfer', function (): void {
+    ['agency' => $agency, 'conductor' => $conductor, 'manager' => $manager, 'remittance' => $first] = onboardDeclaredRemittance();
+    $new = Agency::factory()->create();
+    $conductor->update(['agency_id' => $new->id]);
+    $other = onboardSaleUser('agency_manager', $new->id);
+    $path = '/api/v1/ops/onboard-receivables';
+    $payload = ['conductor_uuid' => $conductor->uuid, 'amount' => 5000];
+    $this->withHeaders(cashOpsHeaders($other))->postJson("$path/remit", $payload)->assertUnprocessable();
+    $world = onboardSaleWorld($conductor);
+    $uuid = onboardHeldReservation($world['departure'], $conductor, $world['seats'][0], $world['stops'][0], $world['stops'][2]);
+    onboardPay($world['departure'], $conductor, $uuid)->assertCreated();
+    $this->withHeaders(cashOpsHeaders(onboardSaleUser('daf')))->postJson("$path/remit", $payload)->assertUnprocessable();
+    $this->withHeaders(onboardSaleHeaders($conductor))->getJson('/api/v1/ops/conductor-cash')
+        ->assertJsonPath('data.remittances.0.agency_uuid', $agency->uuid);
+    $this->withHeaders(cashOpsHeaders($manager))->postJson("$path/remit", $payload)->assertCreated();
+    expect(OnboardRemittance::query()->where('agency_id', $agency->id)->count())->toBe(2);
+    $this->withHeaders(cashOpsHeaders($other))->postJson("$path/remittances/{$first->uuid}/confirm")->assertForbidden();
+    foreach (OnboardRemittance::all() as $remittance) {
+        foreach ([$manager, $conductor] as $actor) {
+            $this->withHeaders(cashOpsHeaders($actor))->postJson("$path/remittances/{$remittance->uuid}/confirm")->assertOk();
+        }
+    }
+    expect(onboardTotalOutstanding())->toBe(4500);
+    expect(OnboardReceivable::query()->where('agency_id', $new->id)->sole()->outstandingAmount())->toBe(4500);
+});
+
+it('rejects a stale confirmation after a competing rejection', function (): void {
+    ['conductor' => $conductor, 'manager' => $manager, 'remittance' => $first] = onboardDeclaredRemittance();
+    app(RejectOnboardRemittanceAction::class)->execute($manager, $first, 'Montant contesté');
+    expect(fn () => app(ConfirmOnboardRemittanceAction::class)->execute($conductor, $first, 4000, null))->toThrow(ValidationException::class);
+    expect($first->refresh()->status)->toBe(OnboardRemittanceStatus::Rejected);
 });
