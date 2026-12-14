@@ -33,7 +33,6 @@ import type {
     CashSessionLedger,
     RecoveryBoard,
 } from '@/components/cash/cash-shared';
-import { ConductorRecoveryPanel } from '@/components/cash/conductor-recovery-panel';
 import { OperationDetailDrawer } from '@/components/cash/operation-detail-drawer';
 import type { CashSessionDetail } from '@/components/cash/operation-detail-drawer';
 import { KoraStatusBadge } from '@/components/kora-status-badge';
@@ -45,7 +44,11 @@ import { formatMoney } from '@/components/sale/sale-utils';
 import { cn } from '@/lib/utils';
 import { cash } from '@/routes';
 import { exportMethod as exportCash } from '@/routes/cash';
-import { approveVariance, close as closeCash } from '@/routes/cash';
+import {
+    approveVariance,
+    close as closeCash,
+    reversements as reversementsPage,
+} from '@/routes/cash';
 import { store } from '@/routes/cash/movements';
 
 type CashSessionPage = Omit<SaleCashSession, 'ledgers'> & {
@@ -261,6 +264,15 @@ export default function CashPage({
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2.5">
+                        {recovery !== null && (
+                            <a
+                                href={reversementsPage.url()}
+                                className="btn btn-ghost"
+                            >
+                                <HandCoins className="size-4" /> Reversements
+                                convoyeurs
+                            </a>
+                        )}
                         {!session && permissions.canOpen && (
                             <button
                                 type="button"
@@ -522,10 +534,6 @@ export default function CashPage({
                         onPageChange={(page) => visit(filters, page)}
                     />
                 </section>
-
-                {recovery !== null && (
-                    <ConductorRecoveryPanel recovery={recovery} />
-                )}
 
                 {session?.status === 'pending_approval' && (
                     <div className="cash-reveal cash-reveal-delay-4 mt-5">

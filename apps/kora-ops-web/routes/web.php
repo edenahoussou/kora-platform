@@ -159,6 +159,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('momo/{receivable:uuid}', 'verifyMomo')->name('verify');
     });
     Route::get('cash', [CashSessionController::class, 'index'])->name('cash');
+    Route::get('cash/reversements', [CashSessionController::class, 'reversements'])->name('cash.reversements');
     Route::get('cash/export', [CashSessionController::class, 'export'])->name('cash.export');
     Route::post('cash/sessions/{cashSession:uuid}/force-close', [CashSessionController::class, 'forceClose'])->name('cash.sessions.force-close');
     Route::post('cash/open', [CashSessionController::class, 'store'])->name('cash.open');

@@ -28,6 +28,7 @@ use App\Modules\Cash\Services\CashJournalQuery;
 use App\Modules\Cash\Services\CashRegisterBalance;
 use App\Modules\Cash\Services\CashSupervision;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -90,6 +91,16 @@ class CashSessionController extends Controller
                 'canApproveMovement' => $user->can('cash.transfer.approve'),
                 'canViewAgency' => $user->can('cash.view-agency') || $user->can('cash.view-network'),
             ],
+        ]);
+    }
+
+    public function reversements(Request $request, CashSupervision $supervision): Response
+    {
+        $board = $supervision->board($request->user());
+        abort_if($board === null, 403);
+
+        return Inertia::render('cash-reversements', [
+            'recovery' => $board,
         ]);
     }
 
