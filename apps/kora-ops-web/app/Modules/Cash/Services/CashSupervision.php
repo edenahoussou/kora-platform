@@ -37,7 +37,8 @@ final class CashSupervision
             ->where(function ($query): void {
                 $query->where(fn ($q) => $q->where('kind', OnboardReceivableKind::CashDue->value)->where('status', '!=', 'settled'))
                     ->orWhere(fn ($q) => $q->where('kind', OnboardReceivableKind::MomoDeclared->value)
-                        ->whereNull('verified_at'));
+                        ->where(fn ($qq) => $qq->whereNull('verified_at')
+                            ->orWhere('verification_status', OnboardMomoVerificationStatus::Rejected->value)));
             })
             ->with(['conductor:id,uuid,name', 'agency:id,uuid,name', 'payment:id,uuid,provider_reference', 'allocations.remittance'])
             ->get();
