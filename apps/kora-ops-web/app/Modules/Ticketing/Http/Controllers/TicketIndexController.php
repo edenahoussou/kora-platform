@@ -86,6 +86,9 @@ class TicketIndexController extends Controller
 
             return response()->streamDownload(function () use ($query): void {
                 $out = fopen('php://output', 'w');
+                if (! $out) {
+                    throw new \RuntimeException('Export impossible.');
+                }
                 fputcsv($out, ['Billet', 'Canal', 'Support', 'Vendeur', 'Agence', 'Montant', 'Devise', 'Statut', 'Émis le'], ';', escape: '');
                 foreach ($query->reorder()->lazyById(300) as $ticket) {
                     $row = $this->serializeTicket($ticket);
@@ -197,10 +200,10 @@ class TicketIndexController extends Controller
             'passengerPhone' => $passenger?->phone,
             'channel' => $channel,
             'channelLabel' => $reservation?->channel?->label() ?? '—',
-            'support' => $payment?->sale_support ?? $reservation?->sale_support ?? 'unknown',
+            'support' => $payment->sale_support ?? $reservation->sale_support ?? 'unknown',
             'seller' => $snapshot['name'] ?? (in_array($channel, ['online', 'mobile'], true) ? 'Achat autonome' : '—'),
-            'agency' => $snapshot['agency_name'] ?? $reservation?->sellingAgency?->name ?? '—',
-            'origin' => ['Créateur' => $reservation?->creator?->name, 'Rôle' => $snapshot['role'] ?? null, 'Terminal' => $snapshot['terminal'] ?? null, 'Encaissement' => $payment?->verified_at?->format('d/m/Y H:i'), 'Paiement' => $payment?->method?->value] + ($financial ? ['Référence' => $payment?->provider_reference ?? $payment?->uuid, 'Session' => $payment?->cashSession?->uuid, 'Créance' => $debt?->uuid, 'État' => $debt?->verification_status?->value ?? $debt?->status->value, 'Remises' => $debt?->allocations->pluck('remittance.uuid')->implode(', ')] : []),
+            'agency' => $snapshot['agency_name'] ?? $reservation->sellingAgency->name ?? '—',
+            'origin' => ['Créateur' => $reservation?->creator?->name, 'Rôle' => $snapshot['role'] ?? null, 'Terminal' => $snapshot['terminal'] ?? null, 'Encaissement' => $payment?->verified_at?->format('d/m/Y H:i'), 'Paiement' => $payment?->method?->value] + ($financial ? ['Référence' => $payment->provider_reference ?? $payment?->uuid, 'Session' => $payment?->cashSession?->uuid, 'Créance' => $debt?->uuid, 'État' => $debt->verification_status->value ?? $debt?->status->value, 'Reversements' => $debt?->allocations->pluck('remittance.uuid')->implode(', ')] : []),
             'originCity' => $originCity,
             'destinationCity' => $destinationCity,
             'route' => $originCity.' → '.$destinationCity,

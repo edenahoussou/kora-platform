@@ -16,7 +16,7 @@ final class VerifyOnboardMomoAction
     {
         return DB::transaction(function () use ($user, $receivable, $decision, $note): OnboardReceivable {
             $receivable = OnboardReceivable::query()->whereKey($receivable->getKey())->lockForUpdate()->firstOrFail();
-            abort_unless($user->can('onboard-receivables.view-network') || ($user->agency_id !== null && $receivable->agency_id === $user->agency_id), 403);
+            abort_unless($user->can('onboard-receivables.manage') && ($user->can('onboard-receivables.view-network') || ($user->agency_id !== null && $receivable->agency_id === $user->agency_id)), 403);
             if ($receivable->kind !== OnboardReceivableKind::MomoDeclared
                 || $receivable->verification_status !== OnboardMomoVerificationStatus::Pending) {
                 throw ValidationException::withMessages([

@@ -33,12 +33,12 @@ class ConfirmOnboardRemittanceAction
             $side = $this->sideOf($actor, $remittance);
 
             if ($side === null) {
-                abort(403, 'Seuls le convoyeur concerné et son agence peuvent confirmer cette remise.');
+                abort(403, 'Seuls le convoyeur concerné et son agence peuvent confirmer ce reversement.');
             }
 
             if ($remittance->status === OnboardRemittanceStatus::Rejected) {
                 throw ValidationException::withMessages([
-                    'remittance' => 'Cette remise a été rejetée : elle ne peut plus être confirmée.',
+                    'remittance' => 'Ce reversement a été rejeté : il ne peut plus être confirmé.',
                 ]);
             }
 

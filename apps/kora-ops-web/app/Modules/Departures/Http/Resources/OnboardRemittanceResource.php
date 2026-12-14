@@ -24,8 +24,7 @@ class OnboardRemittanceResource extends JsonResource
         $awaiting = [];
 
         if ($this->status === OnboardRemittanceStatus::Declared) {
-            if ($this->conductor_confirmed_at === null
-            ) {
+            if ($this->conductor_confirmed_at === null) {
                 $awaiting[] = 'conductor';
             }
             if ($this->receiver_confirmed_at === null) {

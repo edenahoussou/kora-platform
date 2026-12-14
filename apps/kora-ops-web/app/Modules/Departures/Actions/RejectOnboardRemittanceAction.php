@@ -26,12 +26,12 @@ class RejectOnboardRemittanceAction
         $side = $this->sideOf($actor, $remittance);
 
         if ($side === null) {
-            abort(403, 'Seuls le convoyeur concerné et son agence peuvent contester cette remise.');
+            abort(403, 'Seuls le convoyeur concerné et son agence peuvent contester ce reversement.');
         }
 
         if ($remittance->status !== OnboardRemittanceStatus::Declared) {
             throw ValidationException::withMessages([
-                'remittance' => 'Seule une remise en attente de confirmation peut être rejetée.',
+                'remittance' => 'Seul un reversement en attente de confirmation peut être rejeté.',
             ]);
         }
 
@@ -43,7 +43,7 @@ class RejectOnboardRemittanceAction
 
             if ($remittance->status !== OnboardRemittanceStatus::Declared) {
                 throw ValidationException::withMessages([
-                    'remittance' => 'Seule une remise en attente de confirmation peut être rejetée.',
+                    'remittance' => 'Seul un reversement en attente de confirmation peut être rejeté.',
                 ]);
             }
 

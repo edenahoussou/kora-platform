@@ -5,6 +5,7 @@ namespace App\Modules\Cash\Models;
 use App\Models\User;
 use App\Modules\Cash\Data\CashMovementDirection;
 use App\Modules\Cash\Data\CashMovementStatus;
+use App\Modules\Departures\Models\OnboardRemittance;
 use App\Modules\Expenses\Models\Expense;
 use App\Modules\Support\Models\KoraModel;
 use Database\Factories\CashMovementFactory;
@@ -145,6 +146,12 @@ class CashMovement extends KoraModel implements HasMedia
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    /** @return BelongsTo<OnboardRemittance,$this> */
+    public function remittance(): BelongsTo
+    {
+        return $this->belongsTo(OnboardRemittance::class, 'onboard_remittance_id');
     }
 
     protected function casts(): array

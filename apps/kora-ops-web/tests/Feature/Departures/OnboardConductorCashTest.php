@@ -257,3 +257,16 @@ it('rejects a stale confirmation after a competing rejection', function (): void
     expect(fn () => app(ConfirmOnboardRemittanceAction::class)->execute($conductor, $first, 4000, null))->toThrow(ValidationException::class);
     expect($first->refresh()->status)->toBe(OnboardRemittanceStatus::Rejected);
 });
+
+it('shows the original agency both cash sales once and excludes receipts from revenue', function (): void {
+    ['manager' => $manager,'conductor' => $conductor,'remittance' => $remittance] = onboardDeclaredRemittance();
+    $this->flushHeaders(); $url = '/cash/supervision?tab=people';
+    $this->actingAs($manager)->get($url)->assertOk()->assertInertia(fn ($page) => $page->component('cash-supervision')->where('totals.Espèces dues', 9000)->where('rows.0.pending', 4000));
+    $this->actingAs(onboardSaleUser('agency_manager'))->get($url)->assertOk()->assertInertia(fn ($page) => $page->where('total', 0));
+    $this->actingAs(onboardSaleUser('agency_agent'))->get($url)->assertForbidden();
+    onboardCashSession($manager);
+    app(ConfirmOnboardRemittanceAction::class)->execute($conductor, $remittance, 4000, null);
+    $this->actingAs($manager)->postJson("/cash/recovery/remittances/{$remittance->uuid}/confirm", ['amount' => 4000])->assertOk();
+    $this->get('/cash/supervision?tab=journal')->assertInertia(fn ($page) => $page->where('totals.Convoyeurs', 9000)->where('totals.Espèces dues', 5000)->where('totals.Réceptionné', 4000)->where('total', 5));
+    $this->get('/cash/supervision?tab=sales&export=1')->assertDownload('caisse-sales.csv');
+});

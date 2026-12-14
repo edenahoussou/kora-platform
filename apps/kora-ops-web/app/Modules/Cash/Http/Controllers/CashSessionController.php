@@ -80,7 +80,7 @@ class CashSessionController extends Controller
             'cashRegisters' => $this->serializeRegisters($user),
             'agencyBalances' => $this->serializeBalances($user, $balances),
             'permissions' => [
-                'canOpen' => Gate::allows('create', CashSession::class),
+                'canSupervise' => $user->canAny(['onboard-receivables.view', 'onboard-receivables.view-network']), 'canOpen' => Gate::allows('create', CashSession::class),
                 'canClose' => $session ? Gate::allows('close', $session) : false,
                 'canApproveVariance' => $session ? Gate::allows('approveVariance', $session) : false,
                 'canCreateMovement' => $user->can('cash.transfer.create'),

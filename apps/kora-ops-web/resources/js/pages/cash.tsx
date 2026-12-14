@@ -1,4 +1,5 @@
-import { Head, router, useForm, usePoll } from '@inertiajs/react';
+import { supervision } from '@/routes/cash';
+import { Link, Head, router, useForm, usePoll } from '@inertiajs/react';
 import {
     ArrowUpRight,
     Banknote,
@@ -114,6 +115,7 @@ type Props = {
     cashRegisters: { uuid: string; code: string; label: string }[];
     agencyBalances: AgencyBalances | null;
     permissions: {
+        canSupervise: boolean;
         canOpen: boolean;
         canClose: boolean;
         canApproveVariance: boolean;
@@ -255,6 +257,14 @@ export default function CashPage({
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2.5">
+                        {permissions.canSupervise && (
+                            <Link
+                                className="btn btn-ghost"
+                                href={supervision.url()}
+                            >
+                                Journal et convoyeurs
+                            </Link>
+                        )}
                         {!session && permissions.canOpen && (
                             <button
                                 type="button"

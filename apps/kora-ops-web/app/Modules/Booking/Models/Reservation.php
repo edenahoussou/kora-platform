@@ -33,6 +33,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /**
+ * @property string $sale_support
  * @property ReservationStatus $status
  * @property int $baggage_allowance_grams
  * @property int $baggage_excess_per_kg_fcfa

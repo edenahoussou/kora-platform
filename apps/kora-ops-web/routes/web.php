@@ -16,12 +16,14 @@ use App\Modules\BusNetwork\Http\Controllers\PhysicalStopController;
 use App\Modules\BusNetwork\Http\Controllers\SeatLayoutController;
 use App\Modules\Cash\Http\Controllers\CashMediaController;
 use App\Modules\Cash\Http\Controllers\CashSessionController;
+use App\Modules\Cash\Http\Controllers\CashSupervisionController;
 use App\Modules\Departures\Http\Controllers\DepartureController;
 use App\Modules\Departures\Http\Controllers\ManifestController;
 use App\Modules\Departures\Http\Controllers\ManifestPdfController;
 use App\Modules\Departures\Http\Controllers\ManifestPdfPreviewController;
 use App\Modules\Departures\Http\Controllers\ManifestPrintController;
 use App\Modules\Departures\Http\Controllers\OneOffDepartureController;
+use App\Modules\Departures\Http\Controllers\OpsOnboardReceivableController;
 use App\Modules\Departures\Http\Controllers\ProgrammingController;
 use App\Modules\DynamicPricing\Http\Controllers\FareController;
 use App\Modules\DynamicPricing\Http\Controllers\PricingRuleController;
@@ -151,6 +153,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('revenue/export', [RevenueController::class, 'export'])->name('revenue.export');
     Route::get('profitability', [ProfitabilityController::class, 'index'])->name('profitability');
     Route::get('profitability/export', [ProfitabilityController::class, 'export'])->name('profitability.export');
+    Route::get('cash/supervision', [CashSupervisionController::class, 'index'])->name('cash.supervision');
+    Route::prefix('cash/recovery')->name('cash.recovery.')->controller(OpsOnboardReceivableController::class)->group(function (): void {
+        Route::post('remit', 'remit')->name('remit');
+        Route::post('remittances/{remittance:uuid}/confirm', 'confirmRemittance')->name('receive');
+        Route::post('remittances/{remittance:uuid}/reject', 'rejectRemittance')->name('reject');
+        Route::post('momo/{receivable:uuid}', 'verifyMomo')->name('verify');
+    });
     Route::get('cash', [CashSessionController::class, 'index'])->name('cash');
     Route::get('cash/export', [CashSessionController::class, 'export'])->name('cash.export');
     Route::post('cash/sessions/{cashSession:uuid}/force-close', [CashSessionController::class, 'forceClose'])->name('cash.sessions.force-close');

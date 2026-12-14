@@ -20,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
+ * @property string $sale_support
+ * @property array<string,string|null>|null $seller_snapshot
  * @property int $amount
  * @property PaymentMethod|null $method
  * @property MobileMoneyNetwork|null $mobile_money_network
