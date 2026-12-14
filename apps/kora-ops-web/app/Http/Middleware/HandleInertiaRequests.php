@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Modules\BusNetwork\Models\MapSetting;
 use App\Modules\Cash\Models\CashSession;
+use App\Modules\Cash\Services\CashSupervision;
 use App\Modules\CompanyAccounts\Actions\ResolveReferentCompanyAccountAction;
 use App\Modules\Notifications\Actions\BuildSupportChatVisitorAction;
 use App\Modules\Settings\Settings\IntegrationsSettings;
@@ -74,6 +75,7 @@ class HandleInertiaRequests extends Middleware
                     'permissions' => $user->getAllPermissions()->pluck('name')->toArray(),
                     'roles' => $user->getRoleNames()->toArray(),
                     'walletCapabilities' => $walletCapabilities,
+                    'reversementsPending' => app(CashSupervision::class)->pendingActionsCount($user),
                 ] : null,
             ],
             'companyPortal' => $referentAccount === null ? null : [

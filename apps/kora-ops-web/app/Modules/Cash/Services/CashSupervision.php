@@ -5,6 +5,7 @@ namespace App\Modules\Cash\Services;
 use App\Models\User;
 use App\Modules\Departures\Data\OnboardMomoVerificationStatus;
 use App\Modules\Departures\Data\OnboardReceivableKind;
+use App\Modules\Departures\Data\OnboardReceivableStatus;
 use App\Modules\Departures\Data\OnboardRemittanceStatus;
 use App\Modules\Departures\Http\Resources\OnboardRemittanceResource;
 use App\Modules\Departures\Models\OnboardReceivable;
@@ -23,14 +24,12 @@ final class CashSupervision
      */
     public function board(User $user): ?array
     {
-        $network = $user->can('onboard-receivables.view-network');
-        if (! $network && ! ($user->agency_id !== null && $user->can('onboard-receivables.view'))) {
+        $agencyIds = $this->agencyIdsFor($user);
+        if ($agencyIds === null) {
             return null;
         }
 
-        $agencyIds = $network
-            ? Agency::query()->orderBy('id')->pluck('id')->all()
-            : [$user->agency_id];
+        $network = $user->can('onboard-receivables.view-network');
 
         $receivables = OnboardReceivable::query()
             ->whereIn('agency_id', $agencyIds)
@@ -124,5 +123,57 @@ final class CashSupervision
             'remittances' => $remittances,
             'momoPending' => $momoPending,
         ];
+    }
+
+    /**
+     * Nombre d'actions en attente sur les reversements convoyeurs (badge menu).
+     *
+     * @return int|null null si l'utilisateur n'a pas accès au panneau.
+     */
+    public function pendingActionsCount(User $user): ?int
+    {
+        $agencyIds = $this->agencyIdsFor($user);
+        if ($agencyIds === null) {
+            return null;
+        }
+
+        $declaredRemittances = OnboardRemittance::query()
+            ->whereIn('agency_id', $agencyIds)
+            ->where('status', OnboardRemittanceStatus::Declared->value)
+            ->count();
+
+        $pendingMomo = OnboardReceivable::query()
+            ->whereIn('agency_id', $agencyIds)
+            ->where('kind', OnboardReceivableKind::MomoDeclared->value)
+            ->whereNull('verified_at')
+            ->where(function ($query): void {
+                $query->whereNull('verification_status')
+                    ->orWhere('verification_status', '!=', OnboardMomoVerificationStatus::Rejected->value);
+            })
+            ->count();
+
+        $conductorsWithCashDue = OnboardReceivable::query()
+            ->whereIn('agency_id', $agencyIds)
+            ->where('kind', OnboardReceivableKind::CashDue->value)
+            ->where('status', '!=', OnboardReceivableStatus::Settled->value)
+            ->distinct()
+            ->count('conductor_user_id');
+
+        return $declaredRemittances + $pendingMomo + $conductorsWithCashDue;
+    }
+
+    /**
+     * @return list<int|string>|null
+     */
+    private function agencyIdsFor(User $user): ?array
+    {
+        $network = $user->can('onboard-receivables.view-network');
+        if (! $network && ! ($user->agency_id !== null && $user->can('onboard-receivables.view'))) {
+            return null;
+        }
+
+        return $network
+            ? Agency::query()->orderBy('id')->pluck('id')->all()
+            : [$user->agency_id];
     }
 }

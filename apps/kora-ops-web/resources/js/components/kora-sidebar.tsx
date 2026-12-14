@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { AppVersion } from '@/components/app-version';
 import { KoraUserMenuContent } from '@/components/kora-user-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -284,7 +285,14 @@ export function KoraSidebar({
                                                         : 'text-white/70 hover:bg-white/10 hover:text-white',
                                                 )}
                                             >
-                                                {child.title}
+                                                <span className="min-w-0 flex-1 truncate">
+                                                    {child.title}
+                                                </span>
+                                                {(child.badge ?? 0) > 0 && (
+                                                    <Badge className="ml-2 border-transparent bg-gold/20 px-1.5 py-0 text-[0.625rem] font-black text-[var(--gold)]">
+                                                        {child.badge}
+                                                    </Badge>
+                                                )}
                                             </Link>
                                         ))}
                                     </div>

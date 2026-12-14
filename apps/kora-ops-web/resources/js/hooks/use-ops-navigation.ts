@@ -43,6 +43,7 @@ type NavChild = {
     requiresCompanyBackOffice?: boolean;
     exact?: boolean;
     capability?: WalletNavCapability;
+    badge?: number;
 };
 
 export type OpsNavEntry = {
@@ -723,14 +724,26 @@ export function useOpsNavigation() {
             return [item];
         }
 
-        const children = item.children.filter(
-            (child) =>
-                canAccess(child.permission) &&
-                canAccessWalletCapability(child.capability) &&
-                (!child.role || hasRole(child.role)) &&
-                (!child.requiresCompanyBackOffice ||
-                    canAny(['company-accounts.manage', 'company-credit.view'])),
-        );
+        const children = item.children
+            .filter(
+                (child) =>
+                    canAccess(child.permission) &&
+                    canAccessWalletCapability(child.capability) &&
+                    (!child.role || hasRole(child.role)) &&
+                    (!child.requiresCompanyBackOffice ||
+                        canAny([
+                            'company-accounts.manage',
+                            'company-credit.view',
+                        ])),
+            )
+            .map((child) =>
+                child.href === '/cash/reversements'
+                    ? {
+                          ...child,
+                          badge: auth?.user?.reversementsPending ?? undefined,
+                      }
+                    : child,
+            );
 
         return children.length > 0 ? [{ ...item, children }] : [];
     });

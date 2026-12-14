@@ -1,15 +1,23 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Cash\Services\CashSupervision;
+use App\Modules\Departures\Data\OnboardHolderType;
 use App\Modules\Departures\Data\OnboardMomoVerificationStatus;
 use App\Modules\Departures\Data\OnboardReceivableKind;
 use App\Modules\Departures\Data\OnboardReceivableStatus;
+use App\Modules\Departures\Data\OnboardRemittanceStatus;
 use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Models\OnboardRemittance;
 use App\Modules\IdentityAccess\Models\Agency;
+use App\Modules\Notifications\Data\OpsNotificationType;
+use App\Modules\Notifications\Mail\OpsAlertMail;
+use App\Modules\Notifications\Models\OpsNotification;
+use App\Modules\Notifications\Models\OpsNotificationEvent;
 use App\Modules\Settings\Settings\OperationsSettings;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
 
 beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
@@ -311,7 +319,7 @@ it('isolates the agency remittance from another agency', function (): void {
 });
 
 it('notifies only the conductor when a remittance is declared', function (): void {
-    \Illuminate\Support\Facades\Mail::fake();
+    Mail::fake();
     [$agency, $conductor] = onboardTwoCashSales();
     $manager = onboardSaleUser('agency_manager', $agency->id);
     $otherConductor = onboardSaleUser('conductor', $agency->id);
@@ -323,20 +331,20 @@ it('notifies only the conductor when a remittance is declared', function (): voi
         'amount' => 1000,
     ])->assertCreated();
 
-    $event = \App\Modules\Notifications\Models\OpsNotificationEvent::query()
-        ->where('type', \App\Modules\Notifications\Data\OpsNotificationType::OnboardRemittanceDeclared->value)
+    $event = OpsNotificationEvent::query()
+        ->where('type', OpsNotificationType::OnboardRemittanceDeclared->value)
         ->sole();
-    $recipientIds = \App\Modules\Notifications\Models\OpsNotification::query()->where('event_id', $event->id)->pluck('user_id')->all();
+    $recipientIds = OpsNotification::query()->where('event_id', $event->id)->pluck('user_id')->all();
 
     expect($recipientIds)->toBe([$conductor->id]);
-    \Illuminate\Support\Facades\Mail::assertSent(\App\Modules\Notifications\Mail\OpsAlertMail::class, fn ($mail) => $mail->hasTo($conductor->email) && $mail->cc === []);
+    Mail::assertSent(OpsAlertMail::class, fn ($mail) => $mail->hasTo($conductor->email) && $mail->cc === []);
 });
 
 it('notifies only the agency chiefs when the conductor confirms a remittance', function (): void {
-    \Illuminate\Support\Facades\Mail::fake();
+    Mail::fake();
     [$agency, $conductor] = onboardTwoCashSales();
     $manager = onboardSaleUser('agency_manager', $agency->id);
-    $otherAgencyManager = onboardSaleUser('agency_manager', \App\Modules\IdentityAccess\Models\Agency::factory()->create()->id);
+    $otherAgencyManager = onboardSaleUser('agency_manager', Agency::factory()->create()->id);
     $admin = onboardSaleUser('system_admin');
 
     $remit = $this->withHeaders(opsHeaders($manager))->postJson('/api/v1/ops/onboard-receivables/remit', [
@@ -345,28 +353,28 @@ it('notifies only the agency chiefs when the conductor confirms a remittance', f
     ])->assertCreated();
 
     $uuid = $remit->json('data.remittance_uuid');
-    \Illuminate\Support\Facades\Mail::fake(); // reset to isolate confirmation notification
+    Mail::fake(); // reset to isolate confirmation notification
 
     $this->withHeaders(opsHeaders($conductor))->postJson(
         "/api/v1/ops/onboard-receivables/remittances/{$uuid}/confirm"
     )->assertOk()->assertJsonPath('data.settled', false);
 
-    $event = \App\Modules\Notifications\Models\OpsNotificationEvent::query()
-        ->where('type', \App\Modules\Notifications\Data\OpsNotificationType::OnboardRemittanceConductorConfirmed->value)
+    $event = OpsNotificationEvent::query()
+        ->where('type', OpsNotificationType::OnboardRemittanceConductorConfirmed->value)
         ->sole();
-    $recipientIds = \App\Modules\Notifications\Models\OpsNotification::query()->where('event_id', $event->id)->pluck('user_id')->sort()->values()->all();
+    $recipientIds = OpsNotification::query()->where('event_id', $event->id)->pluck('user_id')->sort()->values()->all();
 
     expect($recipientIds)->toContain($manager->id)
         ->and($recipientIds)->not->toContain($conductor->id)
         ->and($recipientIds)->not->toContain($otherAgencyManager->id)
         ->and($recipientIds)->not->toContain($admin->id);
 
-    \Illuminate\Support\Facades\Mail::assertSent(\App\Modules\Notifications\Mail\OpsAlertMail::class, fn ($mail) => $mail->hasTo($manager->email) && $mail->cc === []);
-    \Illuminate\Support\Facades\Mail::assertNotSent(\App\Modules\Notifications\Mail\OpsAlertMail::class, fn ($mail) => $mail->hasTo($admin->email) || $mail->hasTo($otherAgencyManager->email));
+    Mail::assertSent(OpsAlertMail::class, fn ($mail) => $mail->hasTo($manager->email) && $mail->cc === []);
+    Mail::assertNotSent(OpsAlertMail::class, fn ($mail) => $mail->hasTo($admin->email) || $mail->hasTo($otherAgencyManager->email));
 });
 
 it('notifies only the counterparty on rejection and never the actor', function (): void {
-    \Illuminate\Support\Facades\Mail::fake();
+    Mail::fake();
     [$agency, $conductor] = onboardTwoCashSales();
     $manager = onboardSaleUser('agency_manager', $agency->id);
 
@@ -375,7 +383,7 @@ it('notifies only the counterparty on rejection and never the actor', function (
         'amount' => 1000,
     ])->assertCreated();
     $uuid = $remit->json('data.remittance_uuid');
-    \Illuminate\Support\Facades\Mail::fake();
+    Mail::fake();
 
     // Manager rejects -> conductor is notified, manager is not
     $this->withHeaders(opsHeaders($manager))->postJson(
@@ -383,15 +391,15 @@ it('notifies only the counterparty on rejection and never the actor', function (
         ['reason' => 'Montant erroné.']
     )->assertOk();
 
-    $event = \App\Modules\Notifications\Models\OpsNotificationEvent::query()
-        ->where('type', \App\Modules\Notifications\Data\OpsNotificationType::OnboardRemittanceRejected->value)
+    $event = OpsNotificationEvent::query()
+        ->where('type', OpsNotificationType::OnboardRemittanceRejected->value)
         ->sole();
-    $recipientIds = \App\Modules\Notifications\Models\OpsNotification::query()->where('event_id', $event->id)->pluck('user_id')->all();
+    $recipientIds = OpsNotification::query()->where('event_id', $event->id)->pluck('user_id')->all();
     expect($recipientIds)->toBe([$conductor->id]);
 });
 
 it('notifies agency chiefs on momo pending and notifies conductor on momo rejection but never the actor', function (): void {
-    \Illuminate\Support\Facades\Mail::fake();
+    Mail::fake();
     $agency = Agency::factory()->create();
     $conductor = onboardSaleUser('conductor', $agency->id);
     $manager = onboardSaleUser('agency_manager', $agency->id);
@@ -406,24 +414,89 @@ it('notifies agency chiefs on momo pending and notifies conductor on momo reject
         'cash_received_amount' => null,
     ])->assertCreated();
 
-    $pendingEvent = \App\Modules\Notifications\Models\OpsNotificationEvent::query()
-        ->where('type', \App\Modules\Notifications\Data\OpsNotificationType::OnboardMomoPending->value)
+    $pendingEvent = OpsNotificationEvent::query()
+        ->where('type', OpsNotificationType::OnboardMomoPending->value)
         ->sole();
-    $pendingRecipients = \App\Modules\Notifications\Models\OpsNotification::query()->where('event_id', $pendingEvent->id)->pluck('user_id')->all();
+    $pendingRecipients = OpsNotification::query()->where('event_id', $pendingEvent->id)->pluck('user_id')->all();
     expect($pendingRecipients)->toContain($manager->id)
         ->and($pendingRecipients)->not->toContain($conductor->id);
 
     $receivable = OnboardReceivable::query()->sole();
-    \Illuminate\Support\Facades\Mail::fake();
+    Mail::fake();
     $daf = onboardSaleUser('daf');
     $this->withHeaders(opsHeaders($daf))->postJson(
         "/api/v1/ops/onboard-receivables/{$receivable->uuid}/verify-momo",
         ['decision' => 'rejected', 'note' => 'Référence introuvable.'],
     )->assertOk();
 
-    $rejectEvent = \App\Modules\Notifications\Models\OpsNotificationEvent::query()
-        ->where('type', \App\Modules\Notifications\Data\OpsNotificationType::OnboardMomoRejected->value)
+    $rejectEvent = OpsNotificationEvent::query()
+        ->where('type', OpsNotificationType::OnboardMomoRejected->value)
         ->sole();
-    $rejectRecipients = \App\Modules\Notifications\Models\OpsNotification::query()->where('event_id', $rejectEvent->id)->pluck('user_id')->all();
+    $rejectRecipients = OpsNotification::query()->where('event_id', $rejectEvent->id)->pluck('user_id')->all();
     expect($rejectRecipients)->toBe([$conductor->id]);
+});
+
+it('computes pendingActionsCount without the 30-row cap, scoped by agency and null without permission', function (): void {
+    $agencyA = Agency::factory()->create();
+    $agencyB = Agency::factory()->create();
+    $managerA = onboardSaleUser('agency_manager', $agencyA->id);
+    $managerB = onboardSaleUser('agency_manager', $agencyB->id);
+    $agent = onboardSaleUser('agency_agent', $agencyA->id);
+
+    $conductorA = onboardSaleUser('conductor', $agencyA->id);
+    $conductorB = onboardSaleUser('conductor', $agencyB->id);
+
+    for ($i = 0; $i < 31; $i++) {
+        OnboardRemittance::query()->create([
+            'holder_type' => OnboardHolderType::User,
+            'conductor_user_id' => $conductorA->id,
+            'agency_id' => $agencyA->id,
+            'received_by' => $managerA->id,
+            'amount' => 1000,
+            'currency' => 'XOF',
+            'status' => OnboardRemittanceStatus::Declared,
+            'declared_at' => now(),
+            'declared_by' => $managerA->id,
+        ]);
+    }
+
+    OnboardRemittance::query()->create([
+        'holder_type' => OnboardHolderType::User,
+        'conductor_user_id' => $conductorB->id,
+        'agency_id' => $agencyB->id,
+        'received_by' => $managerB->id,
+        'amount' => 1000,
+        'currency' => 'XOF',
+        'status' => OnboardRemittanceStatus::Declared,
+        'declared_at' => now(),
+        'declared_by' => $managerB->id,
+    ]);
+
+    foreach ([[$agencyA, $conductorA], [$agencyB, $conductorB]] as [$agency, $conductor]) {
+        $world = onboardSaleWorld($conductor);
+        $reservationUuid = onboardHeldReservation($world['departure'], $conductor, $world['seats'][0], $world['stops'][0], $world['stops'][2]);
+        onboardPay($world['departure'], $conductor, $reservationUuid, [
+            'method' => 'mobile_money',
+            'mobile_money_network' => 'mtn_momo',
+            'provider_reference' => 'MM-PEND-'.$agency->id,
+            'payer_phone' => '+22997000100',
+            'cash_received_amount' => null,
+        ])->assertCreated();
+    }
+
+    $cashConductorA2 = onboardSaleUser('conductor', $agencyA->id);
+    foreach ([$conductorA, $cashConductorA2] as $cashConductor) {
+        $world = onboardSaleWorld($cashConductor);
+        $reservationUuid = onboardHeldReservation($world['departure'], $cashConductor, $world['seats'][0], $world['stops'][0], $world['stops'][2]);
+        onboardPay($world['departure'], $cashConductor, $reservationUuid)->assertCreated();
+    }
+    $worldB = onboardSaleWorld($conductorB);
+    $reservationUuidB = onboardHeldReservation($worldB['departure'], $conductorB, $worldB['seats'][0], $worldB['stops'][0], $worldB['stops'][2]);
+    onboardPay($worldB['departure'], $conductorB, $reservationUuidB)->assertCreated();
+
+    $service = app(CashSupervision::class);
+
+    expect($service->pendingActionsCount($managerA))->toBe(31 + 1 + 2)
+        ->and($service->pendingActionsCount($managerB))->toBe(1 + 1 + 1)
+        ->and($service->pendingActionsCount($agent))->toBeNull();
 });
