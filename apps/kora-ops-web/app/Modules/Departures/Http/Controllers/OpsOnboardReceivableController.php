@@ -18,7 +18,6 @@ use App\Modules\Departures\Http\Requests\VerifyOnboardMomoRequest;
 use App\Modules\Departures\Http\Resources\OnboardRemittanceResource;
 use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Models\OnboardRemittance;
-use App\Modules\IdentityAccess\Models\Agency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -46,7 +45,6 @@ class OpsOnboardReceivableController extends Controller
      * @queryParam conductor_uuid string Filtre par convoyeur. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
      * @queryParam departure_uuid string Filtre par départ. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
      * @queryParam agency_uuid string Filtre par agence porteuse. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
-     * @queryParam holder_type string user | agency. Example: agency
      * @queryParam kind string cash_due | momo_declared. Example: cash_due
      * @queryParam status string pending | partially_remitted | settled. Example: pending
      *
@@ -63,7 +61,6 @@ class OpsOnboardReceivableController extends Controller
             ->when($request->query('conductor_uuid'), fn ($query, $uuid) => $query->whereHas('conductor', fn ($c) => $c->where('uuid', $uuid)))
             ->when($request->query('departure_uuid'), fn ($query, $uuid) => $query->whereHas('departure', fn ($d) => $d->where('uuid', $uuid)))
             ->when($request->query('agency_uuid'), fn ($query, $uuid) => $query->whereHas('agency', fn ($a) => $a->where('uuid', $uuid)))
-            ->when($request->query('holder_type'), fn ($query, $holder) => $query->where('holder_type', $holder))
             ->when($request->query('kind'), fn ($query, $kind) => $query->where('kind', $kind))
             ->when($request->query('status'), fn ($query, $status) => $query->where('status', $status))
             ->orderByDesc('created_at')
@@ -88,7 +85,6 @@ class OpsOnboardReceivableController extends Controller
      * @authenticated
      *
      * @bodyParam conductor_uuid string UUID du convoyeur qui reverse (exclusif avec agency_uuid). Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
-     * @bodyParam agency_uuid string UUID de l'agence qui reverse sa caisse des ventes convoyeur (exclusif avec conductor_uuid). Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
      * @bodyParam amount integer required Montant reversé (<= total restant dû). Example: 50000
      * @bodyParam reference string Référence libre de la remise. Example: REM-2026-12-12-01
      *
@@ -103,37 +99,16 @@ class OpsOnboardReceivableController extends Controller
         $amount = (int) $request->integer('amount');
         $reference = $request->input('reference');
 
-        if ($request->filled('agency_uuid')) {
-            $agency = Agency::query()
-                ->where('uuid', $request->string('agency_uuid')->toString())
-                ->firstOrFail();
+        $conductor = User::query()
+            ->where('uuid', $request->string('conductor_uuid')->toString())
+            ->firstOrFail();
 
-            // Isolation agence : hors vue réseau, une agence ne reverse que
-            // pour elle-même.
-            abort_unless(
-                $user->can('onboard-receivables.view-network') || $agency->getKey() === $user->agency_id,
-                403,
-                'Vous ne pouvez reverser que pour votre propre agence.',
-            );
-
-            $result = $recordRemittance->executeForAgency(
-                manager: $user,
-                agency: $agency,
-                amount: $amount,
-                reference: $reference,
-            );
-        } else {
-            $conductor = User::query()
-                ->where('uuid', $request->string('conductor_uuid')->toString())
-                ->firstOrFail();
-
-            $result = $recordRemittance->execute(
-                manager: $user,
-                conductor: $conductor,
-                amount: $amount,
-                reference: $reference,
-            );
-        }
+        $result = $recordRemittance->execute(
+            manager: $user,
+            conductor: $conductor,
+            amount: $amount,
+            reference: $reference,
+        );
 
         return response()->json([
             'data' => [
@@ -173,7 +148,6 @@ class OpsOnboardReceivableController extends Controller
      *
      * @authenticated
      *
-     * @queryParam holder_type string user | agency. Example: user
      * @queryParam status string declared | confirmed | rejected. Example: declared
      * @queryParam conductor_uuid string Filtre par convoyeur. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
      * @queryParam agency_uuid string Filtre par agence porteuse. Example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
@@ -188,7 +162,6 @@ class OpsOnboardReceivableController extends Controller
         $remittances = OnboardRemittance::query()
             ->with(['conductor', 'agency', 'declarer', 'conductorConfirmer', 'receiverConfirmer'])
             ->when(! $user->can('onboard-receivables.view-network'), fn ($query) => $query->where('agency_id', $user->agency_id))
-            ->when($request->query('holder_type'), fn ($query, $holder) => $query->where('holder_type', $holder))
             ->when($request->query('status'), fn ($query, $status) => $query->where('status', $status))
             ->when($request->query('conductor_uuid'), fn ($query, $uuid) => $query->whereHas('conductor', fn ($c) => $c->where('uuid', $uuid)))
             ->when($request->query('agency_uuid'), fn ($query, $uuid) => $query->whereHas('agency', fn ($a) => $a->where('uuid', $uuid)))
@@ -276,18 +249,10 @@ class OpsOnboardReceivableController extends Controller
         return [
             'uuid' => $receivable->uuid,
             'holder_type' => $receivable->holder_type->value,
-            'holder' => $receivable->isAgencyHeld()
-                ? [
-                    'type' => OnboardHolderType::Agency->value,
-                    'agency_uuid' => $receivable->agency?->uuid,
-                    'agency_code' => $receivable->agency?->code,
-                    'agency_name' => $receivable->agency?->name,
-                ]
-                : [
-                    'type' => OnboardHolderType::User->value,
-                    'user_uuid' => $receivable->conductor?->uuid,
-                    'user_name' => $receivable->conductor?->name,
-                ],
+            'holder' => ['type' => OnboardHolderType::User->value,
+                'user_uuid' => $receivable->conductor?->uuid,
+                'user_name' => $receivable->conductor?->name,
+            ],
             'kind' => $receivable->kind->value,
             'amount' => (int) $receivable->amount,
             'currency' => $receivable->currency,

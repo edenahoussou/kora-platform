@@ -72,11 +72,6 @@ class OnboardReceivable extends KoraModel
         return $this->belongsTo(Agency::class);
     }
 
-    public function isAgencyHeld(): bool
-    {
-        return $this->holder_type === OnboardHolderType::Agency;
-    }
-
     /** @return BelongsTo<Departure, $this> */
     public function departure(): BelongsTo
     {

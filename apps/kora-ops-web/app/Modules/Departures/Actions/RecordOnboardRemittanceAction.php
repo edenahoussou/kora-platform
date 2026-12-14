@@ -9,7 +9,6 @@ use App\Modules\Departures\Data\OnboardReceivableStatus;
 use App\Modules\Departures\Data\OnboardRemittanceStatus;
 use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Models\OnboardRemittance;
-use App\Modules\IdentityAccess\Models\Agency;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -76,34 +75,6 @@ class RecordOnboardRemittanceAction
             errorField: 'conductor_uuid',
             emptyMessage: 'Ce convoyeur n’a aucune créance espèces en attente.',
             logContext: ['conductor_uuid' => $conductor->uuid],
-        );
-    }
-
-    /**
-     * Reversement des créances portées par une agence : tous les vendeurs
-     * convoyeur de l'agence confondus, FIFO par ancienneté.
-     *
-     * @return array{remittance: OnboardRemittance, allocations: array<int, array{receivable_uuid: string, amount: int}>}
-     *
-     * @throws ValidationException
-     */
-    public function executeForAgency(User $manager, Agency $agency, int $amount, ?string $reference): array
-    {
-        return $this->remit(
-            $manager,
-            OnboardReceivable::query()
-                ->where('holder_type', OnboardHolderType::Agency->value)
-                ->where('agency_id', $agency->getKey()),
-            holder: [
-                'holder_type' => OnboardHolderType::Agency,
-                'conductor_user_id' => $manager->getKey(),
-                'agency_id' => $agency->getKey(),
-            ],
-            amount: $amount,
-            reference: $reference,
-            errorField: 'agency_uuid',
-            emptyMessage: 'Cette agence n’a aucune créance espèces en attente.',
-            logContext: ['agency_uuid' => $agency->uuid],
         );
     }
 

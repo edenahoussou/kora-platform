@@ -28,7 +28,7 @@ class VerifyOnboardMomoRequest extends FormRequest
                 OnboardMomoVerificationStatus::Verified->value,
                 OnboardMomoVerificationStatus::Rejected->value,
             ])],
-            'note' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'note' => ['required_if:decision,rejected', 'nullable', 'string', 'max:500'],
         ];
     }
 }
