@@ -434,9 +434,7 @@ function OperationTableRow({
             onClick={() => selectable && onSelect?.(operation)}
             className={cn(
                 'group border-b border-black/[0.045] transition-[background-color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]',
-                selectable &&
-                    onSelect &&
-                    'cursor-pointer hover:bg-muted/30',
+                selectable && onSelect && 'cursor-pointer hover:bg-muted/30',
             )}
         >
             <td className="px-4 py-3.5">
@@ -476,10 +474,7 @@ function OperationTableRow({
                                 />
                             )
                         ) : isSuivi ? (
-                            <HandCoins
-                                className="size-4"
-                                strokeWidth={1.6}
-                            />
+                            <HandCoins className="size-4" strokeWidth={1.6} />
                         ) : (
                             <LifecycleIcon
                                 className="size-4"

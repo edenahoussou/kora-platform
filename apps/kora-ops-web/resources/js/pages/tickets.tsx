@@ -1,4 +1,3 @@
-import { tickets as ticketIndex } from '@/routes';
 import { Head, router } from '@inertiajs/react';
 import {
     ChevronRight,
@@ -17,6 +16,7 @@ import {
 import { useMemo, useState } from 'react';
 import { KoraStatusBadge } from '@/components/kora-status-badge';
 import { cn } from '@/lib/utils';
+import { tickets as ticketIndex } from '@/routes';
 import type { BreadcrumbItem } from '@/types';
 
 type TicketRecord = {
