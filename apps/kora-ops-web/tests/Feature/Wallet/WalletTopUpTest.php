@@ -150,6 +150,7 @@ it('binds top-up keys to the wallet and to the normalized request including alia
     $this->postJson('/api/v1/wallet/topups', array_replace($alias, ['amount' => 6000]))->assertConflict();
 
     Sanctum::actingAs($second->user);
+    FakePaymentProvider::$nextReference = 'FAKE-REF-456';
     $otherUuid = $this->postJson('/api/v1/wallet/topups', $payload)->assertCreated()->json('data.uuid');
     expect($otherUuid)->not->toBe($uuid);
     $paymentUuid = WalletTopUp::query()->where('uuid', $uuid)->firstOrFail()->payment->uuid;
@@ -174,6 +175,7 @@ it('checks pending amounts against the cap and allows a new key after a proven f
     app(ConfirmPaymentAction::class)->handle($payment, 'failed');
 
     $this->postJson('/api/v1/wallet/topups', $payload)->assertOk()->assertJsonPath('data.payment.next_action', 'retry');
+    FakePaymentProvider::$nextReference = 'FAKE-REF-456';
     $this->postJson('/api/v1/wallet/topups', walletTopUpPayload())->assertCreated();
 });
 
@@ -296,6 +298,7 @@ it('only closes proven legacy initiation failures in reconciliation', function (
     walletCashEnabled();
     Sanctum::actingAs(User::factory()->create());
     $failed = $this->postJson('/api/v1/wallet/topups', walletTopUpPayload())->assertCreated()->json('data.uuid');
+    FakePaymentProvider::$nextReference = 'FAKE-REF-456';
     $unknown = $this->postJson('/api/v1/wallet/topups', walletTopUpPayload(['amount' => 6000]))->assertCreated()->json('data.uuid');
     $failedTopUp = WalletTopUp::query()->where('uuid', $failed)->firstOrFail();
     $unknownTopUp = WalletTopUp::query()->where('uuid', $unknown)->firstOrFail();
