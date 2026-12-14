@@ -11445,6 +11445,15 @@ paths:
             schema:
               type: object
               properties:
+                agency_payment_account_uuid:
+                  type: string
+                  description: 'Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000000
+                  nullable: true
+                verified_manually:
+                  type: boolean
+                  description: ''
+                  example: false
                 reservation_uuid:
                   type: string
                   description: 'UUID public de la réservation (hold `onboard` de ce départ).'
@@ -11492,6 +11501,8 @@ paths:
                 - amount
                 - idempotency_key
             example:
+              agency_payment_account_uuid: 00000000-0000-4000-8000-000000000000
+              verified_manually: false
               reservation_uuid: 00000000-0000-4000-8000-000000000000
               method: cash
               amount: 5000
@@ -11670,16 +11681,6 @@ paths:
             example: 00000000-0000-4000-8000-000000000000
         -
           in: query
-          name: holder_type
-          description: 'user | agency.'
-          example: agency
-          required: false
-          schema:
-            type: string
-            description: 'user | agency.'
-            example: agency
-        -
-          in: query
           name: kind
           description: 'cash_due | momo_declared.'
           example: cash_due
@@ -11848,12 +11849,10 @@ paths:
                   type: string
                   description: 'UUID du convoyeur qui reverse (exclusif avec agency_uuid).'
                   example: 00000000-0000-4000-8000-000000000000
-                  nullable: true
                 agency_uuid:
                   type: string
-                  description: "UUID de l'agence qui reverse sa caisse des ventes convoyeur (exclusif avec conductor_uuid)."
-                  example: 00000000-0000-4000-8000-000000000000
-                  nullable: true
+                  description: ''
+                  example: null
                 amount:
                   type: integer
                   description: 'Montant reversé (<= total restant dû).'
@@ -11867,7 +11866,6 @@ paths:
                 - amount
             example:
               conductor_uuid: 00000000-0000-4000-8000-000000000000
-              agency_uuid: 00000000-0000-4000-8000-000000000000
               amount: 50000
               reference: REM-2026-12-12-01
   /api/v1/ops/onboard-receivables/remittances:
@@ -11876,16 +11874,6 @@ paths:
       operationId: listeDesRemisesDespcesAvecLtatDeDoubleConfirmationQuiADclarQuiAConfirmCeQuiResteEnAttente
       description: ''
       parameters:
-        -
-          in: query
-          name: holder_type
-          description: 'user | agency.'
-          example: user
-          required: false
-          schema:
-            type: string
-            description: 'user | agency.'
-            example: user
         -
           in: query
           name: status
