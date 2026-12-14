@@ -1,12 +1,5 @@
 import { router } from '@inertiajs/react';
-import {
-    Banknote,
-    Check,
-    Hourglass,
-    Plus,
-    Smartphone,
-    X,
-} from 'lucide-react';
+import { Check, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type {
@@ -45,19 +38,6 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
         NonNullable<RecoveryBoard>['momoPending'][number] | null
     >(null);
 
-    const sumCashDue = recovery.conductors.reduce(
-        (sum, c) => sum + c.cashDue,
-        0,
-    );
-    const sumCashPending = recovery.conductors.reduce(
-        (sum, c) => sum + c.cashPending,
-        0,
-    );
-    const sumMomoPending = recovery.conductors.reduce(
-        (sum, c) => sum + c.momoPending,
-        0,
-    );
-
     const pendingRemittances = recovery.remittances.filter(
         (r) => r.status === 'declared',
     );
@@ -92,51 +72,6 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                         </button>
                     </div>
                 )}
-            </div>
-
-            {/* 3 compteurs résumé */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="flex items-center gap-3.5 rounded-2xl border border-black/[0.05] bg-card p-4 shadow-sm">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-amber-500/10 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400">
-                        <Banknote className="size-5" strokeWidth={1.8} />
-                    </span>
-                    <div>
-                        <p className="text-[0.6875rem] font-bold tracking-wider text-muted-foreground uppercase">
-                            Espèces dues
-                        </p>
-                        <p className="mt-0.5 text-base font-black tracking-tight text-foreground">
-                            {formatMoney(sumCashDue, 'XOF')}
-                        </p>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-3.5 rounded-2xl border border-black/[0.05] bg-card p-4 shadow-sm">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-sky-500/10 text-sky-600 dark:bg-sky-500/20 dark:text-sky-400">
-                        <Hourglass className="size-5" strokeWidth={1.8} />
-                    </span>
-                    <div>
-                        <p className="text-[0.6875rem] font-bold tracking-wider text-muted-foreground uppercase">
-                            Déclarés en attente
-                        </p>
-                        <p className="mt-0.5 text-base font-black tracking-tight text-foreground">
-                            {formatMoney(sumCashPending, 'XOF')}
-                        </p>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-3.5 rounded-2xl border border-black/[0.05] bg-card p-4 shadow-sm">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">
-                        <Smartphone className="size-5" strokeWidth={1.8} />
-                    </span>
-                    <div>
-                        <p className="text-[0.6875rem] font-bold tracking-wider text-muted-foreground uppercase">
-                            MoMo à vérifier
-                        </p>
-                        <p className="mt-0.5 text-base font-black tracking-tight text-foreground">
-                            {formatMoney(sumMomoPending, 'XOF')}
-                        </p>
-                    </div>
-                </div>
             </div>
 
             {/* Tableau des convoyeurs */}
