@@ -121,8 +121,7 @@ class OnboardRemittance extends KoraModel
     /** Le convoyeur n'a pas encore apposé sa confirmation. */
     public function isAwaitingConductor(): bool
     {
-        return $this->holder_type === OnboardHolderType::User
-            && $this->conductor_confirmed_at === null;
+        return $this->conductor_confirmed_at === null;
     }
 
     /** L'agence n'a pas encore apposé sa confirmation. */

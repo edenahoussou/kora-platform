@@ -1,3 +1,4 @@
+import { tickets as ticketIndex } from '@/routes';
 import { Head, router } from '@inertiajs/react';
 import {
     ChevronRight,
@@ -25,6 +26,10 @@ type TicketRecord = {
     passengerPhone: string | null;
     channel: string | null;
     channelLabel: string;
+    support: string;
+    seller: string;
+    agency: string;
+    origin: Record<string, string | null>;
     originCity: string;
     destinationCity: string;
     amount: number;
@@ -61,6 +66,7 @@ type PageProps = {
         to: number | null;
     };
     statuses: Record<string, string>;
+    canExport: boolean;
     channels: Record<string, string>;
     routes: string[];
     kpis: Kpis;
@@ -90,13 +96,12 @@ const channelTones: Record<string, 'navy' | 'gold' | 'blue' | 'muted'> = {
     ops: 'muted',
 };
 
-const channelLabels: Record<string, string> = {
-    counter: 'Guichet',
-    online: 'En ligne',
-    mobile: 'Mobile',
-    ops: 'OPS',
+const supportLabels: Record<string, string> = {
+    web: 'Web',
+    p501: 'P501',
+    passenger_app: 'Application',
+    unknown: 'Inconnu',
 };
-
 function FilterSelect({
     label,
     value,
@@ -392,12 +397,14 @@ export default function TicketsPage({
     tickets,
     statuses,
     channels,
+    canExport,
     routes,
     kpis,
     flash,
 }: PageProps) {
     const [query, setQuery] = useState('');
     const [status, setStatus] = useState('all');
+    const [extra, setExtra] = useState<Record<string, string>>({});
     const [channel, setChannel] = useState('all');
     const [route, setRoute] = useState('all');
     const [whatsappTarget, setWhatsappTarget] = useState<TicketRecord | null>(
@@ -435,7 +442,7 @@ export default function TicketsPage({
     );
 
     const applyFilters = () => {
-        const params: Record<string, string> = {};
+        const params: Record<string, string> = { ...extra };
 
         if (query.trim() !== '') {
             params.q = query.trim();
@@ -460,6 +467,7 @@ export default function TicketsPage({
     };
 
     const resetFilters = () => {
+        setExtra({});
         setQuery('');
         setStatus('all');
         setChannel('all');
@@ -472,7 +480,7 @@ export default function TicketsPage({
     };
 
     const goToPage = (page: number) => {
-        const params: Record<string, string> = { page: String(page) };
+        const params: Record<string, string> = { ...extra, page: String(page) };
 
         if (query.trim() !== '') {
             params.q = query.trim();
@@ -566,6 +574,71 @@ export default function TicketsPage({
                     </div>
                 </div>
 
+                <div className="grid grid-cols-2 gap-3 rounded-xl bg-card p-4 md:grid-cols-4 xl:grid-cols-7">
+                    {Object.entries({
+                        seller: 'Vendeur',
+                        agency: 'Agence',
+                        from: 'Du',
+                        to: 'Au',
+                    }).map(([key, label]) => (
+                        <label key={key} className="text-xs font-semibold">
+                            {label}
+                            <input
+                                type={
+                                    ['from', 'to'].includes(key)
+                                        ? 'date'
+                                        : 'text'
+                                }
+                                className="mt-1 block h-10 w-full rounded-lg bg-muted px-2"
+                                value={extra[key] ?? ''}
+                                onChange={(e) =>
+                                    setExtra({
+                                        ...extra,
+                                        [key]: e.target.value,
+                                    })
+                                }
+                            />
+                        </label>
+                    ))}
+                    {Object.entries({
+                        support: { '': 'Tous les supports', ...supportLabels },
+                        method: {
+                            '': 'Tous les paiements',
+                            cash: 'Espèces',
+                            mobile_money: 'Mobile Money',
+                            wallet: 'Wallet',
+                            company_credit: 'Crédit entreprise',
+                        },
+                    }).map(([key, choices]) => (
+                        <select
+                            key={key}
+                            aria-label={
+                                key === 'method' ? 'Paiement' : 'Support'
+                            }
+                            className="h-10 self-end rounded-lg bg-muted px-2 text-xs"
+                            value={extra[key] ?? ''}
+                            onChange={(e) =>
+                                setExtra({ ...extra, [key]: e.target.value })
+                            }
+                        >
+                            {Object.entries(choices).map(([v, label]) => (
+                                <option key={v} value={v}>
+                                    {label}
+                                </option>
+                            ))}
+                        </select>
+                    ))}
+                    {canExport && (
+                        <a
+                            className="btn btn-ghost self-end"
+                            href={ticketIndex.url({
+                                mergeQuery: { export: 1, page: undefined },
+                            })}
+                        >
+                            Exporter CSV
+                        </a>
+                    )}
+                </div>
                 <div className="cash-filterbar cash-reveal cash-reveal-delay-2">
                     <Search className="cash-filter-icon size-4" />
                     <input
@@ -627,7 +700,12 @@ export default function TicketsPage({
                                             Code court
                                         </th>
                                         <th className="px-4 py-3">Passager</th>
-                                        <th className="px-4 py-3">Canal</th>
+                                        <th className="px-4 py-3">
+                                            Canal / support
+                                        </th>
+                                        <th className="px-4 py-3">
+                                            Vendu par · Agence
+                                        </th>
                                         <th className="px-4 py-3">Trajet</th>
                                         <th className="px-4 py-3 text-right">
                                             Montant
@@ -677,10 +755,7 @@ export default function TicketsPage({
                                                 <KoraStatusBadge
                                                     label={
                                                         ticket.channel
-                                                            ? (channelLabels[
-                                                                  ticket.channel
-                                                              ] ??
-                                                              ticket.channelLabel)
+                                                            ? ticket.channelLabel
                                                             : '—'
                                                     }
                                                     tone={
@@ -691,6 +766,40 @@ export default function TicketsPage({
                                                             : 'muted'
                                                     }
                                                 />
+                                                <div className="mt-1 text-xs">
+                                                    {
+                                                        supportLabels[
+                                                            ticket.support
+                                                        ]
+                                                    }
+                                                </div>
+                                            </td>
+                                            <td className="px-4 py-3.5 text-xs">
+                                                <strong>{ticket.seller}</strong>
+                                                <div>{ticket.agency}</div>
+                                                <details
+                                                    onClick={(e) =>
+                                                        e.stopPropagation()
+                                                    }
+                                                >
+                                                    <summary className="cursor-pointer text-muted-foreground">
+                                                        Origine et encaissement
+                                                    </summary>
+                                                    {Object.entries(
+                                                        ticket.origin,
+                                                    ).map(
+                                                        ([label, v]) =>
+                                                            v && (
+                                                                <div
+                                                                    className="mt-1 max-w-56 break-all whitespace-normal"
+                                                                    key={label}
+                                                                >
+                                                                    {label} ·{' '}
+                                                                    {v}
+                                                                </div>
+                                                            ),
+                                                    )}
+                                                </details>
                                             </td>
                                             <td className="px-4 py-3.5 text-xs font-medium text-foreground">
                                                 {ticket.originCity} →{' '}

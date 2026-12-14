@@ -194,7 +194,7 @@ class RecordOnboardRemittanceAction
                     'amount' => $amount,
                     'currency' => $currency,
                     'allocations' => $allocations,
-                    'requires_conductor_confirmation' => $holder['holder_type'] === OnboardHolderType::User,
+                    'requires_conductor_confirmation' => true,
                 ])
                 ->log('onboard_sale.remittance.declared');
 

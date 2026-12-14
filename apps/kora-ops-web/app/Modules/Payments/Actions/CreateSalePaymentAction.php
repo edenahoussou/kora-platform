@@ -14,7 +14,7 @@ final class CreateSalePaymentAction
     public function execute(array $attributes): Payment
     {
         try {
-            $seller = User::query()->findOrFail($attributes['verified_by']);
+            $seller = User::query()->whereKey($attributes['verified_by'])->firstOrFail();
 
             return Payment::query()->create(SaleOrigin::payment($seller) + $attributes);
         } catch (UniqueConstraintViolationException $exception) {

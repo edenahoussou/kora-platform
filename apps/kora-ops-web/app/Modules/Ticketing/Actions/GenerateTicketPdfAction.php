@@ -106,8 +106,8 @@ class GenerateTicketPdfAction
                 ? $this->formatMoney($originalAmount, $currency)
                 : null,
             'issuedAtLabel' => $this->formatDate($ticket->issued_at),
-            'agencyName' => $agency?->name,
-            'channelLabel' => $this->channelLabel($reservation?->getRawOriginal('channel')),
+            'agencyName' => $reservation?->payments()->where('status', 'confirmed')->latest('id')->first()?->seller_snapshot['agency_name'] ?? $agency?->name,
+            'channelLabel' => $reservation?->channel?->passengerLabel() ?? 'KORA EXPRESS',
             'qrSvg' => $qrSvg,
             'pdfUrl' => route('tickets.pdf', $ticket),
         ];
@@ -224,17 +224,5 @@ class GenerateTicketPdfAction
         }
 
         return $date->format('d/m/Y');
-    }
-
-    private function channelLabel(?string $channel): string
-    {
-        return match ($channel) {
-            'counter' => 'Vente au guichet',
-            'online' => 'Vente en ligne',
-            'mobile' => 'Vente mobile',
-            'company_portal' => 'Espace entreprise',
-            'ops' => 'Vente OPS',
-            default => 'KORA EXPRESS',
-        };
     }
 }

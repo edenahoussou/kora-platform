@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TicketIndexController extends Controller
 {
@@ -21,13 +22,13 @@ class TicketIndexController extends Controller
         private readonly ResolveTicketAmountAction $resolveAmount,
     ) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|StreamedResponse
     {
         Gate::authorize('viewAny', Ticket::class);
         $baseQuery = $this->visibility->query($request->user());
         $query = (clone $baseQuery)
             ->with([
-                'reservationPassenger',
+                'reservationPassenger', 'reservation.creator', 'reservation.sellingAgency', 'reservation.payments' => fn ($q) => $q->where('status', 'confirmed')->latest('id'), 'reservation.payments.cashSession', 'reservation.payments.onboardReceivable.allocations.remittance',
                 'reservation.segments.originStop',
                 'reservation.segments.destinationStop',
                 'reservation.fiscalInvoice.emecfInvoice',
@@ -69,14 +70,38 @@ class TicketIndexController extends Controller
             });
         }
 
+        $filters = $request->validate(['from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d', 'seller' => 'nullable|string|max:100', 'agency' => 'nullable|string|max:100', 'support' => 'nullable|string|max:30', 'method' => 'nullable|string|max:50']);
+        foreach (['from' => '>=', 'to' => '<='] as $field => $operator) {
+            if ($request->filled($field)) {
+                $query->whereDate('issued_at', $operator, $filters[$field]);
+            }
+        }
+        foreach (['seller' => 'seller_snapshot->name', 'agency' => 'seller_snapshot->agency_name', 'support' => 'sale_support', 'method' => 'method'] as $field => $column) {
+            if ($request->filled($field)) {
+                $query->whereHas('reservation.payments', fn ($p) => $p->where('status', 'confirmed')->where($column, in_array($field, ['seller', 'agency'], true) ? 'like' : '=', in_array($field, ['seller', 'agency'], true) ? '%'.$filters[$field].'%' : $filters[$field]));
+            }
+        }
+        if ($request->boolean('export')) {
+            abort_unless($request->user()->canAny(['cash.view-agency', 'cash.view-network']), 403);
+
+            return response()->streamDownload(function () use ($query): void {
+                $out = fopen('php://output', 'w');
+                fputcsv($out, ['Billet', 'Canal', 'Support', 'Vendeur', 'Agence', 'Montant', 'Devise', 'Statut', 'Émis le'], ';', escape: '');
+                foreach ($query->reorder()->lazyById(300) as $ticket) {
+                    $row = $this->serializeTicket($ticket);
+                    fputcsv($out, array_map(fn ($key) => preg_replace('/^[=+@-]/u', "'$0", (string) $row[$key]), ['shortCode', 'channelLabel', 'support', 'seller', 'agency', 'amount', 'currency', 'statusLabel', 'issuedAtLabel']), ';', escape: '');
+                }
+            }, 'billets.csv');
+        }
+        $kpis = $this->buildKpis((clone $query)->reorder());
         $paginated = $query->paginate(15)->withQueryString();
-        $kpis = $this->buildKpis(clone $baseQuery);
+
         $routes = $this->buildRoutes(clone $baseQuery);
 
         return inertia('tickets', [
             'tickets' => $paginated->through(fn (Ticket $ticket): array => $this->serializeTicket($ticket)),
             'statuses' => TicketStatus::options(),
-            'channels' => ReservationChannel::options(),
+            'canExport' => $request->user()->canAny(['cash.view-agency', 'cash.view-network']), 'channels' => ReservationChannel::options(),
             'routes' => $routes,
             'kpis' => $kpis,
         ]);
@@ -153,6 +178,10 @@ class TicketIndexController extends Controller
             ? trim($passenger->first_name.' '.$passenger->last_name)
             : '—';
 
+        $payment = $reservation?->payments->first();
+        $snapshot = $payment?->seller_snapshot;
+        $financial = request()->user()?->canAny(['cash.view-agency', 'cash.view-network']) || ($payment?->verified_by !== null && $payment->verified_by === request()->user()?->id);
+        $debt = $payment?->onboardReceivable;
         $channel = $reservation?->getRawOriginal('channel');
         $amount = $this->resolveAmount->execute($ticket);
         $currency = $reservation->currency ?? 'XOF';
@@ -167,7 +196,11 @@ class TicketIndexController extends Controller
             'passengerName' => $passengerName,
             'passengerPhone' => $passenger?->phone,
             'channel' => $channel,
-            'channelLabel' => $this->channelLabel($channel),
+            'channelLabel' => $reservation?->channel?->label() ?? '—',
+            'support' => $payment?->sale_support ?? $reservation?->sale_support ?? 'unknown',
+            'seller' => $snapshot['name'] ?? (in_array($channel, ['online', 'mobile'], true) ? 'Achat autonome' : '—'),
+            'agency' => $snapshot['agency_name'] ?? $reservation?->sellingAgency?->name ?? '—',
+            'origin' => ['Créateur' => $reservation?->creator?->name, 'Rôle' => $snapshot['role'] ?? null, 'Terminal' => $snapshot['terminal'] ?? null, 'Encaissement' => $payment?->verified_at?->format('d/m/Y H:i'), 'Paiement' => $payment?->method?->value] + ($financial ? ['Référence' => $payment?->provider_reference ?? $payment?->uuid, 'Session' => $payment?->cashSession?->uuid, 'Créance' => $debt?->uuid, 'État' => $debt?->verification_status?->value ?? $debt?->status->value, 'Remises' => $debt?->allocations->pluck('remittance.uuid')->implode(', ')] : []),
             'originCity' => $originCity,
             'destinationCity' => $destinationCity,
             'route' => $originCity.' → '.$destinationCity,
@@ -183,18 +216,6 @@ class TicketIndexController extends Controller
             'mecefNim' => $fiscalInvoice?->emecfInvoice?->nim,
             'fiscalStatus' => $fiscalInvoice?->getRawOriginal('status'),
         ];
-    }
-
-    private function channelLabel(?string $channel): string
-    {
-        return match ($channel) {
-            'counter' => 'Guichet',
-            'online' => 'En ligne',
-            'mobile' => 'Mobile',
-            'company_portal' => 'Espace entreprise',
-            'ops' => 'OPS',
-            default => '—',
-        };
     }
 
     private function statusLabel(TicketStatus $status): string

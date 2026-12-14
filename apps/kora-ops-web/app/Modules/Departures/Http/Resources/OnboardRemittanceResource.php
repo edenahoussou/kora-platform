@@ -2,7 +2,6 @@
 
 namespace App\Modules\Departures\Http\Resources;
 
-use App\Modules\Departures\Data\OnboardHolderType;
 use App\Modules\Departures\Data\OnboardRemittanceStatus;
 use App\Modules\Departures\Models\OnboardRemittance;
 use Illuminate\Http\Request;
@@ -26,7 +25,7 @@ class OnboardRemittanceResource extends JsonResource
 
         if ($this->status === OnboardRemittanceStatus::Declared) {
             if ($this->conductor_confirmed_at === null
-                && $this->holder_type === OnboardHolderType::User) {
+            ) {
                 $awaiting[] = 'conductor';
             }
             if ($this->receiver_confirmed_at === null) {

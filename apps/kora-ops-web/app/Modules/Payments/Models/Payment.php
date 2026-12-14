@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Cash\Models\CashLedger;
 use App\Modules\Cash\Models\CashSession;
+use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Parcels\Models\ParcelCharge;
 use App\Modules\Payments\Data\MobileMoneyNetwork;
 use App\Modules\Payments\Data\PaymentMethod;
@@ -144,6 +145,12 @@ class Payment extends KoraModel
     public function parcelCharge(): BelongsTo
     {
         return $this->belongsTo(ParcelCharge::class);
+    }
+
+    /** @return HasOne<OnboardReceivable,$this> */
+    public function onboardReceivable(): HasOne
+    {
+        return $this->hasOne(OnboardReceivable::class);
     }
 
     protected function casts(): array

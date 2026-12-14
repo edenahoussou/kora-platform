@@ -5,7 +5,6 @@ namespace App\Modules\Departures\Actions;
 use App\Models\User;
 use App\Modules\Booking\Services\SaleOrigin;
 use App\Modules\Cash\Models\CashMovement;
-use App\Modules\Departures\Data\OnboardHolderType;
 use App\Modules\Departures\Data\OnboardReceivableStatus;
 use App\Modules\Departures\Data\OnboardRemittanceStatus;
 use App\Modules\Departures\Models\OnboardReceivable;
@@ -79,8 +78,7 @@ class ConfirmOnboardRemittanceAction
                 ]);
             }
 
-            $awaitsConductor = $remittance->holder_type === OnboardHolderType::User
-                && $remittance->conductor_confirmed_at === null;
+            $awaitsConductor = $remittance->conductor_confirmed_at === null;
             $awaitsReceiver = $remittance->receiver_confirmed_at === null;
 
             $settled = ! $awaitsConductor && ! $awaitsReceiver;
@@ -148,8 +146,7 @@ class ConfirmOnboardRemittanceAction
      */
     private function sideOf(User $actor, OnboardRemittance $remittance): ?string
     {
-        if ($remittance->holder_type === OnboardHolderType::User
-            && (int) $remittance->conductor_user_id === (int) $actor->getKey()) {
+        if ((int) $remittance->conductor_user_id === (int) $actor->getKey()) {
             return 'conductor';
         }
 

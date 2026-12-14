@@ -3,7 +3,6 @@
 namespace App\Modules\Departures\Actions;
 
 use App\Models\User;
-use App\Modules\Departures\Data\OnboardHolderType;
 use App\Modules\Departures\Data\OnboardRemittanceStatus;
 use App\Modules\Departures\Models\OnboardRemittance;
 use Illuminate\Support\Facades\DB;
@@ -71,8 +70,7 @@ class RejectOnboardRemittanceAction
 
     private function sideOf(User $actor, OnboardRemittance $remittance): ?string
     {
-        if ($remittance->holder_type === OnboardHolderType::User
-            && (int) $remittance->conductor_user_id === (int) $actor->getKey()) {
+        if ((int) $remittance->conductor_user_id === (int) $actor->getKey()) {
             return 'conductor';
         }
 
