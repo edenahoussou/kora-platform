@@ -77,7 +77,10 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
     const eligibleRemittancesToConfirm = useMemo(
         () =>
             pendingRemittances.filter((r) =>
-                recovery.canReceive ? r.awaiting.includes('receiver') : false,
+                recovery.canReceive
+                    ? r.awaiting.includes('receiver') &&
+                      !r.awaiting.includes('conductor')
+                    : false,
             ),
         [pendingRemittances, recovery.canReceive],
     );
@@ -624,14 +627,14 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                                         </tr>
                                     ) : (
                                         pendingRemittances.map((remittance) => {
-                                            const awaitingReceiver =
-                                                remittance.awaiting.includes(
-                                                    'receiver',
-                                                );
                                             const awaitingConductor =
                                                 remittance.awaiting.includes(
                                                     'conductor',
                                                 );
+                                            const awaitingReceiver =
+                                                remittance.awaiting.includes(
+                                                    'receiver',
+                                                ) && !awaitingConductor;
                                             const isSelected =
                                                 selectedRemittanceUuids.includes(
                                                     remittance.uuid,
@@ -712,16 +715,16 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                                                         )}
                                                     </td>
                                                     <td className="px-4 py-3.5">
-                                                        {awaitingReceiver ? (
-                                                            <KoraStatusBadge
-                                                                label="Attente agence"
-                                                                tone="gold"
-                                                                variant="solid"
-                                                            />
-                                                        ) : awaitingConductor ? (
+                                                        {awaitingConductor ? (
                                                             <KoraStatusBadge
                                                                 label="Attente convoyeur"
                                                                 tone="navy"
+                                                                variant="solid"
+                                                            />
+                                                        ) : awaitingReceiver ? (
+                                                            <KoraStatusBadge
+                                                                label="Attente agence"
+                                                                tone="gold"
                                                                 variant="solid"
                                                             />
                                                         ) : (
