@@ -11,6 +11,8 @@ use App\Modules\Departures\Actions\VerifyOnboardMomoAction;
 use App\Modules\Departures\Data\OnboardHolderType;
 use App\Modules\Departures\Data\OnboardMomoVerificationStatus;
 use App\Modules\Departures\Data\OnboardReceivableKind;
+use App\Modules\Departures\Http\Requests\BulkConfirmOnboardRemittancesRequest;
+use App\Modules\Departures\Http\Requests\BulkVerifyOnboardMomoRequest;
 use App\Modules\Departures\Http\Requests\ConfirmOnboardRemittanceRequest;
 use App\Modules\Departures\Http\Requests\RejectOnboardRemittanceRequest;
 use App\Modules\Departures\Http\Requests\StoreOnboardRemittanceRequest;
@@ -20,6 +22,8 @@ use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Models\OnboardRemittance;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Suivi financier des ventes convoyeur côté direction / OPS (MEZ-197) :
@@ -239,6 +243,83 @@ class OpsOnboardReceivableController extends Controller
         $rejected = $reject->execute($request->user(), $remittance, $request->string('reason')->toString());
 
         return response()->json(['data' => OnboardRemittanceResource::make($rejected)->resolve()]);
+    }
+
+    /**
+     * Rapprochement en masse de déclarations Mobile Money : même décision
+     * pour un lot. Chaque créance est traitée seule ; les échecs unitaires
+     * sont renvoyés sans annuler les succès.
+     *
+     * @authenticated
+     *
+     * @bodyParam receivable_uuids string[] required UUIDs des créances (1-100). Example: ["9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e"]
+     * @bodyParam decision string required verified | rejected. Example: verified
+     * @bodyParam note string Requis si rejected. Example: Dépôts vérifiés sur le relevé MTN.
+     *
+     * @response 200 scenario="Lot traité" { "data": { "processed": 3, "failed": [] } }
+     */
+    public function verifyMomoBulk(BulkVerifyOnboardMomoRequest $request, VerifyOnboardMomoAction $verify): JsonResponse
+    {
+        $user = $request->user();
+        $decision = OnboardMomoVerificationStatus::from($request->string('decision')->toString());
+        $note = $request->input('note');
+
+        $result = $this->bulk(array_values($request->array('receivable_uuids')), function (string $uuid) use ($user, $verify, $decision, $note): void {
+            $receivable = OnboardReceivable::query()->where('uuid', $uuid)->first()
+                ?? throw ValidationException::withMessages(['receivable' => 'Créance introuvable.']);
+            $verify->execute($user, $receivable, $decision, $note);
+        });
+
+        return response()->json(['data' => $result]);
+    }
+
+    /**
+     * Réception en masse de reversements convoyeurs par l'agence : même
+     * session de caisse créditée pour chaque reversement soldé. Les
+     * échecs unitaires (session absente, montant déjà réglé…) sont
+     * renvoyés sans annuler les succès.
+     *
+     * @authenticated
+     *
+     * @bodyParam remittance_uuids string[] required UUIDs des reversements (1-100). Example: ["9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e"]
+     *
+     * @response 200 scenario="Lot traité" { "data": { "processed": 2, "failed": [{ "uuid": "…", "message": "Le convoyeur doit confirmer en premier." }] } }
+     */
+    public function confirmRemittancesBulk(BulkConfirmOnboardRemittancesRequest $request, ConfirmOnboardRemittanceAction $confirm): JsonResponse
+    {
+        $user = $request->user();
+
+        $result = $this->bulk(array_values($request->array('remittance_uuids')), function (string $uuid) use ($user, $confirm): void {
+            $remittance = OnboardRemittance::query()->where('uuid', $uuid)->first()
+                ?? throw ValidationException::withMessages(['remittance' => 'Reversement introuvable.']);
+            $confirm->execute($user, $remittance, null, null);
+        });
+
+        return response()->json(['data' => $result]);
+    }
+
+    /**
+     * @param  list<string>  $uuids
+     * @param  callable(string): void  $handler
+     * @return array{processed: int, failed: list<array{uuid: string, message: string}>}
+     */
+    private function bulk(array $uuids, callable $handler): array
+    {
+        $processed = 0;
+        $failed = [];
+
+        foreach ($uuids as $uuid) {
+            try {
+                $handler($uuid);
+                $processed++;
+            } catch (ValidationException $exception) {
+                $failed[] = ['uuid' => $uuid, 'message' => (string) collect($exception->errors())->flatten()->first()];
+            } catch (HttpException $exception) {
+                $failed[] = ['uuid' => $uuid, 'message' => $exception->getMessage() !== '' ? $exception->getMessage() : 'Action non autorisée.'];
+            }
+        }
+
+        return ['processed' => $processed, 'failed' => $failed];
     }
 
     /**

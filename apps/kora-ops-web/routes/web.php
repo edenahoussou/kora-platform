@@ -154,8 +154,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('profitability/export', [ProfitabilityController::class, 'export'])->name('profitability.export');
     Route::prefix('cash/recovery')->name('cash.recovery.')->controller(OpsOnboardReceivableController::class)->group(function (): void {
         Route::post('remit', 'remit')->name('remit');
+        Route::post('remittances/bulk-confirm', 'confirmRemittancesBulk')->name('bulk-confirm');
         Route::post('remittances/{remittance:uuid}/confirm', 'confirmRemittance')->name('receive');
         Route::post('remittances/{remittance:uuid}/reject', 'rejectRemittance')->name('reject');
+        Route::post('momo/bulk', 'verifyMomoBulk')->name('momo.bulk');
         Route::post('momo/{receivable:uuid}', 'verifyMomo')->name('verify');
     });
     Route::get('cash', [CashSessionController::class, 'index'])->name('cash');

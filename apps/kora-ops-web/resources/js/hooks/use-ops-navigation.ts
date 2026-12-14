@@ -335,6 +335,22 @@ const navItems: OpsNavEntry[] = [
         href: '/cash',
         icon: Wallet,
         permission: 'cash.view',
+        children: [
+            {
+                title: 'Journal de mouvements',
+                href: '/cash',
+                permission: 'cash.view',
+                exact: true,
+            },
+            {
+                title: 'Reversements convoyeurs',
+                href: '/cash/reversements',
+                permission: [
+                    'onboard-receivables.view',
+                    'onboard-receivables.view-network',
+                ],
+            },
+        ],
     },
     {
         title: 'Wallet & fidélité',
