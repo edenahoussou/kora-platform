@@ -1,7 +1,11 @@
 import { Head, usePoll } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Plus } from 'lucide-react';
+import { useState } from 'react';
 import type { RecoveryBoard } from '@/components/cash/cash-shared';
-import { ConductorRecoveryPanel } from '@/components/cash/conductor-recovery-panel';
+import {
+    ConductorRecoveryPanel,
+    DeclareRemittanceDialog,
+} from '@/components/cash/conductor-recovery-panel';
 import { cash } from '@/routes';
 
 type Props = {
@@ -10,6 +14,16 @@ type Props = {
 
 export default function CashReversementsPage({ recovery }: Props) {
     usePoll(30000, { only: ['recovery'] });
+
+    const [declareOpen, setDeclareOpen] = useState(false);
+    const [selectedConductorUuid, setSelectedConductorUuid] = useState<
+        string | undefined
+    >(undefined);
+
+    const openDeclare = () => {
+        setSelectedConductorUuid(undefined);
+        setDeclareOpen(true);
+    };
 
     return (
         <>
@@ -35,7 +49,17 @@ export default function CashReversementsPage({ recovery }: Props) {
                             rapprochez les dépôts Mobile Money.
                         </p>
                     </div>
-                    <div className="actions">
+                    <div className="actions flex items-center gap-2">
+                        {recovery?.canManage && (
+                            <button
+                                type="button"
+                                className="btn btn-primary"
+                                onClick={openDeclare}
+                            >
+                                <Plus className="size-4" /> Déclarer un
+                                reversement
+                            </button>
+                        )}
                         <a href={cash.url()} className="btn btn-ghost">
                             <ArrowLeft className="size-4" /> Retour à la caisse
                         </a>
@@ -44,6 +68,14 @@ export default function CashReversementsPage({ recovery }: Props) {
 
                 {recovery !== null && (
                     <ConductorRecoveryPanel recovery={recovery} />
+                )}
+
+                {declareOpen && recovery && (
+                    <DeclareRemittanceDialog
+                        conductors={recovery.conductors}
+                        initialConductorUuid={selectedConductorUuid}
+                        onClose={() => setDeclareOpen(false)}
+                    />
                 )}
             </div>
         </>

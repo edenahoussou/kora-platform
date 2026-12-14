@@ -3,7 +3,6 @@ import {
     Banknote,
     Check,
     CheckCheck,
-    Plus,
     Smartphone,
     UserCheck,
     X,
@@ -300,32 +299,7 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
     ];
 
     return (
-        <section className="cash-reveal cash-reveal-delay-4 mt-10 space-y-6">
-            <div className="cash-section-intro">
-                <div>
-                    <span className="section-kicker">
-                        Suivi des ventes à bord
-                    </span>
-                    <h2>Reversements convoyeurs</h2>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                        Créances espèces, rapprochement Mobile Money et double
-                        confirmation des reversements.
-                    </p>
-                </div>
-                {recovery.canManage && (
-                    <div className="actions">
-                        <button
-                            type="button"
-                            className="btn btn-primary"
-                            onClick={() => handleOpenDeclare()}
-                        >
-                            <Plus className="size-4" /> Déclarer un reversement
-                            convoyeur
-                        </button>
-                    </div>
-                )}
-            </div>
-
+        <section className="cash-reveal cash-reveal-delay-4 mt-6 space-y-6">
             {/* Système d'onglets */}
             <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-black/[0.06] bg-card p-1.5 shadow-sm">
                 {tabs.map((tab) => {
@@ -1084,7 +1058,7 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
     );
 }
 
-function DeclareRemittanceDialog({
+export function DeclareRemittanceDialog({
     conductors,
     initialConductorUuid,
     onClose,
