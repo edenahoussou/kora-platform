@@ -86,6 +86,7 @@ abstract class SettingsUpdateRequest extends FormRequest
             'staleDepartureHours',
             'maxDepartureDelayMinutes',
             'onboardSalesEnabled',
+            'terminalCounterEnabled',
             'earlyDepartureMaxMinutes',
             'opsSessionTtlMinutes',
             'opsSessionMaxLifetimeMinutes',

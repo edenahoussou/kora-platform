@@ -19,6 +19,7 @@ export type OperationsSettingsValues = {
     staleDepartureHours: number;
     maxDepartureDelayMinutes: number;
     onboardSalesEnabled: boolean;
+    terminalCounterEnabled: boolean;
     earlyDepartureMaxMinutes: number;
     connectionMarginMinutes: number;
     roundTripMarginMinutes: number;

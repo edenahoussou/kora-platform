@@ -266,6 +266,7 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
                 'staleDepartureHours' => ['required', 'integer', 'min:1', 'max:8760'],
                 'maxDepartureDelayMinutes' => ['required', 'integer', 'min:0', 'max:10080'],
                 'onboardSalesEnabled' => ['required', 'boolean'],
+                'terminalCounterEnabled' => ['required', 'boolean'],
                 'earlyDepartureMaxMinutes' => ['required', 'integer', 'min:0', 'max:1440'],
                 'connectionMarginMinutes' => ['required', 'integer', 'min:0', 'max:1440'],
                 'roundTripMarginMinutes' => ['required', 'integer', 'min:0', 'max:1440'],

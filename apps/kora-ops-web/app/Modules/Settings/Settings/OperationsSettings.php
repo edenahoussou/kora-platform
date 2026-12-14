@@ -17,6 +17,8 @@ final class OperationsSettings extends Settings
 
     public bool $onboardSalesEnabled = false;
 
+    public bool $terminalCounterEnabled = false;
+
     public int $quoteTtlMinutes = 10;
 
     public int $seatHoldMinutes = 10;

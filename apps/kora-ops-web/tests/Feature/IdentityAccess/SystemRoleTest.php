@@ -88,15 +88,15 @@ describe('SystemRole enum', function (): void {
             ->and($all)->toContain('trip-logs.create')
             ->and($all)->toContain('parcels.manifest')
             ->and($all)->toContain('onboard-sales.create')
-            ->and($all)->toHaveCount(124)
-            ->and(count(array_unique($all)))->toBe(124);
+            ->and($all)->toHaveCount(126)
+            ->and(count(array_unique($all)))->toBe(126);
     });
 
     it('lets the agency roles sell from an OPS terminal, like the conductor', function (): void {
         // Retour lead : un agent ou un chef d'agence vend sur n'importe quel
         // départ depuis le mobile OPS, en plus du guichet.
         foreach ([SystemRole::Conductor, SystemRole::AgencyAgent, SystemRole::AgencyManager] as $role) {
-            expect($role->permissions())->toContain('onboard-sales.create');
+            expect($role->permissions())->toContain($role === SystemRole::Conductor ? 'onboard-sales.create' : 'terminal-counter.create');
         }
 
         // Les autres rôles terrain ne vendent pas depuis le terminal.

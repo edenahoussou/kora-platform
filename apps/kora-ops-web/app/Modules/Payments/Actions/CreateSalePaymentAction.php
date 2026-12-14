@@ -2,6 +2,8 @@
 
 namespace App\Modules\Payments\Actions;
 
+use App\Models\User;
+use App\Modules\Booking\Services\SaleOrigin;
 use App\Modules\Payments\Models\Payment;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Validation\ValidationException;
@@ -12,7 +14,9 @@ final class CreateSalePaymentAction
     public function execute(array $attributes): Payment
     {
         try {
-            return Payment::query()->create($attributes);
+            $seller = User::query()->findOrFail($attributes['verified_by']);
+
+            return Payment::query()->create(SaleOrigin::payment($seller) + $attributes);
         } catch (UniqueConstraintViolationException $exception) {
             $message = $exception->errorInfo[2] ?? '';
             if (! str_contains($message, 'payments_manual_momo_network_reference')

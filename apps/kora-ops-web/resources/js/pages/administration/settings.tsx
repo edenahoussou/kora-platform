@@ -1085,6 +1085,7 @@ export default function SettingsPage({
             'staleDepartureHours',
             'maxDepartureDelayMinutes',
             'onboardSalesEnabled',
+            'terminalCounterEnabled',
             'earlyDepartureMaxMinutes',
             'opsSessionTtlMinutes',
             'opsSessionMaxLifetimeMinutes',
@@ -1752,6 +1753,16 @@ export default function SettingsPage({
                             disabled={!permissions.canManage}
                             onChange={(checked) =>
                                 setValue('onboardSalesEnabled', checked)
+                            }
+                        />
+                        <SettingsToggle
+                            label="Guichet P501"
+                            hint="Autorise les ventes guichet sur terminal avec la caisse de l’agent."
+                            icon={Coins}
+                            checked={Boolean(value('terminalCounterEnabled'))}
+                            disabled={!permissions.canManage}
+                            onChange={(checked) =>
+                                setValue('terminalCounterEnabled', checked)
                             }
                         />
                         <SettingsField

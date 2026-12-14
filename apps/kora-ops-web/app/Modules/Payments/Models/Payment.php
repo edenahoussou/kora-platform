@@ -42,6 +42,7 @@ class Payment extends KoraModel
     use HasPublicUuid;
 
     protected $fillable = [
+        'sale_support', 'sale_terminal_id', 'seller_snapshot',
         'uuid',
         'reservation_id',
         'parcel_charge_id',
@@ -156,7 +157,7 @@ class Payment extends KoraModel
             'cash_received_amount' => 'integer',
             'change_amount' => 'integer',
             'confirmed_at' => 'datetime',
-            'verified_at' => 'datetime',
+            'seller_snapshot' => 'array', 'verified_at' => 'datetime',
             'last_verified_at' => 'datetime',
             'provider_payload' => 'array',
             'wallet_funding' => 'array',

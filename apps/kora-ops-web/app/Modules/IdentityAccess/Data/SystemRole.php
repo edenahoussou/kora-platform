@@ -88,10 +88,7 @@ enum SystemRole: string
                 'bookings.view',
                 'company-accounts.view',
                 'counter-sales.create',
-                // Vente convoyeur depuis un terminal OPS (MEZ-197) : l'agent
-                // d'agence vend sur n'importe quel départ vendable, comme au
-                // comptoir, sans affectation préalable.
-                'onboard-sales.create',
+                'terminal-counter.create',
                 'cash.open',
                 'cash.close',
                 'cash.view',
@@ -128,7 +125,7 @@ enum SystemRole: string
                 'cash.open',
                 'cash.close',
                 'counter-sales.create',
-                'onboard-sales.create',
+                'terminal-counter.create', 'onboard-receivables.receive-cash',
                 'departures.view',
                 'terminals.view',
                 'tickets.issue',
@@ -341,6 +338,7 @@ enum SystemRole: string
             'cash.adjust',
             'counter-sales.create',
             'onboard-sales.create',
+            'terminal-counter.create', 'onboard-receivables.receive-cash',
             'departures.view',
             'departures.manage',
             'departures.cancel',

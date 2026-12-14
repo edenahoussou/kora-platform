@@ -9,6 +9,7 @@ use App\Modules\Booking\Data\PayerType;
 use App\Modules\Booking\Data\PurchaseType;
 use App\Modules\Booking\Data\ReservationChannel;
 use App\Modules\Booking\Data\ReservationStatus;
+use App\Modules\Booking\Services\SaleOrigin;
 use App\Modules\CompanyAccounts\Models\CompanyAccount;
 use App\Modules\CompanyAccounts\Models\CompanyCreditHold;
 use App\Modules\Departures\Models\Departure;
@@ -88,6 +89,7 @@ class Reservation extends KoraModel
     protected static function booted(): void
     {
         static::creating(function (Reservation $reservation): void {
+            $reservation->forceFill(SaleOrigin::current());
             $creator = $reservation->created_by_user_id === null ? null : User::query()->find($reservation->created_by_user_id);
             if ($creator?->isKoraPointUser()) {
                 $reservation->origin_kora_point_id = KoraPoint::query()->where('agency_id', $creator->agency_id ?? 0)->value('id');
