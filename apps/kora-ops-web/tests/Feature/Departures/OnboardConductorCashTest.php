@@ -258,18 +258,33 @@ it('rejects a stale confirmation after a competing rejection', function (): void
     expect($first->refresh()->status)->toBe(OnboardRemittanceStatus::Rejected);
 });
 
-it('shows the original agency both cash sales once and excludes receipts from revenue', function (): void {
-    ['manager' => $manager,'conductor' => $conductor,'remittance' => $remittance] = onboardDeclaredRemittance();
-    $this->flushHeaders();
-    $url = '/cash/supervision?tab=people';
-    $this->actingAs($manager)->get($url)->assertOk()->assertInertia(fn ($page) => $page->component('cash-supervision')->where('totals.Espèces dues', 9000)->where('rows.0.pending', 4000));
-    $this->actingAs(onboardSaleUser('agency_manager'))->get($url)->assertOk()->assertInertia(fn ($page) => $page->where('total', 0));
-    $this->actingAs(onboardSaleUser('agency_agent'))->get($url)->assertForbidden();
+it('exposes the conductor recovery board on the cash page for the agency only', function (): void {
+    ['agency' => $agency, 'manager' => $manager, 'conductor' => $conductor, 'remittance' => $remittance] = onboardDeclaredRemittance();
+
+    $page = $this->actingAs($manager)->get(route('cash'))->assertOk()->viewData('page');
+    $recovery = $page['props']['recovery'];
+    $row = collect($recovery['conductors'])->firstWhere('uuid', $conductor->uuid);
+    expect($recovery['canManage'])->toBeTrue()
+        ->and($recovery['canReceive'])->toBeTrue()
+        ->and($row['cashDue'])->toBe(9000)
+        ->and($row['cashPending'])->toBe(4000);
+
+    $otherPage = $this->actingAs(onboardSaleUser('agency_manager'))->get(route('cash'))->assertOk()->viewData('page');
+    expect($otherPage['props']['recovery']['conductors'])->toBe([])
+        ->and($otherPage['props']['recovery']['remittances'])->toBe([]);
+
+    $this->actingAs(onboardSaleUser('agency_agent', $agency->id))->get(route('cash'))
+        ->assertInertia(fn ($page) => $page->where('recovery', null));
+
     onboardCashSession($manager);
     app(ConfirmOnboardRemittanceAction::class)->execute($conductor, $remittance, 4000, null);
     $this->actingAs($manager)->postJson("/cash/recovery/remittances/{$remittance->uuid}/confirm", ['amount' => 4000])->assertOk();
-    $this->get('/cash/supervision?tab=journal')->assertInertia(fn ($page) => $page->where('totals.Convoyeurs', 9000)->where('totals.Espèces dues', 5000)->where('totals.Réceptionné', 4000)->where('total', 5));
-    $this->get('/cash/supervision?tab=sales&export=1')->assertDownload('caisse-sales.csv');
+
+    $page = $this->get(route('cash'))->assertOk()->viewData('page');
+    $row = collect($page['props']['recovery']['conductors'])->firstWhere('uuid', $conductor->uuid);
+    expect($row['cashDue'])->toBe(5000)
+        ->and($row['cashPending'])->toBe(0)
+        ->and(collect($page['props']['recovery']['remittances'])->firstWhere('uuid', $remittance->uuid)['status'])->toBe('confirmed');
 });
 
 it('lists onboard tracking events in the unified cash journal', function (): void {

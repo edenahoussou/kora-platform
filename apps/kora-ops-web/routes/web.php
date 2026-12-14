@@ -16,7 +16,6 @@ use App\Modules\BusNetwork\Http\Controllers\PhysicalStopController;
 use App\Modules\BusNetwork\Http\Controllers\SeatLayoutController;
 use App\Modules\Cash\Http\Controllers\CashMediaController;
 use App\Modules\Cash\Http\Controllers\CashSessionController;
-use App\Modules\Cash\Http\Controllers\CashSupervisionController;
 use App\Modules\Departures\Http\Controllers\DepartureController;
 use App\Modules\Departures\Http\Controllers\ManifestController;
 use App\Modules\Departures\Http\Controllers\ManifestPdfController;
@@ -153,7 +152,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('revenue/export', [RevenueController::class, 'export'])->name('revenue.export');
     Route::get('profitability', [ProfitabilityController::class, 'index'])->name('profitability');
     Route::get('profitability/export', [ProfitabilityController::class, 'export'])->name('profitability.export');
-    Route::get('cash/supervision', [CashSupervisionController::class, 'index'])->name('cash.supervision');
     Route::prefix('cash/recovery')->name('cash.recovery.')->controller(OpsOnboardReceivableController::class)->group(function (): void {
         Route::post('remit', 'remit')->name('remit');
         Route::post('remittances/{remittance:uuid}/confirm', 'confirmRemittance')->name('receive');

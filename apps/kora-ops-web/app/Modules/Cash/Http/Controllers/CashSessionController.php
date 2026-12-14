@@ -26,6 +26,7 @@ use App\Modules\Cash\Models\CashSession;
 use App\Modules\Cash\Models\CashTransfer;
 use App\Modules\Cash\Services\CashJournalQuery;
 use App\Modules\Cash\Services\CashRegisterBalance;
+use App\Modules\Cash\Services\CashSupervision;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -37,7 +38,7 @@ class CashSessionController extends Controller
 {
     use SerializesCash;
 
-    public function index(ListCashMovementsRequest $request, CashJournalQuery $journal, CashRegisterBalance $balances): Response
+    public function index(ListCashMovementsRequest $request, CashJournalQuery $journal, CashRegisterBalance $balances, CashSupervision $supervision): Response
     {
         $user = $request->user();
         $session = $journal->session($user);
@@ -80,8 +81,9 @@ class CashSessionController extends Controller
             'mobileMoneyAccounts' => $this->serializeAccounts($user->agency_id),
             'cashRegisters' => $this->serializeRegisters($user),
             'agencyBalances' => $this->serializeBalances($user, $balances),
+            'recovery' => $supervision->board($user),
             'permissions' => [
-                'canSupervise' => $user->canAny(['onboard-receivables.view', 'onboard-receivables.view-network']), 'canOpen' => Gate::allows('create', CashSession::class),
+                'canOpen' => Gate::allows('create', CashSession::class),
                 'canClose' => $session ? Gate::allows('close', $session) : false,
                 'canApproveVariance' => $session ? Gate::allows('approveVariance', $session) : false,
                 'canCreateMovement' => $user->can('cash.transfer.create'),

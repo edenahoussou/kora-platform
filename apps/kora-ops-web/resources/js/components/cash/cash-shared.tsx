@@ -48,6 +48,53 @@ export type CashOperationRow = {
     destinationLabel?: string | null;
 };
 
+export type RecoveryRemittance = {
+    uuid: string;
+    amount: number;
+    currency: string;
+    status: string;
+    status_label: string;
+    reference: string | null;
+    awaiting: string[];
+    rejection_reason: string | null;
+    declared_at: string | null;
+    declared_by: { uuid: string; name: string } | null;
+    conductor_confirmed_at: string | null;
+    conductor_confirmed_by: string | null;
+    receiver_confirmed_at: string | null;
+    receiver_confirmed_by: string | null;
+    conductor: { uuid: string; name: string } | null;
+    agency: { uuid: string; name: string } | null;
+    created_at: string | null;
+};
+
+export type RecoveryBoard = {
+    canManage: boolean;
+    canReceive: boolean;
+    agencies: { uuid: string; name: string }[];
+    conductors: {
+        uuid: string;
+        name: string;
+        agency: string | null;
+        agencyUuid: string | null;
+        cashDue: number;
+        cashPending: number;
+        momoPending: number;
+        momoRejected: number;
+        receivables: number;
+    }[];
+    remittances: RecoveryRemittance[];
+    momoPending: {
+        uuid: string;
+        amount: number;
+        currency: string;
+        reference: string | null;
+        created_at: string | null;
+        conductor: { uuid: string; name: string };
+        agency: string | null;
+    }[];
+} | null;
+
 export type CashSessionLedger = SaleCashLedger & {
     inflows: number;
     outflows: number;

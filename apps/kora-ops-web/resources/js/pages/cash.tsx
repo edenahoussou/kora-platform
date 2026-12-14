@@ -1,4 +1,3 @@
-import { supervision } from '@/routes/cash';
 import { Link, Head, router, useForm, usePoll } from '@inertiajs/react';
 import {
     ArrowUpRight,
@@ -31,6 +30,7 @@ import {
 import type {
     CashOperationRow,
     CashSessionLedger,
+    RecoveryBoard,
 } from '@/components/cash/cash-shared';
 import { OperationDetailDrawer } from '@/components/cash/operation-detail-drawer';
 import type { CashSessionDetail } from '@/components/cash/operation-detail-drawer';
@@ -114,8 +114,8 @@ type Props = {
     mobileMoneyAccounts: SaleMobileMoneyAccount[];
     cashRegisters: { uuid: string; code: string; label: string }[];
     agencyBalances: AgencyBalances | null;
+    recovery: RecoveryBoard;
     permissions: {
-        canSupervise: boolean;
         canOpen: boolean;
         canClose: boolean;
         canApproveVariance: boolean;
@@ -134,6 +134,7 @@ export default function CashPage({
     mobileMoneyAccounts,
     cashRegisters,
     agencyBalances,
+    recovery,
     permissions,
 }: Props) {
     const [openingOpen, setOpeningOpen] = useState(false);
@@ -257,14 +258,6 @@ export default function CashPage({
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2.5">
-                        {permissions.canSupervise && (
-                            <Link
-                                className="btn btn-ghost"
-                                href={supervision.url()}
-                            >
-                                Journal et convoyeurs
-                            </Link>
-                        )}
                         {!session && permissions.canOpen && (
                             <button
                                 type="button"

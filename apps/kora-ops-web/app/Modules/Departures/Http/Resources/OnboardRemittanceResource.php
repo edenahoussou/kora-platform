@@ -51,6 +51,14 @@ class OnboardRemittanceResource extends JsonResource
             'receiver_confirmed_by' => $this->receiverConfirmer?->name,
             'awaiting' => $awaiting,
             'rejection_reason' => $this->rejection_reason,
+            'conductor' => $this->conductor === null ? null : [
+                'uuid' => $this->conductor->uuid,
+                'name' => $this->conductor->name,
+            ],
+            'agency' => $this->agency === null ? null : [
+                'uuid' => $this->agency->uuid,
+                'name' => $this->agency->name,
+            ],
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

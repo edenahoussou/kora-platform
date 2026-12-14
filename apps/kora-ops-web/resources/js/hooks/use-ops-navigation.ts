@@ -331,12 +331,6 @@ const navItems: OpsNavEntry[] = [
         ],
     },
     {
-        title: 'Supervision financière',
-        href: '/cash/supervision',
-        icon: Wallet,
-        permission: 'onboard-receivables.view-network',
-    },
-    {
         title: 'Caisse',
         href: '/cash',
         icon: Wallet,
