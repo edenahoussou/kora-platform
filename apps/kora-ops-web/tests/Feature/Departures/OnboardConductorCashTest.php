@@ -88,24 +88,20 @@ it('shows the conductor his own cash position: collected, due, pending confirmat
 it('requires both confirmations before the remittance settles anything', function (): void {
     ['conductor' => $conductor, 'manager' => $manager, 'remittance' => $remittance] = onboardDeclaredRemittance();
 
-    // Confirmation de l'agence seule : la remise reste déclarée.
-    $this->withHeaders(cashOpsHeaders($manager))
-        ->postJson("/api/v1/ops/onboard-receivables/remittances/{$remittance->uuid}/confirm", ['amount' => 4000])
-        ->assertOk()
-        ->assertJsonPath('data.side', 'receiver')
-        ->assertJsonPath('data.settled', false)
-        ->assertJsonPath('data.awaiting', ['conductor']);
-
+    $url = "/api/v1/ops/onboard-receivables/remittances/{$remittance->uuid}/confirm";
+    $this->withHeaders(cashOpsHeaders($manager))->postJson($url)->assertUnprocessable();
+    $this->withHeaders(cashOpsHeaders($conductor))->postJson($url, ['amount' => 4000])->assertOk()->assertJsonPath('data.settled', false);
+    $this->withHeaders(cashOpsHeaders($manager))->postJson($url)->assertUnprocessable();
     expect(onboardTotalOutstanding())->toBe(9000)
         ->and($remittance->fresh()->status)->toBe(OnboardRemittanceStatus::Declared);
 
-    // Confirmation du convoyeur : la remise se solde.
-    $this->withHeaders(cashOpsHeaders($conductor))
-        ->postJson("/api/v1/ops/onboard-receivables/remittances/{$remittance->uuid}/confirm")
-        ->assertOk()
-        ->assertJsonPath('data.side', 'conductor')
+    $session = onboardCashSession($manager);
+    $this->withHeaders(cashOpsHeaders($manager))->postJson($url)->assertOk();
+    $this->withHeaders(cashOpsHeaders($manager))->postJson($url)->assertOk()
         ->assertJsonPath('data.settled', true)
         ->assertJsonPath('data.status', 'confirmed');
+    expect((int) $session->refresh()->expected_balance)->toBe(4000)->and((int) $session->ledgers()->sum('expected_balance'))->toBe(4000);
+    $this->assertDatabaseCount('cash_movements', 1);
 
     $fresh = $remittance->fresh();
     expect($fresh->status)->toBe(OnboardRemittanceStatus::Confirmed)
@@ -245,8 +241,9 @@ it('keeps both existing and new remittances with the original agency after trans
     $this->withHeaders(cashOpsHeaders($manager))->postJson("$path/remit", $payload)->assertCreated();
     expect(OnboardRemittance::query()->where('agency_id', $agency->id)->count())->toBe(2);
     $this->withHeaders(cashOpsHeaders($other))->postJson("$path/remittances/{$first->uuid}/confirm")->assertForbidden();
+    onboardCashSession($manager);
     foreach (OnboardRemittance::all() as $remittance) {
-        foreach ([$manager, $conductor] as $actor) {
+        foreach ([$conductor, $manager] as $actor) {
             $this->withHeaders(cashOpsHeaders($actor))->postJson("$path/remittances/{$remittance->uuid}/confirm")->assertOk();
         }
     }

@@ -109,12 +109,12 @@ it('records partial remittances with FIFO allocation until fully settled', funct
         ->and($receivables[1]->declaredPendingAmount())->toBe(500)
         ->and($receivables[1]->availableAmount())->toBe(4000);
 
-    // Double confirmation : agence puis convoyeur.
-    $this->withHeaders(opsHeaders($manager))->postJson(
+    onboardCashSession($manager);
+    $this->withHeaders(opsHeaders($conductor))->postJson(
         "/api/v1/ops/onboard-receivables/remittances/{$remittance->uuid}/confirm"
     )->assertOk()->assertJsonPath('data.settled', false);
 
-    $this->withHeaders(opsHeaders($conductor))->postJson(
+    $this->withHeaders(opsHeaders($manager))->postJson(
         "/api/v1/ops/onboard-receivables/remittances/{$remittance->uuid}/confirm"
     )->assertOk()->assertJsonPath('data.settled', true);
 
@@ -131,10 +131,10 @@ it('records partial remittances with FIFO allocation until fully settled', funct
     ])->assertCreated();
 
     $secondRemittance = OnboardRemittance::query()->where('uuid', $second->json('data.remittance_uuid'))->firstOrFail();
-    $this->withHeaders(opsHeaders($manager))->postJson(
+    $this->withHeaders(opsHeaders($conductor))->postJson(
         "/api/v1/ops/onboard-receivables/remittances/{$secondRemittance->uuid}/confirm"
     )->assertOk();
-    $this->withHeaders(opsHeaders($conductor))->postJson(
+    $this->withHeaders(opsHeaders($manager))->postJson(
         "/api/v1/ops/onboard-receivables/remittances/{$secondRemittance->uuid}/confirm"
     )->assertOk();
 
@@ -257,8 +257,9 @@ it('reflects the remittance in the conductor sales recap', function (): void {
     ])->assertCreated();
 
     $uuid = $remit->json('data.remittance_uuid');
-    $this->withHeaders(opsHeaders($manager))->postJson("/api/v1/ops/onboard-receivables/remittances/{$uuid}/confirm")->assertOk();
+    onboardCashSession($manager);
     $this->withHeaders(opsHeaders($conductor))->postJson("/api/v1/ops/onboard-receivables/remittances/{$uuid}/confirm")->assertOk();
+    $this->withHeaders(opsHeaders($manager))->postJson("/api/v1/ops/onboard-receivables/remittances/{$uuid}/confirm")->assertOk();
 
     $response = $this->withHeaders(onboardSaleHeaders($conductor))
         ->getJson("/api/v1/ops/departures/{$departure->uuid}/sales")

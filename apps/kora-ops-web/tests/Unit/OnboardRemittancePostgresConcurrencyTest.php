@@ -30,6 +30,7 @@ it('serializes competing onboard payments, remittances and reconciliations on Po
 
     $conductor = onboardSaleUser('conductor', Agency::factory()->create()->id);
     $manager = onboardSaleUser('agency_manager', $conductor->agency_id);
+    onboardCashSession($manager);
     $world = onboardSaleWorld($conductor);
 
     // Une seule créance espèces de 4500 pour deux reversements concurrents.

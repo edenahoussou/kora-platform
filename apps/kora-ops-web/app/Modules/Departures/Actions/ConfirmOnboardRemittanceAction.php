@@ -3,30 +3,17 @@
 namespace App\Modules\Departures\Actions;
 
 use App\Models\User;
+use App\Modules\Booking\Services\SaleOrigin;
+use App\Modules\Cash\Models\CashMovement;
 use App\Modules\Departures\Data\OnboardHolderType;
 use App\Modules\Departures\Data\OnboardReceivableStatus;
 use App\Modules\Departures\Data\OnboardRemittanceStatus;
 use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Models\OnboardRemittance;
+use App\Modules\Payments\Actions\RecordCounterSalePaymentAction;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-/**
- * Double confirmation d'une remise d'espèces (MEZ-197, retour lead).
- *
- * « Une fois que l'agence encaisse, il faut que les deux puissent confirmer
- * qu'il a vraiment reçu en espèces tel montant. » Chaque partie appose sa
- * propre confirmation ; la remise ne devient `confirmed` — et ne solde donc
- * les créances — que lorsque les deux sont réunies.
- *
- * Le côté est déduit de l'identité de l'appelant, jamais d'un paramètre :
- * - convoyeur : il est le `conductor_user_id` de la remise ;
- * - agence : l'appelant détient `onboard-receivables.manage` et relève de
- *   l'agence destinataire.
- *
- * Une remise portée par une agence (caisse interne, `holder_type: agency`)
- * n'a pas de convoyeur en face : la confirmation de réception suffit.
- */
 class ConfirmOnboardRemittanceAction
 {
     /**
@@ -70,6 +57,12 @@ class ConfirmOnboardRemittanceAction
                 ]);
             }
 
+            if ($side === 'receiver' && $remittance->conductor_confirmed_at === null) {
+                throw ValidationException::withMessages(['remittance' => 'Le convoyeur doit confirmer en premier.']);
+            }
+            if ($remittance->receiver_confirmed_at !== null) {
+                throw ValidationException::withMessages(['remittance' => 'Ancienne confirmation à régulariser.']);
+            }
             $timestamp = now();
 
             if ($side === 'conductor' && $remittance->conductor_confirmed_at === null) {
@@ -99,6 +92,7 @@ class ConfirmOnboardRemittanceAction
             $remittance->save();
 
             if ($settled) {
+                $this->creditCash($actor, $remittance);
                 $this->settleReceivables($remittance);
             }
 
@@ -108,7 +102,7 @@ class ConfirmOnboardRemittanceAction
                 ->causedBy($actor)
                 ->withProperties([
                     'remittance_uuid' => $remittance->uuid,
-                    'side' => $side,
+                    'side' => $side, 'agency_uuid' => $remittance->agency?->uuid, 'support' => SaleOrigin::current()['sale_support'], 'terminal' => request()->attributes->get('terminal')?->serial_number,
                     'amount' => (int) $remittance->amount,
                     'holder_type' => $remittance->holder_type->value,
                     'note' => $note,
@@ -159,7 +153,7 @@ class ConfirmOnboardRemittanceAction
             return 'conductor';
         }
 
-        if (! $actor->can('onboard-receivables.manage')) {
+        if (! $actor->hasRole('agency_manager') || ! $actor->can('onboard-receivables.receive-cash') || ! $actor->can('onboard-receivables.manage')) {
             return null;
         }
 
@@ -168,5 +162,24 @@ class ConfirmOnboardRemittanceAction
         }
 
         return (int) $actor->agency_id === (int) $remittance->agency_id ? 'receiver' : null;
+    }
+
+    private function creditCash(User $actor, OnboardRemittance $remittance): void
+    {
+        $session = app(RecordCounterSalePaymentAction::class)->openCashSession($actor);
+        $ledger = $session->ledgers()->where('kind', 'cash')->where('status', 'open')->lockForUpdate()->first();
+        $amount = (int) $remittance->amount;
+        if (! $ledger || ! $session->cash_register_id || ! $session->cashRegister()->where('agency_id', $actor->agency_id)->where('status', 'active')->exists() || $remittance->currency !== 'XOF' || $amount <= 0 || (int) $remittance->allocations()->sum('amount') !== $amount) {
+            throw ValidationException::withMessages(['remittance' => 'Caisse espèces ou affectations invalides.']);
+        }
+        CashMovement::query()->create([
+            'cash_session_id' => $session->id, 'cash_register_id' => $session->cash_register_id, 'cash_ledger_id' => $ledger->id,
+            'onboard_remittance_id' => $remittance->id, 'source_type' => OnboardRemittance::class, 'source_id' => $remittance->id,
+            'type' => 'onboard_remittance_in', 'direction' => 'in', 'status' => 'posted', 'amount' => $amount, 'currency' => $remittance->currency,
+            'description' => 'Remise convoyeur '.$remittance->uuid, 'created_by' => $actor->id, 'occurred_at' => now(),
+        ]);
+        $ledger->increment('expected_balance', $amount);
+        $session->increment('total_cash', $amount);
+        $session->increment('expected_balance', $amount);
     }
 }
