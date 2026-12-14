@@ -395,7 +395,7 @@ export function OperationsTable({
                         <th className="px-4 py-3">Canal</th>
                         <th className="px-4 py-3">Référence</th>
                         <th className="px-4 py-3">Statut</th>
-                        <th className="px-4 py-3 text-right">Montant</th>
+                        <th className="px-4 py-3 text-center">Montant</th>
                         <th className="px-4 py-3 text-right">Action</th>
                     </tr>
                 </thead>
@@ -530,7 +530,7 @@ function OperationTableRow({
             </td>
             <td
                 className={cn(
-                    'px-4 py-3.5 text-right text-xs font-black',
+                    'px-4 py-3.5 text-center text-xs font-black',
                     isMovement
                         ? operation.direction === 'in'
                             ? 'text-emerald-600'

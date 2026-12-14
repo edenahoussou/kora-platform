@@ -4886,6 +4886,21 @@
         text-transform: uppercase;
     }
 
+    .cash-table-card th.text-center,
+    .cash-table-card td.text-center {
+        text-align: center;
+    }
+
+    .cash-table-card th.text-right,
+    .cash-table-card td.text-right {
+        text-align: right;
+    }
+
+    .cash-table-card th.text-left,
+    .cash-table-card td.text-left {
+        text-align: left;
+    }
+
     .cash-table-card td {
         padding: 14px 16px;
         border-top: 1px solid var(--border);

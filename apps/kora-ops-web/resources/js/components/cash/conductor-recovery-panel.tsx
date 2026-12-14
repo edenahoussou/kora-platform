@@ -667,7 +667,7 @@ export function ConductorRecoveryPanel({ recovery }: Props) {
                                                                 />
                                                             ) : (
                                                                 <span className="text-[0.625rem] text-muted-foreground">
-                                                                    —
+                                                                    Non éligible
                                                                 </span>
                                                             )}
                                                         </td>
