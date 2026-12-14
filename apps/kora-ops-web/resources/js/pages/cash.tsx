@@ -1,4 +1,4 @@
-import { Link, Head, router, useForm, usePoll } from '@inertiajs/react';
+import { Head, router, useForm, usePoll } from '@inertiajs/react';
 import {
     ArrowUpRight,
     Banknote,
@@ -6,6 +6,7 @@ import {
     CircleAlert,
     Download,
     FileCheck2,
+    HandCoins,
     Search,
     Plus,
     Smartphone,
@@ -32,6 +33,7 @@ import type {
     CashSessionLedger,
     RecoveryBoard,
 } from '@/components/cash/cash-shared';
+import { ConductorRecoveryPanel } from '@/components/cash/conductor-recovery-panel';
 import { OperationDetailDrawer } from '@/components/cash/operation-detail-drawer';
 import type { CashSessionDetail } from '@/components/cash/operation-detail-drawer';
 import { KoraStatusBadge } from '@/components/kora-status-badge';
@@ -158,6 +160,7 @@ export default function CashPage({
                 'permissions',
                 'mobileMoneyAccounts',
                 'agencyBalances',
+                'recovery',
             ],
         },
         { autoStart: false },
@@ -238,7 +241,7 @@ export default function CashPage({
         0,
     );
 
-    const unifiedCards = buildUnifiedCards(session, agencyBalances);
+    const unifiedCards = buildUnifiedCards(session, agencyBalances, recovery);
 
     return (
         <>
@@ -520,6 +523,10 @@ export default function CashPage({
                     />
                 </section>
 
+                {recovery !== null && (
+                    <ConductorRecoveryPanel recovery={recovery} />
+                )}
+
                 {session?.status === 'pending_approval' && (
                     <div className="cash-reveal cash-reveal-delay-4 mt-5">
                         <PendingActions
@@ -563,7 +570,7 @@ export default function CashPage({
 
 type UnifiedCardData = {
     key: string;
-    kind: 'cash' | 'mobile_money';
+    kind: 'cash' | 'mobile_money' | 'recovery';
     title: string;
     subtitle: string;
     brand: { key: string; mark: string };
@@ -576,11 +583,17 @@ type UnifiedCardData = {
         published: number;
         reserved: number;
     } | null;
+    recoveryData?: {
+        cashDue: number;
+        cashPending: number;
+        momoPending: number;
+    } | null;
 };
 
 function buildUnifiedCards(
     session: CashSessionPage | null,
     balances: AgencyBalances | null,
+    recovery: RecoveryBoard,
 ): UnifiedCardData[] {
     const cards: UnifiedCardData[] = [];
 
@@ -670,6 +683,39 @@ function buildUnifiedCards(
         }
     }
 
+    if (recovery !== null) {
+        const cashDue = recovery.conductors.reduce(
+            (sum, c) => sum + c.cashDue,
+            0,
+        );
+        const cashPending = recovery.conductors.reduce(
+            (sum, c) => sum + c.cashPending,
+            0,
+        );
+        const momoPending = recovery.conductors.reduce(
+            (sum, c) => sum + c.momoPending,
+            0,
+        );
+        const total = cashDue + momoPending;
+
+        cards.push({
+            key: 'kpi-recovery',
+            kind: 'recovery',
+            title: 'À recouvrer',
+            subtitle: `${recovery.conductors.length} convoyeur${recovery.conductors.length > 1 ? 's' : ''}`,
+            brand: { key: 'recovery', mark: 'RC' },
+            balance: total,
+            balanceLabel: 'Total à recouvrer',
+            sessionLedger: null,
+            registerData: null,
+            recoveryData: {
+                cashDue,
+                cashPending,
+                momoPending,
+            },
+        });
+    }
+
     return cards;
 }
 
@@ -683,16 +729,35 @@ function UnifiedBalanceCard({ card }: { card: UnifiedCardData }) {
         balanceLabel,
         sessionLedger,
         registerData,
+        recoveryData,
     } = card;
     const isCash = kind === 'cash';
+    const isRecovery = kind === 'recovery';
 
     return (
         <article
-            className={cn('cash-ledger-card', `cash-ledger-card-${brand.key}`)}
+            className={cn(
+                'cash-ledger-card',
+                isRecovery
+                    ? 'border-t-[3px] border-t-sky-500'
+                    : `cash-ledger-card-${brand.key}`,
+            )}
         >
             <div className="cash-ledger-head">
                 <div className="cash-ledger-identity">
-                    <span className="cash-ledger-brand">{brand.mark}</span>
+                    <span
+                        className={cn(
+                            'cash-ledger-brand',
+                            isRecovery &&
+                                'bg-sky-500/15 text-sky-600 dark:bg-sky-500/25 dark:text-sky-400',
+                        )}
+                    >
+                        {isRecovery ? (
+                            <HandCoins className="size-4" strokeWidth={1.8} />
+                        ) : (
+                            brand.mark
+                        )}
+                    </span>
                     <div>
                         <span className="cash-ledger-title">{title}</span>
                         <small>{subtitle}</small>
@@ -700,6 +765,12 @@ function UnifiedBalanceCard({ card }: { card: UnifiedCardData }) {
                 </div>
                 {sessionLedger ? (
                     <StatusPill status={sessionLedger.status} />
+                ) : isRecovery ? (
+                    <KoraStatusBadge
+                        label="Suivi convoyeur"
+                        tone="navy"
+                        variant="solid"
+                    />
                 ) : (
                     <KoraStatusBadge label="Trésorerie" tone="navy" />
                 )}
@@ -752,6 +823,27 @@ function UnifiedBalanceCard({ card }: { card: UnifiedCardData }) {
                         </strong>
                     </div>
                 </div>
+            ) : isRecovery && recoveryData ? (
+                <div className="cash-ledger-breakdown">
+                    <div>
+                        <span>Espèces dues</span>
+                        <strong className="is-negative">
+                            {formatMoney(recoveryData.cashDue, 'XOF')}
+                        </strong>
+                    </div>
+                    <div>
+                        <span>Déclarées</span>
+                        <strong>
+                            {formatMoney(recoveryData.cashPending, 'XOF')}
+                        </strong>
+                    </div>
+                    <div>
+                        <span>MoMo</span>
+                        <strong>
+                            {formatMoney(recoveryData.momoPending, 'XOF')}
+                        </strong>
+                    </div>
+                </div>
             ) : (
                 <div className="cash-ledger-breakdown">
                     <div>
@@ -770,21 +862,25 @@ function UnifiedBalanceCard({ card }: { card: UnifiedCardData }) {
             )}
 
             <div className="cash-ledger-foot">
-                {isCash ? (
+                {isRecovery ? (
+                    <HandCoins className="size-3.5" strokeWidth={1.7} />
+                ) : isCash ? (
                     <Banknote className="size-3.5" strokeWidth={1.7} />
                 ) : (
                     <Smartphone className="size-3.5" strokeWidth={1.7} />
                 )}
                 <span>
-                    {sessionLedger
-                        ? sessionLedger.movementCount === 0
-                            ? 'Aucun mouvement sur ce shift'
-                            : `${sessionLedger.movementCount} mouvement${sessionLedger.movementCount > 1 ? 's' : ''} enregistré${sessionLedger.movementCount > 1 ? 's' : ''}`
-                        : registerData
-                          ? registerData.kind === 'vault'
-                              ? 'Coffre-fort agence'
-                              : 'Guichet opérationnel'
-                          : 'Compte actif permanent'}
+                    {isRecovery
+                        ? 'Espèces et Mobile Money chez les convoyeurs'
+                        : sessionLedger
+                          ? sessionLedger.movementCount === 0
+                              ? 'Aucun mouvement sur ce shift'
+                              : `${sessionLedger.movementCount} mouvement${sessionLedger.movementCount > 1 ? 's' : ''} enregistré${sessionLedger.movementCount > 1 ? 's' : ''}`
+                          : registerData
+                            ? registerData.kind === 'vault'
+                                ? 'Coffre-fort agence'
+                                : 'Guichet opérationnel'
+                            : 'Compte actif permanent'}
                 </span>
                 {sessionLedger?.actualBalance !== null &&
                     sessionLedger?.actualBalance !== undefined && (
