@@ -7,8 +7,10 @@ import 'package:kora_ops_mobile/features/terminal/presentation/cubit/terminal_cu
 import '../../core/widgets/kora_bottom_nav.dart';
 import '../../features/app_update/presentation/cubit/app_update_cubit.dart';
 import '../../features/app_update/presentation/pages/app_update_page.dart';
+import '../../features/auth/domain/entities/ops_profile.dart';
 import '../../features/auth/presentation/bloc/auth_flow_bloc.dart';
 import '../../features/auth/presentation/cubit/auth_cubit.dart';
+import '../../features/auth/presentation/ops_profile_scope.dart';
 import '../../features/auth/presentation/pages/change_pin_page.dart';
 import '../../features/auth/presentation/pages/forgot_password_page.dart';
 import '../../features/auth/presentation/pages/login_identifier_page.dart';
@@ -299,6 +301,7 @@ class AppRouter {
             routes: <RouteBase>[
               GoRoute(
                 path: AppRoutes.tournee,
+                redirect: _conductorOnly,
                 builder: (context, state) => const TourneePage(),
               ),
             ],
@@ -307,6 +310,7 @@ class AppRouter {
             routes: <RouteBase>[
               GoRoute(
                 path: AppRoutes.scanBoarding,
+                redirect: _conductorOnly,
                 builder: (context, state) => const ScanBoardingPage(),
               ),
             ],
@@ -315,6 +319,7 @@ class AppRouter {
             routes: <RouteBase>[
               GoRoute(
                 path: AppRoutes.descenteAnticipee,
+                redirect: _conductorOnly,
                 builder: (context, state) => const DescenteAnticipeePage(),
               ),
             ],
@@ -324,6 +329,30 @@ class AppRouter {
               GoRoute(
                 path: AppRoutes.profil,
                 builder: (context, state) => const ProfilPage(),
+              ),
+            ],
+          ),
+          // Onglets d'agence (5 : Ventes, 6 : Caisse) — voir
+          // `KoraBottomNav.items`. Absents de la barre du convoyeur.
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.ventesTab,
+                builder: (context, state) => BlocProvider<MesVentesCubit>(
+                  create: (_) => MesVentesCubit(getIt<MesVentesRepository>()),
+                  child: const MesVentesPage(asTab: true),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.caisseTab,
+                builder: (context, state) => BlocProvider<CaisseCubit>.value(
+                  value: getIt<CaisseCubit>(),
+                  child: const CaissePage(asTab: true),
+                ),
               ),
             ],
           ),
@@ -346,6 +375,18 @@ class AppRouter {
 /// l'app se fermer via [SystemNavigator.pop] (pas `Navigator.pop`, qui
 /// n'aurait rien à dépiler ici — GoRouter a déjà consommé la navigation
 /// interne des onglets via `navigationShell.goBranch`).
+/// Onglets d'exploitation (tournée, scan, descente) : sans objet au
+/// comptoir, et refusés par le serveur à l'agence — retour à l'accueil,
+/// même par lien direct.
+String? _conductorOnly(BuildContext context, GoRouterState state) =>
+    opsProfileFor(getIt<AuthCubit>().state).isAgency ? AppRoutes.home : null;
+
+/// Onglets de la barre du bas selon le métier (index de branche, voir
+/// `KoraBottomNav.items`).
+List<int> _branchesFor(OpsProfile profile) => profile.isAgency
+    ? <int>[0, 5, if (AppConfig.instance.guichetCaisse) 6, 4]
+    : KoraBottomNav.conductorBranches;
+
 class _ScaffoldWithBottomNav extends StatefulWidget {
   const _ScaffoldWithBottomNav({required this.navigationShell});
 
@@ -394,6 +435,7 @@ class _ScaffoldWithBottomNavState extends State<_ScaffoldWithBottomNav> {
         bottomNavigationBar: Padding(
           padding: const EdgeInsets.fromLTRB(11, 0, 11, 11),
           child: KoraBottomNav(
+            branches: _branchesFor(watchOpsProfile(context)),
             currentIndex: widget.navigationShell.currentIndex,
             onTap: (int index) => widget.navigationShell.goBranch(
               index,

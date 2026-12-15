@@ -13,6 +13,7 @@ import '../../../../app/theme/app_text_styles.dart';
 import '../../../../app/theme/kora_colors.dart';
 import '../../../../core/services/kora_dialogs.dart';
 import '../../../../core/widgets/kora_button.dart';
+import '../../../../core/widgets/main_app_bar.dart';
 import '../../../../core/widgets/screen_header.dart';
 import '../../domain/entities/cash_session.dart';
 import '../caisse_format.dart';
@@ -27,7 +28,10 @@ import '../cubit/caisse_cubit.dart';
 /// - **Fermeture** : le montant réellement compté et sa photo ; l'écart
 ///   s'affiche avant l'envoi, puis l'agence valide.
 class CaissePage extends StatefulWidget {
-  const CaissePage({super.key});
+  const CaissePage({super.key, this.asTab = false});
+
+  /// Onglet de la barre du bas (agence) : en-tête d'onglet, sans retour.
+  final bool asTab;
 
   @override
   State<CaissePage> createState() => _CaissePageState();
@@ -74,7 +78,9 @@ class _CaissePageState extends State<CaissePage> {
 
     return Scaffold(
       backgroundColor: colors.background,
-      appBar: const ScreenHeader(eyebrow: 'Vente guichet', title: 'Ma caisse'),
+      appBar: widget.asTab
+          ? const MainAppBar(eyebrow: 'Vente guichet', title: 'Ma caisse')
+          : const ScreenHeader(eyebrow: 'Vente guichet', title: 'Ma caisse'),
       body: SafeArea(child: body),
     );
   }

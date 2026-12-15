@@ -15,8 +15,9 @@ class KoraBottomNavItem {
   final String label;
 }
 
-/// Barre de navigation flottante à 5 onglets — Accueil / Tournée / Scan
+/// Barre de navigation flottante. Convoyeur : Accueil / Tournée / Scan
 /// boarding / Descente anticipée / Profil (voir échange du 17/08/2026).
+/// Agence : Accueil / Ventes / Caisse / Profil — voir [branches].
 /// Fond clair flottant, icône + libellé actifs en sombre/gras avec un fond
 /// doré discret, inactifs en gris — fidèle trait pour trait à la bottom
 /// nav de `kora-passager`.
@@ -24,11 +25,21 @@ class KoraBottomNav extends StatelessWidget {
   const KoraBottomNav({
     required this.currentIndex,
     required this.onTap,
+    this.branches = conductorBranches,
     super.key,
   });
 
+  /// Branche active du shell (index dans [items]).
   final int currentIndex;
+
+  /// Reçoit l'index de **branche** (dans [items]) de l'onglet touché.
   final ValueChanged<int> onTap;
+
+  /// Onglets affichés, dans l'ordre : index de branche dans [items].
+  final List<int> branches;
+
+  /// Accueil, Tournée, Scan, Descente, Profil.
+  static const List<int> conductorBranches = <int>[0, 1, 2, 3, 4];
 
   static const List<KoraBottomNavItem> items = <KoraBottomNavItem>[
     KoraBottomNavItem(
@@ -56,6 +67,16 @@ class KoraBottomNav extends StatelessWidget {
       activeIcon: Icons.person_rounded,
       label: 'Profil',
     ),
+    KoraBottomNavItem(
+      icon: Icons.receipt_long_outlined,
+      activeIcon: Icons.receipt_long_rounded,
+      label: 'Ventes',
+    ),
+    KoraBottomNavItem(
+      icon: Icons.point_of_sale_outlined,
+      activeIcon: Icons.point_of_sale_rounded,
+      label: 'Caisse',
+    ),
   ];
 
   @override
@@ -82,7 +103,7 @@ class KoraBottomNav extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: List<Widget>.generate(items.length, (int index) {
+            children: branches.map((int index) {
               final bool isActive = index == currentIndex;
               final KoraBottomNavItem item = items[index];
               final Color activeColor = koraColors.textPrimary;
@@ -131,7 +152,7 @@ class KoraBottomNav extends StatelessWidget {
                   ),
                 ),
               );
-            }),
+            }).toList(),
           ),
         ),
       ),

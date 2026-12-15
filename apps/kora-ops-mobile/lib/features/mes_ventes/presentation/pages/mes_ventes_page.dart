@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/config/app_config.dart';
 import '../../../../app/router/app_routes.dart';
 import '../../../../app/theme/app_spacing.dart';
+import '../../../../core/widgets/main_app_bar.dart';
 import '../../../../core/widgets/screen_header.dart';
 import '../../../../injection/injection.dart';
 import '../../../caisse/presentation/cubit/caisse_cubit.dart';
@@ -17,7 +18,10 @@ import '../widgets/mes_ventes_view.dart';
 /// « Mes ventes » : les billets vendus au guichet par le convoyeur, leur
 /// statut, et en haut l'argent disponible dans ses caisses.
 class MesVentesPage extends StatefulWidget {
-  const MesVentesPage({super.key});
+  const MesVentesPage({super.key, this.asTab = false});
+
+  /// Onglet de la barre du bas (agence) : en-tête d'onglet, sans retour.
+  final bool asTab;
 
   @override
   State<MesVentesPage> createState() => _MesVentesPageState();
@@ -48,7 +52,9 @@ class _MesVentesPageState extends State<MesVentesPage> {
     final CaisseCubit? caisse = _caisse;
 
     return Scaffold(
-      appBar: const ScreenHeader(eyebrow: 'Vente guichet', title: 'Mes ventes'),
+      appBar: widget.asTab
+          ? const MainAppBar(eyebrow: 'Vente guichet', title: 'Mes ventes')
+          : const ScreenHeader(eyebrow: 'Vente guichet', title: 'Mes ventes'),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(

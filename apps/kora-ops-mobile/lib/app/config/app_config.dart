@@ -21,6 +21,7 @@ class AppConfig {
     required this.ticketSigningPublicKeyBase64,
     required this.venteGuichetDemo,
     required this.guichetCaisse,
+    this.demoProfile,
   });
 
   final Environment environment;
@@ -49,6 +50,14 @@ class AppConfig {
   /// est en démo. **Jamais en production** tant que le contrat n'est pas
   /// publié.
   final bool guichetCaisse;
+
+  /// Profil métier imposé pour la recette (`agent`, `manager`,
+  /// `conductor`, `driver`), par `--dart-define=OPS_DEMO_PROFILE=agent` :
+  /// voir l'accueil d'agence avec un compte convoyeur de staging, par
+  /// exemple. Ne change que l'interface ; le serveur garde le dernier mot
+  /// sur chaque opération. **Jamais en production** : `null` quoi qu'on
+  /// passe.
+  final String? demoProfile;
   final String appName;
   final String apiBaseUrl;
   final bool enableDebugBanner;
@@ -168,6 +177,12 @@ class AppConfig {
         (venteGuichetDemo ||
             const String.fromEnvironment('GUICHET_CAISSE') != 'false');
 
+    const String rawDemoProfile = String.fromEnvironment('OPS_DEMO_PROFILE');
+    final String? demoProfile =
+        env == Environment.prod || rawDemoProfile.isEmpty
+        ? null
+        : rawDemoProfile;
+
     switch (env) {
       case Environment.dev:
         _instance = AppConfig._(
@@ -181,6 +196,7 @@ class AppConfig {
           ticketSigningPublicKeyBase64: ticketSigningPublicKeyBase64,
           venteGuichetDemo: venteGuichetDemo,
           guichetCaisse: guichetCaisse,
+          demoProfile: demoProfile,
         );
       case Environment.staging:
         _instance = AppConfig._(
@@ -194,6 +210,7 @@ class AppConfig {
           ticketSigningPublicKeyBase64: ticketSigningPublicKeyBase64,
           venteGuichetDemo: venteGuichetDemo,
           guichetCaisse: guichetCaisse,
+          demoProfile: demoProfile,
         );
       case Environment.prod:
         _instance = AppConfig._(

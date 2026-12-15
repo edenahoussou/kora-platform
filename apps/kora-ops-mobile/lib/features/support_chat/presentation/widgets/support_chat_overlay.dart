@@ -55,6 +55,8 @@ class SupportChatOverlay extends StatelessWidget {
     // « Mes ventes » : le bouton recouvrirait les cartes de vente.
     AppRoutes.mesVentes,
     AppRoutes.venteDetail,
+    AppRoutes.ventesTab,
+    AppRoutes.caisseTab,
   };
 
   /// Onglets de la barre de navigation flottante : le bouton se place

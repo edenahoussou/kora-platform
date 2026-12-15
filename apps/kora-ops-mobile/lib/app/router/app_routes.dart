@@ -88,6 +88,11 @@ abstract final class AppRoutes {
   /// et argent disponible dans ses caisses.
   static const String mesVentes = '/home/ventes';
 
+  /// Onglets « Ventes » et « Caisse » de la barre du bas d'agence : les
+  /// mêmes écrans que [mesVentes] et [caisse], sans bouton retour.
+  static const String ventesTab = '/ventes';
+  static const String caisseTab = '/caisse';
+
   /// Une vente de « Mes ventes » ; `extra` : la `CounterSale`.
   static const String venteDetail = '/home/ventes/detail';
 
