@@ -88,6 +88,16 @@ class TemplateService
                 $target = collect($slots)->firstWhere('key', $slot['return_key']);
                 if ($target === null || $slot['direction'] !== 'outbound' || $target['direction'] !== 'return' || ! empty($target['return_key']) || isset($returnTargets[$slot['return_key']])) {
                     $errors[$path.'.return_key'] = 'Associez un créneau retour distinct à un seul aller.';
+                } else {
+                    $offset = (int) ($slot['return_day_offset'] ?? 0);
+                    $outboundDays = array_map('intval', (array) $slot['days']);
+                    $expected = array_values(array_unique(array_map(fn (int $day): int => (($day - 1 + $offset) % 7) + 1, $outboundDays)));
+                    sort($expected);
+                    $actual = array_values(array_unique(array_map('intval', (array) ($target['days'] ?? []))));
+                    sort($actual);
+                    if ($outboundDays !== [] && $actual !== $expected) {
+                        $errors[$path.'.return_key'] = 'Les jours du créneau retour doivent être ceux de l’aller décalés de '.$offset.' jour(s) : '.$this->dayNames($expected).'. Ajustez les jours du retour ou le décalage.';
+                    }
                 }
                 $returnTargets[$slot['return_key']] = true;
             }
@@ -101,6 +111,14 @@ class TemplateService
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    /** @param list<int> $days */
+    private function dayNames(array $days): string
+    {
+        $names = [1 => 'lundi', 2 => 'mardi', 3 => 'mercredi', 4 => 'jeudi', 5 => 'vendredi', 6 => 'samedi', 7 => 'dimanche'];
+
+        return implode(', ', array_map(fn (int $day): string => $names[$day], $days));
     }
 
     /** @param array<string, mixed> $slot
