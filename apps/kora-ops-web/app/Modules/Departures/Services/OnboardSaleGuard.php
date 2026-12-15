@@ -11,7 +11,6 @@ use App\Modules\Departures\Actions\ResolveDepartureSellabilityAction;
 use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Exceptions\OnboardSaleException;
 use App\Modules\Departures\Models\Departure;
-use App\Modules\Settings\Settings\OperationsSettings;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
 class OnboardSaleGuard
@@ -49,10 +48,6 @@ class OnboardSaleGuard
     {
         if (! $user) {
             throw OnboardSaleException::saleNotAuthorized();
-        }
-        $settings = app(OperationsSettings::class);
-        if (! ($this->channel($user) === ReservationChannel::Counter ? $settings->terminalCounterEnabled : $settings->onboardSalesEnabled)) {
-            throw OnboardSaleException::featureDisabled();
         }
         if ($departure->status === DepartureStatus::Cancelled) {
             throw OnboardSaleException::departureNotSellable();

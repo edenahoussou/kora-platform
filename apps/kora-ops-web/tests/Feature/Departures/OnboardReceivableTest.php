@@ -14,14 +14,12 @@ use App\Modules\Notifications\Data\OpsNotificationType;
 use App\Modules\Notifications\Mail\OpsAlertMail;
 use App\Modules\Notifications\Models\OpsNotification;
 use App\Modules\Notifications\Models\OpsNotificationEvent;
-use App\Modules\Settings\Settings\OperationsSettings;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
 
 beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
-    app(OperationsSettings::class)->onboardSalesEnabled = true;
 });
 
 /**
@@ -279,7 +277,6 @@ it('reflects the remittance in the conductor sales recap', function (): void {
 });
 
 it('refuses holds without a financial session for both agency roles', function (string $role): void {
-    app(OperationsSettings::class)->terminalCounterEnabled = true;
     $agent = onboardSaleUser($role);
     $world = onboardSaleWorld($agent, 'scheduled');
     $departure = $world['departure'];

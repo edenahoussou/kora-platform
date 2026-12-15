@@ -12,16 +12,12 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\Fare;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\IdentityAccess\Models\TerminalP501;
-use App\Modules\Settings\Settings\OperationsSettings;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
-    // La vente convoyeur est derrière un feature flag (MEZ-197) : ces tests
-    // la couvrent, ils l'activent explicitement.
-    app(OperationsSettings::class)->onboardSalesEnabled = true;
 });
 
 function saleUser(string $role): User
@@ -161,7 +157,6 @@ it('opens the sale to a conductor who is not assigned, and to the agency roles',
     // Retour lead : le convoyeur vend sur tous les départs, comme un agent
     // d'agence au comptoir — aucune affectation préalable n'est exigée.
     $assigned = saleUser('conductor');
-    app(OperationsSettings::class)->terminalCounterEnabled = true;
     $world = saleWorld($assigned, 'scheduled');
     $world['departure']->update(['departure_date' => now()->addDay()->toDateString()]);
 
@@ -532,7 +527,6 @@ it('keeps the online sale window closed for a departed departure on the passenge
 it('applies counter restrictions even to a dual role seller', function (): void {
     $seller = saleUser('agency_agent');
     $seller->assignRole('conductor');
-    app(OperationsSettings::class)->terminalCounterEnabled = true;
     $world = saleWorld($seller);
     $this->withHeaders(saleHeaders($seller))->getJson("/api/v1/ops/departures/{$world['departure']->uuid}/sale/context")->assertUnprocessable();
 });

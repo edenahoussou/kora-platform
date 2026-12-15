@@ -334,12 +334,12 @@ it('uses the French field label for invalid settings', function (string $group, 
     ['integrations', ['firebaseProjectId' => str_repeat('x', 201)], 'firebaseProjectId', 'ID du projet Firebase'],
 ]);
 
-it('requires confirmation and audits changes to conductor sales', function (): void {
+it('requires confirmation and audits changes to sensitive operations settings', function (): void {
     $admin = settingsAdministrator();
     $url = route('administration.settings.operations.update');
-    $input = ['values' => ['onboardSalesEnabled' => ! app(OperationsSettings::class)->onboardSalesEnabled]];
+    $input = ['values' => ['maxDepartureDelayMinutes' => app(OperationsSettings::class)->maxDepartureDelayMinutes + 60]];
     $this->actingAs($admin)->patch($url, $input)->assertSessionHasErrors('confirmed');
     $this->patch($url, $input + ['confirmed' => true])->assertSessionHasNoErrors();
-    expect(app(OperationsSettings::class)->onboardSalesEnabled)->toBe($input['values']['onboardSalesEnabled']);
+    expect(app(OperationsSettings::class)->maxDepartureDelayMinutes)->toBe($input['values']['maxDepartureDelayMinutes']);
     $this->assertDatabaseHas('activity_log', ['event' => 'settings.updated', 'causer_id' => $admin->id]);
 });
