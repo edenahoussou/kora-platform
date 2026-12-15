@@ -25,6 +25,10 @@ use Illuminate\Support\Facades\Queue;
 beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
     Queue::fake([FiscalizeParcelInvoiceJob::class]);
+    // La fiscalisation doit être active quel que soit le jeton de l'environnement.
+    $settings = app(IntegrationsSettings::class);
+    $settings->emecfEnabled = true;
+    $settings->save();
 });
 
 /**

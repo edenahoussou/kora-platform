@@ -338,6 +338,7 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
             'firebaseIosAppId' => ['nullable', 'string', 'max:500'],
             'firebaseWebVapidKey' => ['nullable', 'string', 'max:500'],
             'firebaseServiceAccountJson' => ['nullable', 'string', 'max:30000'],
+            'emecfEnabled' => ['required', 'boolean'],
             'emecfTestMode' => ['required', 'boolean'],
             'emecfCountry' => ['required', 'string', 'size:2', 'regex:/^[A-Z]{2}$/'],
             'emecfToken' => ['nullable', 'string', 'max:500'],
@@ -556,6 +557,9 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
             }
         }
 
+        if ((bool) $values['emecfEnabled'] && blank($values['emecfToken'])) {
+            $errors['emecfToken'] = 'Le jeton e-MECeF est requis pour activer la fiscalisation.';
+        }
         if ((bool) $values['fedapayEnabled'] && blank($values['fedapaySecretKey'])) {
             $errors['fedapaySecretKey'] = 'La clé secrète FedaPay est requise pour activer FedaPay.';
         }

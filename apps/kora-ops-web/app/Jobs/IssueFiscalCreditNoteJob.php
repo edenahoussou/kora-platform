@@ -38,6 +38,9 @@ class IssueFiscalCreditNoteJob implements ShouldBeUnique, ShouldQueue
         FiscalSyncAttemptRecorder $attemptRecorder,
         EmecfInvoiceSnapshotService $snapshotService,
     ): void {
+        if (! app(IntegrationsSettings::class)->emecfEnabled) {
+            return;
+        }
         $this->applyEmecfSettings();
         $invoice = FiscalInvoice::query()->with(['requestedBy', 'originalFiscalInvoice.emecfInvoice.items'])->findOrFail($this->creditNoteId);
 

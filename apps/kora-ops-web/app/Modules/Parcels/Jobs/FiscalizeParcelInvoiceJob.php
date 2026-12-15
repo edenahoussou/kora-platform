@@ -38,6 +38,9 @@ class FiscalizeParcelInvoiceJob implements ShouldBeUnique, ShouldQueue
 
     public function handle(IntegrationsSettings $settings, FiscalSyncAttemptRecorder $attempts, EmecfInvoiceSnapshotService $snapshots): void
     {
+        if (! $settings->emecfEnabled) {
+            return;
+        }
         $invoice = FiscalInvoice::query()->with(['payment', 'emecfInvoice'])->findOrFail($this->invoiceId);
         if ($invoice->status === FiscalInvoiceStatus::Certified) {
             return;

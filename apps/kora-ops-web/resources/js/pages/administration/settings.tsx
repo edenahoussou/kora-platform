@@ -2858,6 +2858,7 @@ export default function SettingsPage({
                     'e-MECeF',
                     'Fiscalisation des factures normalisées auprès de la DGI.',
                     {
+                        enabledKey: 'emecfEnabled',
                         environmentKey: 'emecfTestMode',
                         environmentLabel: (currentValue) =>
                             currentValue ? 'test' : 'production',

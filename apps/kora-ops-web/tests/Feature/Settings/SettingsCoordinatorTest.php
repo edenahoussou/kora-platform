@@ -96,7 +96,7 @@ it('redacts, encrypts, preserves and explicitly clears integration secrets', fun
 
     $coordinator->update(
         SettingsGroup::Integrations,
-        new IntegrationsSettingsUpdate([], ['emecfToken']),
+        new IntegrationsSettingsUpdate(['emecfEnabled' => false], ['emecfToken']),
         $admin,
     );
 

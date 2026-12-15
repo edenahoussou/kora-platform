@@ -25,6 +25,11 @@ use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     Carbon::setTestNow('2026-09-08 10:00:00');
+    // Les tests de ce fichier exercent la fiscalisation : l'intégration doit
+    // être active, indépendamment de la présence d'un jeton dans l'environnement.
+    $settings = app(IntegrationsSettings::class);
+    $settings->emecfEnabled = true;
+    $settings->save();
 });
 
 afterEach(function (): void {
@@ -101,6 +106,23 @@ it('marks the fiscal invoice as failed when e-MECeF is not configured', function
     expect($invoice)->not->toBeNull()
         ->and($invoice->status)->toBe(FiscalInvoiceStatus::Failed)
         ->and($invoice->last_error)->toContain('e-MECeF non configuré');
+});
+
+it('keeps the fiscal invoice pending without attempts when the integration is disabled', function (): void {
+    $settings = app(IntegrationsSettings::class);
+    $settings->emecfEnabled = false;
+    $settings->save();
+
+    $user = User::factory()->create();
+    $reservation = createFiscalizationReservation($user);
+
+    (new FiscalizeReservationInvoiceJob($reservation->id))->handle(app(FiscalInvoicePayloadBuilder::class));
+
+    $invoice = FiscalInvoice::query()->where('reservation_id', $reservation->id)->first();
+    expect($invoice)->not->toBeNull()
+        ->and($invoice->status)->toBe(FiscalInvoiceStatus::Pending)
+        ->and($invoice->last_error)->toBeNull()
+        ->and($invoice->syncAttempts()->count())->toBe(0);
 });
 
 it('creates only one fiscal invoice per reservation across multiple job runs', function (): void {
