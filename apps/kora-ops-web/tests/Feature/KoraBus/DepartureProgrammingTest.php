@@ -160,17 +160,17 @@ it('filters the planning by single or multiple states including cancelled', func
         ->get(route('programming.index', ['date' => $date, 'view' => 'week', 'state' => 'cancelled']))
         ->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page
-        ->has('items', 1)
-        ->where('items.0.state', 'cancelled')
-        ->etc());
+            ->has('items', 1)
+            ->where('items.0.state', 'cancelled')
+            ->etc());
 
     // Les puces opérationnelles envoient plusieurs états séparés par virgules.
     $this->actingAs($this->actor)
         ->get(route('programming.index', ['date' => $date, 'view' => 'week', 'state' => 'ready,unassigned']))
         ->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page
-        ->where('items', fn ($items) => collect($items)->every(fn ($item) => in_array($item['state'], ['ready', 'unassigned'], true)))
-        ->etc());
+            ->where('items', fn ($items) => collect($items)->every(fn ($item) => in_array($item['state'], ['ready', 'unassigned'], true)))
+            ->etc());
 });
 
 it('rejects rotation return days inconsistent with the day offset', function (): void {

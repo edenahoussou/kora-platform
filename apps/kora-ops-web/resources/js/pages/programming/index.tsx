@@ -50,7 +50,6 @@ import {
     shiftDate,
     StateBadge,
     states,
-    stateTheme,
     Surface,
     today,
     useProgrammingRequest,
@@ -61,9 +60,14 @@ import type {
     Programme,
     References,
     Run,
-    State,
     Template,
 } from '@/components/programming/types';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useOnboarding } from '@/hooks/use-onboarding';
 import { cn } from '@/lib/utils';
 import departures from '@/routes/departures';
@@ -919,82 +923,109 @@ export default function ProgrammingPage({
                         </details>
 
                         {/* QUICK STATE CHIPS */}
-                        <div className="flex flex-wrap items-center gap-2">
-                            {[
-                                {
-                                    key: '',
-                                    label: 'Tout afficher',
-                                    count: counts.all,
-                                    themeKey: null,
-                                },
-                                {
-                                    key: 'blocked,unassigned',
-                                    label: 'À traiter',
-                                    count:
-                                        (counts.blocked ?? 0) +
-                                        (counts.unassigned ?? 0),
-                                    themeKey: 'blocked',
-                                },
-                                {
-                                    key: 'ready',
-                                    label: 'À publier',
-                                    count: counts.ready ?? 0,
-                                    themeKey: 'ready',
-                                },
-                                {
-                                    key: 'published',
-                                    label: 'En circulation',
-                                    count: counts.published ?? 0,
-                                    themeKey: 'published',
-                                },
-                                {
-                                    key: 'excluded,cancelled',
-                                    label: 'Ne circulent pas',
-                                    count:
-                                        (counts.excluded ?? 0) +
-                                        (counts.cancelled ?? 0),
-                                    themeKey: 'cancelled',
-                                },
-                            ].map(({ key, label, count, themeKey }) => {
-                                const active = (filters.state ?? '') === key;
-                                const theme =
-                                    themeKey != null
-                                        ? stateTheme[themeKey as State]
-                                        : null;
+                        <TooltipProvider delayDuration={300}>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {[
+                                    {
+                                        key: '',
+                                        label: 'Tout afficher',
+                                        count: counts.all,
+                                        solid: 'border-blue-700 bg-blue-700 text-white',
+                                        hover: 'hover:border-blue-700 hover:bg-blue-700 hover:text-white',
+                                        hint: 'Tous les départs de la période, hors ceux retirés du planning.',
+                                    },
+                                    {
+                                        key: 'blocked,unassigned',
+                                        label: 'À traiter',
+                                        count:
+                                            (counts.blocked ?? 0) +
+                                            (counts.unassigned ?? 0),
+                                        solid: 'border-red-600 bg-red-600 text-white',
+                                        hover: 'hover:border-red-600 hover:bg-red-600 hover:text-white',
+                                        hint: 'Départs incomplets : bus ou équipage à affecter, ou problème à corriger avant publication.',
+                                    },
+                                    {
+                                        key: 'ready',
+                                        label: 'À publier',
+                                        count: counts.ready ?? 0,
+                                        solid: 'border-amber-500 bg-amber-500 text-white',
+                                        hover: 'hover:border-amber-500 hover:bg-amber-500 hover:text-white',
+                                        hint: 'Départs complets, prêts à être publiés et mis en vente.',
+                                    },
+                                    {
+                                        key: 'published',
+                                        label: 'En circulation',
+                                        count: counts.published ?? 0,
+                                        solid: 'border-emerald-600 bg-emerald-600 text-white',
+                                        hover: 'hover:border-emerald-600 hover:bg-emerald-600 hover:text-white',
+                                        hint: 'Départs publiés : visibles au guichet et en vente.',
+                                    },
+                                    {
+                                        key: 'excluded,cancelled',
+                                        label: 'Ne circulent pas',
+                                        count:
+                                            (counts.excluded ?? 0) +
+                                            (counts.cancelled ?? 0),
+                                        solid: 'border-red-900 bg-red-900 text-white',
+                                        hover: 'hover:border-red-900 hover:bg-red-900 hover:text-white',
+                                        hint: 'Départs retirés du planning ou annulés après publication : ils ne roulent pas.',
+                                    },
+                                ].map(
+                                    ({
+                                        key,
+                                        label,
+                                        count,
+                                        solid,
+                                        hover,
+                                        hint,
+                                    }) => {
+                                        const active =
+                                            (filters.state ?? '') === key;
 
-                                return (
-                                    <button
-                                        key={key}
-                                        aria-pressed={active}
-                                        onClick={() => navigate({ state: key })}
-                                        className={cn(
-                                            'inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition-all',
-                                            active
-                                                ? (theme?.chipActive ??
-                                                      'border-gold bg-gold/15 text-foreground ring-1 ring-gold/40')
-                                                : (theme?.chip ??
-                                                      'border-border bg-card text-muted-foreground hover:border-gold/60 hover:text-foreground'),
-                                        )}
-                                    >
-                                        {theme && (
-                                            <span
-                                                className={cn(
-                                                    'size-2 rounded-full',
-                                                    active
-                                                        ? theme.dot
-                                                        : 'bg-muted-foreground/40',
-                                                )}
-                                                aria-hidden
-                                            />
-                                        )}
-                                        {label}{' '}
-                                        <span className="font-mono tabular-nums opacity-80">
-                                            ({count})
-                                        </span>
-                                    </button>
-                                );
-                            })}
-                        </div>
+                                        return (
+                                            <Tooltip key={key}>
+                                                <TooltipTrigger asChild>
+                                                    <button
+                                                        aria-pressed={active}
+                                                        onClick={() =>
+                                                            navigate({
+                                                                state: key,
+                                                            })
+                                                        }
+                                                        className={cn(
+                                                            'inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition-all',
+                                                            active
+                                                                ? solid
+                                                                : cn(
+                                                                      'border-border bg-card text-muted-foreground',
+                                                                      hover,
+                                                                  ),
+                                                        )}
+                                                    >
+                                                        <span
+                                                            className={cn(
+                                                                'size-2 rounded-full',
+                                                                active
+                                                                    ? 'bg-white'
+                                                                    : 'bg-muted-foreground/40',
+                                                            )}
+                                                            aria-hidden
+                                                        />
+                                                        {label}{' '}
+                                                        <span className="font-mono tabular-nums opacity-80">
+                                                            ({count})
+                                                        </span>
+                                                    </button>
+                                                </TooltipTrigger>
+                                                <TooltipContent>
+                                                    {hint}
+                                                </TooltipContent>
+                                            </Tooltip>
+                                        );
+                                    },
+                                )}
+                            </div>
+                        </TooltipProvider>
 
                         {/* PLANNING SURFACE */}
                         <Surface>
