@@ -25,11 +25,14 @@ class PublicationService
     /** @return array{state: string, blockers: list<string>, warnings: list<string>} */
     public function assess(PlannedDeparture $item, bool $recheck = false): array
     {
+        if ($item->departure_id !== null && $item->departure?->getRawOriginal('status') === 'cancelled') {
+            return ['state' => 'cancelled', 'blockers' => [], 'warnings' => []];
+        }
         if ($item->state === 'excluded') {
             return ['state' => 'excluded', 'blockers' => [], 'warnings' => []];
         }
         if ($item->departure_id !== null && ! $recheck) {
-            return ['state' => $item->departure?->getRawOriginal('status') === 'cancelled' ? 'excluded' : 'published', 'blockers' => [], 'warnings' => []];
+            return ['state' => 'published', 'blockers' => [], 'warnings' => []];
         }
         $blockers = [];
         $warnings = [];
@@ -120,7 +123,7 @@ class PublicationService
         }
         $resources = [];
         foreach ($items as $index => $item) {
-            if ($item->state === 'excluded') {
+            if ($item->state === 'excluded' || $item->departure?->getRawOriginal('status') === 'cancelled') {
                 continue;
             }
             foreach (['bus_id', 'driver_id', 'secondary_driver_id', 'conductor_id', 'mechanic_id'] as $field) {
@@ -139,7 +142,7 @@ class PublicationService
                         break;
                     }
                     foreach ([$a, $b] as $conflict) {
-                        if ($results[$conflict]['state'] !== 'published') {
+                        if (! in_array($results[$conflict]['state'], ['published', 'excluded', 'cancelled'], true)) {
                             $results[$conflict]['state'] = 'blocked';
                             $results[$conflict]['blockers'][] = 'Une ressource est affectée à plusieurs départs simultanés dans cette prévisualisation.';
                             $results[$conflict]['blockers'] = array_values(array_unique($results[$conflict]['blockers']));

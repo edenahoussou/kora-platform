@@ -169,9 +169,15 @@ export function ItemPanel({
         occupancy?.ratio !== null && occupancy?.ratio !== undefined
             ? Math.min(100, Math.round(occupancy.ratio * 100))
             : null;
-    const canEdit = item.editable && item.state !== 'excluded';
+    const canEdit =
+        item.editable &&
+        item.state !== 'excluded' &&
+        item.state !== 'cancelled';
     const canExclude =
-        canCancel && !item.protected && item.state !== 'excluded';
+        canCancel &&
+        !item.protected &&
+        item.state !== 'excluded' &&
+        item.state !== 'cancelled';
     const history = item.history ?? [];
 
     return (

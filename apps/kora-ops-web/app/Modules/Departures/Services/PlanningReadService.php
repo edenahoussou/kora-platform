@@ -295,7 +295,7 @@ class PlanningReadService
             'arrivalAt' => $departure->estimated_arrival_at?->toIso8601String() ?? $departure->scheduledDepartureAt()->addMinutes($slot['duration_minutes'])->toIso8601String(),
             'snapshot' => $slot, 'isException' => false, 'exceptionKind' => null, 'programmeUuid' => '', 'programmeName' => 'Départ ponctuel',
             'departureUuid' => $departure->uuid, 'departureStatus' => $departure->getRawOriginal('status'),
-            'protected' => true, 'editable' => false, 'manual' => true, 'state' => $departure->getRawOriginal('status') === 'cancelled' ? 'excluded' : 'published',
+            'protected' => true, 'editable' => false, 'manual' => true, 'state' => $departure->getRawOriginal('status') === 'cancelled' ? 'cancelled' : 'published',
             'blockers' => [], 'warnings' => [],
             'occupancy' => $occupancy,
         ];
@@ -371,7 +371,7 @@ class PlanningReadService
             return empty($filters['exceptions']) || $item['isException'];
         })->values();
         $counts = ['all' => $items->where('state', '!=', 'excluded')->count()];
-        foreach (['ready', 'blocked', 'unassigned', 'published', 'excluded'] as $state) {
+        foreach (['ready', 'blocked', 'unassigned', 'published', 'excluded', 'cancelled'] as $state) {
             $counts[$state] = $items->where('state', $state)->count();
         }
         $items = $items->filter(fn (array $item): bool => ! empty($filters['state']) ? $item['state'] === $filters['state'] : $item['state'] !== 'excluded')->values();

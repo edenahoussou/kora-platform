@@ -178,9 +178,11 @@ export function PlanningCalendar({
                             }}
                             className={cn(
                                 'group relative animate-in rounded-2xl border bg-card p-4 transition-all duration-200 duration-400 fade-in slide-in-from-bottom-2 hover:-translate-y-0.5 hover:shadow-[0_8px_30px_rgba(0,29,78,0.08)]',
-                                item.state === 'blocked'
-                                    ? 'border-destructive/30 hover:border-destructive/50 hover:shadow-[0_8px_30px_rgba(220,38,38,0.08)]'
-                                    : 'border-border hover:border-gold hover:ring-1 hover:ring-gold/20',
+                                item.state === 'cancelled'
+                                    ? 'border-red-600/60 bg-red-600/[0.06] hover:border-red-600 hover:shadow-[0_8px_30px_rgba(220,38,38,0.12)]'
+                                    : item.state === 'blocked'
+                                      ? 'border-destructive/30 hover:border-destructive/50 hover:shadow-[0_8px_30px_rgba(220,38,38,0.08)]'
+                                      : 'border-border hover:border-gold hover:ring-1 hover:ring-gold/20',
                             )}
                         >
                             {/* Checkbox de sélection */}
@@ -189,7 +191,9 @@ export function PlanningCalendar({
                                 className="absolute top-3 left-3 size-4 cursor-pointer rounded-sm accent-gold opacity-0 transition-opacity group-hover:opacity-100 [.touch_&]:opacity-100"
                                 checked={selected.includes(item.uuid)}
                                 disabled={
-                                    item.manual || item.state === 'excluded'
+                                    item.manual ||
+                                    item.state === 'excluded' ||
+                                    item.state === 'cancelled'
                                 }
                                 onChange={() => onSelect(item.uuid)}
                                 aria-label={`Sélectionner ${dateLabel(item.date)} à ${item.snapshot.time}`}

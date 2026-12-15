@@ -76,7 +76,12 @@ export type Programme = {
     exceptions: Exception[];
 };
 export type State =
-    'ready' | 'blocked' | 'unassigned' | 'published' | 'excluded';
+    | 'ready'
+    | 'blocked'
+    | 'unassigned'
+    | 'published'
+    | 'excluded'
+    | 'cancelled';
 export type PlanningItem = {
     uuid: string;
     revision: number;
