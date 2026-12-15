@@ -9,7 +9,6 @@ use App\Modules\Departures\Actions\RejectOnboardRemittanceAction;
 use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Departures\Models\OnboardRemittance;
 use App\Modules\IdentityAccess\Models\Agency;
-use App\Modules\Settings\Settings\OperationsSettings;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +25,6 @@ it('serializes competing onboard payments, remittances and reconciliations on Po
     }
 
     $this->seed(KoraBusRolePermissionSeeder::class);
-    app(OperationsSettings::class)->onboardSalesEnabled = true;
 
     $conductor = onboardSaleUser('conductor', Agency::factory()->create()->id);
     $manager = onboardSaleUser('agency_manager', $conductor->agency_id);

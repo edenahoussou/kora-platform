@@ -13,7 +13,6 @@ use App\Modules\Cash\Http\Requests\StoreCashMovementRequest;
 use App\Modules\Cash\Http\Requests\StoreCashSessionRequest;
 use App\Modules\Cash\Models\CashSession;
 use App\Modules\Cash\Services\CashJournalQuery;
-use App\Modules\Settings\Settings\OperationsSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -40,7 +39,7 @@ final class OpsCashController extends Controller
     {
         $user = $this->agent($request);
         $session = $journal->session($user);
-        $enabled = $user->can('terminal-counter.create') && app(OperationsSettings::class)->terminalCounterEnabled;
+        $enabled = $user->can('terminal-counter.create');
 
         return response()->json(['data' => ['channel' => 'counter', 'agency_uuid' => $user->agency?->uuid, 'registers' => $this->serializeRegisters($user), 'accounts' => $this->serializeAccounts($user->agency_id), 'enabled' => $enabled, 'canOpen' => $enabled && $session?->status->value !== 'open' && Gate::allows('create', CashSession::class), 'canClose' => $session && Gate::allows('close', $session), 'canCreateMovement' => $user->can('cash.transfer.create')]]);
     }
@@ -72,7 +71,7 @@ final class OpsCashController extends Controller
     public function open(StoreCashSessionRequest $request, OpenCashSessionAction $open, CashJournalQuery $journal): JsonResponse
     {
         $user = $this->agent($request);
-        abort_unless($user->can('terminal-counter.create') && app(OperationsSettings::class)->terminalCounterEnabled, 403);
+        abort_unless($user->can('terminal-counter.create'), 403);
         $request->validate(['cash_register_uuid' => 'required|uuid']);
 
         return $this->detail($request, $open->execute($user, $request->ledgerData()), $journal)->setStatusCode(201);

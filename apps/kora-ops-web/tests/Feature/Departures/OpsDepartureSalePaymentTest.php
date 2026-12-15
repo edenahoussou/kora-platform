@@ -12,7 +12,6 @@ use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Payments\Data\PaymentMethod;
 use App\Modules\Payments\Data\PaymentStatus;
 use App\Modules\Payments\Models\Payment;
-use App\Modules\Settings\Settings\OperationsSettings;
 use App\Modules\Ticketing\Actions\IssueCounterSaleTicketsAction;
 use App\Modules\Ticketing\Data\TicketIssuanceStatus;
 use App\Modules\Ticketing\Models\Ticket;
@@ -21,7 +20,6 @@ use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->seed(KoraBusRolePermissionSeeder::class);
-    app(OperationsSettings::class)->onboardSalesEnabled = true;
 });
 
 it('sells a seat onboard for cash, issues the ticket and tracks the crew receivable', function (): void {
@@ -196,8 +194,6 @@ it('refuses to encash a hold opened by a seller of another agency', function ():
 });
 
 it('credits the counter session and never creates a receivable for a terminal agent', function (): void {
-    app(OperationsSettings::class)->terminalCounterEnabled = true;
-    app(OperationsSettings::class)->onboardSalesEnabled = false;
     $agent = onboardSaleUser('agency_agent');
     $session = onboardCashSession($agent);
     $world = onboardSaleWorld($agent, 'scheduled');
@@ -209,19 +205,6 @@ it('credits the counter session and never creates a receivable for a terminal ag
     $this->assertDatabaseHas('reservations', ['uuid' => $uuid, 'channel' => 'counter', 'sale_support' => 'p501']);
     $this->assertDatabaseHas('payments', ['cash_session_id' => $session->id, 'sale_support' => 'p501']);
     $this->assertDatabaseCount('onboard_receivables', 0);
-});
-
-it('returns 404 on every sale endpoint when the feature flag is off', function (): void {
-    app(OperationsSettings::class)->onboardSalesEnabled = false;
-
-    $conductor = onboardSaleUser('conductor');
-    $world = onboardSaleWorld($conductor);
-    $departure = $world['departure'];
-
-    $this->withHeaders(onboardSaleHeaders($conductor))
-        ->getJson("/api/v1/ops/departures/{$departure->uuid}/sale/context")
-        ->assertNotFound()
-        ->assertJsonPath('error.code', 'feature_disabled');
 });
 
 it('summarizes the conductor sales on the departure', function (): void {
@@ -316,12 +299,12 @@ it('recovers an interrupted issuance on retry without charging twice', function 
     expect(Payment::count())->toBe(1)->and(OnboardReceivable::count())->toBe(1)->and(Ticket::count())->toBe(1);
 });
 
-it('retrieves the same financial session while sales are disabled and protects other agencies', function (): void {
+it('retrieves the same financial session for the terminal counter and protects other agencies', function (): void {
     $agent = onboardSaleUser('agency_agent');
     onboardSaleWorld($agent);
     $session = onboardCashSession($agent);
     $this->withHeaders(onboardSaleHeaders($agent))->getJson('/api/v1/ops/cash/session')->assertOk()->assertJsonPath('data.uuid', $session->uuid);
-    $this->withHeaders(onboardSaleHeaders($agent))->getJson('/api/v1/ops/cash/context')->assertOk()->assertJsonPath('data.enabled', false);
+    $this->withHeaders(onboardSaleHeaders($agent))->getJson('/api/v1/ops/cash/context')->assertOk()->assertJsonPath('data.enabled', true);
     $this->withHeaders(onboardSaleHeaders($agent))->getJson('/api/v1/ops/cash/operations')->assertOk();
     $other = onboardCashSession(onboardSaleUser('agency_agent'));
     $this->withHeaders(onboardSaleHeaders($agent))->getJson('/api/v1/ops/cash/sessions/'.$other->uuid)->assertForbidden();
