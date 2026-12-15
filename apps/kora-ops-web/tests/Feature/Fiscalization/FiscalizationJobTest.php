@@ -25,6 +25,11 @@ use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     Carbon::setTestNow('2026-09-08 10:00:00');
+    // Les tests de ce fichier exercent la fiscalisation : l'intégration doit
+    // être active, indépendamment de la présence d'un jeton dans l'environnement.
+    $settings = app(IntegrationsSettings::class);
+    $settings->emecfEnabled = true;
+    $settings->save();
 });
 
 afterEach(function (): void {
