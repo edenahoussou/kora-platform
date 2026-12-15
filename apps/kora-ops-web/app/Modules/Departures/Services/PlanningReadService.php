@@ -374,7 +374,8 @@ class PlanningReadService
         foreach (['ready', 'blocked', 'unassigned', 'published', 'excluded', 'cancelled'] as $state) {
             $counts[$state] = $items->where('state', $state)->count();
         }
-        $items = $items->filter(fn (array $item): bool => ! empty($filters['state']) ? $item['state'] === $filters['state'] : $item['state'] !== 'excluded')->values();
+        $states = array_filter(explode(',', (string) ($filters['state'] ?? '')));
+        $items = $items->filter(fn (array $item): bool => $states !== [] ? in_array($item['state'], $states, true) : $item['state'] !== 'excluded')->values();
 
         return [
             'items' => $items->all(), 'counts' => $counts,
