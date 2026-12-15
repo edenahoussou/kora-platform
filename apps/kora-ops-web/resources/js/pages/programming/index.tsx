@@ -867,6 +867,19 @@ export default function ProgrammingPage({
                                     ]}
                                     onChange={(v) => navigate({ direction: v })}
                                 />
+                                <SelectField
+                                    label="État précis"
+                                    value={
+                                        filters.state?.includes(',')
+                                            ? ''
+                                            : filters.state
+                                    }
+                                    empty="Tous les états"
+                                    options={Object.entries(states).map(
+                                        ([uuid, label]) => ({ uuid, label }),
+                                    )}
+                                    onChange={(v) => navigate({ state: v })}
+                                />
                                 <label className="flex cursor-pointer items-center gap-2.5 pt-6 text-xs font-bold text-foreground">
                                     <input
                                         type="checkbox"
@@ -908,29 +921,52 @@ export default function ProgrammingPage({
                         {/* QUICK STATE CHIPS */}
                         <div className="flex flex-wrap items-center gap-2">
                             {[
-                                ['', 'Tout afficher', counts.all, null],
-                                ...Object.entries(states).map(
-                                    ([state, label]) => [
-                                        state,
-                                        label,
-                                        counts[state] ?? 0,
-                                        state,
-                                    ],
-                                ),
-                            ].map(([key, label, count, stateKey]) => {
+                                {
+                                    key: '',
+                                    label: 'Tout afficher',
+                                    count: counts.all,
+                                    themeKey: null,
+                                },
+                                {
+                                    key: 'blocked,unassigned',
+                                    label: 'À traiter',
+                                    count:
+                                        (counts.blocked ?? 0) +
+                                        (counts.unassigned ?? 0),
+                                    themeKey: 'blocked',
+                                },
+                                {
+                                    key: 'ready',
+                                    label: 'À publier',
+                                    count: counts.ready ?? 0,
+                                    themeKey: 'ready',
+                                },
+                                {
+                                    key: 'published',
+                                    label: 'En circulation',
+                                    count: counts.published ?? 0,
+                                    themeKey: 'published',
+                                },
+                                {
+                                    key: 'excluded,cancelled',
+                                    label: 'Ne circulent pas',
+                                    count:
+                                        (counts.excluded ?? 0) +
+                                        (counts.cancelled ?? 0),
+                                    themeKey: 'cancelled',
+                                },
+                            ].map(({ key, label, count, themeKey }) => {
                                 const active = (filters.state ?? '') === key;
                                 const theme =
-                                    stateKey != null
-                                        ? stateTheme[stateKey as State]
+                                    themeKey != null
+                                        ? stateTheme[themeKey as State]
                                         : null;
 
                                 return (
                                     <button
-                                        key={String(key)}
+                                        key={key}
                                         aria-pressed={active}
-                                        onClick={() =>
-                                            navigate({ state: String(key) })
-                                        }
+                                        onClick={() => navigate({ state: key })}
                                         className={cn(
                                             'inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition-all',
                                             active

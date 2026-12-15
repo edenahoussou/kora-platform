@@ -142,6 +142,37 @@ it('marks cancelled departures as cancelled and frees their resources', function
         ->and($results[1]['state'])->toBe('ready');
 });
 
+it('filters the planning by single or multiple states including cancelled', function (): void {
+    $this->slot['bus_uuid'] = $this->bus->uuid;
+    $programme = programmingProgramme($this);
+    $planning = app(PlanningService::class);
+    $planning->generate($programme, $programme->starts_on, $programme->ends_on, $this->actor);
+
+    $first = $programme->occurrences()->orderBy('service_date')->first();
+    $planning->mutate([['uuid' => $first->uuid, 'revision' => $first->revision]], 'publish', [], $this->actor);
+    $first->refresh();
+    $first->departure->update(['status' => 'cancelled']);
+
+    $date = $programme->starts_on->toDateString();
+
+    // Régression : la validation rejetait l'état cancelled au premier clic.
+    $this->actingAs($this->actor)
+        ->get(route('programming.index', ['date' => $date, 'view' => 'week', 'state' => 'cancelled']))
+        ->assertSuccessful()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('items', 1)
+        ->where('items.0.state', 'cancelled')
+        ->etc());
+
+    // Les puces opérationnelles envoient plusieurs états séparés par virgules.
+    $this->actingAs($this->actor)
+        ->get(route('programming.index', ['date' => $date, 'view' => 'week', 'state' => 'ready,unassigned']))
+        ->assertSuccessful()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('items', fn ($items) => collect($items)->every(fn ($item) => in_array($item['state'], ['ready', 'unassigned'], true)))
+        ->etc());
+});
+
 it('rejects rotation return days inconsistent with the day offset', function (): void {
     $rotationSlots = function (array $outboundDays, array $returnDays, int $offset): array {
         $returnKey = (string) Str::uuid();

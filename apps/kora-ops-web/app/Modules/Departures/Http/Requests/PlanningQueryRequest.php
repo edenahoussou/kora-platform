@@ -26,7 +26,14 @@ class PlanningQueryRequest extends FormRequest
             'source' => ['nullable', 'uuid'],
             'departure' => ['nullable', 'uuid'],
             'direction' => ['nullable', Rule::in(['outbound', 'return'])],
-            'state' => ['nullable', Rule::in(['unassigned', 'blocked', 'ready', 'published', 'excluded'])],
+            'state' => ['nullable', 'string', function (string $attribute, mixed $value, \Closure $fail): void {
+                $valid = ['unassigned', 'blocked', 'ready', 'published', 'excluded', 'cancelled'];
+                foreach (explode(',', (string) $value) as $state) {
+                    if (! in_array($state, $valid, true)) {
+                        $fail('État de filtre invalide.');
+                    }
+                }
+            }],
             'exceptions' => ['sometimes', 'boolean'],
             'q' => ['nullable', 'string', 'max:160'],
             'page' => ['sometimes', 'integer', 'min:1'],
