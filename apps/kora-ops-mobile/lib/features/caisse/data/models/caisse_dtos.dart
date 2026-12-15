@@ -1,9 +1,9 @@
 import '../../domain/entities/cash_session.dart';
 
-/// Lecture des réponses caisse du contrat proposé
-/// (`docs/api/plan-api-caisse-guichet-convoyeur.md`). Les clés suivent
-/// celles de la caisse du guichet web, en `snake_case` comme le reste de
-/// l'API mobile.
+/// Lecture des réponses de la caisse terminal (`ops/cash/*`,
+/// `SerializesCash` côté serveur). Le serveur écrit ses clés en
+/// `camelCase`, comme la caisse du guichet web ; le `snake_case` reste lu
+/// pour tolérer une évolution du contrat.
 abstract final class CaisseDtos {
   static Map<String, dynamic> _map(Object? value) =>
       value is Map<String, dynamic> ? value : const <String, dynamic>{};
@@ -11,6 +11,9 @@ abstract final class CaisseDtos {
   static List<Map<String, dynamic>> _list(Object? value) => value is List
       ? value.whereType<Map<String, dynamic>>().toList()
       : const <Map<String, dynamic>>[];
+
+  static Object? _pick(Map<String, dynamic> json, String camel, String snake) =>
+      json[camel] ?? json[snake];
 
   static int _int(Object? value) => switch (value) {
     final int v => v,
@@ -22,16 +25,18 @@ abstract final class CaisseDtos {
   static DateTime? _date(Object? value) =>
       value is String ? DateTime.tryParse(value)?.toLocal() : null;
 
-  /// `GET ops/cash/session` → `{data: {session, accounts, registers,
-  /// can_open}}`.
-  static CashOverview overview(Object? body) {
-    final Map<String, dynamic> data = _map(_map(body)['data']);
-    final Object? session = data['session'];
+  /// `GET ops/cash/context` → `{data: {registers, accounts, enabled,
+  /// canOpen, …}}` et `GET ops/cash/session` → `{data: session|null}`.
+  static CashOverview overview({Object? context, Object? session}) {
+    final Map<String, dynamic> data = _map(_map(context)['data']);
+    final Object? current = _map(session)['data'];
+    final bool enabled = data['enabled'] != false;
+    final CashSession? parsed = current is Map<String, dynamic>
+        ? CaisseDtos.session(current)
+        : null;
 
     return CashOverview(
-      session: session is Map<String, dynamic>
-          ? CaisseDtos.session(session)
-          : null,
+      session: parsed,
       accounts: _list(data['accounts']).map(account).toList(),
       registers: _list(data['registers'])
           .map(
@@ -42,12 +47,17 @@ abstract final class CaisseDtos {
             ),
           )
           .toList(),
-      canOpen: data['can_open'] != false,
+      // Le serveur refuse l'ouverture quand une session est déjà ouverte :
+      // on ne regarde son avis que s'il n'y a rien d'ouvert.
+      canOpen:
+          enabled &&
+          (parsed?.isOpen == true ||
+              _pick(data, 'canOpen', 'can_open') != false),
+      available: enabled,
     );
   }
 
-  /// Réponse d'ouverture ou de fermeture : `{data: {session}}` ou la
-  /// session directement sous `data`.
+  /// Réponse d'ouverture ou de fermeture : la session sous `data`.
   static CashSession sessionOf(Object? body) {
     final Map<String, dynamic> data = _map(_map(body)['data']);
     final Object? nested = data['session'];
@@ -59,18 +69,20 @@ abstract final class CaisseDtos {
     uuid: '${json['uuid'] ?? ''}',
     network: '${json['network'] ?? ''}',
     label: '${json['label'] ?? 'Mobile Money'}',
-    maskedIdentifier: json['account_identifier'] as String?,
+    maskedIdentifier:
+        _pick(json, 'accountIdentifier', 'account_identifier') as String?,
   );
 
   static CashSession session(Map<String, dynamic> json) {
-    final Object? register = json['cash_register'];
+    final Object? register = _pick(json, 'cashRegister', 'cash_register');
 
     return CashSession(
       uuid: '${json['uuid'] ?? ''}',
       status: CashSessionStatus.fromValue(json['status'] as String?),
-      businessDate: _date(json['business_date']) ?? DateTime.now(),
-      openedAt: _date(json['opened_at']),
-      submittedAt: _date(json['submitted_at']),
+      businessDate:
+          _date(_pick(json, 'businessDate', 'business_date')) ?? DateTime.now(),
+      openedAt: _date(_pick(json, 'openedAt', 'opened_at')),
+      submittedAt: _date(_pick(json, 'submittedAt', 'submitted_at')),
       registerLabel: register is Map<String, dynamic>
           ? register['label'] as String?
           : null,
@@ -86,6 +98,7 @@ abstract final class CaisseDtos {
     );
     if (kind == null) return null;
     final Object? account = json['account'];
+    final Object? actual = _pick(json, 'actualBalance', 'actual_balance');
 
     return CashLedger(
       uuid: '${json['uuid'] ?? ''}',
@@ -93,12 +106,10 @@ abstract final class CaisseDtos {
       account: account is Map<String, dynamic>
           ? CaisseDtos.account(account)
           : null,
-      openingBalance: _int(json['opening_balance']),
+      openingBalance: _int(_pick(json, 'openingBalance', 'opening_balance')),
       inflows: _int(json['inflows']),
       outflows: _int(json['outflows']),
-      actualBalance: json['actual_balance'] == null
-          ? null
-          : _int(json['actual_balance']),
+      actualBalance: actual == null ? null : _int(actual),
     );
   }
 }

@@ -164,8 +164,8 @@ abstract final class GuichetSaleDtos {
     return _string(data['itinerary_quote_uuid']) ?? _string(data['uuid']);
   }
 
-  /// `POST bus/itinerary-holds` et `POST bookings/{uuid}/passengers`
-  /// rendent la même réservation.
+  /// `POST …/sale/hold` et `POST …/sale/{réservation}/passengers` rendent
+  /// la même réservation (`ReservationResource`, comme l'app passager).
   static GuichetBooking? booking(Object? body) {
     final Map<dynamic, dynamic> data = _map(_data(body));
     final String? uuid = _string(data['uuid']);
@@ -301,6 +301,17 @@ abstract final class GuichetSaleDtos {
       status: status,
       message: _string(_map(data['failure'])['message']),
       pollingIntervalSeconds: _int(data['polling_interval_seconds']),
+    );
+  }
+
+  /// `POST ops/departures/{départ}/sale/payment` →
+  /// `{data: {payment: {uuid, status, …}, tickets, receivable}}`.
+  static GuichetPayment? salePayment(Object? body) {
+    final Map<dynamic, dynamic> data = _map(_data(body));
+    final Object? payment = data['payment'];
+
+    return GuichetSaleDtos.payment(
+      payment is Map ? <String, dynamic>{'data': payment} : body,
     );
   }
 

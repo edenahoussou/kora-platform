@@ -37,18 +37,16 @@ class AppConfig {
   /// **jamais en production**.
   final bool venteGuichetDemo;
 
-  /// Caisse du convoyeur et encaissement au comptoir (espèces et Mobile
-  /// Money sur les comptes de l'agence), comme au guichet web : la vente
-  /// guichet exige alors une caisse ouverte du jour.
+  /// Encaissement au comptoir (espèces et Mobile Money) : l'agence dans
+  /// sa caisse ouverte du jour (`ops/cash/*`), le convoyeur en paiement
+  /// déclaré (`ops/conductor-cash`). Voir
+  /// `docs/api/plan-api-caisse-guichet-convoyeur.md`.
   ///
-  /// Actif par défaut en dev et en staging, sur le contrat proposé
-  /// (`docs/api/plan-api-caisse-guichet-convoyeur.md`). Tant que le
-  /// serveur répond 404 sur ces routes, l'app le détecte et garde le
-  /// paiement Mobile Money sur le téléphone du payeur ; la caisse
-  /// s'active seule dès qu'elles sont déployées. Désactivable par
+  /// Actif par défaut en dev et en staging. Désactivable par
   /// `--dart-define=GUICHET_CAISSE=false`. Avec [venteGuichetDemo], tout
-  /// est en démo. **Jamais en production** tant que le contrat n'est pas
-  /// publié.
+  /// est en démo. Coupé en production jusqu'à l'ouverture de la vente
+  /// terminal côté serveur (`terminalCounterEnabled`,
+  /// `onboardSalesEnabled`).
   final bool guichetCaisse;
 
   /// Profil métier imposé pour la recette (`agent`, `manager`,

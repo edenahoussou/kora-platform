@@ -15,9 +15,15 @@ class GuichetBooking extends Equatable {
     required this.currency,
     required this.seatCodes,
     this.expiresAt,
+    this.legs = const <GuichetBookingLeg>[],
   });
 
+  /// La réservation de l'aller : celle qu'on note et qu'on relit.
   final String reservationUuid;
+
+  /// Une réservation par trajet (le serveur n'en prend qu'un à la fois) :
+  /// l'aller, puis le retour. Vide si la vente ne vient pas du serveur.
+  final List<GuichetBookingLeg> legs;
 
   /// Référence courte à communiquer au voyageur.
   final String reference;
@@ -38,7 +44,24 @@ class GuichetBooking extends Equatable {
     currency,
     seatCodes,
     expiresAt,
+    legs,
   ];
+}
+
+/// Une réservation d'un seul trajet, sur un départ.
+class GuichetBookingLeg extends Equatable {
+  const GuichetBookingLeg({
+    required this.departureUuid,
+    required this.reservationUuid,
+    required this.amount,
+  });
+
+  final String departureUuid;
+  final String reservationUuid;
+  final int amount;
+
+  @override
+  List<Object?> get props => <Object?>[departureUuid, reservationUuid, amount];
 }
 
 /// Un réseau Mobile Money proposé par un prestataire (`mtn_momo`,
@@ -131,6 +154,13 @@ class GuichetPayment extends Equatable {
 /// l'agence, et le montant entre dans la caisse ouverte.
 sealed class CounterPayment extends Equatable {
   const CounterPayment();
+
+  /// Préfixe d'un « compte » qui n'est qu'un réseau Mobile Money : le
+  /// convoyeur déclare un paiement reçu, sans compte d'agence.
+  static const String networkOnlyPrefix = 'network:';
+
+  static bool isNetworkOnly(String accountUuid) =>
+      accountUuid.startsWith(networkOnlyPrefix);
 
   /// `cash` ou `mobile_money`.
   String get method;

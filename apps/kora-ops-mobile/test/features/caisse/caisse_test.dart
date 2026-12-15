@@ -198,50 +198,64 @@ void main() {
     });
   });
 
-  group('lecture du contrat', () {
+  group('lecture du contrat (ops/cash/context + ops/cash/session)', () {
+    Map<String, dynamic> context({
+      bool enabled = true,
+      bool canOpen = true,
+    }) => <String, dynamic>{
+      'data': <String, dynamic>{
+        'channel': 'counter',
+        'registers': <Map<String, dynamic>>[
+          <String, dynamic>{'uuid': 'r-1', 'code': 'G1', 'label': 'Guichet 1'},
+        ],
+        'accounts': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'uuid': 'a-mtn',
+            'network': 'mtn_momo',
+            'label': 'MTN agence',
+            'accountIdentifier': '••••0112',
+          },
+        ],
+        'enabled': enabled,
+        'canOpen': canOpen,
+      },
+    };
+
     test('la session, ses comptes et les comptes de l’agence', () {
-      final CashOverview overview = CaisseDtos.overview(<String, dynamic>{
-        'data': <String, dynamic>{
-          'session': <String, dynamic>{
+      final CashOverview overview = CaisseDtos.overview(
+        context: context(canOpen: false),
+        session: <String, dynamic>{
+          'data': <String, dynamic>{
             'uuid': 's-1',
             'status': 'open',
-            'business_date': '2026-12-13',
-            'opened_at': '2026-12-13T07:30:00Z',
-            'cash_register': <String, dynamic>{'label': 'Guichet 1'},
+            'businessDate': '2026-12-13',
+            'openedAt': '2026-12-13T07:30:00Z',
+            'cashRegister': <String, dynamic>{'label': 'Guichet 1'},
             'ledgers': <Map<String, dynamic>>[
               <String, dynamic>{
                 'uuid': 'l-cash',
                 'kind': 'cash',
-                'opening_balance': 5000,
+                'openingBalance': 5000,
                 'inflows': 2600,
                 'outflows': 0,
               },
               <String, dynamic>{
                 'uuid': 'l-mtn',
                 'kind': 'mobile_money',
-                'opening_balance': 0,
+                'openingBalance': 0,
                 'inflows': 5200,
                 'account': <String, dynamic>{
                   'uuid': 'a-mtn',
                   'network': 'mtn_momo',
                   'label': 'MTN agence',
-                  'account_identifier': '01 97 •• •• 12',
+                  'accountIdentifier': '••••0112',
                 },
               },
               <String, dynamic>{'uuid': 'x', 'kind': 'card'},
             ],
           },
-          'accounts': <Map<String, dynamic>>[
-            <String, dynamic>{
-              'uuid': 'a-mtn',
-              'network': 'mtn_momo',
-              'label': 'MTN agence',
-            },
-          ],
-          'registers': <Map<String, dynamic>>[],
-          'can_open': false,
         },
-      });
+      );
 
       final CashSession session = overview.session!;
       expect(session.isOpen, isTrue);
@@ -250,17 +264,39 @@ void main() {
       expect(session.ledgers, hasLength(2));
       expect(session.totalCash, 7600);
       expect(session.mobileMoneyAccounts.single.uuid, 'a-mtn');
+      expect(session.mobileMoneyAccounts.single.maskedIdentifier, '••••0112');
       expect(overview.accounts.single.network, 'mtn_momo');
-      expect(overview.canOpen, isFalse);
+      expect(overview.registers.single.uuid, 'r-1');
+      expect(overview.available, isTrue);
     });
 
     test('aucune session : la caisse est à ouvrir', () {
-      final CashOverview overview = CaisseDtos.overview(<String, dynamic>{
-        'data': <String, dynamic>{'session': null},
-      });
+      final CashOverview overview = CaisseDtos.overview(
+        context: context(),
+        session: <String, dynamic>{'data': null},
+      );
 
       expect(overview.session, isNull);
       expect(overview.canOpen, isTrue);
+    });
+
+    test('ouverture refusée par le serveur', () {
+      final CashOverview overview = CaisseDtos.overview(
+        context: context(canOpen: false),
+        session: <String, dynamic>{'data': null},
+      );
+
+      expect(overview.canOpen, isFalse);
+    });
+
+    test('vente guichet du terminal coupée : caisse indisponible', () {
+      final CashOverview overview = CaisseDtos.overview(
+        context: context(enabled: false),
+        session: <String, dynamic>{'data': null},
+      );
+
+      expect(overview.available, isFalse);
+      expect(overview.canOpen, isFalse);
     });
   });
 }

@@ -253,7 +253,12 @@ class _GuichetComptoirSectionState extends State<GuichetComptoirSection> {
             )
           else ...<Widget>[
             Text(
-              'Compte de l’agence crédité',
+              // Convoyeur : un réseau, pas un compte de l'agence.
+              widget.accounts.every(
+                    (CashAccount a) => CounterPayment.isNetworkOnly(a.uuid),
+                  )
+                  ? 'Réseau Mobile Money du payeur'
+                  : 'Compte de l’agence crédité',
               style: AppTextStyles.caption(colors.textMuted),
             ),
             const SizedBox(height: AppSpacing.sm),

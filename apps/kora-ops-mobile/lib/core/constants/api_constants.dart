@@ -79,16 +79,33 @@ abstract final class ApiConstants {
   static String paymentVerify(String paymentUuid) =>
       '$_v1/payments/$paymentUuid/verify';
 
-  /// Caisse du convoyeur et encaissement au guichet — **contrat proposé**,
-  /// pas encore publié par le serveur (voir
-  /// docs/api/plan-api-caisse-guichet-convoyeur.md). Calqué sur la caisse
-  /// et l'encaissement du guichet web (`cash/*`, `counter-sales/*`).
+  /// Caisse guichet du terminal (`OpsCashController`) : réservée aux
+  /// comptes d'agence ; sans caisse ouverte du jour, aucune vente guichet.
+  static const String opsCashContext = '$_v1/ops/cash/context';
   static const String opsCashSession = '$_v1/ops/cash/session';
-  static const String opsCashSessions = '$_v1/ops/cash/sessions';
+  static const String opsCashSessionOpen = '$_v1/ops/cash/sessions/open';
   static String opsCashSessionClose(String sessionUuid) =>
       '$_v1/ops/cash/sessions/$sessionUuid/close';
-  static String opsCounterSalePayments(String reservationUuid) =>
-      '$_v1/ops/counter-sales/$reservationUuid/payments';
+
+  /// Vente terminal sur un départ : le serveur choisit le canal selon le
+  /// compte (`counter` pour l'agence, `onboard` pour le convoyeur).
+  static String opsSaleQuote(String departureUuid) =>
+      '$_v1/ops/departures/$departureUuid/sale/quote';
+  static String opsSaleHold(String departureUuid) =>
+      '$_v1/ops/departures/$departureUuid/sale/hold';
+  static String opsSalePassengers(
+    String departureUuid,
+    String reservationUuid,
+  ) => '$_v1/ops/departures/$departureUuid/sale/$reservationUuid/passengers';
+  static String opsSalePayment(String departureUuid) =>
+      '$_v1/ops/departures/$departureUuid/sale/payment';
+
+  /// Trésorerie du convoyeur : encaissé, dû à l'agence, remises.
+  static const String opsConductorCash = '$_v1/ops/conductor-cash';
+  static String opsConductorRemittanceConfirm(String remittanceUuid) =>
+      '$_v1/ops/conductor-cash/remittances/$remittanceUuid/confirm';
+  static String opsConductorRemittanceReject(String remittanceUuid) =>
+      '$_v1/ops/conductor-cash/remittances/$remittanceUuid/reject';
 
   /// Signalement d'incident par le convoyeur (MEZ-98).
   static const String opsIncidents = '$_v1/ops/incidents';

@@ -16,7 +16,7 @@ import '../../../../core/widgets/kora_icon_button.dart';
 import '../../../auth/domain/entities/ops_profile.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/ops_profile_scope.dart';
-import '../../../caisse/presentation/widgets/caisse_status_tile.dart';
+import '../../../caisse_convoyeur/presentation/conductor_cash_tile.dart';
 import '../../../manifeste/presentation/cubit/manifeste_cubit.dart';
 import '../../../mes_ventes/presentation/widgets/mes_ventes_home_card.dart';
 import '../../../ops/domain/entities/depart.dart';
@@ -123,7 +123,7 @@ class AccueilPage extends StatelessWidget {
                     offset: const Offset(0, -34),
                     child: const Padding(
                       padding: EdgeInsets.fromLTRB(18, 0, 18, AppSpacing.sm),
-                      child: CaisseStatusTile(),
+                      child: ConductorCashTile(),
                     ),
                   ),
                 // « Mes ventes » : billets vendus, statuts et argent en

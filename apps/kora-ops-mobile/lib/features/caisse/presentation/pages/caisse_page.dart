@@ -207,6 +207,25 @@ class _OpeningFormState extends State<_OpeningForm> {
     super.dispose();
   }
 
+  /// Pourquoi le serveur refuse l'ouverture, dit à l'agent plutôt qu'un
+  /// bouton grisé sans explication.
+  String? get _blockedReason {
+    final CashOverview overview = widget.overview;
+    if (!overview.available) {
+      return 'La vente guichet du terminal n’est pas activée par '
+          'l’exploitation. Contactez votre chef d’agence.';
+    }
+    if (overview.registers.isEmpty) {
+      return 'Aucune caisse guichet ne vous est attribuée. Contactez votre '
+          'chef d’agence.';
+    }
+    if (!overview.canOpen) {
+      return 'Votre compte ne peut pas ouvrir de caisse pour le moment.';
+    }
+
+    return null;
+  }
+
   bool get _valid =>
       (widget.overview.registers.length < 2 || _register != null) &&
       _lines.every((_LineDraft l) => l.value != null && l.evidence != null);
@@ -313,13 +332,27 @@ class _OpeningFormState extends State<_OpeningForm> {
             ],
           ),
         ),
+        if (_blockedReason case final String reason)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.sm,
+              AppSpacing.md,
+              0,
+            ),
+            child: Text(
+              reason,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.caption(AppColors.danger),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: KoraButton(
             label: 'Ouvrir la caisse',
             icon: Icons.lock_open_rounded,
             isLoading: state.busy == CaisseBusy.opening,
-            onPressed: state.isBusy || !widget.overview.canOpen
+            onPressed: state.isBusy || _blockedReason != null
                 ? null
                 : _submit,
           ),

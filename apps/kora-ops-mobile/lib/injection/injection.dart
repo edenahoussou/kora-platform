@@ -49,6 +49,7 @@ import '../features/caisse/data/repositories/caisse_demo_repository.dart';
 import '../features/caisse/data/repositories/caisse_repository_impl.dart';
 import '../features/caisse/domain/repositories/caisse_repository.dart';
 import '../features/caisse/presentation/cubit/caisse_cubit.dart';
+import '../features/caisse_convoyeur/data/conductor_cash_repository.dart';
 import '../features/incidents/data/datasources/incident_local_datasource.dart';
 import '../features/incidents/data/datasources/incident_remote_datasource.dart';
 import '../features/incidents/data/repositories/incident_repository_impl.dart';
@@ -508,9 +509,8 @@ Future<void> configureDependencies() async {
   getIt.registerLazySingleton<GuichetSaleRemoteDataSource>(
     () => GuichetSaleRemoteDataSourceImpl(opsDioClient.dio),
   );
-  // Caisse du convoyeur (contrat proposé, voir
-  // docs/api/plan-api-caisse-guichet-convoyeur.md) : démo avec le guichet
-  // démo. Un seul Cubit pour l'accueil, l'écran caisse et le guichet.
+  // Caisse guichet de l'agence (`ops/cash/*`) : démo avec le guichet démo.
+  // Un seul Cubit pour l'accueil, l'écran caisse et le guichet.
   getIt.registerLazySingleton<CaisseRemoteDataSource>(
     () => CaisseRemoteDataSourceImpl(opsDioClient.dio),
   );
@@ -545,6 +545,14 @@ Future<void> configureDependencies() async {
             caisse: getIt<CaisseRepository>() as CaisseDemoRepository,
           )
         : GuichetSaleRepositoryImpl(getIt<GuichetSaleRemoteDataSource>()),
+  );
+  // Trésorerie du convoyeur (`ops/conductor-cash`) : ce qu'il doit à son
+  // agence et les remises à confirmer.
+  getIt.registerLazySingleton<ConductorCashRepository>(
+    () => ConductorCashRepository(
+      opsDioClient.dio,
+      demo: AppConfig.instance.venteGuichetDemo,
+    ),
   );
   // « Mes ventes » : journal des ventes guichet, un par agent connecté ;
   // statuts et billets relus sur les routes existantes des réservations.

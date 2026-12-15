@@ -36,18 +36,20 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
     String Function()? newUuid,
     Duration? pollInterval,
     CaisseCubit? caisse,
+    bool declaredPayments = false,
     MesVentesRepository? journal,
     DateTime Function()? now,
   }) : _newUuid = newUuid ?? (() => const Uuid().v4()),
        _pollInterval = pollInterval,
        _caisse = caisse,
+       _declared = declaredPayments && caisse == null,
        _journal = journal,
        _now = now ?? DateTime.now,
        super(
          GuichetSaleState(
            criteria: criteria,
            seatCount: seatCount < 1 ? 1 : seatCount,
-           counterMode: caisse != null,
+           counterMode: caisse != null || declaredPayments,
          ),
        );
 
@@ -56,6 +58,11 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
   /// La caisse du convoyeur : présente, la vente s'encaisse au comptoir
   /// et exige une caisse ouverte du jour, comme au guichet web.
   final CaisseCubit? _caisse;
+
+  /// Vente du convoyeur : pas de caisse à ouvrir, le paiement reçu est
+  /// déclaré au serveur (les espèces restent dues à l'agence, le Mobile
+  /// Money est rapproché par l'agence).
+  final bool _declared;
 
   /// « Mes ventes » : chaque vente y est notée dès la réservation, puis
   /// mise à jour au paiement.
@@ -335,6 +342,7 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
   Future<void> loadPaymentOptions() async {
     final CaisseCubit? caisse = _caisse;
     if (caisse != null && !_counterUnavailable) return _loadCounter(caisse);
+    if (_declared) return _loadDeclared();
 
     emit(
       state.copyWith(
@@ -410,6 +418,55 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
     );
   }
 
+  /// Vente du convoyeur : les réseaux Mobile Money viennent des moyens de
+  /// paiement du serveur ; sans réponse, ceux du Bénin.
+  Future<void> _loadDeclared() async {
+    emit(
+      state.copyWith(
+        busy: GuichetSaleBusy.settling,
+        step: GuichetSaleStep.settlement,
+        clearError: true,
+      ),
+    );
+    final Result<List<GuichetPaymentOption>> result = await _repository
+        .paymentOptions();
+    if (isClosed) return;
+
+    final Map<String, String> networks = <String, String>{};
+    result.when(
+      onSuccess: (List<GuichetPaymentOption> options) {
+        for (final GuichetPaymentOption option in options) {
+          for (final GuichetNetwork n in option.networks) {
+            networks[n.code] = n.label;
+          }
+        }
+      },
+      onFailure: (Failure _) {},
+    );
+    if (networks.isEmpty) networks.addAll(_defaultNetworks);
+
+    emit(
+      state.copyWith(
+        busy: GuichetSaleBusy.none,
+        counterCaisseOpen: true,
+        counterAccounts: <CashAccount>[
+          for (final MapEntry<String, String> n in networks.entries)
+            CashAccount(
+              uuid: '${CounterPayment.networkOnlyPrefix}${n.key}',
+              network: n.key,
+              label: n.value,
+            ),
+        ],
+      ),
+    );
+  }
+
+  static const Map<String, String> _defaultNetworks = <String, String>{
+    'mtn_momo': 'MTN MoMo',
+    'moov_flooz': 'Moov Money',
+    'celtiis_cash': 'Celtiis Cash',
+  };
+
   /// Au comptoir : relit la caisse et en tire les comptes Mobile Money.
   Future<void> _loadCounter(CaisseCubit caisse) async {
     emit(
@@ -461,9 +518,11 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
   Future<void> payAtCounter(CounterPayment payment) async {
     final GuichetBooking? booking = state.booking;
     final CaisseCubit? caisse = _caisse;
-    if (booking == null || caisse == null || state.isBusy) return;
+    if (booking == null || (caisse == null && !_declared) || state.isBusy) {
+      return;
+    }
     if (state.payment?.isConfirmed ?? false) return;
-    if (!caisse.state.canSell(_now())) {
+    if (caisse != null && !caisse.state.canSell(_now())) {
       emit(state.copyWith(errorMessage: _caisseMessage(caisse.state)));
       return;
     }
@@ -499,7 +558,7 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
     result.when(
       onSuccess: (GuichetPayment paid) {
         // L'encaissement a changé les soldes de la caisse.
-        unawaited(caisse.load());
+        if (caisse != null) unawaited(caisse.load());
         _applyPayment(paid);
       },
       onFailure: (Failure failure) {
@@ -674,7 +733,7 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
       GuichetSaleState(
         criteria: state.criteria,
         seatCount: state.seatCount,
-        counterMode: _caisse != null && !_counterUnavailable,
+        counterMode: (_caisse != null && !_counterUnavailable) || _declared,
       ),
     );
     await searchDepartures();

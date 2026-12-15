@@ -5,8 +5,7 @@ import '../../../../core/constants/api_constants.dart';
 import '../../domain/entities/cash_session.dart';
 import '../models/caisse_dtos.dart';
 
-/// Caisse du convoyeur sur le contrat proposé
-/// (`docs/api/plan-api-caisse-guichet-convoyeur.md`) : mêmes champs que
+/// Caisse guichet du terminal (`ops/cash/*`) : mêmes champs que
 /// l'ouverture et la fermeture de caisse du guichet web, envoyés en
 /// `multipart/form-data` pour joindre les photos.
 abstract class CaisseRemoteDataSource {
@@ -30,11 +29,18 @@ class CaisseRemoteDataSourceImpl implements CaisseRemoteDataSource {
 
   @override
   Future<CashOverview> overview() async {
-    final Response<dynamic> response = await _dio.get<dynamic>(
-      ApiConstants.opsCashSession,
-    );
+    // Le contexte (caisses, comptes, droits) et la session vivent sur deux
+    // routes : on les lit ensemble.
+    final List<Response<dynamic>> responses =
+        await Future.wait(<Future<Response<dynamic>>>[
+          _dio.get<dynamic>(ApiConstants.opsCashContext),
+          _dio.get<dynamic>(ApiConstants.opsCashSession),
+        ]);
 
-    return CaisseDtos.overview(response.data);
+    return CaisseDtos.overview(
+      context: responses[0].data,
+      session: responses[1].data,
+    );
   }
 
   @override
@@ -78,7 +84,7 @@ class CaisseRemoteDataSourceImpl implements CaisseRemoteDataSource {
     }
 
     final Response<dynamic> response = await _dio.post<dynamic>(
-      ApiConstants.opsCashSessions,
+      ApiConstants.opsCashSessionOpen,
       data: form,
     );
 

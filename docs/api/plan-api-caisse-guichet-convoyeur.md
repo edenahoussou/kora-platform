@@ -1,160 +1,93 @@
-# Caisse et encaissement au guichet — contrat API proposé pour KORA OPS Mobile
+# Caisse et vente au guichet — routes utilisées par KORA OPS Mobile
 
-Statut : **proposé**. Ces routes n'existent pas encore dans `apps/kora-ops-web`.
-L'app convoyeur les appelle déjà en dev et en staging. Tant que
-`GET /api/v1/ops/cash/session` répond 404, elle garde le paiement Mobile Money
-existant (passerelle, sur le téléphone du payeur). Elle passe seule à la caisse
-dès que la route répond, sans nouvelle version de l'app.
-`--dart-define=GUICHET_CAISSE=false` coupe la caisse. Avec
-`VENTE_GUICHET_DEMO=true`, l'app utilise des dépôts de démonstration en mémoire.
-La caisse et la démo restent coupées en production.
+Statut : **branché**. Le contrat proposé ici a été remplacé par les routes
+livrées avec `feat/onboard-sale-payment` (PR #397). L'app les appelle telles
+quelles. Ce document dit lesquelles, et ce que l'app en fait.
 
-## Pourquoi
+Deux interrupteurs côté serveur, dans les paramètres d'exploitation :
 
-Le convoyeur vend au guichet comme un agent d'agence. Le guichet web exige une
-caisse ouverte du jour et encaisse au comptoir, en espèces ou en Mobile Money
-reçu sur un compte de l'agence. Chaque encaissement entre dans la session de
-caisse. Aujourd'hui, l'app vend par l'API passager (`bus/*`, `bookings/*`,
-`payments/*`). Ces ventes ne passent par aucune caisse et n'acceptent pas les
-espèces.
+- `terminalCounterEnabled` : vente guichet du terminal pour les comptes
+  d'agence (canal `counter`).
+- `onboardSalesEnabled` : vente du convoyeur (canal `onboard`).
 
-Le contrat ci-dessous reprend les règles et les champs de la caisse web
-(`CashSessionController`, `StoreCashSessionRequest`, `CloseCashSessionRequest`)
-et de l'encaissement guichet (`StoreCounterSalePaymentRequest`). Il les expose
-sous l'auth mobile : `auth:sanctum`, `ops.session` et `X-Terminal-Serial`.
+Coupé, le serveur refuse la vente avec un message que l'app affiche tel quel.
+Côté app, `--dart-define=GUICHET_CAISSE=false` coupe la caisse, et
+`VENTE_GUICHET_DEMO=true` remplace le serveur par des dépôts de démonstration
+en mémoire. Ni l'une ni l'autre n'existe en production.
 
-## 1. Lire sa caisse
+## Qui vend quoi
 
-`GET /api/v1/ops/cash/session`
+Le serveur choisit le canal à partir du compte connecté (`OnboardSaleGuard`) :
 
-```json
-{
-  "data": {
-    "session": {
-      "uuid": "…",
-      "status": "open",
-      "business_date": "2026-12-13",
-      "opened_at": "2026-12-13T07:30:00Z",
-      "submitted_at": null,
-      "cash_register": { "uuid": "…", "code": "GUI-01", "label": "Guichet 1" },
-      "ledgers": [
-        { "uuid": "…", "kind": "cash", "opening_balance": 5000,
-          "inflows": 2600, "outflows": 0, "actual_balance": null, "account": null },
-        { "uuid": "…", "kind": "mobile_money", "opening_balance": 0,
-          "inflows": 5200, "outflows": 0, "actual_balance": null,
-          "account": { "uuid": "…", "network": "mtn_momo", "label": "MTN agence",
-                       "account_identifier": "01 97 •• •• 12" } }
-      ]
-    },
-    "accounts": [ { "uuid": "…", "network": "mtn_momo", "label": "MTN agence",
-                    "account_identifier": "01 97 •• •• 12" } ],
-    "registers": [ { "uuid": "…", "code": "GUI-01", "label": "Guichet 1" } ],
-    "can_open": true
-  }
-}
-```
+| Compte | Canal | Encaissement |
+|---|---|---|
+| `agency_agent`, `agency_manager` avec `terminal-counter.create` et `counter-sales.create` | `counter` | Dans la caisse ouverte du jour de l'agent. Mobile Money sur un compte de l'agence, vérifié à la main. |
+| `conductor` avec `onboard-sales.create` | `onboard` | Déclaré. Les espèces deviennent une somme due à l'agence ; le Mobile Money (réseau, référence, téléphone du payeur) est rapproché par l'agence. |
 
-Règles de lecture :
-- `session` vaut la session ouverte de l'agent, sinon la dernière en attente de validation (`pending_approval`), sinon `null`.
-- `status` vaut `open`, `pending_approval` ou `closed`.
-- `accounts` contient les comptes Mobile Money actifs de l'agence de l'agent. Le web les renvoie déjà sous la clé `mobileMoneyAccounts`.
-- `registers` contient les caisses `counter` actives que l'agent peut ouvrir. Le web les renvoie déjà sous la clé `cashRegisters`.
-- `can_open` est la règle `Gate::allows('create', CashSession::class)`.
+L'app suit la même règle : le profil métier (`OpsProfile`) donne la caisse à
+l'agence et le paiement déclaré au convoyeur.
 
-## 2. Ouvrir
+## Caisse de l'agence — `ops/cash/*`
 
-`POST /api/v1/ops/cash/sessions`, en `multipart/form-data`. Les champs sont ceux de `StoreCashSessionRequest`.
+Réservé aux comptes d'agence (`OpsCashController`). Les clés de réponse sont
+en `camelCase`, comme la caisse du guichet web.
 
-| Champ | Règle |
+| Route | Usage dans l'app |
 |---|---|
-| `cash_register_uuid` | uuid, facultatif |
-| `ledgers[i][kind]` | `cash` ou `mobile_money` |
-| `ledgers[i][account_uuid]` | uuid du compte Mobile Money ; absent pour les espèces |
-| `ledgers[i][opening_balance]` | entier ≥ 0 |
-| `ledgers[i][opening_comment]` | facultatif, 2000 caractères au plus |
-| `ledgers[i][evidence]` | photo jpg/png/webp, 5 Mo au plus |
-| `ledgers[i][evidence_captured_at]` | ISO-8601, contrôlé par `RecentCameraCapture` |
+| `GET ops/cash/context` | Caisses ouvrables (`registers`), comptes Mobile Money (`accounts`), `enabled`, `canOpen`. |
+| `GET ops/cash/session` | Session du jour ou session encore ouverte, `null` sinon. |
+| `POST ops/cash/sessions/open` | Ouverture en `multipart/form-data` : `cash_register_uuid` (obligatoire), `ledgers[i][kind\|account_uuid\|opening_balance\|opening_comment\|evidence\|evidence_captured_at]`. |
+| `POST ops/cash/sessions/{uuid}/close` | Fermeture : `ledgers[i][uuid\|actual_balance\|closing_comment\|evidence\|evidence_captured_at]`. La session passe en attente de validation. |
 
-L'app envoie toujours un compte espèces plus un compte par élément de `accounts`. Les photos sont prises à l'instant, avec l'appareil photo uniquement.
+Chaque photo est prise à l'instant par l'appareil photo ; le serveur refuse une
+photo trop ancienne (`RecentCameraCapture`). Non utilisées pour l'instant :
+`ops/cash/operations` (journal) et `ops/cash/movements` (mouvements).
 
-Réponse `201` : `{ "data": { "session": { … } } }`, au même format qu'en 1.
-Une erreur `422` porte un `message` lisible, que l'app affiche tel quel.
+## Vente — `ops/departures/{départ}/sale/*`
 
-## 3. Fermer
+La recherche des départs, le plan de salle et la lecture des billets restent
+sur l'API passager (`bus/itineraries`, `bus/departures/{uuid}/seats`,
+`bookings/{uuid}/tickets`). Le reste passe par la vente terminal :
 
-`POST /api/v1/ops/cash/sessions/{session}/close`, en `multipart/form-data`. Les champs sont ceux de `CloseCashSessionRequest`.
+1. `POST sale/quote` : `origin_stop_uuid`, `destination_stop_uuid`,
+   `passenger_count`. Rend `itinerary_quote_uuid` et `total_amount`.
+2. `POST sale/hold` : `itinerary_quote_uuid`, `idempotency_key`,
+   `payer{type: personal, phone, name}`, `passengers[{passenger_index, seat_uuid}]`.
+   Rend la réservation (`ReservationResource`).
+3. `POST sale/{réservation}/passengers` : identité des voyageurs, même corps
+   que `bookings/{uuid}/passengers`.
+4. `POST sale/payment` : `reservation_uuid`, `method` (`cash` ou
+   `mobile_money`), `amount`, `idempotency_key`, puis :
+   - espèces : `cash_received_amount`, `payer_name` ;
+   - Mobile Money : `mobile_money_network`, `provider_reference`,
+     `payer_phone`, et pour l'agence seulement
+     `agency_payment_account_uuid` et `verified_manually: true`.
 
-| Champ | Règle |
+   Rend `payment`, `tickets` (émis dans la foulée) et, pour le convoyeur,
+   `receivable`. Un 503 veut dire « émission incomplète » : rejouer avec la
+   même clé.
+
+**Un trajet par réservation.** Le serveur refuse un devis à plusieurs trajets
+sur ces routes. Un aller-retour est donc réservé en deux fois (clé `k`, puis
+`k-retour`) et encaissé en deux paiements (clé `p`, puis `p-1`). En espèces,
+l'aller reçoit son prix exact et le retour le reste de la somme remise, ce qui
+porte la monnaie. L'agent voit une seule vente et un seul total.
+
+## Caisse du convoyeur — `ops/conductor-cash`
+
+| Route | Usage dans l'app |
 |---|---|
-| `ledgers[i][uuid]` | uuid du compte de la session |
-| `ledgers[i][actual_balance]` | entier ≥ 0, le montant compté |
-| `ledgers[i][closing_comment]` | facultatif |
-| `ledgers[i][evidence]` / `ledgers[i][evidence_captured_at]` | comme à l'ouverture |
+| `GET ops/conductor-cash` | « Ma caisse » du convoyeur : encaissé, dû à l'agence, remises en attente, détail par départ, historique des remises. |
+| `POST ops/conductor-cash/remittances/{uuid}/confirm` | Le convoyeur atteste avoir remis le montant déclaré par l'agence (`amount`). |
+| `POST ops/conductor-cash/remittances/{uuid}/reject` | Il conteste la remise (`reason`, obligatoire). |
 
-La session passe en `pending_approval`. L'agence valide l'écart avec le circuit web existant (`approve-variance`).
-Réponse `200` : `{ "data": { "session": { … } } }`.
+Une remise ne se solde qu'une fois confirmée par le convoyeur **et** par
+l'agence.
 
-## 4. Encaisser une vente au comptoir
+## Limites connues
 
-`POST /api/v1/ops/counter-sales/{reservation}/payments`, en JSON. Les champs sont ceux de `StoreCounterSalePaymentRequest`. La réservation est celle créée par le parcours de vente actuel (`bus/itinerary-holds` puis `bookings/{uuid}/passengers`).
-
-Espèces :
-
-```json
-{ "method": "cash", "amount": 8000, "idempotency_key": "uuid",
-  "cash_received_amount": 10000, "payer_name": "Ada K" }
-```
-
-Mobile Money reçu sur un compte de l'agence :
-
-```json
-{ "method": "mobile_money", "amount": 8000, "idempotency_key": "uuid",
-  "agency_payment_account_uuid": "…", "mobile_money_network": "mtn_momo",
-  "payer_phone": "+229 0190000000", "provider_reference": "MP2412…",
-  "verified_manually": true }
-```
-
-Réponse `200` :
-
-```json
-{ "data": { "uuid": "…", "status": "confirmed" } }
-```
-
-L'app ne tient un paiement pour payé que si `status` vaut `confirmed`. Elle lit ensuite les billets sur `bookings/{uuid}/tickets`, comme aujourd'hui.
-
-Règles attendues côté serveur (celles de `RecordCounterSalePaymentAction`) :
-- pas de caisse ouverte du jour pour l'agent : `422`, avec un message du type « Ouvrez votre caisse avant d'encaisser » ;
-- le montant entre dans le compte de la session : le compte espèces, ou le compte Mobile Money de `agency_payment_account_uuid` ;
-- la même `idempotency_key` rejouée renvoie le même paiement et n'enregistre aucun second encaissement. L'app rejoue la même clé après une coupure réseau, et n'en change qu'après un refus `422` ;
-- le canal de la réservation doit être accepté pour le convoyeur. Aujourd'hui seuls `Counter` et `CompanyPortal` le sont, alors que les ventes de l'app passent par le canal de l'app passager ;
-- permission : le rôle `conductor` n'a pas encore `counter-sales.create`.
-
-## 5. Lister ses ventes (« Mes ventes »)
-
-En attendant cette route, l'app tient un journal local des ventes faites sur le téléphone, un par agent. Elle relit le statut de chaque vente encore ouverte sur `GET /api/v1/bookings/{uuid}` (`data.status`) et ses billets sur `GET /api/v1/bookings/{uuid}/tickets` : ces deux routes existent déjà. Ce journal ne voit pas les ventes faites depuis un autre téléphone, et il se perd si les données de l'app sont effacées.
-
-Route proposée pour le remplacer : `GET /api/v1/ops/counter-sales?date=2026-12-14`, limitée aux ventes de l'agent connecté.
-
-```json
-{ "data": [ {
-    "reservation_uuid": "…", "reference": "KG-1A25C9",
-    "status": "ticketed", "total_amount": 6000, "currency": "XOF",
-    "line_label": "Cotonou → Malanville",
-    "departs_at": "2026-12-14T06:30:00+01:00",
-    "seat_codes": ["3A"], "traveller_names": ["Test Caisse"],
-    "sold_at": "2026-12-14T08:20:00+01:00",
-    "payment": { "method": "cash", "account_label": null,
-                 "paid_at": "2026-12-14T08:20:30+01:00" },
-    "return": null
-} ] }
-```
-
-`status` reprend `ReservationStatus`. L'app le ramène à : en attente (`held`, `confirmed`), payée (`paid`, `ticketed`), embarqué (`boarded`), annulée (`cancelled`), expirée (`expired`, `unavailable`).
-
-## Côté app
-
-- Configuration : `AppConfig.guichetCaisse`.
-- Caisse : `lib/features/caisse/` (écran « Ma caisse », tuile d'accueil, `CaisseCubit` partagé).
-- Encaissement : `GuichetSaleRepository.payAtCounter` et `GuichetComptoirSection` à l'étape Paiement.
-- Sans l'option, le guichet garde le paiement Mobile Money validé sur le téléphone du payeur.
-- « Mes ventes » : `lib/features/mes_ventes/` (carte d'accueil, liste, détail d'une vente avec ses billets). Le journal local est noté par `GuichetSaleCubit` à la réservation, puis au paiement.
+- Une vente aller-retour non encaissée ne survit pas à un redémarrage de
+  l'app : ses deux réservations ne sont connues qu'en mémoire. Le serveur
+  libère les places à l'expiration de la tenue.
+- Après un redémarrage, « Mes ventes » ne relit que les billets de l'aller
+  d'une vente aller-retour.

@@ -23,6 +23,9 @@ import '../../features/border_manifest/presentation/pages/border_manifest_pdf_pa
 import '../../features/border_manifest/presentation/pages/border_manifest_print_page.dart';
 import '../../features/caisse/presentation/cubit/caisse_cubit.dart';
 import '../../features/caisse/presentation/pages/caisse_page.dart';
+import '../../features/caisse_convoyeur/data/conductor_cash_repository.dart';
+import '../../features/caisse_convoyeur/presentation/conductor_cash_cubit.dart';
+import '../../features/caisse_convoyeur/presentation/conductor_cash_page.dart';
 import '../../features/descente/presentation/pages/descente_anticipee_page.dart';
 import '../../features/home/presentation/pages/accueil_page.dart';
 import '../../features/incidents/presentation/pages/incident_report_page.dart';
@@ -212,9 +215,16 @@ class AppRouter {
               getIt<GuichetSaleRepository>(),
               criteria: args.criteria,
               seatCount: args.seatCount,
-              caisse: AppConfig.instance.guichetCaisse
+              // L'agence encaisse dans sa caisse ouverte ; le convoyeur
+              // déclare ce qu'il reçoit, sans caisse à ouvrir.
+              caisse:
+                  AppConfig.instance.guichetCaisse &&
+                      opsProfileFor(getIt<AuthCubit>().state).isAgency
                   ? getIt<CaisseCubit>()
                   : null,
+              declaredPayments:
+                  AppConfig.instance.guichetCaisse &&
+                  !opsProfileFor(getIt<AuthCubit>().state).isAgency,
               journal: getIt<MesVentesRepository>(),
             ),
             child: const VenteGuichetPage(),
@@ -224,10 +234,18 @@ class AppRouter {
       // Caisse du convoyeur : le même Cubit que l'accueil et le guichet.
       GoRoute(
         path: AppRoutes.caisse,
-        builder: (context, state) => BlocProvider<CaisseCubit>.value(
-          value: getIt<CaisseCubit>(),
-          child: const CaissePage(),
-        ),
+        // L'agence tient une caisse ; le convoyeur suit ce qu'il doit.
+        builder: (context, state) =>
+            opsProfileFor(getIt<AuthCubit>().state).isAgency
+            ? BlocProvider<CaisseCubit>.value(
+                value: getIt<CaisseCubit>(),
+                child: const CaissePage(),
+              )
+            : BlocProvider<ConductorCashCubit>(
+                create: (_) =>
+                    ConductorCashCubit(getIt<ConductorCashRepository>()),
+                child: const ConductorCashPage(),
+              ),
       ),
       GoRoute(
         path: AppRoutes.mesVentes,
