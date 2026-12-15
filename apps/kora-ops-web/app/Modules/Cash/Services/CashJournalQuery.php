@@ -31,14 +31,14 @@ class CashJournalQuery
         'onboard_remittance_in' => 'Réception espèces convoyeur',
         'onboard_sale_cash' => 'Vente convoyeur espèces',
         'onboard_sale_momo' => 'Vente convoyeur Mobile Money',
-        'onboard_remittance_declared' => 'Reversement convoyeur déclaré',
-        'onboard_remittance_attested' => 'Reversement convoyeur confirmé',
-        'onboard_remittance_rejected' => 'Reversement convoyeur rejeté',
+        'onboard_remittance_declared' => 'Reversement déclaré',
+        'onboard_remittance_attested' => 'Confirmation du convoyeur',
+        'onboard_remittance_rejected' => 'Reversement rejeté',
         'onboard_momo_verified' => 'MoMo convoyeur vérifié',
         'onboard_momo_rejected' => 'MoMo convoyeur rejeté',
     ];
 
-    public const STATUSES = ['posted' => 'Publié', 'pending' => 'En attente', 'approved' => 'Approuvé', 'rejected' => 'Rejeté', 'reversed' => 'Contrepassé'];
+    public const STATUSES = ['posted' => 'Comptabilisé', 'pending' => 'En attente', 'approved' => 'Approuvé', 'rejected' => 'Rejeté', 'reversed' => 'Contrepassé'];
 
     public const SESSION_STATUSES = ['open' => 'Ouverte', 'pending_approval' => 'En attente d’approbation', 'closed' => 'Clôturée'];
 
@@ -445,7 +445,7 @@ class CashJournalQuery
             DB::raw("'suivi' as kind"),
             DB::raw("'{$event}' as event"),
             DB::raw('NULL as direction'),
-            DB::raw("'{$status}' as status"),
+            DB::raw("case when onboard_remittances.status = 'confirmed' then 'posted' when onboard_remittances.status = 'rejected' then 'rejected' else '{$status}' end as status"),
             'onboard_remittances.amount',
             DB::raw('coalesce(onboard_remittances.reference, CAST(onboard_remittances.uuid AS TEXT)) as reference'),
             DB::raw("{$reasonExpression} as destination_label"),

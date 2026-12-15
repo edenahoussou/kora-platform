@@ -25,6 +25,7 @@ use App\Modules\Cash\Models\CashMovement;
 use App\Modules\Cash\Models\CashSession;
 use App\Modules\Cash\Models\CashTransfer;
 use App\Modules\Cash\Services\CashJournalQuery;
+use App\Modules\Cash\Services\CashOperationDetailQuery;
 use App\Modules\Cash\Services\CashRegisterBalance;
 use App\Modules\Cash\Services\CashSupervision;
 use Illuminate\Http\RedirectResponse;
@@ -39,8 +40,13 @@ class CashSessionController extends Controller
 {
     use SerializesCash;
 
-    public function index(ListCashMovementsRequest $request, CashJournalQuery $journal, CashRegisterBalance $balances, CashSupervision $supervision): Response
-    {
+    public function index(
+        ListCashMovementsRequest $request,
+        CashJournalQuery $journal,
+        CashRegisterBalance $balances,
+        CashSupervision $supervision,
+        CashOperationDetailQuery $operationDetails,
+    ): Response {
         $user = $request->user();
         $session = $journal->session($user);
         $filters = $request->filters();
@@ -69,9 +75,23 @@ class CashSessionController extends Controller
             };
         }
 
+        $operationDetailUuid = trim((string) $request->input('operation_detail_uuid', ''));
+        $operationDetailKind = trim((string) $request->input('operation_detail_kind', ''));
+        $operationDetailEvent = trim((string) $request->input('operation_detail_event', ''));
+        $operationDetail = null;
+        if ($operationDetailUuid !== '' && $operationDetailKind !== '' && $operationDetailEvent !== '') {
+            $operationDetail = fn (): ?array => $operationDetails->detail(
+                $user,
+                $operationDetailKind,
+                $operationDetailEvent,
+                $operationDetailUuid,
+            );
+        }
+
         return Inertia::render('cash', [
             'cashSession' => $this->serializeSession($session),
             'sessionDetail' => $sessionDetail,
+            'operationDetail' => $operationDetail,
             'operations' => $operations->through(fn (stdClass $row): array => $this->serializeOperation($row)),
             'filters' => $filters,
             'filterOptions' => [

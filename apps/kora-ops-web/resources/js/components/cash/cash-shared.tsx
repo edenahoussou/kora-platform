@@ -119,11 +119,42 @@ export const statusLabels: Record<string, string> = {
     open: 'Ouverte',
     pending_approval: 'En attente d’approbation',
     closed: 'Clôturée',
-    posted: 'Publié',
+    posted: 'Comptabilisé',
     pending: 'En attente',
     approved: 'Approuvé',
     rejected: 'Rejeté',
     reversed: 'Contrepassé',
+};
+
+const suiviStatusLabels: Record<string, Record<string, string>> = {
+    onboard_sale_cash: {
+        pending: 'Espèces à récupérer',
+        posted: 'Espèces récupérées',
+    },
+    onboard_sale_momo: {
+        pending: 'MoMo à rapprocher',
+        posted: 'MoMo rapproché',
+        rejected: 'MoMo rejeté',
+    },
+    onboard_remittance_declared: {
+        pending: 'Confirmation convoyeur en attente',
+        posted: 'Reversement réceptionné',
+        rejected: 'Reversement rejeté',
+    },
+    onboard_remittance_attested: {
+        pending: 'Réception à confirmer',
+        posted: 'Reversement réceptionné',
+        rejected: 'Reversement rejeté',
+    },
+    onboard_remittance_rejected: {
+        rejected: 'Reversement rejeté',
+    },
+    onboard_momo_verified: {
+        posted: 'MoMo rapproché',
+    },
+    onboard_momo_rejected: {
+        rejected: 'MoMo rejeté',
+    },
 };
 
 export const movementTypeLabels: Record<string, string> = {
@@ -150,9 +181,9 @@ export const lifecycleEventLabels: Record<string, string> = {
 export const suiviEventLabels: Record<string, string> = {
     onboard_sale_cash: 'Vente convoyeur espèces',
     onboard_sale_momo: 'Vente convoyeur Mobile Money',
-    onboard_remittance_declared: 'Reversement convoyeur déclaré',
-    onboard_remittance_attested: 'Reversement convoyeur confirmé',
-    onboard_remittance_rejected: 'Reversement convoyeur rejeté',
+    onboard_remittance_declared: 'Reversement déclaré',
+    onboard_remittance_attested: 'Confirmation du convoyeur',
+    onboard_remittance_rejected: 'Reversement rejeté',
     onboard_momo_verified: 'MoMo convoyeur vérifié',
     onboard_momo_rejected: 'MoMo convoyeur rejeté',
 };
@@ -185,6 +216,22 @@ export function operationChannelLabel(operation: CashOperationRow): string {
     }
 
     return channelLabels[operation.channel ?? ''] ?? 'Mobile Money';
+}
+
+export function operationStatusLabel(operation: CashOperationRow): string {
+    if (!operation.status) {
+        return '';
+    }
+
+    if (operation.kind === 'suivi') {
+        return (
+            suiviStatusLabels[operation.event]?.[operation.status] ??
+            statusLabels[operation.status] ??
+            operation.status
+        );
+    }
+
+    return statusLabels[operation.status] ?? operation.status;
 }
 
 export function formatDateTime(value: string | null): string {
@@ -223,7 +270,13 @@ export function formatTime(value: string | null | undefined): string {
     }).format(new Date(value));
 }
 
-export function StatusPill({ status }: { status: string }) {
+export function StatusPill({
+    status,
+    label,
+}: {
+    status: string;
+    label?: string;
+}) {
     const tone =
         status === 'pending' || status === 'pending_approval'
             ? 'gold'
@@ -234,7 +287,10 @@ export function StatusPill({ status }: { status: string }) {
                 : 'navy';
 
     return (
-        <KoraStatusBadge label={statusLabels[status] ?? status} tone={tone} />
+        <KoraStatusBadge
+            label={label ?? statusLabels[status] ?? status}
+            tone={tone}
+        />
     );
 }
 
@@ -427,7 +483,7 @@ function OperationTableRow({
     const isSuivi = operation.kind === 'suivi';
     const LifecycleIcon = lifecycleIcons[operation.event] ?? DoorOpen;
     const isForced = operation.event === 'session_force_closed';
-    const selectable = !isSuivi;
+    const selectable = true;
 
     return (
         <tr
@@ -516,7 +572,10 @@ function OperationTableRow({
             </td>
             <td className="px-4 py-3.5">
                 {operation.status ? (
-                    <StatusPill status={operation.status} />
+                    <StatusPill
+                        status={operation.status}
+                        label={operationStatusLabel(operation)}
+                    />
                 ) : isForced ? (
                     <KoraStatusBadge label="Forcée" tone="destructive" />
                 ) : (

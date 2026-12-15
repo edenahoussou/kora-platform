@@ -34,7 +34,10 @@ import type {
     RecoveryBoard,
 } from '@/components/cash/cash-shared';
 import { OperationDetailDrawer } from '@/components/cash/operation-detail-drawer';
-import type { CashSessionDetail } from '@/components/cash/operation-detail-drawer';
+import type {
+    CashSessionDetail,
+    OperationBusinessDetail,
+} from '@/components/cash/operation-detail-drawer';
 import { KoraStatusBadge } from '@/components/kora-status-badge';
 import type {
     SaleCashSession,
@@ -116,6 +119,7 @@ type Props = {
     };
     cashSession: CashSessionPage | null;
     sessionDetail?: CashSessionDetail | null;
+    operationDetail?: OperationBusinessDetail | null;
     mobileMoneyAccounts: SaleMobileMoneyAccount[];
     cashRegisters: { uuid: string; code: string; label: string }[];
     agencyBalances: AgencyBalances | null;
@@ -133,6 +137,7 @@ type Props = {
 export default function CashPage({
     cashSession,
     sessionDetail,
+    operationDetail,
     operations,
     filters,
     filterOptions,
@@ -149,6 +154,7 @@ export default function CashPage({
         useState<CashOperationRow | null>(null);
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [isLoadingSession, setIsLoadingSession] = useState(false);
+    const [isLoadingOperation, setIsLoadingOperation] = useState(false);
     const [query, setQuery] = useState(filters.q);
     const channel = filters.channel;
     const status = filters.status;
@@ -160,6 +166,7 @@ export default function CashPage({
                 'cashSession',
                 'operations',
                 'sessionDetail',
+                'operationDetail',
                 'permissions',
                 'mobileMoneyAccounts',
                 'agencyBalances',
@@ -210,24 +217,51 @@ export default function CashPage({
         setSelectedOperation(op);
         setDrawerOpen(true);
 
-        if (!sessionDetail || sessionDetail.uuid !== op.sessionUuid) {
-            router.get(
-                cash.url(),
-                {
-                    ...filters,
-                    q: query,
-                    session_detail: op.sessionUuid,
-                },
-                {
-                    only: ['sessionDetail'],
-                    preserveState: true,
-                    preserveScroll: true,
-                    replace: true,
-                    onStart: () => setIsLoadingSession(true),
-                    onFinish: () => setIsLoadingSession(false),
-                },
-            );
+        const needsSessionDetail = Boolean(
+            op.sessionUuid && sessionDetail?.uuid !== op.sessionUuid,
+        );
+        const needsOperationDetail =
+            op.kind !== 'lifecycle' && operationDetail?.key !== op.key;
+
+        if (!needsSessionDetail && !needsOperationDetail) {
+            return;
         }
+
+        const only: string[] = [];
+
+        if (needsSessionDetail) {
+            only.push('sessionDetail');
+        }
+
+        if (needsOperationDetail) {
+            only.push('operationDetail');
+        }
+
+        router.get(
+            cash.url(),
+            {
+                ...filters,
+                q: query,
+                session_detail: op.sessionUuid ?? '',
+                operation_detail_uuid: op.kind === 'lifecycle' ? '' : op.uuid,
+                operation_detail_kind: op.kind === 'lifecycle' ? '' : op.kind,
+                operation_detail_event: op.kind === 'lifecycle' ? '' : op.event,
+            },
+            {
+                only,
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onStart: () => {
+                    setIsLoadingSession(needsSessionDetail);
+                    setIsLoadingOperation(needsOperationDetail);
+                },
+                onFinish: () => {
+                    setIsLoadingSession(false);
+                    setIsLoadingOperation(false);
+                },
+            },
+        );
     };
 
     // Rafraîchit la ligne ouverte dans le drawer quand le journal se recharge.
@@ -472,7 +506,7 @@ export default function CashPage({
                         }}
                         options={[
                             ['all', 'Tous les statuts'],
-                            ['posted', 'Publié'],
+                            ['posted', 'Comptabilisé'],
                             ['approved', 'Approuvé'],
                             ['pending', 'En attente'],
                             ['rejected', 'Rejeté'],
@@ -568,7 +602,9 @@ export default function CashPage({
                 onOpenChange={setDrawerOpen}
                 operation={liveOperation}
                 sessionDetail={sessionDetail ?? null}
+                operationDetail={operationDetail ?? null}
                 isLoadingSession={isLoadingSession}
+                isLoadingOperation={isLoadingOperation}
                 canApproveMovement={permissions.canApproveMovement}
                 filters={filters}
             />

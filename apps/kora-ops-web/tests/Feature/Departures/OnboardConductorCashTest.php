@@ -288,7 +288,7 @@ it('exposes the conductor recovery board on the cash page for the agency only', 
 });
 
 it('lists onboard tracking events in the unified cash journal', function (): void {
-    ['conductor' => $conductor, 'manager' => $manager] = onboardDeclaredRemittance();
+    ['conductor' => $conductor, 'manager' => $manager, 'remittance' => $remittance] = onboardDeclaredRemittance();
 
     $page = $this->actingAs($manager)->get(route('cash'))
         ->assertOk()
@@ -318,4 +318,106 @@ it('lists onboard tracking events in the unified cash journal', function (): voi
 
     $this->get(route('cash', ['q' => 'convoyeur']))
         ->assertInertia(fn ($page) => $page->where('operations.total', 3));
+
+    onboardCashSession($manager);
+    app(ConfirmOnboardRemittanceAction::class)->execute($conductor, $remittance, 4000, null);
+    app(ConfirmOnboardRemittanceAction::class)->execute($manager, $remittance, null, null);
+
+    $page = $this->get(route('cash', ['nature' => 'suivi']))->assertOk()->viewData('page');
+    $statuses = collect($page['props']['operations']['data'])
+        ->whereIn('event', ['onboard_remittance_declared', 'onboard_remittance_attested'])
+        ->pluck('status')->unique()->values()->all();
+
+    expect($statuses)->toBe(['posted']);
+});
+
+it('exposes onboard sale business detail for the cash journal drawer', function (): void {
+    ['conductor' => $conductor, 'manager' => $manager] = onboardDeclaredRemittance();
+    $receivable = OnboardReceivable::query()->orderBy('id')->firstOrFail();
+    $reservation = $receivable->payment?->reservation;
+
+    $params = [
+        'operation_detail_uuid' => $receivable->uuid,
+        'operation_detail_kind' => 'suivi',
+        'operation_detail_event' => 'onboard_sale_cash',
+    ];
+
+    $this->actingAs($manager)->get(route('cash', $params))
+        ->assertInertia(fn ($page) => $page
+            ->where('operationDetail.receivable.uuid', $receivable->uuid)
+            ->where('operationDetail.sale.reference', $reservation?->reference)
+            ->where('operationDetail.sale.passengers.0.name', 'Awa Bio')
+            ->where('operationDetail.sale.legs.0.origin.city', 'Cotonou')
+            ->where('operationDetail.sale.legs.0.seatCodes.0', '1A')
+            ->where('operationDetail.payment.payerName', 'Awa Bio')
+            ->where('operationDetail.payment.sellerName', $conductor->name)
+            ->where('operationDetail.permissions.canVerifyMomo', false));
+
+    $foreignManager = onboardSaleUser('agency_manager');
+    $this->actingAs($foreignManager)->get(route('cash', $params))
+        ->assertInertia(fn ($page) => $page->where('operationDetail', null));
+});
+
+it('exposes Mobile Money verification actions for the agency manager', function (): void {
+    $agency = Agency::factory()->create();
+    $conductor = onboardSaleUser('conductor', $agency->id);
+    $world = onboardSaleWorld($conductor);
+    $reservationUuid = onboardHeldReservation($world['departure'], $conductor, $world['seats'][0], $world['stops'][0], $world['stops'][2]);
+    onboardPay($world['departure'], $conductor, $reservationUuid, [
+        'method' => 'mobile_money',
+        'payer_phone' => '+22997000100',
+        'mobile_money_network' => 'mtn_momo',
+        'provider_reference' => 'MOMO-DRAWER-01',
+    ])->assertCreated();
+
+    $manager = onboardSaleUser('agency_manager', $agency->id);
+    $receivable = OnboardReceivable::query()->sole();
+
+    $this->actingAs($manager)->get(route('cash', [
+        'operation_detail_uuid' => $receivable->uuid,
+        'operation_detail_kind' => 'suivi',
+        'operation_detail_event' => 'onboard_sale_momo',
+    ]))->assertInertia(fn ($page) => $page
+        ->where('operationDetail.receivable.uuid', $receivable->uuid)
+        ->where('operationDetail.payment.providerReference', 'MOMO-DRAWER-01')
+        ->where('operationDetail.payment.mobileMoneyNetwork', 'mtn_momo')
+        ->where('operationDetail.permissions.canVerifyMomo', true)
+        ->where('operationDetail.permissions.canRejectMomo', true));
+
+    $this->actingAs($manager)->postJson("/cash/recovery/momo/{$receivable->uuid}", [
+        'decision' => 'verified',
+    ])->assertOk();
+
+    $this->actingAs($manager)->get(route('cash', [
+        'operation_detail_uuid' => $receivable->uuid,
+        'operation_detail_kind' => 'suivi',
+        'operation_detail_event' => 'onboard_momo_verified',
+    ]))->assertInertia(fn ($page) => $page
+        ->where('operationDetail.receivable.verificationStatus', 'verified')
+        ->where('operationDetail.permissions.canVerifyMomo', false)
+        ->where('operationDetail.permissions.canRejectMomo', false));
+});
+
+it('exposes remittance detail and receive permission only when reception is possible', function (): void {
+    ['conductor' => $conductor, 'manager' => $manager, 'remittance' => $remittance] = onboardDeclaredRemittance();
+    $params = [
+        'operation_detail_uuid' => $remittance->uuid,
+        'operation_detail_kind' => 'suivi',
+        'operation_detail_event' => 'onboard_remittance_attested',
+    ];
+
+    $this->actingAs($manager)->get(route('cash', $params))
+        ->assertInertia(fn ($page) => $page
+            ->where('operationDetail.remittance.uuid', $remittance->uuid)
+            ->where('operationDetail.remittance.amount', 4000)
+            ->where('operationDetail.permissions.canReceiveRemittance', false)
+            ->where('operationDetail.permissions.canRejectRemittance', true)
+            ->has('operationDetail.remittance.allocations', 1));
+
+    onboardCashSession($manager);
+    app(ConfirmOnboardRemittanceAction::class)->execute($conductor, $remittance, 4000, null);
+
+    $this->actingAs($manager)->get(route('cash', $params))
+        ->assertInertia(fn ($page) => $page
+            ->where('operationDetail.permissions.canReceiveRemittance', true));
 });

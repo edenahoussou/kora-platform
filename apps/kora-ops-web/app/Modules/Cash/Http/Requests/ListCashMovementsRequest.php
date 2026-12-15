@@ -28,6 +28,9 @@ class ListCashMovementsRequest extends FormRequest
             'agent' => ['nullable', 'uuid'],
             'session_uuid' => ['nullable', 'uuid'],
             'session_detail' => ['nullable', 'uuid'],
+            'operation_detail_uuid' => ['nullable', 'uuid'],
+            'operation_detail_kind' => ['nullable', Rule::in(['movement', 'lifecycle', 'suivi'])],
+            'operation_detail_event' => ['nullable', 'string', 'max:80'],
             'page' => ['nullable', 'integer', 'min:1'],
         ];
     }
