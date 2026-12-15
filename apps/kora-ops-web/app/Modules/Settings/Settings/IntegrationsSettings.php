@@ -28,6 +28,8 @@ final class IntegrationsSettings extends Settings
 
     public ?string $firebaseServiceAccountJson = null;
 
+    public bool $emecfEnabled = true;
+
     public bool $emecfTestMode = true;
 
     public string $emecfCountry = 'BJ';

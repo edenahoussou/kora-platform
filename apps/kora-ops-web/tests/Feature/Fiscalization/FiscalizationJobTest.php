@@ -103,6 +103,23 @@ it('marks the fiscal invoice as failed when e-MECeF is not configured', function
         ->and($invoice->last_error)->toContain('e-MECeF non configuré');
 });
 
+it('keeps the fiscal invoice pending without attempts when the integration is disabled', function (): void {
+    $settings = app(IntegrationsSettings::class);
+    $settings->emecfEnabled = false;
+    $settings->save();
+
+    $user = User::factory()->create();
+    $reservation = createFiscalizationReservation($user);
+
+    (new FiscalizeReservationInvoiceJob($reservation->id))->handle(app(FiscalInvoicePayloadBuilder::class));
+
+    $invoice = FiscalInvoice::query()->where('reservation_id', $reservation->id)->first();
+    expect($invoice)->not->toBeNull()
+        ->and($invoice->status)->toBe(FiscalInvoiceStatus::Pending)
+        ->and($invoice->last_error)->toBeNull()
+        ->and($invoice->syncAttempts()->count())->toBe(0);
+});
+
 it('creates only one fiscal invoice per reservation across multiple job runs', function (): void {
     config()->set('emecf.token', null);
     config()->set('emecf.default_ifu', '0000000000000');

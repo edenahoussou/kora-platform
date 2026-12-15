@@ -60,6 +60,10 @@ class FiscalizeReservationInvoiceJob implements ShouldBeUnique, ShouldQueue
             $invoice->update(['status' => FiscalInvoiceStatus::Pending]);
         }
 
+        if (! app(IntegrationsSettings::class)->emecfEnabled) {
+            return;
+        }
+
         if (! $this->isEmecfConfigured()) {
             $message = 'e-MECeF non configuré : EMECF_TOKEN ou SGMEF_DEFAULT_IFU manquant dans l’environnement.';
             $attempt = $attemptRecorder->start($invoice, 'submit', $this->nextAttemptNumber($invoice, 'submit'), []);
