@@ -20,6 +20,7 @@ class AppConfig {
     required this.terminalMode,
     required this.ticketSigningPublicKeyBase64,
     required this.venteGuichetDemo,
+    required this.guichetCaisse,
   });
 
   final Environment environment;
@@ -34,6 +35,20 @@ class AppConfig {
   /// ne s'active que par `--dart-define=VENTE_GUICHET_DEMO=true`, et
   /// **jamais en production**.
   final bool venteGuichetDemo;
+
+  /// Caisse du convoyeur et encaissement au comptoir (espèces et Mobile
+  /// Money sur les comptes de l'agence), comme au guichet web : la vente
+  /// guichet exige alors une caisse ouverte du jour.
+  ///
+  /// Actif par défaut en dev et en staging, sur le contrat proposé
+  /// (`docs/api/plan-api-caisse-guichet-convoyeur.md`). Tant que le
+  /// serveur répond 404 sur ces routes, l'app le détecte et garde le
+  /// paiement Mobile Money sur le téléphone du payeur ; la caisse
+  /// s'active seule dès qu'elles sont déployées. Désactivable par
+  /// `--dart-define=GUICHET_CAISSE=false`. Avec [venteGuichetDemo], tout
+  /// est en démo. **Jamais en production** tant que le contrat n'est pas
+  /// publié.
+  final bool guichetCaisse;
   final String appName;
   final String apiBaseUrl;
   final bool enableDebugBanner;
@@ -148,6 +163,10 @@ class AppConfig {
     final bool venteGuichetDemo =
         const String.fromEnvironment('VENTE_GUICHET_DEMO') == 'true' &&
         env != Environment.prod;
+    final bool guichetCaisse =
+        env != Environment.prod &&
+        (venteGuichetDemo ||
+            const String.fromEnvironment('GUICHET_CAISSE') != 'false');
 
     switch (env) {
       case Environment.dev:
@@ -161,6 +180,7 @@ class AppConfig {
           terminalMode: terminalMode,
           ticketSigningPublicKeyBase64: ticketSigningPublicKeyBase64,
           venteGuichetDemo: venteGuichetDemo,
+          guichetCaisse: guichetCaisse,
         );
       case Environment.staging:
         _instance = AppConfig._(
@@ -173,6 +193,7 @@ class AppConfig {
           terminalMode: terminalMode,
           ticketSigningPublicKeyBase64: ticketSigningPublicKeyBase64,
           venteGuichetDemo: venteGuichetDemo,
+          guichetCaisse: guichetCaisse,
         );
       case Environment.prod:
         _instance = AppConfig._(
@@ -185,6 +206,7 @@ class AppConfig {
           terminalMode: terminalMode,
           ticketSigningPublicKeyBase64: ticketSigningPublicKeyBase64,
           venteGuichetDemo: venteGuichetDemo,
+          guichetCaisse: guichetCaisse,
         );
     }
   }

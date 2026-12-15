@@ -2,7 +2,6 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter_networking/flutter_networking.dart'
     show DioClient, NetworkConfig, AuthInterceptor;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-
 import 'package:get_it/get_it.dart';
 import 'package:logger/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,6 +44,11 @@ import '../features/border_manifest/data/repositories/border_manifest_print_repo
 import '../features/border_manifest/domain/repositories/border_manifest_pdf_repository.dart';
 import '../features/border_manifest/domain/repositories/border_manifest_print_repository.dart';
 import '../features/border_manifest/presentation/cubit/border_manifest_print_cubit.dart';
+import '../features/caisse/data/datasources/caisse_remote_datasource.dart';
+import '../features/caisse/data/repositories/caisse_demo_repository.dart';
+import '../features/caisse/data/repositories/caisse_repository_impl.dart';
+import '../features/caisse/domain/repositories/caisse_repository.dart';
+import '../features/caisse/presentation/cubit/caisse_cubit.dart';
 import '../features/incidents/data/datasources/incident_local_datasource.dart';
 import '../features/incidents/data/datasources/incident_remote_datasource.dart';
 import '../features/incidents/data/repositories/incident_repository_impl.dart';
@@ -58,6 +62,7 @@ import '../features/manifeste/data/repositories/passenger_correction_repository_
 import '../features/manifeste/domain/repositories/manifeste_repository.dart';
 import '../features/manifeste/domain/repositories/passenger_correction_repository.dart';
 import '../features/manifeste/presentation/cubit/manifeste_cubit.dart';
+import '../features/mes_ventes/data/mes_ventes_repository.dart';
 import '../features/notifications/data/datasources/notification_local_datasource.dart';
 import '../features/notifications/data/datasources/notification_remote_datasource.dart';
 import '../features/notifications/data/repositories/notification_repository_impl.dart';
@@ -503,10 +508,52 @@ Future<void> configureDependencies() async {
   getIt.registerLazySingleton<GuichetSaleRemoteDataSource>(
     () => GuichetSaleRemoteDataSourceImpl(opsDioClient.dio),
   );
+  // Caisse du convoyeur (contrat proposé, voir
+  // docs/api/plan-api-caisse-guichet-convoyeur.md) : démo avec le guichet
+  // démo. Un seul Cubit pour l'accueil, l'écran caisse et le guichet.
+  getIt.registerLazySingleton<CaisseRemoteDataSource>(
+    () => CaisseRemoteDataSourceImpl(opsDioClient.dio),
+  );
+  String? connectedAgent(AuthState auth) =>
+      auth is AuthAuthenticated ? auth.user.uuid : null;
+  getIt.registerLazySingleton<CaisseRepository>(
+    () => AppConfig.instance.venteGuichetDemo
+        ? CaisseDemoRepository(
+            currentUser: () => connectedAgent(getIt<AuthCubit>().state),
+          )
+        : CaisseRepositoryImpl(getIt<CaisseRemoteDataSource>()),
+  );
+  // La caisse suit l'agent connecté : oubliée à la déconnexion ou quand un
+  // autre convoyeur se connecte sur le même téléphone. Les états
+  // intermédiaires (chargement) ne changent rien.
+  getIt.registerLazySingleton<CaisseCubit>(() {
+    final AuthCubit auth = getIt<AuthCubit>();
+    final CaisseCubit cubit = CaisseCubit(getIt<CaisseRepository>())
+      ..bindUser(connectedAgent(auth.state));
+    auth.stream
+        .where(
+          (AuthState state) =>
+              state is AuthAuthenticated || state is AuthUnauthenticated,
+        )
+        .listen((AuthState state) => cubit.bindUser(connectedAgent(state)));
+
+    return cubit;
+  });
   getIt.registerLazySingleton<GuichetSaleRepository>(
     () => AppConfig.instance.venteGuichetDemo
-        ? GuichetSaleDemoRepository()
+        ? GuichetSaleDemoRepository(
+            caisse: getIt<CaisseRepository>() as CaisseDemoRepository,
+          )
         : GuichetSaleRepositoryImpl(getIt<GuichetSaleRemoteDataSource>()),
+  );
+  // « Mes ventes » : journal des ventes guichet, un par agent connecté ;
+  // statuts et billets relus sur les routes existantes des réservations.
+  getIt.registerLazySingleton<MesVentesRepository>(
+    () => MesVentesRepository(
+      preferences: getIt<SharedPreferences>(),
+      guichet: getIt<GuichetSaleRepository>(),
+      currentUser: () => connectedAgent(getIt<AuthCubit>().state),
+    ),
   );
 
   // --- Feature: carnet de bord (chauffeur et convoyeur — kilométrage,

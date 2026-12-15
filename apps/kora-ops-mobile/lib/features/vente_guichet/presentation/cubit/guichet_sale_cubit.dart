@@ -6,6 +6,10 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/errors/failures.dart';
 import '../../../../core/result/result.dart';
+import '../../../caisse/domain/entities/cash_session.dart';
+import '../../../caisse/presentation/cubit/caisse_cubit.dart';
+import '../../../mes_ventes/data/mes_ventes_repository.dart';
+import '../../../mes_ventes/domain/entities/counter_sale.dart';
 import '../../domain/entities/guichet_catalog.dart';
 import '../../domain/entities/guichet_payment.dart';
 import '../../domain/entities/guichet_sale_outcome.dart';
@@ -31,16 +35,40 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
     int seatCount = 1,
     String Function()? newUuid,
     Duration? pollInterval,
+    CaisseCubit? caisse,
+    MesVentesRepository? journal,
+    DateTime Function()? now,
   }) : _newUuid = newUuid ?? (() => const Uuid().v4()),
        _pollInterval = pollInterval,
+       _caisse = caisse,
+       _journal = journal,
+       _now = now ?? DateTime.now,
        super(
          GuichetSaleState(
            criteria: criteria,
            seatCount: seatCount < 1 ? 1 : seatCount,
+           counterMode: caisse != null,
          ),
        );
 
   final GuichetSaleRepository _repository;
+
+  /// La caisse du convoyeur : présente, la vente s'encaisse au comptoir
+  /// et exige une caisse ouverte du jour, comme au guichet web.
+  final CaisseCubit? _caisse;
+
+  /// « Mes ventes » : chaque vente y est notée dès la réservation, puis
+  /// mise à jour au paiement.
+  final MesVentesRepository? _journal;
+
+  /// Le moyen de paiement choisi, noté avec la vente une fois payée.
+  CounterSalePayment? _paidWith;
+  String? _paidWithDetail;
+
+  /// Le serveur n'a pas la caisse mobile : la vente garde le paiement
+  /// Mobile Money existant.
+  bool _counterUnavailable = false;
+  final DateTime Function() _now;
   final String Function() _newUuid;
 
   /// Pour les tests : impose l'intervalle de relecture du paiement.
@@ -288,6 +316,7 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
 
     _paymentKey = null;
     emit(state.copyWith(booking: booking));
+    _note(booking, CounterSaleStatus.awaitingPayment);
     await loadPaymentOptions();
   }
 
@@ -304,6 +333,9 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
 
   /// Charge les moyens d'encaissement et passe à l'écran de paiement.
   Future<void> loadPaymentOptions() async {
+    final CaisseCubit? caisse = _caisse;
+    if (caisse != null && !_counterUnavailable) return _loadCounter(caisse);
+
     emit(
       state.copyWith(
         busy: GuichetSaleBusy.settling,
@@ -355,6 +387,8 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
       ),
     );
 
+    _paidWith = CounterSalePayment.mobileMoney;
+    _paidWithDetail = network ?? option.label;
     final String key = _paymentKey ??= _newUuid();
     final Result<GuichetPayment> result = await _repository.pay(
       reservationUuid: booking.reservationUuid,
@@ -373,6 +407,114 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
           errorMessage: failure.message,
         ),
       ),
+    );
+  }
+
+  /// Au comptoir : relit la caisse et en tire les comptes Mobile Money.
+  Future<void> _loadCounter(CaisseCubit caisse) async {
+    emit(
+      state.copyWith(
+        busy: GuichetSaleBusy.settling,
+        step: GuichetSaleStep.settlement,
+        clearError: true,
+      ),
+    );
+    await caisse.load();
+    if (isClosed) return;
+
+    // Serveur sans caisse mobile : paiement Mobile Money existant, pour
+    // toute la suite de cette vente guichet.
+    if (caisse.state.unavailable) {
+      _counterUnavailable = true;
+      emit(state.copyWith(counterMode: false));
+
+      return loadPaymentOptions();
+    }
+
+    final CashSession? session = caisse.state.session;
+    final bool open = caisse.state.canSell(_now());
+    emit(
+      state.copyWith(
+        busy: GuichetSaleBusy.none,
+        counterAccounts: session?.mobileMoneyAccounts ?? const <CashAccount>[],
+        counterCaisseOpen: open,
+        errorMessage: open ? null : _caisseMessage(caisse.state),
+      ),
+    );
+  }
+
+  static String _caisseMessage(CaisseState caisse) {
+    final CashSession? session = caisse.session;
+    if (caisse.overview == null) {
+      return caisse.errorMessage ?? 'Impossible de lire votre caisse.';
+    }
+    if (session != null && session.isOpen) {
+      return 'Votre caisse date d’un jour précédent : fermez-la et ouvrez '
+          'celle du jour avant d’encaisser.';
+    }
+
+    return 'Ouvrez votre caisse avant d’encaisser.';
+  }
+
+  /// Encaisse au comptoir, dans la caisse ouverte : espèces ou Mobile
+  /// Money reçu sur un compte de l'agence. Le serveur confirme aussitôt.
+  Future<void> payAtCounter(CounterPayment payment) async {
+    final GuichetBooking? booking = state.booking;
+    final CaisseCubit? caisse = _caisse;
+    if (booking == null || caisse == null || state.isBusy) return;
+    if (state.payment?.isConfirmed ?? false) return;
+    if (!caisse.state.canSell(_now())) {
+      emit(state.copyWith(errorMessage: _caisseMessage(caisse.state)));
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        busy: GuichetSaleBusy.paying,
+        clearError: true,
+        clearPayment: true,
+      ),
+    );
+
+    _paidWith = payment is CashCounterPayment
+        ? CounterSalePayment.cash
+        : CounterSalePayment.counterMobileMoney;
+    _paidWithDetail = switch (payment) {
+      MobileMoneyCounterPayment(:final String accountUuid) =>
+        state.counterAccounts
+            .where((CashAccount a) => a.uuid == accountUuid)
+            .map((CashAccount a) => a.label)
+            .firstOrNull,
+      _ => null,
+    };
+    final String key = _paymentKey ??= _newUuid();
+    final Result<GuichetPayment> result = await _repository.payAtCounter(
+      reservationUuid: booking.reservationUuid,
+      amount: booking.totalAmount,
+      payment: payment,
+      idempotencyKey: key,
+    );
+    if (isClosed) return;
+
+    result.when(
+      onSuccess: (GuichetPayment paid) {
+        // L'encaissement a changé les soldes de la caisse.
+        unawaited(caisse.load());
+        _applyPayment(paid);
+      },
+      onFailure: (Failure failure) {
+        // Refusé par le serveur : un nouvel essai (autre montant, autre
+        // compte) est un nouvel encaissement. Une coupure réseau, elle,
+        // garde la clé : le serveur a peut-être déjà enregistré l'argent,
+        // et le rejeu rendra le même paiement au lieu d'un doublon.
+        if (failure is ValidationFailure) _paymentKey = null;
+        emit(
+          state.copyWith(
+            busy: GuichetSaleBusy.none,
+            errorMessage: failure.message,
+          ),
+        );
+      },
     );
   }
 
@@ -418,6 +560,7 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
           outcome: _outcomeOf(booking),
         ),
       );
+      _note(booking, CounterSaleStatus.paid, paidAt: _now());
       _ticketAttempts = 0;
       unawaited(loadTickets());
 
@@ -528,9 +671,56 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
     _bookingKey = null;
     _paymentKey = null;
     emit(
-      GuichetSaleState(criteria: state.criteria, seatCount: state.seatCount),
+      GuichetSaleState(
+        criteria: state.criteria,
+        seatCount: state.seatCount,
+        counterMode: _caisse != null && !_counterUnavailable,
+      ),
     );
     await searchDepartures();
+  }
+
+  /// Note la vente dans « Mes ventes ». Une erreur d'écriture locale ne
+  /// doit jamais bloquer la vente.
+  void _note(
+    GuichetBooking booking,
+    CounterSaleStatus status, {
+    DateTime? paidAt,
+  }) {
+    final MesVentesRepository? journal = _journal;
+    final GuichetDeparture? departure = state.departure;
+    if (journal == null || departure == null) return;
+
+    final GuichetDeparture? back = state.isRoundTrip
+        ? state.returnDeparture
+        : null;
+    final CounterSale? known = journal
+        .sales()
+        .where((CounterSale s) => s.reservationUuid == booking.reservationUuid)
+        .firstOrNull;
+    final CounterSale sale = CounterSale(
+      reservationUuid: booking.reservationUuid,
+      reference: booking.reference,
+      status: status,
+      totalAmount: booking.totalAmount,
+      currency: booking.currency,
+      lineLabel: departure.lineLabel,
+      departsAt: departure.departsAt,
+      soldAt: known?.soldAt ?? _now(),
+      seatCodes: state.travellers
+          .map((GuichetTraveller t) => t.seatCode)
+          .toList(),
+      travellerNames: state.travellers
+          .map((GuichetTraveller t) => t.fullName)
+          .toList(),
+      payment: status.isCollected ? _paidWith : null,
+      paymentDetail: status.isCollected ? _paidWithDetail : null,
+      paidAt: paidAt,
+      returnLineLabel: back?.lineLabel,
+      returnDepartsAt: back?.departsAt,
+      returnSeatCodes: back == null ? const <String>[] : state.returnSeatCodes,
+    );
+    unawaited(journal.record(sale).catchError((Object _) {}));
   }
 
   GuichetSaleOutcome _outcomeOf(GuichetBooking booking) {
@@ -587,11 +777,7 @@ class GuichetSaleCubit extends Cubit<GuichetSaleState> {
           _ => (step: state.step, leg: state.leg),
         };
     emit(
-      state.copyWith(
-        step: previous.step,
-        leg: previous.leg,
-        clearError: true,
-      ),
+      state.copyWith(step: previous.step, leg: previous.leg, clearError: true),
     );
   }
 }

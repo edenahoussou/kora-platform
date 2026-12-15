@@ -50,10 +50,10 @@ class GuichetBilletView extends StatelessWidget {
                 if (issued)
                   for (final GuichetTicket ticket
                       in outcome.tickets) ...<Widget>[
-                    _TicketTile(
+                    GuichetTicketTile(
                       ticket: ticket,
-                      outcome: outcome,
-                      colors: colors,
+                      unitAmount: outcome.totalAmount ~/ outcome.tickets.length,
+                      currency: outcome.currency,
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ]
@@ -224,19 +224,26 @@ class _Summary extends StatelessWidget {
 }
 
 /// Un billet : voyageur, siège, QR signé par le serveur et code court.
-class _TicketTile extends StatelessWidget {
-  const _TicketTile({
+/// Un billet émis : voyageur, siège, QR signé et code court. Repris par
+/// « Mes ventes » pour remontrer un billet vendu.
+class GuichetTicketTile extends StatelessWidget {
+  const GuichetTicketTile({
+    super.key,
     required this.ticket,
-    required this.outcome,
-    required this.colors,
+    required this.unitAmount,
+    required this.currency,
   });
 
   final GuichetTicket ticket;
-  final GuichetSaleOutcome outcome;
-  final KoraColors colors;
+
+  /// Prix d'un billet (total de la vente ÷ nombre de billets).
+  final int unitAmount;
+  final String currency;
 
   @override
   Widget build(BuildContext context) {
+    final KoraColors colors = context.koraColors;
+
     return KoraCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -312,12 +319,7 @@ class _TicketTile extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           _Line(
             label: 'Montant',
-            value: guichetMoney(
-              outcome.tickets.isEmpty
-                  ? outcome.totalAmount
-                  : outcome.totalAmount ~/ outcome.tickets.length,
-              outcome.currency,
-            ),
+            value: guichetMoney(unitAmount, currency),
             colors: colors,
           ),
         ],

@@ -55,8 +55,9 @@ class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
     fallback: 'Impossible de lire les places disponibles.',
   );
 
-  Future<({List<SaleSeat> seats, Map<String, String> uuidByCode})>
-  _loadSeats(GuichetDeparture departure) async {
+  Future<({List<SaleSeat> seats, Map<String, String> uuidByCode})> _loadSeats(
+    GuichetDeparture departure,
+  ) async {
     final ({List<SaleSeat> seats, Map<String, String> uuidByCode}) plan =
         await _remote.seats(departure);
     _seatUuids[departure.uuid] = plan.uuidByCode;
@@ -79,10 +80,9 @@ class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
         throw const _MissingReturnSeats();
       }
 
-      final List<String> seatUuids = await _seatUuidsFor(
-        departure,
-        <String>[for (final GuichetTraveller t in travellers) t.seatCode],
-      );
+      final List<String> seatUuids = await _seatUuidsFor(departure, <String>[
+        for (final GuichetTraveller t in travellers) t.seatCode,
+      ]);
       final List<String>? returnSeatUuids = returnDeparture == null
           ? null
           : await _seatUuidsFor(returnDeparture, returnSeatCodes);
@@ -135,7 +135,8 @@ class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
     }
 
     return <String>[
-      for (final String code in codes) uuids[code] ?? (throw _UnknownSeat(code)),
+      for (final String code in codes)
+        uuids[code] ?? (throw _UnknownSeat(code)),
     ];
   }
 
@@ -165,6 +166,23 @@ class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
   );
 
   @override
+  Future<Result<GuichetPayment>> payAtCounter({
+    required String reservationUuid,
+    required int amount,
+    required CounterPayment payment,
+    required String idempotencyKey,
+  }) => _guardNonNull(
+    () => _remote.payAtCounter(
+      reservationUuid: reservationUuid,
+      amount: amount,
+      payment: payment,
+      idempotencyKey: idempotencyKey,
+    ),
+    onNull: 'Le serveur n’a pas enregistré l’encaissement.',
+    fallback: 'Impossible d’enregistrer l’encaissement.',
+  );
+
+  @override
   Future<Result<GuichetPayment>> verifyPayment(String paymentUuid) =>
       _guardNonNull(
         () => _remote.verifyPayment(paymentUuid),
@@ -176,6 +194,12 @@ class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
   Future<Result<List<GuichetTicket>>> tickets(String reservationUuid) => _guard(
     () => _remote.tickets(reservationUuid),
     fallback: 'Impossible de récupérer les billets.',
+  );
+
+  @override
+  Future<Result<String?>> reservationStatus(String reservationUuid) => _guard(
+    () => _remote.reservationStatus(reservationUuid),
+    fallback: 'Impossible de relire cette vente.',
   );
 
   Future<Result<T>> _guard<T>(

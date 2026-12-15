@@ -1,4 +1,7 @@
+import '../../../../core/errors/failures.dart';
 import '../../../../core/result/result.dart';
+import '../../../caisse/data/repositories/caisse_demo_repository.dart';
+import '../../../caisse/domain/entities/cash_session.dart';
 import '../../domain/entities/guichet_catalog.dart';
 import '../../domain/entities/guichet_payment.dart';
 import '../../domain/entities/guichet_sale_outcome.dart';
@@ -15,7 +18,24 @@ import '../../domain/repositories/guichet_sale_repository.dart';
 /// sans parler à un mur. Les données sont fabriquées, cohérentes entre
 /// elles, et n'engagent aucune recette réelle.
 class GuichetSaleDemoRepository implements GuichetSaleRepository {
-  GuichetSaleDemoRepository();
+  GuichetSaleDemoRepository({CaisseDemoRepository? caisse}) : _caisse = caisse;
+
+  /// Caisse démo où entrent les encaissements au comptoir.
+  final CaisseDemoRepository? _caisse;
+
+  /// Paiements au comptoir déjà enregistrés, par clé d'idempotence.
+  final Map<String, GuichetPayment> _counterPayments =
+      <String, GuichetPayment>{};
+
+  /// Voyageurs et statut de chaque réservation démo, pour relire une vente
+  /// passée depuis « Mes ventes ».
+  final Map<String, List<GuichetTraveller>> _travellersOf =
+      <String, List<GuichetTraveller>>{};
+  final Map<String, String> _statusOf = <String, String>{};
+
+  /// Paiement passerelle → réservation, pour la marquer payée à la
+  /// confirmation.
+  final Map<String, String> _reservationOfPayment = <String, String>{};
 
   Future<void> get _delay =>
       Future<void>.delayed(const Duration(milliseconds: 450));
@@ -169,11 +189,13 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
     await _delay;
 
     final DateTime now = DateTime.now();
-    _travellers = travellers;
+    final String reservationUuid = 'demo-$idempotencyKey';
+    _travellersOf[reservationUuid] = travellers;
+    _statusOf.putIfAbsent(reservationUuid, () => 'held');
 
     return Result<GuichetBooking>.success(
       GuichetBooking(
-        reservationUuid: 'demo-$idempotencyKey',
+        reservationUuid: reservationUuid,
         reference: 'KG-${_reference(now, departure.uuid)}',
         totalAmount:
             (departure.priceAmount + (returnDeparture?.priceAmount ?? 0)) *
@@ -227,6 +249,7 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
   }) async {
     await _delay;
     _verifications = 0;
+    _reservationOfPayment['payment-$idempotencyKey'] = reservationUuid;
 
     // En attente d'abord, pour montrer l'écran qui attend la validation
     // sur le téléphone du payeur.
@@ -240,42 +263,102 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
   }
 
   @override
+  Future<Result<GuichetPayment>> payAtCounter({
+    required String reservationUuid,
+    required int amount,
+    required CounterPayment payment,
+    required String idempotencyKey,
+  }) async {
+    await _delay;
+    final GuichetPayment? replay = _counterPayments[idempotencyKey];
+    if (replay != null) return Result<GuichetPayment>.success(replay);
+
+    if (payment case CashCounterPayment(
+      :final int receivedAmount,
+    ) when receivedAmount < amount) {
+      return const Result<GuichetPayment>.failure(
+        ValidationFailure('Le montant reçu ne couvre pas le total.'),
+      );
+    }
+    final bool recorded =
+        _caisse?.recordInflow(
+          kind: payment is CashCounterPayment
+              ? CashLedgerKind.cash
+              : CashLedgerKind.mobileMoney,
+          amount: amount,
+          accountUuid: payment is MobileMoneyCounterPayment
+              ? payment.accountUuid
+              : null,
+        ) ??
+        true;
+    if (!recorded) {
+      return const Result<GuichetPayment>.failure(
+        ValidationFailure('Ouvrez votre caisse avant d’encaisser.'),
+      );
+    }
+
+    final GuichetPayment confirmed = GuichetPayment(
+      uuid: 'counter-$idempotencyKey',
+      status: GuichetPaymentStatus.confirmed,
+    );
+    _counterPayments[idempotencyKey] = confirmed;
+    _statusOf[reservationUuid] = 'ticketed';
+
+    return Result<GuichetPayment>.success(confirmed);
+  }
+
+  @override
   Future<Result<GuichetPayment>> verifyPayment(String paymentUuid) async {
     await _delay;
     _verifications++;
+    final bool confirmed = _verifications >= 2;
+    final String? reservationUuid = _reservationOfPayment[paymentUuid];
+    if (confirmed && reservationUuid != null) {
+      _statusOf[reservationUuid] = 'ticketed';
+    }
 
     return Result<GuichetPayment>.success(
       GuichetPayment(
         uuid: paymentUuid,
-        status: _verifications < 2
-            ? GuichetPaymentStatus.pending
-            : GuichetPaymentStatus.confirmed,
+        status: confirmed
+            ? GuichetPaymentStatus.confirmed
+            : GuichetPaymentStatus.pending,
         pollingIntervalSeconds: 3,
       ),
     );
   }
 
-  /// Référence courte déterministe-ish (6 caractères hexadécimaux).
-  static String _reference(DateTime now, String seed) {
-    final int mix = now.millisecondsSinceEpoch ^ seed.hashCode;
-    return mix.toRadixString(16).toUpperCase().padLeft(6, '0').substring(0, 6);
+  @override
+  Future<Result<String?>> reservationStatus(String reservationUuid) async {
+    await _delay;
+
+    return Result<String?>.success(_statusOf[reservationUuid]);
   }
 
-  List<GuichetTraveller> _travellers = const <GuichetTraveller>[];
+  /// Référence courte déterministe-ish (6 caractères hexadécimaux).
+  static String _reference(DateTime now, String seed) {
+    // Les chiffres de poids faible : ceux de poids fort ne changent qu'au
+    // bout de plusieurs minutes, et deux ventes rapprochées partageaient
+    // la même référence.
+    final int mix = (now.microsecondsSinceEpoch ^ seed.hashCode) & 0xFFFFFF;
+    return mix.toRadixString(16).toUpperCase().padLeft(6, '0');
+  }
 
   @override
   Future<Result<List<GuichetTicket>>> tickets(String reservationUuid) async {
     await _delay;
+    final List<GuichetTraveller> travellers =
+        _travellersOf[reservationUuid] ?? const <GuichetTraveller>[];
 
     return Result<List<GuichetTicket>>.success(<GuichetTicket>[
-      for (int i = 0; i < _travellers.length; i++)
+      for (int i = 0; i < travellers.length; i++)
         GuichetTicket(
           uuid: '$reservationUuid-$i',
           shortCode: 'KD${(4821 + i * 137).toString()}',
           // Démo : un QR lisible mais non signé, refusé à l'embarquement.
           qrCode: 'DEMO.$reservationUuid.$i',
-          passengerName: _travellers[i].fullName,
-          seatCode: _travellers[i].seatCode,
+          passengerName: travellers[i].fullName,
+          seatCode: travellers[i].seatCode,
         ),
     ]);
   }

@@ -80,6 +80,17 @@ abstract final class AppRoutes {
   /// de l'accueil ; aucun `extra` (le trajet se cherche dans l'écran).
   static const String venteGuichet = '/home/vente-guichet';
 
+  /// « Ma caisse » du convoyeur au guichet : ouverture, suivi, fermeture
+  /// (voir `AppConfig.guichetCaisse`).
+  static const String caisse = '/home/caisse';
+
+  /// « Mes ventes » : billets vendus au guichet par le convoyeur, statuts
+  /// et argent disponible dans ses caisses.
+  static const String mesVentes = '/home/ventes';
+
+  /// Une vente de « Mes ventes » ; `extra` : la `CounterSale`.
+  static const String venteDetail = '/home/ventes/detail';
+
   /// Mise à jour non obligatoire de l'app (MEZ-150), ouverte depuis le
   /// prompt « Nouvelle version disponible ». Accessible connecté ou non
   /// (voir `AuthGuard`). La mise à jour OBLIGATOIRE n'est pas une route :

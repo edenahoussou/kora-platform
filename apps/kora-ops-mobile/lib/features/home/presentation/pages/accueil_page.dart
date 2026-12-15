@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../app/config/app_config.dart';
 import '../../../../app/router/app_routes.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
@@ -14,7 +15,9 @@ import '../../../../core/widgets/kora_button.dart';
 import '../../../../core/widgets/kora_icon_button.dart';
 import '../../../../core/widgets/notification_button.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../caisse/presentation/widgets/caisse_status_tile.dart';
 import '../../../manifeste/presentation/cubit/manifeste_cubit.dart';
+import '../../../mes_ventes/presentation/widgets/mes_ventes_home_card.dart';
 import '../../../ops/domain/entities/depart.dart';
 import '../../../ops/presentation/cubit/selected_depart_cubit.dart';
 import '../../../ops/presentation/depart_progress.dart';
@@ -103,6 +106,23 @@ class AccueilPage extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     child: GuichetComposerCard(managedRoute: depart?.route),
+                  ),
+                ),
+                if (AppConfig.instance.guichetCaisse)
+                  Transform.translate(
+                    offset: const Offset(0, -34),
+                    child: const Padding(
+                      padding: EdgeInsets.fromLTRB(18, 0, 18, AppSpacing.sm),
+                      child: CaisseStatusTile(),
+                    ),
+                  ),
+                // « Mes ventes » : billets vendus, statuts et argent en
+                // caisse — même dessin que la carte « Suivi de position ».
+                Transform.translate(
+                  offset: const Offset(0, -34),
+                  child: const Padding(
+                    padding: EdgeInsets.fromLTRB(18, 0, 18, AppSpacing.sm),
+                    child: MesVentesHomeCard(),
                   ),
                 ),
               ] else ...<Widget>[

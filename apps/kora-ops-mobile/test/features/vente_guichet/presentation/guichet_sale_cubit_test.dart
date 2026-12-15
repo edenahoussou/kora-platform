@@ -1,6 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kora_ops_mobile/core/errors/failures.dart';
 import 'package:kora_ops_mobile/core/result/result.dart';
+import 'package:kora_ops_mobile/features/caisse/data/repositories/caisse_demo_repository.dart';
+import 'package:kora_ops_mobile/features/caisse/domain/entities/cash_session.dart';
+import 'package:kora_ops_mobile/features/caisse/domain/repositories/caisse_repository.dart';
+import 'package:kora_ops_mobile/features/caisse/presentation/cubit/caisse_cubit.dart';
+import 'package:kora_ops_mobile/features/mes_ventes/data/mes_ventes_repository.dart';
+import 'package:kora_ops_mobile/features/mes_ventes/domain/entities/counter_sale.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/guichet_catalog.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/guichet_payment.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/guichet_sale_outcome.dart';
@@ -9,6 +15,7 @@ import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/sale_seat
 import 'package:kora_ops_mobile/features/vente_guichet/domain/repositories/guichet_sale_repository.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/presentation/cubit/guichet_sale_cubit.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockRepository extends Mock implements GuichetSaleRepository {}
 
@@ -619,4 +626,294 @@ void main() {
       await cubit.close();
     });
   });
+
+  group('encaissement au comptoir', () {
+    final DateTime today = DateTime(2026, 12, 10, 9);
+    late CaisseDemoRepository caisseRepository;
+    late CaisseCubit caisse;
+
+    setUpAll(() {
+      registerFallbackValue(
+        const CashCounterPayment(receivedAmount: 0, payerName: ''),
+      );
+    });
+
+    setUp(() {
+      caisseRepository = CaisseDemoRepository(now: () => today);
+      caisse = CaisseCubit(caisseRepository);
+      stubBook(Result<GuichetBooking>.success(booking));
+    });
+
+    tearDown(() => caisse.close());
+
+    Future<void> openCaisse() => caisse.open(
+      lines: <CashOpeningLine>[
+        CashOpeningLine(
+          kind: CashLedgerKind.cash,
+          openingBalance: 1000,
+          evidence: CashEvidence(path: 'p.jpg', capturedAt: today),
+        ),
+        CashOpeningLine(
+          kind: CashLedgerKind.mobileMoney,
+          account: CaisseDemoRepository.accounts.first,
+          openingBalance: 0,
+          evidence: CashEvidence(path: 'p.jpg', capturedAt: today),
+        ),
+      ],
+    );
+
+    Future<GuichetSaleCubit> atSettlement() async {
+      final GuichetSaleCubit cubit = GuichetSaleCubit(
+        repository,
+        criteria: completeCriteria,
+        newUuid: () => 'key-${++keys}',
+        caisse: caisse,
+        now: () => today,
+      );
+      await cubit.chooseDeparture(departure());
+      cubit
+        ..toggleSeat('1A')
+        ..toTraveller();
+      await cubit.submitTravellers(<GuichetTraveller>[traveller('1A')]);
+
+      return cubit;
+    }
+
+    void stubCounter(Result<GuichetPayment> result) {
+      when(
+        () => repository.payAtCounter(
+          reservationUuid: any(named: 'reservationUuid'),
+          amount: any(named: 'amount'),
+          payment: any(named: 'payment'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+        ),
+      ).thenAnswer((_) async => result);
+    }
+
+    test(
+      'caisse fermée : on demande de l’ouvrir, rien n’est encaissé',
+      () async {
+        stubCounter(
+          const Result<GuichetPayment>.success(
+            GuichetPayment(uuid: 'p', status: GuichetPaymentStatus.confirmed),
+          ),
+        );
+        final GuichetSaleCubit cubit = await atSettlement();
+
+        expect(cubit.state.step, GuichetSaleStep.settlement);
+        expect(cubit.state.counterMode, isTrue);
+        expect(cubit.state.counterCaisseOpen, isFalse);
+        expect(cubit.state.errorMessage, contains('Ouvrez votre caisse'));
+
+        await cubit.payAtCounter(
+          const CashCounterPayment(receivedAmount: 10000, payerName: 'Ada K'),
+        );
+        verifyNever(
+          () => repository.payAtCounter(
+            reservationUuid: any(named: 'reservationUuid'),
+            amount: any(named: 'amount'),
+            payment: any(named: 'payment'),
+            idempotencyKey: any(named: 'idempotencyKey'),
+          ),
+        );
+        verifyNever(() => repository.paymentOptions());
+        await cubit.close();
+      },
+    );
+
+    test('caisse ouverte : espèces encaissées, billets émis', () async {
+      await openCaisse();
+      stubCounter(
+        const Result<GuichetPayment>.success(
+          GuichetPayment(uuid: 'p-1', status: GuichetPaymentStatus.confirmed),
+        ),
+      );
+      final GuichetSaleCubit cubit = await atSettlement();
+
+      expect(cubit.state.counterCaisseOpen, isTrue);
+      expect(
+        cubit.state.counterAccounts.single,
+        CaisseDemoRepository.accounts.first,
+      );
+
+      await cubit.payAtCounter(
+        const CashCounterPayment(receivedAmount: 10000, payerName: 'Ada K'),
+      );
+
+      verify(
+        () => repository.payAtCounter(
+          reservationUuid: booking.reservationUuid,
+          amount: 8000,
+          payment: const CashCounterPayment(
+            receivedAmount: 10000,
+            payerName: 'Ada K',
+          ),
+          idempotencyKey: any(named: 'idempotencyKey'),
+        ),
+      ).called(1);
+      expect(cubit.state.step, GuichetSaleStep.issued);
+      await cubit.close();
+    });
+
+    test(
+      'serveur sans caisse mobile : paiement Mobile Money existant',
+      () async {
+        stubPaymentOptions();
+        final CaisseCubit noCaisse = CaisseCubit(_ServerWithoutCaisse());
+        final GuichetSaleCubit cubit = GuichetSaleCubit(
+          repository,
+          criteria: completeCriteria,
+          newUuid: () => 'key-${++keys}',
+          caisse: noCaisse,
+          now: () => today,
+        );
+        await cubit.chooseDeparture(departure());
+        cubit
+          ..toggleSeat('1A')
+          ..toTraveller();
+        await cubit.submitTravellers(<GuichetTraveller>[traveller('1A')]);
+
+        expect(cubit.state.step, GuichetSaleStep.settlement);
+        expect(cubit.state.counterMode, isFalse);
+        expect(cubit.state.paymentOptions, <GuichetPaymentOption>[momo]);
+        expect(cubit.state.errorMessage, isNull);
+        verify(() => repository.paymentOptions()).called(1);
+        await cubit.close();
+        await noCaisse.close();
+      },
+    );
+
+    test('la vente est notée dans « Mes ventes », puis payée', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final MesVentesRepository journal = MesVentesRepository(
+        preferences: await SharedPreferences.getInstance(),
+        guichet: repository,
+        currentUser: () => 'agent-a',
+        now: () => today,
+      );
+      await openCaisse();
+      stubCounter(
+        const Result<GuichetPayment>.success(
+          GuichetPayment(uuid: 'p-1', status: GuichetPaymentStatus.confirmed),
+        ),
+      );
+      final GuichetSaleCubit cubit = GuichetSaleCubit(
+        repository,
+        criteria: completeCriteria,
+        newUuid: () => 'key-${++keys}',
+        caisse: caisse,
+        journal: journal,
+        now: () => today,
+      );
+      await cubit.chooseDeparture(departure());
+      cubit
+        ..toggleSeat('1A')
+        ..toTraveller();
+      await cubit.submitTravellers(<GuichetTraveller>[traveller('1A')]);
+      await Future<void>.delayed(Duration.zero);
+
+      CounterSale noted = journal.sales().single;
+      expect(noted.status, CounterSaleStatus.awaitingPayment);
+      expect(noted.reservationUuid, booking.reservationUuid);
+      expect(noted.seatCodes, <String>['1A']);
+
+      await cubit.payAtCounter(
+        const CashCounterPayment(receivedAmount: 8000, payerName: 'Ada K'),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      noted = journal.sales().single;
+      expect(noted.status, CounterSaleStatus.paid);
+      expect(noted.payment, CounterSalePayment.cash);
+      expect(noted.totalAmount, 8000);
+      expect(noted.paidAt, today);
+      await cubit.close();
+    });
+
+    test('« Nouvelle vente » garde l’encaissement au comptoir', () async {
+      await openCaisse();
+      stubCounter(
+        const Result<GuichetPayment>.success(
+          GuichetPayment(uuid: 'p-1', status: GuichetPaymentStatus.confirmed),
+        ),
+      );
+      when(
+        () => repository.searchDepartures(
+          any(),
+          passengers: any(named: 'passengers'),
+        ),
+      ).thenAnswer(
+        (_) async => Result<GuichetDepartureSearch>.success(
+          GuichetDepartureSearch(outbound: <GuichetDeparture>[departure()]),
+        ),
+      );
+      final GuichetSaleCubit cubit = await atSettlement();
+      await cubit.payAtCounter(
+        const CashCounterPayment(receivedAmount: 8000, payerName: 'Ada K'),
+      );
+
+      await cubit.restart();
+
+      expect(cubit.state.step, GuichetSaleStep.departures);
+      expect(cubit.state.counterMode, isTrue);
+      await cubit.close();
+    });
+
+    test(
+      'coupure réseau : même clé au nouvel essai ; refus : nouvelle clé',
+      () async {
+        await openCaisse();
+        stubCounter(
+          const Result<GuichetPayment>.failure(NetworkFailure('Coupé')),
+        );
+        final GuichetSaleCubit cubit = await atSettlement();
+        const CounterPayment cash = CashCounterPayment(
+          receivedAmount: 8000,
+          payerName: 'Ada K',
+        );
+
+        await cubit.payAtCounter(cash);
+        await cubit.payAtCounter(cash);
+        stubCounter(
+          const Result<GuichetPayment>.failure(ValidationFailure('Refusé')),
+        );
+        await cubit.payAtCounter(cash);
+        await cubit.payAtCounter(cash);
+
+        final List<dynamic> keysUsed = verify(
+          () => repository.payAtCounter(
+            reservationUuid: any(named: 'reservationUuid'),
+            amount: any(named: 'amount'),
+            payment: any(named: 'payment'),
+            idempotencyKey: captureAny(named: 'idempotencyKey'),
+          ),
+        ).captured;
+        expect(keysUsed, hasLength(4));
+        expect(keysUsed[0], keysUsed[1]);
+        expect(keysUsed[1], keysUsed[2]);
+        expect(keysUsed[3], isNot(keysUsed[2]));
+        expect(cubit.state.errorMessage, 'Refusé');
+        await cubit.close();
+      },
+    );
+  });
+}
+
+/// Serveur qui n'a pas encore les routes de caisse (404).
+class _ServerWithoutCaisse implements CaisseRepository {
+  @override
+  Future<Result<CashOverview>> overview() async =>
+      const Result<CashOverview>.success(CashOverview.unavailable());
+
+  @override
+  Future<Result<CashSession>> open({
+    required List<CashOpeningLine> lines,
+    String? registerUuid,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Result<CashSession>> close({
+    required String sessionUuid,
+    required List<CashClosingLine> lines,
+  }) => throw UnimplementedError();
 }

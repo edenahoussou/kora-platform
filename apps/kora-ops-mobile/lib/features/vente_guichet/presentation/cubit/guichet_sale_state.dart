@@ -62,6 +62,9 @@ class GuichetSaleState extends Equatable {
     this.payment,
     this.hasSearched = false,
     this.errorMessage,
+    this.counterMode = false,
+    this.counterAccounts = const <CashAccount>[],
+    this.counterCaisseOpen = false,
   });
 
   final GuichetSaleStep step;
@@ -110,6 +113,17 @@ class GuichetSaleState extends Equatable {
   /// de « cherché, aucun départ ».
   final bool hasSearched;
 
+  /// Encaissement au comptoir dans la caisse du convoyeur (espèces ou
+  /// Mobile Money sur un compte de l'agence), au lieu du paiement validé
+  /// sur le téléphone du payeur.
+  final bool counterMode;
+
+  /// Comptes Mobile Money de la caisse ouverte, où le client peut payer.
+  final List<CashAccount> counterAccounts;
+
+  /// La caisse du jour est ouverte : on peut encaisser au comptoir.
+  final bool counterCaisseOpen;
+
   final String? errorMessage;
 
   bool get isBusy => busy != GuichetSaleBusy.none;
@@ -155,6 +169,9 @@ class GuichetSaleState extends Equatable {
     GuichetPayment? payment,
     bool? hasSearched,
     String? errorMessage,
+    bool? counterMode,
+    List<CashAccount>? counterAccounts,
+    bool? counterCaisseOpen,
     bool clearError = false,
     bool clearDeparture = false,
     bool clearReturnDeparture = false,
@@ -184,6 +201,9 @@ class GuichetSaleState extends Equatable {
       paymentOptions: paymentOptions ?? this.paymentOptions,
       payment: clearPayment ? null : (payment ?? this.payment),
       hasSearched: hasSearched ?? this.hasSearched,
+      counterMode: counterMode ?? this.counterMode,
+      counterAccounts: counterAccounts ?? this.counterAccounts,
+      counterCaisseOpen: counterCaisseOpen ?? this.counterCaisseOpen,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -210,5 +230,8 @@ class GuichetSaleState extends Equatable {
     payment,
     hasSearched,
     errorMessage,
+    counterMode,
+    counterAccounts,
+    counterCaisseOpen,
   ];
 }

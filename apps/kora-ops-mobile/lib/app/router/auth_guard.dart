@@ -32,10 +32,48 @@ import 'app_routes.dart';
 /// navigation explicite (`context.push`) y mène.
 class AuthGuard extends ChangeNotifier {
   AuthGuard(this._authCubit, this._terminalCubit) {
-    _authSubscription = _authCubit.stream.listen((_) => notifyListeners());
+    _lastSignature = _signature();
+    _authSubscription = _authCubit.stream.listen((_) => _notifyIfChanged());
     _terminalSubscription = _terminalCubit.stream.listen(
-      (_) => notifyListeners(),
+      (_) => _notifyIfChanged(),
     );
+  }
+
+  /// Ne prévient le routeur que si une redirection peut en sortir.
+  ///
+  /// Chaque notification fait relire à go_router la route courante sous sa
+  /// forme enregistrée, où un `extra` non JSON (les arguments de la vente
+  /// guichet, une vente…) est devenu `null` : l'écran ouvert se
+  /// reconstruisait sans ses arguments et plantait. Or l'app émet
+  /// `AuthLoading` puis `AuthAuthenticated` à chaque retour au premier plan
+  /// (voir `app.dart`), et le terminal se rafraîchit en tâche de fond :
+  /// un convoyeur qui allait vérifier un paiement dans son app Mobile Money
+  /// perdait sa vente en revenant.
+  void _notifyIfChanged() {
+    final String? signature = _signature();
+    // Session en cours de lecture : `redirect` ne fait rien, inutile de
+    // relire la route. La valeur précédente reste la référence.
+    if (signature == null || signature == _lastSignature) return;
+    _lastSignature = signature;
+    notifyListeners();
+  }
+
+  String? _lastSignature;
+
+  /// Ce dont dépend [redirect], et rien d'autre.
+  String? _signature() {
+    final String auth;
+    switch (_authCubit.state) {
+      case AuthInitial() || AuthLoading():
+        return null;
+      case AuthAuthenticated(:final user):
+        auth = 'in:${needsTerminal(user)}';
+      case AuthUnauthenticated(:final savedIdentifier) ||
+          AuthCheckFailed(:final savedIdentifier):
+        auth = 'out:${savedIdentifier != null}';
+    }
+    final bool linked = _terminalCubit.state is TerminalLinked;
+    return '$auth|$linked';
   }
 
   final AuthCubit _authCubit;

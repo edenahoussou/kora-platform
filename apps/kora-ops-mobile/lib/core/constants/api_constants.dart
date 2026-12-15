@@ -70,12 +70,25 @@ abstract final class ApiConstants {
   static const String busItineraryHolds = '$_v1/bus/itinerary-holds';
   static String bookingPassengers(String reservationUuid) =>
       '$_v1/bookings/$reservationUuid/passengers';
+  static String bookingShow(String reservationUuid) =>
+      '$_v1/bookings/$reservationUuid';
   static String bookingTickets(String reservationUuid) =>
       '$_v1/bookings/$reservationUuid/tickets';
   static const String paymentMethods = '$_v1/payments/methods';
   static const String paymentInitiate = '$_v1/payments/initiate';
   static String paymentVerify(String paymentUuid) =>
       '$_v1/payments/$paymentUuid/verify';
+
+  /// Caisse du convoyeur et encaissement au guichet — **contrat proposé**,
+  /// pas encore publié par le serveur (voir
+  /// docs/api/plan-api-caisse-guichet-convoyeur.md). Calqué sur la caisse
+  /// et l'encaissement du guichet web (`cash/*`, `counter-sales/*`).
+  static const String opsCashSession = '$_v1/ops/cash/session';
+  static const String opsCashSessions = '$_v1/ops/cash/sessions';
+  static String opsCashSessionClose(String sessionUuid) =>
+      '$_v1/ops/cash/sessions/$sessionUuid/close';
+  static String opsCounterSalePayments(String reservationUuid) =>
+      '$_v1/ops/counter-sales/$reservationUuid/payments';
 
   /// Signalement d'incident par le convoyeur (MEZ-98).
   static const String opsIncidents = '$_v1/ops/incidents';

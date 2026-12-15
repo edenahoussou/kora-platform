@@ -124,9 +124,8 @@ class _TrajetRappel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final KoraColors koraColors = context.koraColors;
-    final String from = (onReturn ? criteria.destination : criteria.origin)
-            ?.name ??
-        '—';
+    final String from =
+        (onReturn ? criteria.destination : criteria.origin)?.name ?? '—';
     final String to =
         (onReturn ? criteria.origin : criteria.destination)?.name ?? '—';
     final String? sens = !criteria.roundTrip

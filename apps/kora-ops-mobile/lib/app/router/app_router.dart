@@ -19,11 +19,18 @@ import '../../features/auth/presentation/pages/pin_entry_page.dart';
 import '../../features/border_manifest/presentation/cubit/border_manifest_print_cubit.dart';
 import '../../features/border_manifest/presentation/pages/border_manifest_pdf_page.dart';
 import '../../features/border_manifest/presentation/pages/border_manifest_print_page.dart';
+import '../../features/caisse/presentation/cubit/caisse_cubit.dart';
+import '../../features/caisse/presentation/pages/caisse_page.dart';
 import '../../features/descente/presentation/pages/descente_anticipee_page.dart';
 import '../../features/home/presentation/pages/accueil_page.dart';
 import '../../features/incidents/presentation/pages/incident_report_page.dart';
 import '../../features/manifeste/presentation/pages/detail_passager_page.dart';
 import '../../features/manifeste/presentation/pages/manifeste_page.dart';
+import '../../features/mes_ventes/data/mes_ventes_repository.dart';
+import '../../features/mes_ventes/domain/entities/counter_sale.dart';
+import '../../features/mes_ventes/presentation/cubit/mes_ventes_cubit.dart';
+import '../../features/mes_ventes/presentation/pages/mes_ventes_page.dart';
+import '../../features/mes_ventes/presentation/pages/vente_detail_page.dart';
 import '../../features/notifications/domain/entities/ops_notification.dart';
 import '../../features/notifications/presentation/pages/notification_detail_page.dart';
 import '../../features/notifications/presentation/pages/notifications_page.dart';
@@ -51,6 +58,7 @@ import '../../features/vente_guichet/domain/repositories/guichet_sale_repository
 import '../../features/vente_guichet/presentation/cubit/guichet_sale_cubit.dart';
 import '../../features/vente_guichet/presentation/pages/vente_guichet_page.dart';
 import '../../injection/injection.dart';
+import '../config/app_config.dart';
 import 'app_routes.dart';
 import 'auth_guard.dart';
 import 'root_navigator_key.dart';
@@ -189,6 +197,11 @@ class AppRouter {
       // (démo tant que le backend guichet n'est pas publié).
       GoRoute(
         path: AppRoutes.venteGuichet,
+        // Sans ses paramètres (route reconstruite par le système, lien
+        // direct), l'écran ne peut pas s'ouvrir : retour à l'accueil plutôt
+        // qu'un écran d'erreur.
+        redirect: (context, state) =>
+            state.extra is GuichetSaleArgs ? null : AppRoutes.home,
         builder: (context, state) {
           final GuichetSaleArgs args = state.extra! as GuichetSaleArgs;
 
@@ -197,10 +210,36 @@ class AppRouter {
               getIt<GuichetSaleRepository>(),
               criteria: args.criteria,
               seatCount: args.seatCount,
+              caisse: AppConfig.instance.guichetCaisse
+                  ? getIt<CaisseCubit>()
+                  : null,
+              journal: getIt<MesVentesRepository>(),
             ),
             child: const VenteGuichetPage(),
           );
         },
+      ),
+      // Caisse du convoyeur : le même Cubit que l'accueil et le guichet.
+      GoRoute(
+        path: AppRoutes.caisse,
+        builder: (context, state) => BlocProvider<CaisseCubit>.value(
+          value: getIt<CaisseCubit>(),
+          child: const CaissePage(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.mesVentes,
+        builder: (context, state) => BlocProvider<MesVentesCubit>(
+          create: (_) => MesVentesCubit(getIt<MesVentesRepository>()),
+          child: const MesVentesPage(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.venteDetail,
+        redirect: (context, state) =>
+            state.extra is CounterSale ? null : AppRoutes.mesVentes,
+        builder: (context, state) =>
+            VenteDetailPage(sale: state.extra! as CounterSale),
       ),
       GoRoute(
         path: AppRoutes.tripExpenseForm,

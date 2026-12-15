@@ -125,3 +125,61 @@ class GuichetPayment extends Equatable {
     pollingIntervalSeconds,
   ];
 }
+
+/// Encaissement **au comptoir**, comme au guichet web : le client paie
+/// devant le convoyeur, en espèces ou par Mobile Money sur un compte de
+/// l'agence, et le montant entre dans la caisse ouverte.
+sealed class CounterPayment extends Equatable {
+  const CounterPayment();
+
+  /// `cash` ou `mobile_money`.
+  String get method;
+}
+
+/// Espèces : le montant remis par le client, pour calculer la monnaie.
+class CashCounterPayment extends CounterPayment {
+  const CashCounterPayment({
+    required this.receivedAmount,
+    required this.payerName,
+  });
+
+  final int receivedAmount;
+
+  /// Nom du payeur, exigé par le serveur pour un paiement en espèces.
+  final String payerName;
+
+  @override
+  String get method => 'cash';
+
+  @override
+  List<Object?> get props => <Object?>[receivedAmount, payerName];
+}
+
+/// Mobile Money reçu sur le compte de l'agence : le convoyeur a vu la
+/// transaction arriver et en recopie la référence.
+class MobileMoneyCounterPayment extends CounterPayment {
+  const MobileMoneyCounterPayment({
+    required this.accountUuid,
+    required this.network,
+    required this.payerPhone,
+    required this.providerReference,
+  });
+
+  final String accountUuid;
+  final String network;
+  final String payerPhone;
+
+  /// Référence de la transaction, lue sur le SMS ou l'application.
+  final String providerReference;
+
+  @override
+  String get method => 'mobile_money';
+
+  @override
+  List<Object?> get props => <Object?>[
+    accountUuid,
+    network,
+    payerPhone,
+    providerReference,
+  ];
+}

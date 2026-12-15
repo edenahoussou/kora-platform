@@ -3,12 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../app/router/app_routes.dart';
 
 import '../../../../core/widgets/sale_summary.dart';
 import '../../domain/entities/guichet_catalog.dart';
 import '../../domain/entities/guichet_payment.dart';
 import '../../domain/entities/guichet_traveller.dart';
 import '../cubit/guichet_sale_cubit.dart';
+import 'guichet_comptoir_section.dart';
 import 'guichet_error_note.dart';
 
 /// Étape paiement de la vente guichet, sur le modèle des écrans de
@@ -25,8 +29,10 @@ import 'guichet_error_note.dart';
 /// « Paiement en cours de vérification… », vérifié automatiquement, avec
 /// « Actualiser le statut » si cela traîne.
 ///
-/// Les moyens viennent du serveur (`payments/methods`). Les espèces ne
-/// sont pas encore acceptées par l'API.
+/// Les moyens viennent du serveur (`payments/methods`). Avec la caisse du
+/// convoyeur (`AppConfig.guichetCaisse`), l'encaissement se fait au
+/// comptoir à la place : espèces ou Mobile Money sur un compte de l'agence
+/// ([GuichetComptoirSection]).
 class GuichetPaiementView extends StatefulWidget {
   const GuichetPaiementView({super.key});
 
@@ -39,6 +45,9 @@ class _GuichetPaiementViewState extends State<GuichetPaiementView> {
   GuichetPaymentOption? _option;
   String? _network;
   bool _showErrors = false;
+
+  /// Au comptoir : le paiement saisi, `null` tant qu'il est incomplet.
+  CounterPayment? _counterPayment;
 
   @override
   void initState() {
@@ -196,7 +205,40 @@ class _GuichetPaiementViewState extends State<GuichetPaiementView> {
                   total: total,
                 ),
               const SizedBox(height: AppSpacing.md),
-              if (state.paymentOptions.isEmpty)
+              if (state.counterMode)
+                if (!state.counterCaisseOpen)
+                  _Notice(
+                    message: busy
+                        ? 'Lecture de votre caisse…'
+                        : 'Votre caisse n’est pas ouverte pour aujourd’hui. '
+                              'Ouvrez-la, puis revenez encaisser : les places '
+                              'restent retenues jusqu’à l’heure indiquée.',
+                    actionLabel: 'Ouvrir ma caisse',
+                    onRetry: busy
+                        ? null
+                        : () async {
+                            await context.push(AppRoutes.caisse);
+                            await cubit.loadPaymentOptions();
+                          },
+                  )
+                else if (booking != null)
+                  GuichetComptoirSection(
+                    totalAmount: booking.totalAmount,
+                    currency: booking.currency,
+                    accounts: state.counterAccounts,
+                    enabled: !busy,
+                    payerName: state.travellers.isEmpty
+                        ? ''
+                        : state.travellers.first.fullName,
+                    payerPhone: state.travellers.isEmpty
+                        ? ''
+                        : state.travellers.first.phone,
+                    onChanged: (CounterPayment? p) =>
+                        setState(() => _counterPayment = p),
+                  )
+                else
+                  const SizedBox.shrink()
+              else if (state.paymentOptions.isEmpty)
                 _Notice(
                   message: busy
                       ? 'Chargement des moyens de paiement…'
@@ -264,13 +306,26 @@ class _GuichetPaiementViewState extends State<GuichetPaiementView> {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        KoraButton(
-          label: 'Payer $total',
-          isLoading: busy,
-          onPressed: option == null || busy || booking == null
-              ? null
-              : () => _submit(cubit),
-        ),
+        if (state.counterMode)
+          KoraButton(
+            label: 'Encaisser $total',
+            isLoading: busy,
+            onPressed:
+                _counterPayment == null ||
+                    busy ||
+                    booking == null ||
+                    !state.counterCaisseOpen
+                ? null
+                : () => cubit.payAtCounter(_counterPayment!),
+          )
+        else
+          KoraButton(
+            label: 'Payer $total',
+            isLoading: busy,
+            onPressed: option == null || busy || booking == null
+                ? null
+                : () => _submit(cubit),
+          ),
       ],
     );
   }
@@ -774,10 +829,15 @@ class _SecurityNotice extends StatelessWidget {
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice({required this.message, this.onRetry});
+  const _Notice({
+    required this.message,
+    this.onRetry,
+    this.actionLabel = 'Réessayer',
+  });
 
   final String message;
   final VoidCallback? onRetry;
+  final String actionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -793,7 +853,7 @@ class _Notice extends StatelessWidget {
           if (onRetry != null) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
             KoraButton(
-              label: 'Réessayer',
+              label: actionLabel,
               variant: KoraButtonVariant.ghost,
               onPressed: onRetry,
             ),

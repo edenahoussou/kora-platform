@@ -60,7 +60,17 @@ abstract class GuichetSaleRemoteDataSource {
 
   Future<GuichetPayment?> verifyPayment(String paymentUuid);
 
+  Future<GuichetPayment?> payAtCounter({
+    required String reservationUuid,
+    required int amount,
+    required CounterPayment payment,
+    required String idempotencyKey,
+  });
+
   Future<List<GuichetTicket>> tickets(String reservationUuid);
+
+  /// `GET bookings/{uuid}` : le statut de la réservation (`data.status`).
+  Future<String?> reservationStatus(String reservationUuid);
 }
 
 class GuichetSaleRemoteDataSourceImpl implements GuichetSaleRemoteDataSource {
@@ -245,12 +255,67 @@ class GuichetSaleRemoteDataSourceImpl implements GuichetSaleRemoteDataSource {
   }
 
   @override
+  Future<GuichetPayment?> payAtCounter({
+    required String reservationUuid,
+    required int amount,
+    required CounterPayment payment,
+    required String idempotencyKey,
+  }) async {
+    // Mêmes champs que l'encaissement du guichet web
+    // (StoreCounterSalePaymentRequest).
+    final Response<dynamic> response = await _dio.post<dynamic>(
+      ApiConstants.opsCounterSalePayments(reservationUuid),
+      data: <String, dynamic>{
+        'method': payment.method,
+        'amount': amount,
+        'idempotency_key': idempotencyKey,
+        ...switch (payment) {
+          CashCounterPayment(
+            :final int receivedAmount,
+            :final String payerName,
+          ) =>
+            <String, dynamic>{
+              'cash_received_amount': receivedAmount,
+              'payer_name': payerName,
+            },
+          MobileMoneyCounterPayment(
+            :final String accountUuid,
+            :final String network,
+            :final String payerPhone,
+            :final String providerReference,
+          ) =>
+            <String, dynamic>{
+              'agency_payment_account_uuid': accountUuid,
+              'mobile_money_network': network,
+              'payer_phone': payerPhone,
+              'provider_reference': providerReference,
+              'verified_manually': true,
+            },
+        },
+      },
+    );
+
+    return GuichetSaleDtos.payment(response.data);
+  }
+
+  @override
   Future<GuichetPayment?> verifyPayment(String paymentUuid) async {
     final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.paymentVerify(paymentUuid),
     );
 
     return GuichetSaleDtos.payment(response.data);
+  }
+
+  @override
+  Future<String?> reservationStatus(String reservationUuid) async {
+    final Response<dynamic> response = await _dio.get<dynamic>(
+      ApiConstants.bookingShow(reservationUuid),
+    );
+    final Object? body = response.data;
+    final Object? data = body is Map ? (body['data'] ?? body) : null;
+
+    return data is Map ? data['status'] as String? : null;
   }
 
   @override
