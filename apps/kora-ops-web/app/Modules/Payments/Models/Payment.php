@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Cash\Models\CashLedger;
 use App\Modules\Cash\Models\CashSession;
+use App\Modules\Departures\Models\OnboardReceivable;
 use App\Modules\Parcels\Models\ParcelCharge;
 use App\Modules\Payments\Data\MobileMoneyNetwork;
 use App\Modules\Payments\Data\PaymentMethod;
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
+ * @property string $sale_support
+ * @property array<string,string|null>|null $seller_snapshot
  * @property int $amount
  * @property PaymentMethod|null $method
  * @property MobileMoneyNetwork|null $mobile_money_network
@@ -42,6 +45,7 @@ class Payment extends KoraModel
     use HasPublicUuid;
 
     protected $fillable = [
+        'sale_support', 'sale_terminal_id', 'seller_snapshot',
         'uuid',
         'reservation_id',
         'parcel_charge_id',
@@ -145,6 +149,12 @@ class Payment extends KoraModel
         return $this->belongsTo(ParcelCharge::class);
     }
 
+    /** @return HasOne<OnboardReceivable,$this> */
+    public function onboardReceivable(): HasOne
+    {
+        return $this->hasOne(OnboardReceivable::class);
+    }
+
     protected function casts(): array
     {
         return [
@@ -156,7 +166,7 @@ class Payment extends KoraModel
             'cash_received_amount' => 'integer',
             'change_amount' => 'integer',
             'confirmed_at' => 'datetime',
-            'verified_at' => 'datetime',
+            'seller_snapshot' => 'array', 'verified_at' => 'datetime',
             'last_verified_at' => 'datetime',
             'provider_payload' => 'array',
             'wallet_funding' => 'array',

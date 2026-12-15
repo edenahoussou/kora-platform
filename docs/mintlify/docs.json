@@ -57,6 +57,14 @@
                 ]
               },
               {
+                "group": "Vente convoyeur & agences",
+                "icon": "bus",
+                "pages": [
+                  "guides/onboard-sale-curl",
+                  "guides/onboard-agency-session"
+                ]
+              },
+              {
                 "group": "Compte & sécurité",
                 "icon": "shield",
                 "pages": [
@@ -158,6 +166,47 @@
                   "reference/assisted-bookings/request",
                   "reference/assisted-bookings/show",
                   "reference/assisted-bookings/resume-online"
+                ]
+              },
+              {
+                "group": "Session terminal (OPS mobile)",
+                "icon": "mobile-screen",
+                "pages": [
+                  "reference/ops-session/handshake"
+                ]
+              },
+              {
+                "group": "Vente convoyeur (mobile OPS)",
+                "icon": "ticket",
+                "pages": [
+                  "reference/onboard-sales/context",
+                  "reference/onboard-sales/segments",
+                  "reference/onboard-sales/quote",
+                  "reference/onboard-sales/hold",
+                  "reference/onboard-sales/passengers",
+                  "reference/onboard-sales/payment",
+                  "reference/onboard-sales/sales"
+                ]
+              },
+              {
+                "group": "Créances vente convoyeur (direction)",
+                "icon": "money-bill-transfer",
+                "pages": [
+                  "reference/onboard-receivables/list",
+                  "reference/onboard-receivables/remit",
+                  "reference/onboard-receivables/remittances",
+                  "reference/onboard-receivables/confirm-remittance",
+                  "reference/onboard-receivables/reject-remittance",
+                  "reference/onboard-receivables/verify-momo"
+                ]
+              },
+              {
+                "group": "Trésorerie convoyeur (OPS mobile)",
+                "icon": "cash-register",
+                "pages": [
+                  "reference/conductor-cash/show",
+                  "reference/conductor-cash/confirm",
+                  "reference/conductor-cash/reject"
                 ]
               },
               {

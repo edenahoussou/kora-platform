@@ -193,7 +193,7 @@ class EnsureOpsSession
             throw new OpsSessionException(OpsSessionErrorCode::TerminalMismatch);
         }
 
-        if ($terminal->assigned_user_id !== $user->id) {
+        if (! $this->guard->isTerminalAvailableTo($terminal, $user)) {
             $this->revokeSession->execute($session, OpsSessionRevocationReason::TerminalReassigned, $user);
 
             throw new OpsSessionException(OpsSessionErrorCode::TerminalNotAssigned);

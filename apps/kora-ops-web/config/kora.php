@@ -40,6 +40,9 @@ return [
                 'lines' => [],
             ],
         ],
+
+        // Valeur historique importée une seule fois par la migration des paramètres.
+        'onboard_sales_enabled' => (bool) env('KORA_ONBOARD_SALES_ENABLED', false),
     ],
 
     'itineraries' => [

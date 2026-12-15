@@ -1,0 +1,74 @@
+---
+title: Rapprocher une déclaration Mobile Money
+description: "POST /api/v1/ops/onboard-receivables/{uuid}/verify-momo marque une déclaration MoMo vérifiée (fonds arrivés, créance soldée) ou rejetée (anomalie à traiter)."
+api: POST /api/v1/ops/onboard-receivables/{receivable_uuid}/verify-momo
+---
+
+Rapprochement d'une déclaration Mobile Money faite à bord, après vérification sur le compte MoMo de l'agence (référence `provider_reference`) :
+
+- `verified` : les fonds sont bien arrivés → la créance est **soldée** (`settled`).
+- `rejected` : anomalie (référence introuvable, montant différent) → la créance **reste ouverte** (`pending`) pour traitement ; une déclaration rejetée ne peut pas être rapprochée une seconde fois sans correction.
+
+Rappel : une déclaration MoMo **n'a jamais confirmé les fonds** — seul ce rapprochement le fait. Le billet du passager reste valide dans tous les cas.
+
+<Note>
+  Enchaînement vérifié (créances → reversement → vérification) : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Accès réservé aux rôles direction, avec un jeton OPS web — aucun terminal requis.
+</Note>
+
+## Paramètres
+
+<ParamField path="receivable_uuid" type="UUID" required>
+  UUID de la créance `momo_declared` en attente.
+</ParamField>
+
+<ParamField body="decision" type="string" required>
+  `verified` ou `rejected`.
+</ParamField>
+
+<ParamField body="note" type="string">
+  Note de rapprochement (relevé, motif du rejet).
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops/onboard-receivables/d0cd1a19-03a1-4b65-a367-9a3d65b5bdc1/verify-momo \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{
+  "decision": "verified",
+  "note": "Dépôt retrouvé sur le relevé MTN du 13/12."
+}'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": {
+    "uuid": "d0cd1a19-03a1-4b65-a367-9a3d65b5bdc1",
+    "kind": "momo_declared",
+    "amount": 4500,
+    "currency": "XOF",
+    "status": "settled",
+    "verification_status": "verified",
+    "verification_note": "Dépôt retrouvé sur le relevé MTN du 13/12.",
+    "conductor": { "uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8", "name": "Ibrahim Convoi" }
+  }
+}
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `200` | Décision enregistrée (vérifiée → soldée, rejetée → toujours ouverte). |
+| `401` | Token absent ou invalide. |
+| `403` | Permission `onboard-receivables.manage` manquante ou créance hors agence de l'appelant. |
+| `422` | La créance n'est pas une déclaration MoMo en attente de rapprochement. |

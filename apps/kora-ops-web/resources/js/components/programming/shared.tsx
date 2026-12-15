@@ -153,7 +153,8 @@ export const stateTheme: Record<
         icon: X,
         badge: 'bg-red-600 text-white ring-1 ring-red-700 line-through decoration-white/70',
         chip: 'border-border bg-card text-muted-foreground hover:border-red-600/60 hover:bg-red-600/5',
-        chipActive: 'border-red-600 bg-red-600/10 text-red-700 dark:text-red-300',
+        chipActive:
+            'border-red-600 bg-red-600/10 text-red-700 dark:text-red-300',
         dot: 'bg-red-600',
     },
 };

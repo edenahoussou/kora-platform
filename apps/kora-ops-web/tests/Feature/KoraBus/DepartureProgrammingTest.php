@@ -142,6 +142,41 @@ it('marks cancelled departures as cancelled and frees their resources', function
         ->and($results[1]['state'])->toBe('ready');
 });
 
+it('rejects rotation return days inconsistent with the day offset', function (): void {
+    $rotationSlots = function (array $outboundDays, array $returnDays, int $offset): array {
+        $returnKey = (string) Str::uuid();
+        $outbound = array_replace($this->slot, [
+            'key' => (string) Str::uuid(), 'direction' => 'outbound',
+            'days' => $outboundDays, 'return_key' => $returnKey, 'return_day_offset' => $offset,
+        ]);
+        $reversedStops = [
+            ['stop_uuid' => $this->slot['stops'][1]['stop_uuid'], 'arrival_minutes' => null, 'departure_minutes' => 0, 'timezone' => 'Africa/Lome'],
+            ['stop_uuid' => $this->slot['stops'][0]['stop_uuid'], 'arrival_minutes' => 180, 'departure_minutes' => null, 'timezone' => 'Africa/Porto-Novo'],
+        ];
+        $return = array_replace($this->slot, [
+            'key' => $returnKey, 'direction' => 'return', 'time' => '15:00',
+            'days' => $returnDays, 'return_key' => null, 'stops' => $reversedStops,
+        ]);
+
+        return [$outbound, $return];
+    };
+    $save = fn (array $slots) => app(TemplateService::class)->save(['name' => 'Rotation', 'revision' => 0, 'ready' => true, 'slots' => $slots], $this->actor);
+
+    // Cas de production : aller mar/jeu/sam + retour mer/ven/dim avec J+2 → incohérent.
+    try {
+        $save($rotationSlots([2, 4, 6], [3, 5, 7], 2));
+        $this->fail('La configuration incohérente aurait dû être rejetée.');
+    } catch (ValidationException $error) {
+        expect($error->getMessage())->toContain('lundi, jeudi, samedi');
+    }
+
+    // La configuration corrigée (retour jeu/sam/lun) est acceptée.
+    expect(fn () => $save($rotationSlots([2, 4, 6], [1, 4, 6], 2)))->not->toThrow(ValidationException::class);
+
+    // Une circulation quotidienne reste cohérente quel que soit l'offset.
+    expect(fn () => $save($rotationSlots([1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], 1)))->not->toThrow(ValidationException::class);
+});
+
 it('keeps programmes pinned when templates gain a new version', function (): void {
     $programme = programmingProgramme($this);
     $template = $programme->version->template;

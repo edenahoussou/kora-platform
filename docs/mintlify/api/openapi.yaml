@@ -27,6 +27,18 @@ tags:
     name: 'KORA App Colis'
     description: ''
   -
+    name: 'OPS Mobile — Terminal'
+    description: "\nHandshake et opérations liées au terminal P501 pour l'application OPS\nMobile. L'authentification de l'utilisateur (login, PIN, OTP) reste celle\nde l'app KORA existante (auth:sanctum) ; ces endpoints ajoutent le\ncontrôle du terminal par-dessus une session déjà ouverte.\n\nDistribution hors store (MEZ-150) : handshake, sync et activity\nrenvoient en plus un bloc `update` (dernière version publiée, mise à jour\nobligatoire ou non, URL de téléchargement, sha256), calculé à partir de\nl'`app_version` remontée par le terminal. Champ additionnel uniquement."
+  -
+    name: 'OPS Mobile — Trésorerie convoyeur'
+    description: ''
+  -
+    name: 'OPS Mobile — Vente convoyeur'
+    description: "\nVente de billets par le convoyeur sur SON départ en cours (MEZ-196 /\nMEZ-197). Le départ sert de périmètre : pas de recherche d'itinéraire,\nle convoyeur est déjà dessus. La chaîne réutilise le moteur de vente\nexistant (devis → hold → passagers) avec le canal `onboard` ; la\nfenêtre de vente en ligne ne s'applique pas, les gardes propres au\ncanal sont dans OnboardSaleGuard.\n\nL'encaissement (payment + émission du billet) n'est pas exposé dans ce\nlot : il attend les arbitrages d'exploitation (modes acceptés, circuit\nde caisse, fiscalisation).\n\nAuthentification : auth:sanctum (login existant) + terminal enregistré\net actif. Erreurs fonctionnelles : `{ \"error\": { \"code\", \"message\" } }`,\nle mobile s'appuie sur le code."
+  -
+    name: 'OPS — Créances vente convoyeur'
+    description: ''
+  -
     name: 'Passager — Notifications'
     description: "\nExpose uniquement la configuration Firebase cliente nécessaire à FCM."
   -
@@ -9559,6 +9571,2655 @@ paths:
         in: path
         name: payment_uuid
         description: 'UUID public du paiement.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  /api/v1/ops-mobile/terminal/handshake:
+    post:
+      summary: "Ouverture de session OPS : à appeler juste après le login pour lier la\nsession (jeton Sanctum) au terminal physique utilisé."
+      operationId: ouvertureDeSessionOPSAppelerJusteAprsLeLoginPourLierLaSessionjetonSanctumAuTerminalPhysiqueUtilis
+      description: "Vérifie, dans l'ordre : terminal connu et actif, compte actif, rôle\nterrain, permission `departures.view`, terminal affecté à\nl'utilisateur. Ouvrir une session ferme les précédentes de\nl'utilisateur et du terminal (motif `replaced`).\n\n`data` reprend les champs du terminal (contrat historique) et ajoute la\nsession (`expires_at`, `renewable_until`), l'utilisateur et ses\npermissions OPS (`capabilities`). Après une perte réseau, appeler\n`POST ops-mobile/session/renew` AVANT `expires_at` ; une session\nexpirée impose de se reconnecter puis de refaire ce handshake."
+      parameters: []
+      responses:
+        '200':
+          description: 'Session ouverte'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: b3091549-9179-454e-8440-58179f2208df
+                    serial_number: P501-000123
+                    type: p501
+                    status: active
+                    last_sync_at: null
+                    last_handshake_at: '2026-09-14T09:00:00.000Z'
+                    session:
+                      uuid: 0c9d3e2a-6c0f-4f57-8d0e-0d6a3c1f5b11
+                      state: active
+                      opened_at: '2026-09-14T09:00:00.000Z'
+                      expires_at: '2026-09-14T21:00:00.000Z'
+                      renewable_until: '2026-09-15T09:00:00.000Z'
+                      renewed_at: null
+                      renewal_count: 0
+                    capabilities:
+                      departures_view: true
+                      boarding_scan: true
+                      seat_release: true
+                    user:
+                      uuid: 977e5426-8d13-3824-86aa-b092f8ae52c5
+                      name: 'Marc Adjagba'
+                      status: active
+                      permissions:
+                        - departures.view
+                        - boarding.scan
+                    update:
+                      app: ops_mobile
+                      status: update_required
+                      installed_version: 1.2.0
+                      installed_build: 30
+                      latest_version: 1.4.0
+                      latest_build: 42
+                      latest_full_version: 1.4.0+42
+                      update_available: true
+                      mandatory: true
+                      minimum_version: 1.3.0
+                      minimum_build: 35
+                      release_uuid: 6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71
+                      release_notes: "Correctifs d'impression du manifeste."
+                      download_url: 'https://ops.koraexpress.app/downloads/apps/ops-mobile/releases/6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71'
+                      download_page_url: 'https://ops.koraexpress.app/downloads/apps/ops-mobile'
+                      sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                      size_bytes: 31457280
+                      published_at: '2026-10-25T09:00:00.000Z'
+                  meta:
+                    server_time: '2026-09-14T09:00:00.000Z'
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: 00000000-0000-4000-8000-000000000000
+                      serial_number:
+                        type: string
+                        example: P501-000123
+                      type:
+                        type: string
+                        example: p501
+                      status:
+                        type: string
+                        example: active
+                      last_sync_at:
+                        type: string
+                        example: null
+                        nullable: true
+                      last_handshake_at:
+                        type: string
+                        example: '2026-01-01T00:00:00+00:00'
+                      session:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: 00000000-0000-4000-8000-000000000000
+                          state:
+                            type: string
+                            example: active
+                          opened_at:
+                            type: string
+                            example: '2026-01-01T00:00:00+00:00'
+                          expires_at:
+                            type: string
+                            example: '2026-01-01T00:00:00+00:00'
+                          renewable_until:
+                            type: string
+                            example: '2026-01-01T00:00:00+00:00'
+                          renewed_at:
+                            type: string
+                            example: null
+                            nullable: true
+                          renewal_count:
+                            type: integer
+                            example: 0
+                      capabilities:
+                        type: object
+                        properties:
+                          departures_view:
+                            type: boolean
+                            example: false
+                          boarding_scan:
+                            type: boolean
+                            example: false
+                          seat_release:
+                            type: boolean
+                            example: false
+                      user:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: 00000000-0000-4000-8000-000000000000
+                          name:
+                            type: string
+                            example: 'Marc Adjagba'
+                          status:
+                            type: string
+                            example: active
+                          permissions:
+                            type: array
+                            example:
+                              - departures.view
+                              - boarding.scan
+                            items:
+                              type: string
+                      update:
+                        type: object
+                        properties:
+                          app:
+                            type: string
+                            example: ops_mobile
+                          status:
+                            type: string
+                            example: update_required
+                          installed_version:
+                            type: string
+                            example: 1.2.0
+                          installed_build:
+                            type: integer
+                            example: 30
+                          latest_version:
+                            type: string
+                            example: 1.4.0
+                          latest_build:
+                            type: integer
+                            example: 42
+                          latest_full_version:
+                            type: string
+                            example: 1.4.0+42
+                          update_available:
+                            type: boolean
+                            example: false
+                          mandatory:
+                            type: boolean
+                            example: false
+                          minimum_version:
+                            type: string
+                            example: 1.3.0
+                          minimum_build:
+                            type: integer
+                            example: 35
+                          release_uuid:
+                            type: string
+                            example: 00000000-0000-4000-8000-000000000000
+                          release_notes:
+                            type: string
+                            example: "Correctifs d'impression du manifeste."
+                          download_url:
+                            type: string
+                            example: 'https://ops.koraexpress.app/downloads/apps/ops-mobile/releases/6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71'
+                          download_page_url:
+                            type: string
+                            example: 'https://ops.koraexpress.app/downloads/apps/ops-mobile'
+                          sha256:
+                            type: string
+                            example: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                          size_bytes:
+                            type: integer
+                            example: 31457280
+                          published_at:
+                            type: string
+                            example: '2026-01-01T00:00:00+00:00'
+                  meta:
+                    type: object
+                    properties:
+                      server_time:
+                        type: string
+                        example: '2026-01-01T00:00:00+00:00'
+              example:
+                data:
+                  uuid: b3091549-9179-454e-8440-58179f2208df
+                  serial_number: P501-000123
+                  type: p501
+                  status: active
+                  last_sync_at: null
+                  last_handshake_at: '2026-09-14T09:00:00.000Z'
+                  session:
+                    uuid: 0c9d3e2a-6c0f-4f57-8d0e-0d6a3c1f5b11
+                    state: active
+                    opened_at: '2026-09-14T09:00:00.000Z'
+                    expires_at: '2026-09-14T21:00:00.000Z'
+                    renewable_until: '2026-09-15T09:00:00.000Z'
+                    renewed_at: null
+                    renewal_count: 0
+                  capabilities:
+                    departures_view: true
+                    boarding_scan: true
+                    seat_release: true
+                  user:
+                    uuid: 977e5426-8d13-3824-86aa-b092f8ae52c5
+                    name: 'Marc Adjagba'
+                    status: active
+                    permissions:
+                      - departures.view
+                      - boarding.scan
+                  update:
+                    app: ops_mobile
+                    status: update_required
+                    installed_version: 1.2.0
+                    installed_build: 30
+                    latest_version: 1.4.0
+                    latest_build: 42
+                    latest_full_version: 1.4.0+42
+                    update_available: true
+                    mandatory: true
+                    minimum_version: 1.3.0
+                    minimum_build: 35
+                    release_uuid: 6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71
+                    release_notes: "Correctifs d'impression du manifeste."
+                    download_url: 'https://ops.koraexpress.app/downloads/apps/ops-mobile/releases/6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71'
+                    download_page_url: 'https://ops.koraexpress.app/downloads/apps/ops-mobile'
+                    sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                    size_bytes: 31457280
+                    published_at: '2026-10-25T09:00:00.000Z'
+                meta:
+                  server_time: '2026-09-14T09:00:00.000Z'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  -
+                    description: 'Terminal perdu'
+                    type: object
+                    example:
+                      error:
+                        code: terminal_lost
+                        message: 'Ce terminal a été déclaré perdu. Il ne peut plus être utilisé.'
+                        action: contact_agency
+                    properties:
+                      error:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            example: terminal_lost
+                          message:
+                            type: string
+                            example: 'Ce terminal a été déclaré perdu. Il ne peut plus être utilisé.'
+                          action:
+                            type: string
+                            example: contact_agency
+                  -
+                    description: 'Terminal affecté à un autre utilisateur'
+                    type: object
+                    example:
+                      error:
+                        code: terminal_not_assigned
+                        message: 'Ce terminal ne vous est pas affecté. Contactez votre agence.'
+                        action: contact_agency
+                    properties:
+                      error:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            example: terminal_not_assigned
+                          message:
+                            type: string
+                            example: 'Ce terminal ne vous est pas affecté. Contactez votre agence.'
+                          action:
+                            type: string
+                            example: contact_agency
+                  -
+                    description: 'Compte sans rôle OPS'
+                    type: object
+                    example:
+                      error:
+                        code: role_not_authorized
+                        message: 'Votre compte n’a pas de rôle autorisé sur KORA OPS Mobile.'
+                        action: contact_agency
+                    properties:
+                      error:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            example: role_not_authorized
+                          message:
+                            type: string
+                            example: 'Votre compte n’a pas de rôle autorisé sur KORA OPS Mobile.'
+                          action:
+                            type: string
+                            example: contact_agency
+        '404':
+          description: 'Terminal inconnu'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: terminal_unknown
+                    message: 'Ce terminal n’est pas enregistré. Contactez votre agence.'
+                    action: contact_agency
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: terminal_unknown
+                      message:
+                        type: string
+                        example: 'Ce terminal n’est pas enregistré. Contactez votre agence.'
+                      action:
+                        type: string
+                        example: contact_agency
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Terminal'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                serial_number:
+                  type: string
+                  description: 'Numéro de série du terminal OPS. Le champ value ne doit pas dépasser 64 caractères.'
+                  example: b
+                hardware_model:
+                  type: string
+                  description: 'Modèle matériel du terminal. Le champ value ne doit pas dépasser 128 caractères.'
+                  example: 'n'
+                  nullable: true
+                os_version:
+                  type: string
+                  description: 'Version du système d’exploitation. Le champ value ne doit pas dépasser 64 caractères.'
+                  example: g
+                  nullable: true
+                app_version:
+                  type: string
+                  description: 'Version de l’application cliente. Le champ value ne doit pas dépasser 64 caractères.'
+                  example: z
+                  nullable: true
+              required:
+                - serial_number
+            example:
+              serial_number: b
+              hardware_model: 'n'
+              os_version: g
+              app_version: z
+  /api/v1/ops/conductor-cash:
+    get:
+      summary: "Trésorerie personnelle : espèces encaissées, montant dû à l'agence,\nremises en attente de confirmation, rapport par départ."
+      operationId: trsoreriePersonnelleEspcesEncaissesMontantDLagenceRemisesEnAttenteDeConfirmationRapportParDpart
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: 'Trésorerie du convoyeur'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    conductor:
+                      uuid: …
+                      name: 'Ibrahim Convoi'
+                    agency:
+                      uuid: …
+                      code: AG-COT-01
+                      name: 'Agence Cotonou'
+                    currency: XOF
+                    sales:
+                      count: 2
+                      cash_count: 2
+                      cash_collected: 9000
+                      momo_declared: 0
+                    cash:
+                      collected: 9000
+                      remitted_confirmed: 3000
+                      declared_pending: 4000
+                      due_to_agency: 6000
+                      available_to_declare: 2000
+                    remittances:
+                      -
+                        uuid: …
+                        amount: 4000
+                        status: declared
+                        awaiting:
+                          - conductor
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      conductor:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: …
+                          name:
+                            type: string
+                            example: 'Ibrahim Convoi'
+                      agency:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: …
+                          code:
+                            type: string
+                            example: AG-COT-01
+                          name:
+                            type: string
+                            example: 'Agence Cotonou'
+                      currency:
+                        type: string
+                        example: XOF
+                      sales:
+                        type: object
+                        properties:
+                          count:
+                            type: integer
+                            example: 2
+                          cash_count:
+                            type: integer
+                            example: 2
+                          cash_collected:
+                            type: integer
+                            example: 9000
+                          momo_declared:
+                            type: integer
+                            example: 0
+                      cash:
+                        type: object
+                        properties:
+                          collected:
+                            type: integer
+                            example: 9000
+                          remitted_confirmed:
+                            type: integer
+                            example: 3000
+                          declared_pending:
+                            type: integer
+                            example: 4000
+                          due_to_agency:
+                            type: integer
+                            example: 6000
+                          available_to_declare:
+                            type: integer
+                            example: 2000
+                      remittances:
+                        type: array
+                        example:
+                          -
+                            uuid: …
+                            amount: 4000
+                            status: declared
+                            awaiting:
+                              - conductor
+                        items:
+                          type: object
+                          properties:
+                            uuid:
+                              type: string
+                              example: …
+                            amount:
+                              type: integer
+                              example: 4000
+                            status:
+                              type: string
+                              example: declared
+                            awaiting:
+                              type: array
+                              example:
+                                - conductor
+                              items:
+                                type: string
+              example:
+                data:
+                  conductor:
+                    uuid: …
+                    name: 'Ibrahim Convoi'
+                  agency:
+                    uuid: …
+                    code: AG-COT-01
+                    name: 'Agence Cotonou'
+                  currency: XOF
+                  sales:
+                    count: 2
+                    cash_count: 2
+                    cash_collected: 9000
+                    momo_declared: 0
+                  cash:
+                    collected: 9000
+                    remitted_confirmed: 3000
+                    declared_pending: 4000
+                    due_to_agency: 6000
+                    available_to_declare: 2000
+                  remittances:
+                    -
+                      uuid: …
+                      amount: 4000
+                      status: declared
+                      awaiting:
+                        - conductor
+      tags:
+        - 'OPS Mobile — Trésorerie convoyeur'
+  '/api/v1/ops/conductor-cash/remittances/{remittance_uuid}/confirm':
+    post:
+      summary: "Confirme la remise d'espèces depuis le téléphone du convoyeur : il\natteste avoir remis le montant déclaré. La remise ne se solde qu'une\nfois l'agence confirmée elle aussi."
+      operationId: confirmeLaRemiseDespcesDepuisLeTlphoneDuConvoyeurIlAttesteAvoirRemisLeMontantDclarLaRemiseNeSeSoldeQuuneFoisLagenceConfirmeElleAussi
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: 'Confirmation apposée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: …
+                    status: declared
+                    settled: false
+                    awaiting:
+                      - receiver
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: …
+                      status:
+                        type: string
+                        example: declared
+                      settled:
+                        type: boolean
+                        example: false
+                      awaiting:
+                        type: array
+                        example:
+                          - receiver
+                        items:
+                          type: string
+              example:
+                data:
+                  uuid: …
+                  status: declared
+                  settled: false
+                  awaiting:
+                    - receiver
+        '422':
+          description: 'Montant différent'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: "Le montant confirmé (3500) ne correspond pas au montant déclaré (4000). Signalez l'écart plutôt que de confirmer."
+                properties:
+                  message:
+                    type: string
+                    example: "Le montant confirmé (3500) ne correspond pas au montant déclaré (4000). Signalez l'écart plutôt que de confirmer."
+      tags:
+        - 'OPS Mobile — Trésorerie convoyeur'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  description: "Montant confirmé ; refusé s'il diffère du montant déclaré."
+                  example: 4000
+                note:
+                  type: string
+                  description: 'Note libre.'
+                  example: 'Remis en main propre au guichet.'
+                  nullable: true
+            example:
+              amount: 4000
+              note: 'Remis en main propre au guichet.'
+    parameters:
+      -
+        in: path
+        name: remittance_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: remittance
+        description: 'UUID de la remise.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/conductor-cash/remittances/{remittance_uuid}/reject':
+    post:
+      summary: "Conteste la remise depuis le téléphone du convoyeur (montant reçu\ndifférent, espèces non parvenues…). Le motif est obligatoire."
+      operationId: contesteLaRemiseDepuisLeTlphoneDuConvoyeurmontantReuDiffrentEspcesNonParvenuesLeMotifEstObligatoire
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: 'Remise rejetée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: …
+                    status: rejected
+                    rejection_reason: "Je n'ai remis que 3 500 F"
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: …
+                      status:
+                        type: string
+                        example: rejected
+                      rejection_reason:
+                        type: string
+                        example: "Je n'ai remis que 3 500 F"
+              example:
+                data:
+                  uuid: …
+                  status: rejected
+                  rejection_reason: "Je n'ai remis que 3 500 F"
+      tags:
+        - 'OPS Mobile — Trésorerie convoyeur'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  description: 'Motif du rejet.'
+                  example: "Je n'ai remis que 3 500 F, pas 4 000 F."
+              required:
+                - reason
+            example:
+              reason: "Je n'ai remis que 3 500 F, pas 4 000 F."
+    parameters:
+      -
+        in: path
+        name: remittance_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: remittance
+        description: 'UUID de la remise.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sale/context':
+    get:
+      summary: 'Contexte de vente du départ courant.'
+      operationId: contexteDeVenteDuDpartCourant
+      description: "Départ affecté au convoyeur : ligne, statut, arrêts du trajet dans\nle sens de circulation (avec heures prévues) et résumé des places.\nLe mobile ne cherche jamais un départ : il lit celui auquel le\nconvoyeur est affecté via GET /ops/departures, puis appelle ici."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Contexte de vente'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    departure:
+                      uuid: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+                      status: departed
+                      departure_date: '2026-10-01'
+                      departure_time: '08:00'
+                      line:
+                        uuid: 5f2e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e21
+                        code: COT-PNV
+                        name: 'Cotonou - Porto-Novo'
+                    stops:
+                      -
+                        uuid: a1…
+                        name: 'Cotonou Gare'
+                        city: Cotonou
+                        circulation_index: 0
+                        departure_at: '2026-10-01T07:00:00Z'
+                        arrival_at: null
+                      -
+                        uuid: b2…
+                        name: 'Porto-Novo Gare'
+                        city: Porto-Novo
+                        circulation_index: 1
+                        departure_at: null
+                        arrival_at: '2026-10-01T08:00:00Z'
+                    seat_summary:
+                      sellable: 58
+                      occupied_or_held: 41
+                      available: 17
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      departure:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: 00000000-0000-4000-8000-000000000000
+                          status:
+                            type: string
+                            example: departed
+                          departure_date:
+                            type: string
+                            example: '2026-10-01'
+                          departure_time:
+                            type: string
+                            example: '08:00'
+                          line:
+                            type: object
+                            properties:
+                              uuid:
+                                type: string
+                                example: 00000000-0000-4000-8000-000000000000
+                              code:
+                                type: string
+                                example: COT-PNV
+                              name:
+                                type: string
+                                example: 'Cotonou - Porto-Novo'
+                      stops:
+                        type: array
+                        example:
+                          -
+                            uuid: a1…
+                            name: 'Cotonou Gare'
+                            city: Cotonou
+                            circulation_index: 0
+                            departure_at: '2026-10-01T07:00:00Z'
+                            arrival_at: null
+                          -
+                            uuid: b2…
+                            name: 'Porto-Novo Gare'
+                            city: Porto-Novo
+                            circulation_index: 1
+                            departure_at: null
+                            arrival_at: '2026-10-01T08:00:00Z'
+                        items:
+                          type: object
+                          properties:
+                            uuid:
+                              type: string
+                              example: a1…
+                            name:
+                              type: string
+                              example: 'Cotonou Gare'
+                            city:
+                              type: string
+                              example: Cotonou
+                            circulation_index:
+                              type: integer
+                              example: 0
+                            departure_at:
+                              type: string
+                              example: '2026-01-01T00:00:00+00:00'
+                            arrival_at:
+                              type: string
+                              example: null
+                              nullable: true
+                      seat_summary:
+                        type: object
+                        properties:
+                          sellable:
+                            type: integer
+                            example: 58
+                          occupied_or_held:
+                            type: integer
+                            example: 41
+                          available:
+                            type: integer
+                            example: 17
+              example:
+                data:
+                  departure:
+                    uuid: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+                    status: departed
+                    departure_date: '2026-10-01'
+                    departure_time: '08:00'
+                    line:
+                      uuid: 5f2e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e21
+                      code: COT-PNV
+                      name: 'Cotonou - Porto-Novo'
+                  stops:
+                    -
+                      uuid: a1…
+                      name: 'Cotonou Gare'
+                      city: Cotonou
+                      circulation_index: 0
+                      departure_at: '2026-10-01T07:00:00Z'
+                      arrival_at: null
+                    -
+                      uuid: b2…
+                      name: 'Porto-Novo Gare'
+                      city: Porto-Novo
+                      circulation_index: 1
+                      departure_at: null
+                      arrival_at: '2026-10-01T08:00:00Z'
+                  seat_summary:
+                    sellable: 58
+                    occupied_or_held: 41
+                    available: 17
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '422':
+          description: 'Départ non vendable'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: departure_not_sellable
+                    message: "La vente convoyeur n'est possible que sur un départ en embarquement ou en route."
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: departure_not_sellable
+                      message:
+                        type: string
+                        example: "La vente convoyeur n'est possible que sur un départ en embarquement ou en route."
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente convoyeur'
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sale/segments':
+    get:
+      summary: 'Segments encore vendables avec tarif et places disponibles.'
+      operationId: segmentsEncoreVendablesAvecTarifEtPlacesDisponibles
+      description: "Chaque couple (montée, descente) du trajet, dans le sens de\ncirculation, qui dispose d'un tarif actif. Le montant est le tarif\nde base : le prix exact (règles dynamiques éventuelles) est confirmé\npar POST sale/quote."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Segments vendables'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    -
+                      origin_stop:
+                        uuid: a1…
+                        name: 'Cotonou Gare'
+                        city: Cotonou
+                      destination_stop:
+                        uuid: b2…
+                        name: 'Porto-Novo Gare'
+                        city: Porto-Novo
+                      base_amount: 1500
+                      currency: XOF
+                      available_seats: 17
+                properties:
+                  data:
+                    type: array
+                    example:
+                      -
+                        origin_stop:
+                          uuid: a1…
+                          name: 'Cotonou Gare'
+                          city: Cotonou
+                        destination_stop:
+                          uuid: b2…
+                          name: 'Porto-Novo Gare'
+                          city: Porto-Novo
+                        base_amount: 1500
+                        currency: XOF
+                        available_seats: 17
+                    items:
+                      type: object
+                      properties:
+                        origin_stop:
+                          type: object
+                          properties:
+                            uuid:
+                              type: string
+                              example: a1…
+                            name:
+                              type: string
+                              example: 'Cotonou Gare'
+                            city:
+                              type: string
+                              example: Cotonou
+                        destination_stop:
+                          type: object
+                          properties:
+                            uuid:
+                              type: string
+                              example: b2…
+                            name:
+                              type: string
+                              example: 'Porto-Novo Gare'
+                            city:
+                              type: string
+                              example: Porto-Novo
+                        base_amount:
+                          type: integer
+                          example: 1500
+                        currency:
+                          type: string
+                          example: XOF
+                        available_seats:
+                          type: integer
+                          example: 17
+              example:
+                data:
+                  -
+                    origin_stop:
+                      uuid: a1…
+                      name: 'Cotonou Gare'
+                      city: Cotonou
+                    destination_stop:
+                      uuid: b2…
+                      name: 'Porto-Novo Gare'
+                      city: Porto-Novo
+                    base_amount: 1500
+                    currency: XOF
+                    available_seats: 17
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '422':
+          description: 'Départ non vendable'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: departure_not_sellable
+                    message: "La vente convoyeur n'est possible que sur un départ en embarquement ou en route."
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: departure_not_sellable
+                      message:
+                        type: string
+                        example: "La vente convoyeur n'est possible que sur un départ en embarquement ou en route."
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente convoyeur'
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sale/quote':
+    post:
+      summary: "Devis d'un segment pour la vente convoyeur."
+      operationId: devisDunSegmentPourLaVenteConvoyeur
+      description: "Émet un devis immuable (itinerary_quote_uuid) sur le départ du\nconvoyeur, canal `onboard`. Le devis expire comme tout devis\n(voir expires_at) ; le hold doit le consommer avant."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '201':
+          description: 'Devis émis'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    itinerary_quote_uuid: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb70
+                    channel: onboard
+                    passenger_count: 2
+                    total_amount: 3000
+                    currency: XOF
+                    expires_at: '2026-10-01T08:15:00Z'
+                    leg:
+                      origin_stop_uuid: a1…
+                      destination_stop_uuid: b2…
+                      base_amount: 1500
+                      final_amount: 1500
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      itinerary_quote_uuid:
+                        type: string
+                        example: 00000000-0000-4000-8000-000000000000
+                      channel:
+                        type: string
+                        example: onboard
+                      passenger_count:
+                        type: integer
+                        example: 2
+                      total_amount:
+                        type: integer
+                        example: 3000
+                      currency:
+                        type: string
+                        example: XOF
+                      expires_at:
+                        type: string
+                        example: '2026-01-01T00:00:00+00:00'
+                      leg:
+                        type: object
+                        properties:
+                          origin_stop_uuid:
+                            type: string
+                            example: a1…
+                          destination_stop_uuid:
+                            type: string
+                            example: b2…
+                          base_amount:
+                            type: integer
+                            example: 1500
+                          final_amount:
+                            type: integer
+                            example: 1500
+              example:
+                data:
+                  itinerary_quote_uuid: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb70
+                  channel: onboard
+                  passenger_count: 2
+                  total_amount: 3000
+                  currency: XOF
+                  expires_at: '2026-10-01T08:15:00Z'
+                  leg:
+                    origin_stop_uuid: a1…
+                    destination_stop_uuid: b2…
+                    base_amount: 1500
+                    final_amount: 1500
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '422':
+          description: 'Segment invalide'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: invalid_segment
+                    message: 'Les arrêts demandés ne font pas partie du trajet de ce départ.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: invalid_segment
+                      message:
+                        type: string
+                        example: 'Les arrêts demandés ne font pas partie du trajet de ce départ.'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente convoyeur'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                origin_stop_uuid:
+                  type: string
+                  description: "UUID de l'arrêt de montée (parmi les arrêts restants du départ). Le champ value doit être un UUID valide. Must match an existing stored value."
+                  example: 00000000-0000-4000-8000-000000000000
+                destination_stop_uuid:
+                  type: string
+                  description: "UUID de l'arrêt de descente. The value and <code>origin_stop_uuid</code> must be different. Le champ value doit être un UUID valide. Must match an existing stored value."
+                  example: 00000000-0000-4000-8000-000000000000
+                passenger_count:
+                  type: integer
+                  description: 'Nombre de voyageurs (1 par défaut). Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 53.'
+                  example: 17
+              required:
+                - origin_stop_uuid
+                - destination_stop_uuid
+            example:
+              origin_stop_uuid: 00000000-0000-4000-8000-000000000000
+              destination_stop_uuid: 00000000-0000-4000-8000-000000000000
+              passenger_count: 17
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sale/hold':
+    post:
+      summary: 'Blocage de siège (hold) pour la vente convoyeur.'
+      operationId: blocageDeSigeholdPourLaVenteConvoyeur
+      description: "Réservation créée au canal `onboard`, siège verrouillé\natomiquement. Idempotent : rejouer la même idempotency_key rend la\nmême réservation, sans second hold. Le devis doit viser le départ\nde l'URL."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '201':
+          description: 'Hold créé'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: reservation-uuid
+                    status: held
+                    channel: onboard
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: reservation-uuid
+                      status:
+                        type: string
+                        example: held
+                      channel:
+                        type: string
+                        example: onboard
+              example:
+                data:
+                  uuid: reservation-uuid
+                  status: held
+                  channel: onboard
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '422':
+          description: 'Siège indisponible'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: "Le siège demandé n'est plus disponible."
+                  errors:
+                    passengers:
+                      - "Le siège demandé n'est plus disponible."
+                properties:
+                  message:
+                    type: string
+                    example: "Le siège demandé n'est plus disponible."
+                  errors:
+                    type: object
+                    properties:
+                      passengers:
+                        type: array
+                        example:
+                          - "Le siège demandé n'est plus disponible."
+                        items:
+                          type: string
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente convoyeur'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                itinerary_quote_uuid:
+                  type: string
+                  description: 'UUID du devis émis par POST sale/quote. Le champ value doit être un UUID valide. Must match an existing stored value.'
+                  example: 00000000-0000-4000-8000-000000000000
+                idempotency_key:
+                  type: string
+                  description: "Clé d'idempotence : un rejeu avec la même clé rend la même réservation, sans doublon. Le champ value ne doit pas dépasser 100 caractères."
+                  example: g
+                payer:
+                  type: object
+                  description: 'Payeur (voyageur le plus souvent).'
+                  example: []
+                  properties:
+                    type:
+                      type: string
+                      description: 'Toujours « personal » pour la vente convoyeur.'
+                      example: personal
+                      enum:
+                        - personal
+                    phone:
+                      type: string
+                      description: 'Téléphone du payeur : rattache ou crée son compte voyageur. Le champ value ne doit pas dépasser 32 caractères.'
+                      example: b
+                    name:
+                      type: string
+                      description: 'Nom du payeur, utilisé à la création du compte. Le champ value ne doit pas dépasser 160 caractères.'
+                      example: 'n'
+                      nullable: true
+                  required:
+                    - type
+                    - phone
+                passengers:
+                  type: array
+                  description: 'Voyageurs avec leur siège. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 53 éléments.'
+                  example:
+                    - []
+                  items:
+                    type: object
+                    properties:
+                      passenger_index:
+                        type: integer
+                        description: 'Index du voyageur (0-based, distinct). Le champ value doit être au moins 0. Le champ value ne doit pas être supérieur à 52.'
+                        example: 1
+                      seat_uuid:
+                        type: string
+                        description: 'UUID du siège attribué. Le champ value doit être un UUID valide. Must match an existing stored value.'
+                        example: 00000000-0000-4000-8000-000000000000
+                    required:
+                      - passenger_index
+                      - seat_uuid
+              required:
+                - itinerary_quote_uuid
+                - idempotency_key
+                - payer
+                - passengers
+            example:
+              itinerary_quote_uuid: 00000000-0000-4000-8000-000000000000
+              idempotency_key: g
+              payer: []
+              passengers:
+                - []
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sale/{reservation_uuid}/passengers':
+    post:
+      summary: "Données voyageurs d'une réservation de vente convoyeur."
+      operationId: donnesVoyageursDuneRservationDeVenteConvoyeur
+      description: "Renseigne les identités avant encaissement : le billet est émis au\nnom du voyageur, pas du convoyeur. La réservation doit être un hold\n`onboard` de ce départ, créé par le convoyeur appelant."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Voyageurs enregistrés'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: reservation-uuid
+                    status: held
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: reservation-uuid
+                      status:
+                        type: string
+                        example: held
+              example:
+                data:
+                  uuid: reservation-uuid
+                  status: held
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '404':
+          description: 'Réservation hors départ'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: reservation_not_on_this_departure
+                    message: "Cette réservation n'appartient pas à une vente convoyeur de ce départ."
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: reservation_not_on_this_departure
+                      message:
+                        type: string
+                        example: "Cette réservation n'appartient pas à une vente convoyeur de ce départ."
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente convoyeur'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                passengers:
+                  type: array
+                  description: 'Voyageurs de la réservation. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 53 éléments.'
+                  example:
+                    - []
+                  items:
+                    type: object
+                    properties:
+                      first_name:
+                        type: string
+                        description: 'Prénom du voyageur. Le champ value ne doit pas dépasser 120 caractères.'
+                        example: b
+                      last_name:
+                        type: string
+                        description: 'Nom de famille du voyageur. Le champ value ne doit pas dépasser 120 caractères.'
+                        example: 'n'
+                      phone:
+                        type: string
+                        description: 'Numéro de téléphone. Le champ value ne doit pas dépasser 32 caractères.'
+                        example: g
+                        nullable: true
+                      email:
+                        type: string
+                        description: 'Adresse email. Le champ value doit être une adresse e-mail valide. Le champ value ne doit pas dépasser 255 caractères.'
+                        example: rowan.gulgowski@example.com
+                        nullable: true
+                      document_number:
+                        type: string
+                        description: 'Numéro de pièce d’identité. This field is required when <code>passengers.*.document_type</code> is present. Le champ value ne doit pas dépasser 64 caractères.'
+                        example: d
+                        nullable: true
+                      document_type:
+                        type: string
+                        description: 'Type de pièce d’identité. This field is required when <code>passengers.*.document_number</code> is present.'
+                        example: national_id
+                        enum:
+                          - national_id
+                          - biometric_card
+                          - passport
+                          - consular_card
+                        nullable: true
+                      nationality:
+                        type: string
+                        description: 'Nationalité au format ISO 3166-1 alpha-2. Le champ value doit contenir 2 caractères.'
+                        example: lj
+                        nullable: true
+                      birth_date:
+                        type: string
+                        description: 'Date de naissance. Must be a valid date in the format <code>Y-m-d</code>.'
+                        example: '1990-05-15'
+                        nullable: true
+                      passenger_index:
+                        type: integer
+                        description: 'Index du voyageur dans la réservation. Le champ value doit être au moins 0. Le champ value ne doit pas être supérieur à 52.'
+                        example: 17
+                        nullable: true
+                      seat_uuid:
+                        type: string
+                        description: 'UUID du siège attribué. Le champ value doit être un UUID valide.'
+                        example: 00000000-0000-4000-8000-000000000000
+                        nullable: true
+                      yellow_fever_vaccinated:
+                        type: boolean
+                        description: 'Indique si le voyageur est vacciné contre la fièvre jaune.'
+                        example: false
+                        nullable: true
+                    required:
+                      - first_name
+                      - last_name
+              required:
+                - passengers
+            example:
+              passengers:
+                - []
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: reservation_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: reservation
+        description: 'UUID public de la réservation.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sale/payment':
+    post:
+      summary: "Encaissement déclaré d'une vente convoyeur (MEZ-197)."
+      operationId: encaissementDclarDuneVenteConvoyeurMEZ197
+      description: "Espèces (`method: cash`, avec `cash_received_amount` pour la monnaie)\nou Mobile Money DÉCLARÉ (`method: mobile_money` + `mobile_money_network`\n+ `provider_reference`, sans checkout PSP : le convoyeur atteste que\nle dépôt a été fait, le rapprochement est un acte distinct côté\ndirection). Le montant est recalculé serveur et doit correspondre à\n`amount`. Idempotent par `idempotency_key` : rejouer la même requête\nrend le même paiement, jamais un second encaissement.\n\nChaque encaissement crée une créance de suivi (`cash_due` ou\n`momo_declared`) : le billet est émis immédiatement, indépendamment\ndu reversement ultérieur des espèces par le convoyeur."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '201':
+          description: 'Encaissement enregistré'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    payment:
+                      uuid: …
+                      status: confirmed
+                      method: cash
+                      amount: 5000
+                      change_amount: 500
+                    tickets:
+                      -
+                        uuid: …
+                        short_code: KABCDEF1
+                    receivable:
+                      uuid: …
+                      kind: cash_due
+                      status: pending
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      payment:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: …
+                          status:
+                            type: string
+                            example: confirmed
+                          method:
+                            type: string
+                            example: cash
+                          amount:
+                            type: integer
+                            example: 5000
+                          change_amount:
+                            type: integer
+                            example: 500
+                      tickets:
+                        type: array
+                        example:
+                          -
+                            uuid: …
+                            short_code: KABCDEF1
+                        items:
+                          type: object
+                          properties:
+                            uuid:
+                              type: string
+                              example: …
+                            short_code:
+                              type: string
+                              example: KABCDEF1
+                      receivable:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: …
+                          kind:
+                            type: string
+                            example: cash_due
+                          status:
+                            type: string
+                            example: pending
+              example:
+                data:
+                  payment:
+                    uuid: …
+                    status: confirmed
+                    method: cash
+                    amount: 5000
+                    change_amount: 500
+                  tickets:
+                    -
+                      uuid: …
+                      short_code: KABCDEF1
+                  receivable:
+                    uuid: …
+                    kind: cash_due
+                    status: pending
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '422':
+          description: 'Montant incorrect'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Le montant du paiement doit correspondre au total calculé par le serveur.'
+                  errors:
+                    amount:
+                      - 'Le montant du paiement doit correspondre au total calculé par le serveur.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Le montant du paiement doit correspondre au total calculé par le serveur.'
+                  errors:
+                    type: object
+                    properties:
+                      amount:
+                        type: array
+                        example:
+                          - 'Le montant du paiement doit correspondre au total calculé par le serveur.'
+                        items:
+                          type: string
+        '503':
+          description: 'Billets incomplets'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Émission des billets incomplète. Réessayez avec la même clé de paiement.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Émission des billets incomplète. Réessayez avec la même clé de paiement.'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente convoyeur'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                agency_payment_account_uuid:
+                  type: string
+                  description: 'Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000000
+                  nullable: true
+                verified_manually:
+                  type: boolean
+                  description: ''
+                  example: false
+                reservation_uuid:
+                  type: string
+                  description: 'UUID public de la réservation (hold `onboard` de ce départ).'
+                  example: 00000000-0000-4000-8000-000000000000
+                method:
+                  type: string
+                  description: '`cash` ou `mobile_money`.'
+                  example: cash
+                amount:
+                  type: integer
+                  description: 'Montant total attendu, recalculé et vérifié côté serveur.'
+                  example: 5000
+                idempotency_key:
+                  type: string
+                  description: "Clé d'idempotence unique par encaissement."
+                  example: 00000000-0000-4000-8000-000000000000
+                payer_name:
+                  type: string
+                  description: 'Nom du payeur.'
+                  example: 'Awa Diallo'
+                  nullable: true
+                payer_phone:
+                  type: string
+                  description: 'Téléphone du payeur (requis si `mobile_money`).'
+                  example: '+22997000000'
+                  nullable: true
+                cash_received_amount:
+                  type: integer
+                  description: 'Montant remis en espèces (requis si `cash`, >= amount).'
+                  example: 5500
+                  nullable: true
+                mobile_money_network:
+                  type: string
+                  description: 'Réseau MoMo (requis si `mobile_money`).'
+                  example: mtn_momo
+                  nullable: true
+                provider_reference:
+                  type: string
+                  description: 'Référence du dépôt MoMo (requise si `mobile_money`).'
+                  example: MM-884512
+                  nullable: true
+              required:
+                - reservation_uuid
+                - method
+                - amount
+                - idempotency_key
+            example:
+              agency_payment_account_uuid: 00000000-0000-4000-8000-000000000000
+              verified_manually: false
+              reservation_uuid: 00000000-0000-4000-8000-000000000000
+              method: cash
+              amount: 5000
+              idempotency_key: 00000000-0000-4000-8000-000000000000
+              payer_name: 'Awa Diallo'
+              payer_phone: '+22997000000'
+              cash_received_amount: 5500
+              mobile_money_network: mtn_momo
+              provider_reference: MM-884512
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/departures/{departure_uuid}/sales':
+    get:
+      summary: "Récapitulatif des ventes à bord du convoyeur sur ce départ (MEZ-197) :\nnombre de billets, totaux espèces et MoMo déclaré, espèces déjà\nreversées et solde restant à récupérer."
+      operationId: rcapitulatifDesVentesBordDuConvoyeurSurCeDpartMEZ197NombreDeBilletsTotauxEspcesEtMoMoDclarEspcesDjReversesEtSoldeRestantRcuprer
+      description: ''
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: ''
+          example: 'Numéro de série du terminal. Example: P501-000123'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Récapitulatif
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    tickets_count: 18
+                    cash_total: 50000
+                    momo_declared_total: 40000
+                    cash_remitted: 30000
+                    cash_outstanding: 20000
+                    momo_pending_verification: 15000
+                    currency: XOF
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      tickets_count:
+                        type: integer
+                        example: 18
+                      cash_total:
+                        type: integer
+                        example: 50000
+                      momo_declared_total:
+                        type: integer
+                        example: 40000
+                      cash_remitted:
+                        type: integer
+                        example: 30000
+                      cash_outstanding:
+                        type: integer
+                        example: 20000
+                      momo_pending_verification:
+                        type: integer
+                        example: 15000
+                      currency:
+                        type: string
+                        example: XOF
+              example:
+                data:
+                  tickets_count: 18
+                  cash_total: 50000
+                  momo_declared_total: 40000
+                  cash_remitted: 30000
+                  cash_outstanding: 20000
+                  momo_pending_verification: 15000
+                  currency: XOF
+        '403':
+          description: 'Convoyeur non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS Mobile — Vente convoyeur'
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: departure
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  /api/v1/ops/onboard-receivables:
+    get:
+      summary: 'Liste des créances convoyeur (« à récupérer chez le convoyeur »).'
+      operationId: listeDesCrancesConvoyeurRcuprerChezLeConvoyeur
+      description: ''
+      parameters:
+        -
+          in: query
+          name: conductor_uuid
+          description: 'Filtre par convoyeur.'
+          example: 00000000-0000-4000-8000-000000000000
+          required: false
+          schema:
+            type: string
+            description: 'Filtre par convoyeur.'
+            example: 00000000-0000-4000-8000-000000000000
+        -
+          in: query
+          name: departure_uuid
+          description: 'Filtre par départ.'
+          example: 00000000-0000-4000-8000-000000000000
+          required: false
+          schema:
+            type: string
+            description: 'Filtre par départ.'
+            example: 00000000-0000-4000-8000-000000000000
+        -
+          in: query
+          name: agency_uuid
+          description: 'Filtre par agence porteuse.'
+          example: 00000000-0000-4000-8000-000000000000
+          required: false
+          schema:
+            type: string
+            description: 'Filtre par agence porteuse.'
+            example: 00000000-0000-4000-8000-000000000000
+        -
+          in: query
+          name: kind
+          description: 'cash_due | momo_declared.'
+          example: cash_due
+          required: false
+          schema:
+            type: string
+            description: 'cash_due | momo_declared.'
+            example: cash_due
+        -
+          in: query
+          name: status
+          description: 'pending | partially_remitted | settled.'
+          example: pending
+          required: false
+          schema:
+            type: string
+            description: 'pending | partially_remitted | settled.'
+            example: pending
+      responses:
+        '200':
+          description: Liste
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    -
+                      uuid: …
+                      kind: cash_due
+                      amount: 50000
+                      remitted_amount: 30000
+                      outstanding_amount: 20000
+                      status: partially_remitted
+                properties:
+                  data:
+                    type: array
+                    example:
+                      -
+                        uuid: …
+                        kind: cash_due
+                        amount: 50000
+                        remitted_amount: 30000
+                        outstanding_amount: 20000
+                        status: partially_remitted
+                    items:
+                      type: object
+                      properties:
+                        uuid:
+                          type: string
+                          example: …
+                        kind:
+                          type: string
+                          example: cash_due
+                        amount:
+                          type: integer
+                          example: 50000
+                        remitted_amount:
+                          type: integer
+                          example: 30000
+                        outstanding_amount:
+                          type: integer
+                          example: 20000
+                        status:
+                          type: string
+                          example: partially_remitted
+              example:
+                data:
+                  -
+                    uuid: …
+                    kind: cash_due
+                    amount: 50000
+                    remitted_amount: 30000
+                    outstanding_amount: 20000
+                    status: partially_remitted
+      tags:
+        - 'OPS — Créances vente convoyeur'
+  /api/v1/ops/onboard-receivables/remit:
+    post:
+      summary: "Enregistre un reversement d'espèces (partiel ou global), nominatif\n(`conductor_uuid`) ou par agence (`agency_uuid`). Affectation FIFO aux\ncréances espèces ouvertes du porteur, dans la même transaction ; un\nmontant supérieur au restant dû est refusé."
+      operationId: enregistreUnReversementDespcespartielOuGlobalNominatifconductorUuidOuParAgenceagencyUuidAffectationFIFOAuxCrancesEspcesOuvertesDuPorteurDansLaMmeTransactionUnMontantSuprieurAuRestantDEstRefus
+      description: ''
+      parameters: []
+      responses:
+        '201':
+          description: 'Reversement enregistré'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    remittance_uuid: …
+                    amount: 50000
+                    allocations:
+                      -
+                        receivable_uuid: …
+                        amount: 50000
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      remittance_uuid:
+                        type: string
+                        example: …
+                      amount:
+                        type: integer
+                        example: 50000
+                      allocations:
+                        type: array
+                        example:
+                          -
+                            receivable_uuid: …
+                            amount: 50000
+                        items:
+                          type: object
+                          properties:
+                            receivable_uuid:
+                              type: string
+                              example: …
+                            amount:
+                              type: integer
+                              example: 50000
+              example:
+                data:
+                  remittance_uuid: …
+                  amount: 50000
+                  allocations:
+                    -
+                      receivable_uuid: …
+                      amount: 50000
+        '422':
+          description: 'Montant supérieur au dû'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Le montant dépasse le total restant à reverser (30000).'
+                  errors:
+                    amount:
+                      - …
+                properties:
+                  message:
+                    type: string
+                    example: 'Le montant dépasse le total restant à reverser (30000).'
+                  errors:
+                    type: object
+                    properties:
+                      amount:
+                        type: array
+                        example:
+                          - …
+                        items:
+                          type: string
+      tags:
+        - 'OPS — Créances vente convoyeur'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                conductor_uuid:
+                  type: string
+                  description: 'UUID du convoyeur qui reverse (exclusif avec agency_uuid).'
+                  example: 00000000-0000-4000-8000-000000000000
+                agency_uuid:
+                  type: string
+                  description: ''
+                  example: null
+                amount:
+                  type: integer
+                  description: 'Montant reversé (<= total restant dû).'
+                  example: 50000
+                reference:
+                  type: string
+                  description: 'Référence libre de la remise.'
+                  example: REM-2026-12-12-01
+                  nullable: true
+              required:
+                - amount
+            example:
+              conductor_uuid: 00000000-0000-4000-8000-000000000000
+              amount: 50000
+              reference: REM-2026-12-12-01
+  /api/v1/ops/onboard-receivables/remittances:
+    get:
+      summary: "Liste des remises d'espèces avec l'état de double confirmation :\nqui a déclaré, qui a confirmé, ce qui reste en attente."
+      operationId: listeDesRemisesDespcesAvecLtatDeDoubleConfirmationQuiADclarQuiAConfirmCeQuiResteEnAttente
+      description: ''
+      parameters:
+        -
+          in: query
+          name: status
+          description: 'declared | confirmed | rejected.'
+          example: declared
+          required: false
+          schema:
+            type: string
+            description: 'declared | confirmed | rejected.'
+            example: declared
+        -
+          in: query
+          name: conductor_uuid
+          description: 'Filtre par convoyeur.'
+          example: 00000000-0000-4000-8000-000000000000
+          required: false
+          schema:
+            type: string
+            description: 'Filtre par convoyeur.'
+            example: 00000000-0000-4000-8000-000000000000
+        -
+          in: query
+          name: agency_uuid
+          description: 'Filtre par agence porteuse.'
+          example: 00000000-0000-4000-8000-000000000000
+          required: false
+          schema:
+            type: string
+            description: 'Filtre par agence porteuse.'
+            example: 00000000-0000-4000-8000-000000000000
+      responses:
+        '200':
+          description: Remises
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    -
+                      uuid: …
+                      amount: 4000
+                      status: declared
+                      awaiting:
+                        - conductor
+                      conductor_confirmed_at: null
+                      receiver_confirmed_at: '2026-12-13T10:00:00+00:00'
+                properties:
+                  data:
+                    type: array
+                    example:
+                      -
+                        uuid: …
+                        amount: 4000
+                        status: declared
+                        awaiting:
+                          - conductor
+                        conductor_confirmed_at: null
+                        receiver_confirmed_at: '2026-12-13T10:00:00+00:00'
+                    items:
+                      type: object
+                      properties:
+                        uuid:
+                          type: string
+                          example: …
+                        amount:
+                          type: integer
+                          example: 4000
+                        status:
+                          type: string
+                          example: declared
+                        awaiting:
+                          type: array
+                          example:
+                            - conductor
+                          items:
+                            type: string
+                        conductor_confirmed_at:
+                          type: string
+                          example: null
+                          nullable: true
+                        receiver_confirmed_at:
+                          type: string
+                          example: '2026-01-01T00:00:00+00:00'
+              example:
+                data:
+                  -
+                    uuid: …
+                    amount: 4000
+                    status: declared
+                    awaiting:
+                      - conductor
+                    conductor_confirmed_at: null
+                    receiver_confirmed_at: '2026-12-13T10:00:00+00:00'
+      tags:
+        - 'OPS — Créances vente convoyeur'
+  '/api/v1/ops/onboard-receivables/remittances/{remittance_uuid}/confirm':
+    post:
+      summary: "Confirmation de réception par l'agence : elle atteste avoir reçu\nl'espèce. Une remise de convoyeur n'est soldée qu'une fois sa\nconfirmation et celle du convoyeur réunies."
+      operationId: confirmationDeRceptionParLagenceElleAttesteAvoirReuLespceUneRemiseDeConvoyeurNestSoldeQuuneFoisSaConfirmationEtCelleDuConvoyeurRunies
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: 'Confirmation agence apposée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: …
+                    status: declared
+                    settled: false
+                    awaiting:
+                      - conductor
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: …
+                      status:
+                        type: string
+                        example: declared
+                      settled:
+                        type: boolean
+                        example: false
+                      awaiting:
+                        type: array
+                        example:
+                          - conductor
+                        items:
+                          type: string
+              example:
+                data:
+                  uuid: …
+                  status: declared
+                  settled: false
+                  awaiting:
+                    - conductor
+      tags:
+        - 'OPS — Créances vente convoyeur'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  description: "Montant reçu ; refusé s'il diffère du montant déclaré."
+                  example: 4000
+                note:
+                  type: string
+                  description: 'Note libre.'
+                  example: 'Compté au guichet en présence du convoyeur.'
+                  nullable: true
+            example:
+              amount: 4000
+              note: 'Compté au guichet en présence du convoyeur.'
+    parameters:
+      -
+        in: path
+        name: remittance_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: remittance
+        description: 'UUID de la remise.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/onboard-receivables/remittances/{remittance_uuid}/reject':
+    post:
+      summary: "Rejet d'une remise contestée par l'agence (espèces non parvenues ou\nmontant différent). Motif obligatoire ; la dette est rouverte."
+      operationId: rejetDuneRemiseContesteParLagenceespcesNonParvenuesOuMontantDiffrentMotifObligatoireLaDetteEstRouverte
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: 'Remise rejetée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: …
+                    status: rejected
+                    rejection_reason: "Le convoyeur n'a remis que 3 500 F"
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: …
+                      status:
+                        type: string
+                        example: rejected
+                      rejection_reason:
+                        type: string
+                        example: "Le convoyeur n'a remis que 3 500 F"
+              example:
+                data:
+                  uuid: …
+                  status: rejected
+                  rejection_reason: "Le convoyeur n'a remis que 3 500 F"
+      tags:
+        - 'OPS — Créances vente convoyeur'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  description: 'Motif du rejet.'
+                  example: "Le convoyeur n'a remis que 3 500 F."
+              required:
+                - reason
+            example:
+              reason: "Le convoyeur n'a remis que 3 500 F."
+    parameters:
+      -
+        in: path
+        name: remittance_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: remittance
+        description: 'UUID de la remise.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/onboard-receivables/{receivable_uuid}/verify-momo':
+    post:
+      summary: "Rapprochement d'une déclaration Mobile Money faite à bord : marque la\ncréance vérifiée (fonds arrivés → soldée) ou rejetée (anomalie)."
+      operationId: rapprochementDuneDclarationMobileMoneyFaiteBordMarqueLaCranceVrifiefondsArrivsSoldeOuRejeteanomalie
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: 'Déclaration rapprochée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: …
+                    verification_status: verified
+                    status: settled
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: …
+                      verification_status:
+                        type: string
+                        example: verified
+                      status:
+                        type: string
+                        example: settled
+              example:
+                data:
+                  uuid: …
+                  verification_status: verified
+                  status: settled
+        '422':
+          description: 'Pas une déclaration MoMo en attente'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Cette créance n’est pas une déclaration Mobile Money en attente.'
+                  errors:
+                    receivable:
+                      - …
+                properties:
+                  message:
+                    type: string
+                    example: 'Cette créance n’est pas une déclaration Mobile Money en attente.'
+                  errors:
+                    type: object
+                    properties:
+                      receivable:
+                        type: array
+                        example:
+                          - …
+                        items:
+                          type: string
+      tags:
+        - 'OPS — Créances vente convoyeur'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                decision:
+                  type: string
+                  description: 'verified | rejected.'
+                  example: verified
+                note:
+                  type: string
+                  description: 'Note de rapprochement.'
+                  example: 'Vu sur le compte MTN agence le 12/12.'
+                  nullable: true
+              required:
+                - decision
+            example:
+              decision: verified
+              note: 'Vu sur le compte MTN agence le 12/12.'
+    parameters:
+      -
+        in: path
+        name: receivable_uuid
+        description: ''
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: receivable
+        description: 'UUID de la créance.'
         example: 00000000-0000-4000-8000-000000000000
         required: true
         schema:

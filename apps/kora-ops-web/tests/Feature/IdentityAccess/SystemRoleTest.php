@@ -87,8 +87,21 @@ describe('SystemRole enum', function (): void {
             ->and($all)->toContain('wallet.ops.view', 'wallet.loyalty-rules.view', 'wallet.loyalty-rules.manage')
             ->and($all)->toContain('trip-logs.create')
             ->and($all)->toContain('parcels.manifest')
-            ->and($all)->toHaveCount(120)
-            ->and(count(array_unique($all)))->toBe(120);
+            ->and($all)->toContain('onboard-sales.create')
+            ->and($all)->toHaveCount(126)
+            ->and(count(array_unique($all)))->toBe(126);
+    });
+
+    it('lets the agency roles sell from an OPS terminal, like the conductor', function (): void {
+        // Retour lead : un agent ou un chef d'agence vend sur n'importe quel
+        // départ depuis le mobile OPS, en plus du guichet.
+        foreach ([SystemRole::Conductor, SystemRole::AgencyAgent, SystemRole::AgencyManager] as $role) {
+            expect($role->permissions())->toContain($role === SystemRole::Conductor ? 'onboard-sales.create' : 'terminal-counter.create');
+        }
+
+        // Les autres rôles terrain ne vendent pas depuis le terminal.
+        expect(SystemRole::BusDriver->permissions())->not->toContain('onboard-sales.create')
+            ->and(SystemRole::Mechanic->permissions())->not->toContain('onboard-sales.create');
     });
 
     it('registers every permission declared by a system role', function (): void {

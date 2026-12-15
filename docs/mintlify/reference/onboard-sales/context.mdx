@@ -1,0 +1,103 @@
+---
+title: Contexte de vente du départ
+description: "GET /api/v1/ops/departures/{uuid}/sale/context retourne le départ affecté au convoyeur, ses arrêts dans le sens de circulation et le résumé des places."
+api: GET /api/v1/ops/departures/{departure_uuid}/sale/context
+---
+
+Le mobile de l'app Convoyeur ne cherche jamais un départ : il lit celui auquel le convoyeur est affecté via `GET /ops/departures`, puis appelle ce contexte. La réponse porte la ligne, le statut, les arrêts du trajet ordonnés par `circulation_index` (avec heures prévues) et un résumé des places.
+
+<Note>
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+</Note>
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ (lu dans la liste des départs affectés).
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal enregistré (session OPS mobile).
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X GET https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/context \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": {
+    "departure": {
+      "uuid": "740f3a9d-ecd2-4fc3-bd10-86ee82fed07f",
+      "status": "boarding",
+      "departure_date": "2026-12-13",
+      "departure_time": "18:00",
+      "line": {
+        "uuid": "a6eb367e-08e3-4dc1-b252-f3b21eae5262",
+        "code": "COT-PAR",
+        "name": "Cotonou - Parakou"
+      }
+    },
+    "stops": [
+      {
+        "uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1",
+        "name": "Cotonou Gare",
+        "city": "Cotonou",
+        "circulation_index": 0,
+        "departure_at": "2026-12-13T17:00:00+00:00",
+        "arrival_at": "2026-12-13T17:00:00+00:00"
+      },
+      {
+        "uuid": "8b2d595a-bd96-4617-b81f-3ca69b8acc8d",
+        "name": "Abomey Gare",
+        "city": "Abomey",
+        "circulation_index": 1,
+        "departure_at": "2026-12-13T19:40:00+00:00",
+        "arrival_at": "2026-12-13T19:30:00+00:00"
+      },
+      {
+        "uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe",
+        "name": "Parakou Gare",
+        "city": "Parakou",
+        "circulation_index": 2,
+        "departure_at": "2026-12-13T23:00:00+00:00",
+        "arrival_at": "2026-12-13T23:00:00+00:00"
+      }
+    ],
+    "seat_summary": { "sellable": 4, "occupied_or_held": 0, "available": 4 }
+  }
+}
+```
+
+```json 403
+{ "error": { "code": "sale_not_authorized", "message": "Votre compte n’est pas autorisé à vendre des billets depuis un terminal." } }
+```
+
+```json 422
+{ "error": { "code": "departure_not_sellable", "message": "Ce départ n’est plus vendable : il est arrivé, annulé, ou l’heure limite de vente est dépassée." } }
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `200` | Contexte retourné. |
+| `401` | Token absent ou invalide. |
+| `403` | `sale_not_authorized` — le compte n'a pas la permission `onboard-sales.create` (chauffeur, mécanicien). |
+| `422` | `departure_not_sellable` — départ arrivé, annulé, ou fenêtre de vente en ligne refermée. |
+
+<Info>
+  Depuis le retour du lead sur MEZ-197, aucune affectation au départ n'est exigée : le convoyeur, l'agent d'agence et le chef d'agence vendent sur **tout départ vendable**, avec les mêmes règles que le guichet (`scheduled` dans sa fenêtre de vente) auxquelles le terrain ajoute `boarding` et `departed`.
+</Info>

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Booking\Data\ReservationChannel;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Booking\Models\ReservationPassenger;
 use App\Modules\Booking\Models\ReservationSegment;
@@ -131,6 +132,15 @@ class TicketIndexTest extends TestCase
             ->where('tickets.total', 1)
             ->where('tickets.data.0.shortCode', 'KUSE001')
         );
+    }
+
+    public function test_onboard_channel_filters_totals_and_has_a_passenger_label(): void
+    {
+        $scenario = $this->createTicketScenario(channel: 'onboard', shortCode: 'KONB01');
+        $this->createTicketScenario(channel: 'counter', shortCode: 'KWEB01');
+        $this->actingAs($scenario['user']);
+        $this->get('/tickets?channel=onboard')->assertInertia(fn ($page) => $page->where('kpis.total', 1)->where('tickets.data.0.channelLabel', 'Convoyeur'));
+        $this->assertSame('Vente convoyeur', ReservationChannel::Onboard->passengerLabel());
     }
 
     public function test_filter_by_channel(): void

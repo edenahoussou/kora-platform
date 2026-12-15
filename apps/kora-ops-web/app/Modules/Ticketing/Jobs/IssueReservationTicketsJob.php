@@ -93,10 +93,13 @@ class IssueReservationTicketsJob implements ShouldQueue
                 $ticketed = true;
             });
         } catch (Throwable $exception) {
-            Reservation::query()->whereKey($this->reservationId)->update([
-                'ticket_issuance_status' => TicketIssuanceStatus::Failed->value,
-                'ticket_issuance_error' => $exception->getMessage(),
-            ]);
+            Reservation::query()->whereKey($this->reservationId)
+                ->where('status', ReservationStatus::Paid)
+                ->where('ticket_issuance_status', '!=', TicketIssuanceStatus::Issued)
+                ->update([
+                    'ticket_issuance_status' => TicketIssuanceStatus::Failed->value,
+                    'ticket_issuance_error' => $exception->getMessage(),
+                ]);
             Log::error('Reservation ticket issuance failed.', [
                 'reservation_id' => $this->reservationId,
                 'error' => $exception->getMessage(),

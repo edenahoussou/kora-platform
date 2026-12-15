@@ -1,0 +1,74 @@
+---
+title: Segments vendables à bord
+description: "GET /api/v1/ops/departures/{uuid}/sale/segments liste les couples montée/descente du trajet avec tarif de base et places disponibles sur le segment."
+api: GET /api/v1/ops/departures/{departure_uuid}/sale/segments
+---
+
+Chaque couple (montée, descente) du trajet, dans le sens de circulation, qui dispose d'un tarif actif. `available_seats` est calculé par le même moteur d'inventaire que la vente classique (chevauchements de segments inclus). Le montant est le tarif de base : le prix exact est confirmé par `POST sale/quote`.
+
+<Note>
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+</Note>
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ.
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal enregistré.
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X GET https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/segments \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": [
+    {
+      "origin_stop": { "uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1", "name": "Cotonou Gare", "city": "Cotonou" },
+      "destination_stop": { "uuid": "8b2d595a-bd96-4617-b81f-3ca69b8acc8d", "name": "Abomey Gare", "city": "Abomey" },
+      "base_amount": 1500,
+      "currency": "XOF",
+      "available_seats": 4
+    },
+    {
+      "origin_stop": { "uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1", "name": "Cotonou Gare", "city": "Cotonou" },
+      "destination_stop": { "uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe", "name": "Parakou Gare", "city": "Parakou" },
+      "base_amount": 4500,
+      "currency": "XOF",
+      "available_seats": 4
+    },
+    {
+      "origin_stop": { "uuid": "8b2d595a-bd96-4617-b81f-3ca69b8acc8d", "name": "Abomey Gare", "city": "Abomey" },
+      "destination_stop": { "uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe", "name": "Parakou Gare", "city": "Parakou" },
+      "base_amount": 3500,
+      "currency": "XOF",
+      "available_seats": 4
+    }
+  ]
+}
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `200` | Segments retournés (éventuellement liste vide si aucun tarif actif). |
+| `401` | Token absent ou invalide. |
+| `403` | `sale_not_authorized` — compte sans la permission `onboard-sales.create`. |
+| `422` | `departure_not_sellable` — départ hors fenêtre de vente convoyeur. |

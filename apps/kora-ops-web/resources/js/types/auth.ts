@@ -7,6 +7,7 @@ export type User = {
     two_factor_enabled?: boolean;
     canViewCash?: boolean;
     canViewTickets?: boolean;
+    reversementsPending?: number | null;
     permissions?: string[];
     roles?: string[];
     walletCapabilities?: {

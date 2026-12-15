@@ -98,11 +98,29 @@ class OpsSessionGuard
     }
 
     /**
+     * Un terminal est disponible pour un utilisateur dans deux cas : il lui
+     * est personnellement affecté (convoyeur), ou il est affecté à son
+     * agence (terminal de guichet partagé par l'équipe de l'agence). Dans le
+     * second cas l'appartenance à l'agence est vérifiée, jamais le rôle :
+     * les permissions restent l'autorité à chaque requête.
+     */
+    public function isTerminalAvailableTo(TerminalP501 $terminal, User $user): bool
+    {
+        if ($terminal->assigned_user_id !== null && $terminal->assigned_user_id === $user->id) {
+            return true;
+        }
+
+        return $terminal->agency_id !== null
+            && $user->agency_id !== null
+            && $terminal->agency_id === $user->agency_id;
+    }
+
+    /**
      * @throws OpsSessionException
      */
     public function assertTerminalAssignedTo(TerminalP501 $terminal, User $user): void
     {
-        if ($terminal->assigned_user_id !== $user->id) {
+        if (! $this->isTerminalAvailableTo($terminal, $user)) {
             throw new OpsSessionException(OpsSessionErrorCode::TerminalNotAssigned);
         }
     }

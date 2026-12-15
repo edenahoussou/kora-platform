@@ -10,6 +10,7 @@ use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\BusNetwork\Models\Seat;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Cash\Models\CashLedger;
+use App\Modules\Cash\Models\CashMovement;
 use App\Modules\Cash\Models\CashSession;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\DynamicPricing\Models\Fare;
@@ -132,6 +133,37 @@ it('records an exact cash payment, change, cash movement and one ticket per pass
         IssueReservationTicketsJob::class,
         fn (IssueReservationTicketsJob $job): bool => $job->reservationId === $reservation->getKey(),
     );
+});
+
+it('exposes counter sale business detail for the cash journal drawer', function (): void {
+    $scenario = paymentSaleScenario();
+    $reservation = paymentReservation($this, $scenario);
+    createCashSessionWithLedgers($scenario, openingCash: 1000);
+
+    $this->actingAs($scenario['agent'])->post(route('sale.payment', $reservation), [
+        'method' => 'cash',
+        'amount' => 11000,
+        'cash_received_amount' => 12000,
+        'payer_name' => 'AHOUSSOU EDEN',
+        'payer_phone' => '+2290166877345',
+        'idempotency_key' => (string) Str::uuid(),
+        'verified_manually' => true,
+    ])->assertRedirect();
+
+    $movement = CashMovement::query()->where('type', 'counter_sale_cash')->firstOrFail();
+
+    $this->actingAs($scenario['agent'])->get(route('cash', [
+        'operation_detail_uuid' => $movement->uuid,
+        'operation_detail_kind' => 'movement',
+        'operation_detail_event' => 'counter_sale_cash',
+    ]))->assertInertia(fn ($page) => $page
+        ->where('operationDetail.key', implode('-', ['movement', $movement->uuid, 'counter_sale_cash']))
+        ->where('operationDetail.movement.uuid', $movement->uuid)
+        ->where('operationDetail.sale.reference', $reservation->reference)
+        ->where('operationDetail.sale.passengers.0.name', 'Aïcha Hounkpè')
+        ->where('operationDetail.sale.legs.0.seatCodes.0', '2A')
+        ->where('operationDetail.payment.cashReceivedAmount', 12000)
+        ->where('operationDetail.payment.changeAmount', 1000));
 });
 
 it('rejects an insufficient cash payment without creating a payment or ticket', function (): void {

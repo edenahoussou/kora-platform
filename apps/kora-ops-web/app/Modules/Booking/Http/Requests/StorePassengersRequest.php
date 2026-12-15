@@ -86,7 +86,7 @@ class StorePassengersRequest extends JsonValidationRequest
             'passengers.*.document_number' => ['description' => 'Numéro de pièce d’identité.'],
             'passengers.*.document_type' => ['description' => 'Type de pièce d’identité.'],
             'passengers.*.nationality' => ['description' => 'Nationalité au format ISO 3166-1 alpha-2.'],
-            'passengers.*.birth_date' => ['description' => 'Date de naissance.'],
+            'passengers.*.birth_date' => ['description' => 'Date de naissance.', 'example' => '1990-05-15'],
             'passengers.*.passenger_index' => ['description' => 'Index du voyageur dans la réservation.'],
             'passengers.*.seat_uuid' => ['description' => 'UUID du siège attribué.'],
             'passengers.*.yellow_fever_vaccinated' => ['description' => 'Indique si le voyageur est vacciné contre la fièvre jaune.'],

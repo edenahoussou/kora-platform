@@ -1,0 +1,165 @@
+---
+title: Encaisser la vente convoyeur
+description: "POST /api/v1/ops/departures/{uuid}/sale/payment enregistre l'encaissement déclaré (espèces ou Mobile Money) et émet les billets immédiatement."
+api: POST /api/v1/ops/departures/{departure_uuid}/sale/payment
+---
+
+Encaissement **déclaré** d'une vente convoyeur. Deux modes :
+
+- **Espèces** (`method: cash`) : `cash_received_amount` permet de calculer la monnaie rendue. Les espèces sont tracées comme une créance `cash_due` à reverser par le convoyeur.
+- **Mobile Money déclaré** (`method: mobile_money` + `mobile_money_network` + `provider_reference`) : **aucun checkout PSP** — le convoyeur atteste que le dépôt a été fait. La créance `momo_declared` reste `pending` jusqu'au rapprochement côté direction.
+
+Le montant est **recalculé serveur** et doit correspondre à `amount`. **Idempotent** par `idempotency_key` : rejouer la même requête rend le même paiement, jamais un second encaissement. Le billet est émis immédiatement et reste valide indépendamment du reversement ultérieur des espèces.
+
+<Note>
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+</Note>
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ.
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal enregistré.
+</ParamField>
+
+<ParamField body="reservation_uuid" type="UUID" required>
+  UUID de la réservation (hold `onboard` de ce départ, passagers renseignés, non expirée).
+</ParamField>
+
+<ParamField body="method" type="string" required>
+  `cash` ou `mobile_money`.
+</ParamField>
+
+<ParamField body="amount" type="integer" required>
+  Montant total attendu, vérifié contre le total calculé serveur.
+</ParamField>
+
+<ParamField body="idempotency_key" type="string" required>
+  Clé d'idempotence unique par encaissement.
+</ParamField>
+
+<ParamField body="cash_received_amount" type="integer">
+  Montant remis en espèces (requis si `cash`, supérieur ou égal à `amount`).
+</ParamField>
+
+<ParamField body="mobile_money_network" type="string">
+  Réseau MoMo (requis si `mobile_money`) : `mtn_momo`, `moov_flooz`, etc.
+</ParamField>
+
+<ParamField body="provider_reference" type="string">
+  Référence du dépôt MoMo (requise si `mobile_money`), unique pour cet opérateur sur tout le réseau KORA, y compris entre agences et comptes destinataires.
+</ParamField>
+
+<ParamField body="payer_phone" type="string">
+  Téléphone du payeur (requis si `mobile_money`).
+</ParamField>
+
+<ParamField body="payer_name" type="string">
+  Nom du payeur.
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/payment \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{
+  "reservation_uuid": "bdbaeb0d-9c8b-4367-95bc-daf22cb93981",
+  "method": "cash",
+  "amount": 9000,
+  "cash_received_amount": 10000,
+  "payer_name": "Awa Bio",
+  "idempotency_key": "pay-curl-demo-0001"
+}'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 201
+{
+  "data": {
+    "payment": {
+      "uuid": "f1622b55-a9ea-441f-9b54-cea32d892757",
+      "status": "confirmed",
+      "method": "cash",
+      "amount": 9000,
+      "currency": "XOF",
+      "cash_received_amount": 10000,
+      "change_amount": 1000,
+      "mobile_money_network": null,
+      "provider_reference": null
+    },
+    "tickets": [
+      { "uuid": "d0df2b1a-67b5-404f-a071-ac23561a9791", "short_code": "K5VPMFRJ", "status": "issued" },
+      { "uuid": "bfc5f19f-1682-451e-a05b-dff5a55f8e33", "short_code": "KAXQ5P3F", "status": "issued" }
+    ],
+    "receivable": {
+      "uuid": "f6610d3b-ebb7-4447-b7b8-11ac2e27fcb2",
+      "kind": "cash_due",
+      "status": "pending",
+      "verification_status": null
+    }
+  }
+}
+```
+
+```json 201
+{
+  "data": {
+    "payment": {
+      "uuid": "303ae4de-10ad-408e-914e-b0f26710831e",
+      "status": "confirmed",
+      "method": "mobile_money",
+      "amount": 4500,
+      "currency": "XOF",
+      "cash_received_amount": null,
+      "change_amount": null,
+      "mobile_money_network": "mtn_momo",
+      "provider_reference": "MP261213.1015.A12345"
+    },
+    "tickets": [
+      { "uuid": "80a62cf1-9bd0-403f-9326-e26515ece64c", "short_code": "KIBPG2D9", "status": "issued" }
+    ],
+    "receivable": {
+      "uuid": "d0cd1a19-03a1-4b65-a367-9a3d65b5bdc1",
+      "kind": "momo_declared",
+      "status": "pending",
+      "verification_status": "pending"
+    }
+  }
+}
+```
+
+```json 422
+{
+  "message": "Le montant du paiement doit correspondre au total calculé par le serveur.",
+  "errors": {
+    "amount": ["Le montant du paiement doit correspondre au total calculé par le serveur."]
+  }
+}
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `201` | Encaissement enregistré, billets émis (succès réel, jamais optimiste). |
+| `401` | Token absent ou invalide. |
+| `403` | `sale_not_authorized` — compte sans la permission `onboard-sales.create`. |
+| `404` | `feature_disabled` — la vente convoyeur n'est pas activée, ou réservation d'un autre départ. |
+| `503` | Paiement enregistré, émission incomplète. Le même vendeur doit renvoyer la requête identique avec la même clé. |
+| `422` | Référence MoMo déjà utilisée, montant incorrect, espèces insuffisantes, hold expiré, passagers incomplets, clé d'idempotence rejouée avec un contenu différent. |
+
+<Warning>
+  Comme au guichet, le `201` signifie billets **réellement émis** (émission synchrone). Ne jamais afficher un succès au passager sans ce statut.
+</Warning>

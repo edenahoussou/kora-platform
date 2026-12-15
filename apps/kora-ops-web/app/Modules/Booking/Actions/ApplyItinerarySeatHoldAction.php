@@ -73,7 +73,12 @@ class ApplyItinerarySeatHoldAction
 
                 foreach ($quoteLegs as $index => $leg) {
                     $departure = $lockedDepartures->get($leg->departure_id);
-                    if (! $this->resolveSellability->handle($departure)->isSellable) {
+                    // Canal vente convoyeur (MEZ-196) : la fenêtre en ligne est
+                    // fermée par définition, le contexte est garanti par
+                    // OnboardSaleGuard. Tous les autres canaux conservent le
+                    // contrôle de fenêtre existant.
+                    if ($channel !== ReservationChannel::Onboard
+                        && ! $this->resolveSellability->handle($departure)->isSellable) {
                         throw ValidationException::withMessages(["legs.{$leg->leg_order}.departure_uuid" => 'La vente est fermée pour ce départ.']);
                     }
 

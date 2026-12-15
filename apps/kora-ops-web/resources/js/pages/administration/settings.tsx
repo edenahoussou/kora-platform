@@ -1084,6 +1084,8 @@ export default function SettingsPage({
             'paymentTimeoutMinutes',
             'staleDepartureHours',
             'maxDepartureDelayMinutes',
+            'onboardSalesEnabled',
+            'terminalCounterEnabled',
             'earlyDepartureMaxMinutes',
             'opsSessionTtlMinutes',
             'opsSessionMaxLifetimeMinutes',
@@ -1741,6 +1743,26 @@ export default function SettingsPage({
                             error={error('maxDepartureDelayMinutes')}
                             onChange={(nextValue) =>
                                 setNumber('maxDepartureDelayMinutes', nextValue)
+                            }
+                        />
+                        <SettingsToggle
+                            label="Vente convoyeur"
+                            hint="Autorise les ventes sur terminal mobile. Le recouvrement reste disponible après désactivation."
+                            icon={Coins}
+                            checked={Boolean(value('onboardSalesEnabled'))}
+                            disabled={!permissions.canManage}
+                            onChange={(checked) =>
+                                setValue('onboardSalesEnabled', checked)
+                            }
+                        />
+                        <SettingsToggle
+                            label="Guichet P501"
+                            hint="Autorise les ventes guichet sur terminal avec la caisse de l’agent."
+                            icon={Coins}
+                            checked={Boolean(value('terminalCounterEnabled'))}
+                            disabled={!permissions.canManage}
+                            onChange={(checked) =>
+                                setValue('terminalCounterEnabled', checked)
                             }
                         />
                         <SettingsField

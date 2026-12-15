@@ -22,6 +22,7 @@ use App\Modules\Departures\Http\Controllers\ManifestPdfController;
 use App\Modules\Departures\Http\Controllers\ManifestPdfPreviewController;
 use App\Modules\Departures\Http\Controllers\ManifestPrintController;
 use App\Modules\Departures\Http\Controllers\OneOffDepartureController;
+use App\Modules\Departures\Http\Controllers\OpsOnboardReceivableController;
 use App\Modules\Departures\Http\Controllers\ProgrammingController;
 use App\Modules\DynamicPricing\Http\Controllers\FareController;
 use App\Modules\DynamicPricing\Http\Controllers\PricingRuleController;
@@ -151,7 +152,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('revenue/export', [RevenueController::class, 'export'])->name('revenue.export');
     Route::get('profitability', [ProfitabilityController::class, 'index'])->name('profitability');
     Route::get('profitability/export', [ProfitabilityController::class, 'export'])->name('profitability.export');
+    Route::prefix('cash/recovery')->name('cash.recovery.')->controller(OpsOnboardReceivableController::class)->group(function (): void {
+        Route::post('remit', 'remit')->name('remit');
+        Route::post('remittances/bulk-confirm', 'confirmRemittancesBulk')->name('bulk-confirm');
+        Route::post('remittances/{remittance:uuid}/confirm', 'confirmRemittance')->name('receive');
+        Route::post('remittances/{remittance:uuid}/reject', 'rejectRemittance')->name('reject');
+        Route::post('momo/bulk', 'verifyMomoBulk')->name('momo.bulk');
+        Route::post('momo/{receivable:uuid}', 'verifyMomo')->name('verify');
+    });
     Route::get('cash', [CashSessionController::class, 'index'])->name('cash');
+    Route::get('cash/reversements', [CashSessionController::class, 'reversements'])->name('cash.reversements');
     Route::get('cash/export', [CashSessionController::class, 'export'])->name('cash.export');
     Route::post('cash/sessions/{cashSession:uuid}/force-close', [CashSessionController::class, 'forceClose'])->name('cash.sessions.force-close');
     Route::post('cash/open', [CashSessionController::class, 'store'])->name('cash.open');

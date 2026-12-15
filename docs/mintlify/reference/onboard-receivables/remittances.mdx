@@ -1,0 +1,70 @@
+---
+title: "Remises d'espèces et double confirmation"
+description: "Liste des remises avec qui a déclaré, qui a confirmé, et ce qui reste en attente. Déclaration par l'agence, confirmation de réception, rejet motivé."
+api: GET /api/v1/ops/onboard-receivables/remittances
+---
+
+Deux groupes de routes, un même objet : une remise d'espèces n'est soldée que lorsque le convoyeur **et** l'agence ont confirmé le même montant.
+
+| Route | Rôle | Effet |
+|---|---|---|
+| `GET /api/v1/ops/onboard-receivables/remittances` | direction / agence | Liste et état de confirmation |
+| `POST /api/v1/ops/onboard-receivables/remit` | direction / agence | Déclare la remise (`declared`) |
+| `POST /api/v1/ops/onboard-receivables/remittances/{uuid}/confirm` | agence | Confirme la réception |
+| `POST /api/v1/ops/onboard-receivables/remittances/{uuid}/reject` | agence | Rejette, motif obligatoire |
+
+## Lister les remises
+
+```bash cURL
+curl "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remittances?status=declared" \
+  -H "Authorization: Bearer $MANAGER_TOKEN"
+```
+
+```json 200
+{
+  "data": [
+    {
+      "uuid": "2f845da1-00f1-4594-a1ee-a1ca9f3eda4f",
+      "holder_type": "user",
+      "amount": 4000,
+      "currency": "XOF",
+      "status": "declared",
+      "status_label": "Déclarée, en attente de confirmation",
+      "reference": "REM-VAGUE3-01",
+      "declared_at": "2026-12-13T20:11:35+00:00",
+      "declared_by": { "uuid": "9570bab2-9d59-4f50-a3d6-d4f672083fd2", "name": "Directrice Agence" },
+      "conductor_confirmed_at": null,
+      "conductor_confirmed_by": null,
+      "receiver_confirmed_at": "2026-12-13T20:11:35+00:00",
+      "receiver_confirmed_by": "Directrice Agence",
+      "awaiting": ["conductor"],
+      "rejection_reason": null
+    }
+  ],
+  "meta": { "current_page": 1, "last_page": 1, "total": 1 }
+}
+```
+
+Filtres : `holder_type`, `status`, `conductor_uuid`, `agency_uuid`. Hors vue réseau, la liste est restreinte à l'agence de l'appelant.
+
+## Confirmer ou contester
+
+La signature de réception et le rejet motivé ont leur propre page, côté agence comme côté convoyeur :
+
+- [Confirmer la réception (agence)](/reference/onboard-receivables/confirm-remittance) — `POST …/remittances/{uuid}/confirm`
+- [Contester une remise (agence)](/reference/onboard-receivables/reject-remittance) — `POST …/remittances/{uuid}/reject`
+- [Confirmer une remise (convoyeur)](/reference/conductor-cash/confirm) — même geste, depuis le téléphone du convoyeur
+- [Contester une remise (convoyeur)](/reference/conductor-cash/reject)
+
+## Le cycle complet
+
+| État | Déclenchée par | Effet sur la dette |
+|---|---|---|
+| `declared` | `POST /remit` | Aucun : le montant est immobilisé, pas éteint |
+| `declared` + signature agence | `confirm` (agence) | Aucun |
+| `confirmed` | `confirm` (convoyeur) | Dette soldée à hauteur du montant |
+| `rejected` | `reject` | Aucun : le montant redevient déclarable |
+
+<Note>
+  Le montant confirmé doit être identique au montant déclaré. Un écart renvoie `422` et invite à rejeter : la confirmation n'est pas un lieu de négociation.
+</Note>
