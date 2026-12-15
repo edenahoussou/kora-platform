@@ -86,6 +86,7 @@ export const states: Record<State, string> = {
     unassigned: 'À affecter',
     published: 'Publié',
     excluded: 'Exclu',
+    cancelled: 'Annulé',
 };
 
 /**
@@ -147,6 +148,14 @@ export const stateTheme: Record<
         chipActive:
             'border-slate-500/50 bg-slate-500/10 text-slate-600 dark:text-slate-400',
         dot: 'bg-slate-500',
+    },
+    cancelled: {
+        icon: X,
+        badge: 'bg-red-600 text-white ring-1 ring-red-700 line-through decoration-white/70',
+        chip: 'border-border bg-card text-muted-foreground hover:border-red-600/60 hover:bg-red-600/5',
+        chipActive:
+            'border-red-600 bg-red-600/10 text-red-700 dark:text-red-300',
+        dot: 'bg-red-600',
     },
 };
 export const days = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];

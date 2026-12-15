@@ -114,6 +114,34 @@ it('rejects overlapping resource assignments', function (): void {
     expect(app(PublicationService::class)->assess($programme->occurrences()->first())['state'])->toBe('blocked');
 });
 
+it('marks cancelled departures as cancelled and frees their resources', function (): void {
+    $this->slot['bus_uuid'] = $this->bus->uuid;
+    $programme = programmingProgramme($this);
+    $planning = app(PlanningService::class);
+    $planning->generate($programme, $programme->starts_on, $programme->ends_on, $this->actor);
+
+    // Publication du premier jour, puis annulation directe du départ
+    // (geste exploitant hors programmation).
+    $first = $programme->occurrences()->orderBy('service_date')->first();
+    $planning->mutate([['uuid' => $first->uuid, 'revision' => $first->revision]], 'publish', [], $this->actor);
+    $first->refresh();
+    $first->departure->update(['status' => 'cancelled']);
+
+    // Un second programme non publié partage le même bus aux mêmes horaires.
+    $other = programmingProgramme($this);
+    $planning->generate($other, $other->starts_on, $other->ends_on, $this->actor);
+
+    $publication = app(PublicationService::class);
+    $cancelled = $first->refresh();
+    expect($publication->assess($cancelled)['state'])->toBe('cancelled');
+
+    // En évaluation groupée (écran de programmation) : le départ annulé ne
+    // bloque plus les autres occurrences et n'est jamais « à corriger ».
+    $results = $publication->assessBatch([$cancelled, $other->occurrences()->orderBy('service_date')->first()]);
+    expect($results[0]['state'])->toBe('cancelled')
+        ->and($results[1]['state'])->toBe('ready');
+});
+
 it('rejects rotation return days inconsistent with the day offset', function (): void {
     $rotationSlots = function (array $outboundDays, array $returnDays, int $offset): array {
         $returnKey = (string) Str::uuid();
