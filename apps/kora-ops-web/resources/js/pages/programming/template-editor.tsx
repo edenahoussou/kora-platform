@@ -1129,6 +1129,9 @@ export default function TemplateEditor({
                                                                         values,
                                                                     )
                                                                 }
+                                                                onPatchSlot={
+                                                                    patch
+                                                                }
                                                             />
                                                         )}
                                                 </div>
@@ -1347,10 +1350,12 @@ function RotationLink({
     slot,
     slots,
     onPatch,
+    onPatchSlot,
 }: {
     slot: Slot;
     slots: Slot[];
     onPatch: (values: Partial<Slot>) => void;
+    onPatchSlot: (key: string, values: Partial<Slot>) => void;
 }) {
     const returns = slots.filter((s) => s.direction === 'return');
     const linked = slots.find((s) => s.key === slot.return_key);
@@ -1390,6 +1395,41 @@ function RotationLink({
             onPatch({ return_day_offset: requiredOffset });
         }
     }, [requiredOffset, linked, onPatch, slot.return_day_offset]);
+
+    const expectedReturnDays = [
+        ...new Set(
+            slot.days.map((day) => ((day - 1 + effectiveOffset) % 7) + 1),
+        ),
+    ].sort((a, b) => a - b);
+    const linkedDays = linked ? [...linked.days].sort((a, b) => a - b) : [];
+    const daysCoherent =
+        linkedDays.length === expectedReturnDays.length &&
+        linkedDays.every((day, i) => day === expectedReturnDays[i]);
+    const daysKey = slot.days.join(',');
+
+    // Les jours du retour suivent mécaniquement ceux de l'aller décalés
+    // du décalage choisi ; on les synchronise pour éviter les rotations
+    // impossibles à publier.
+    useEffect(() => {
+        if (!linked || !enabled || slot.days.length === 0) {
+            return;
+        }
+
+        const current = [...linked.days].sort((a, b) => a - b);
+        const expected = [
+            ...new Set(
+                slot.days.map((day) => ((day - 1 + effectiveOffset) % 7) + 1),
+            ),
+        ].sort((a, b) => a - b);
+        const coherent =
+            current.length === expected.length &&
+            current.every((day, i) => day === expected[i]);
+
+        if (!coherent) {
+            onPatchSlot(linked.key, { days: expected });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [linked?.key, enabled, effectiveOffset, daysKey]);
 
     const dayLabel = (offset: number) =>
         offset === 0
@@ -1519,6 +1559,13 @@ function RotationLink({
                                     : ''} + {slot.turnaround_minutes} min sur
                                 place.
                             </span>
+                            {!daysCoherent && linkedDays.length > 0 && (
+                                <span className="mt-0.5 block font-semibold text-destructive">
+                                    Les jours du retour ne suivent pas ce
+                                    décalage ; le modèle ne pourra pas être
+                                    validé en l’état.
+                                </span>
+                            )}
                             {requiredOffset > 7 && (
                                 <span className="mt-0.5 block font-semibold text-destructive">
                                     Le décalage calculé dépasse la limite de 7
