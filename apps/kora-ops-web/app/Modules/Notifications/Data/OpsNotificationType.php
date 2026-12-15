@@ -38,14 +38,20 @@ enum OpsNotificationType: string
     case ParcelIncident = 'parcel_incident';
     case ParcelPaymentReconciliation = 'parcel_payment_reconciliation';
 
+    case OnboardRemittanceDeclared = 'onboard_remittance_declared';
+    case OnboardRemittanceConductorConfirmed = 'onboard_remittance_conductor_confirmed';
+    case OnboardRemittanceRejected = 'onboard_remittance_rejected';
+    case OnboardMomoPending = 'onboard_momo_pending';
+    case OnboardMomoRejected = 'onboard_momo_rejected';
+
     public const string ASSISTED_BOOKING_REQUEST_MESSAGE = 'Un voyageur souhaite terminer sa réservation avec votre aide. Ouvrez la demande pour consulter le trajet et prendre contact avec lui.';
 
     public function severity(): OpsNotificationSeverity
     {
         return match ($this) {
             self::TerminalRevoked, self::ScanConflict, self::IncidentCritical, self::FiscalizationFailed, self::ParcelIncident, self::ParcelPaymentReconciliation => OpsNotificationSeverity::Critical,
-            self::ManifestStale, self::OperationRejected, self::SyncFailed, self::PrintError, self::IncidentReported, self::CashSessionLeftOpen, self::CashSessionForceClosed => OpsNotificationSeverity::Warning,
-            self::DepartureAssigned, self::DepartureModified, self::SyncCompleted, self::NoShowClosed, self::DepartureDeparted, self::CashVarianceSubmitted, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::DepartureDelayed => OpsNotificationSeverity::Info,
+            self::ManifestStale, self::OperationRejected, self::SyncFailed, self::PrintError, self::IncidentReported, self::CashSessionLeftOpen, self::CashSessionForceClosed, self::OnboardRemittanceRejected, self::OnboardMomoRejected => OpsNotificationSeverity::Warning,
+            self::DepartureAssigned, self::DepartureModified, self::SyncCompleted, self::NoShowClosed, self::DepartureDeparted, self::CashVarianceSubmitted, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::DepartureDelayed, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardMomoPending => OpsNotificationSeverity::Info,
         };
     }
 
@@ -74,6 +80,11 @@ enum OpsNotificationType: string
             self::DepartureDelayed => 'Départ retardé',
             self::ParcelIncident => 'Incident Colis',
             self::ParcelPaymentReconciliation => 'Paiement Colis à rapprocher',
+            self::OnboardRemittanceDeclared => 'Reversement convoyeur déclaré',
+            self::OnboardRemittanceConductorConfirmed => 'Reversement convoyeur confirmé',
+            self::OnboardRemittanceRejected => 'Reversement convoyeur rejeté',
+            self::OnboardMomoPending => 'Mobile Money à vérifier',
+            self::OnboardMomoRejected => 'Mobile Money rejeté',
         };
     }
 
@@ -88,7 +99,7 @@ enum OpsNotificationType: string
             self::SyncFailed => OpsNotificationAction::RetrySync,
             self::PrintError => OpsNotificationAction::CheckPrinter,
             self::SyncCompleted => OpsNotificationAction::None,
-            self::FiscalizationFailed, self::CashVarianceSubmitted, self::CashSessionLeftOpen, self::CashSessionForceClosed, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::ParcelIncident, self::ParcelPaymentReconciliation => OpsNotificationAction::None,
+            self::FiscalizationFailed, self::CashVarianceSubmitted, self::CashSessionLeftOpen, self::CashSessionForceClosed, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::ParcelIncident, self::ParcelPaymentReconciliation, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardRemittanceRejected, self::OnboardMomoPending, self::OnboardMomoRejected => OpsNotificationAction::None,
         };
     }
 
@@ -101,7 +112,7 @@ enum OpsNotificationType: string
     public function sendsMail(): bool
     {
         return match ($this) {
-            self::TerminalRevoked, self::ScanConflict, self::OperationRejected, self::SyncFailed, self::PrintError, self::IncidentReported, self::IncidentCritical, self::FiscalizationFailed, self::CashVarianceSubmitted, self::CashSessionLeftOpen, self::CashSessionForceClosed, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::DepartureDelayed => true,
+            self::TerminalRevoked, self::ScanConflict, self::OperationRejected, self::SyncFailed, self::PrintError, self::IncidentReported, self::IncidentCritical, self::FiscalizationFailed, self::CashVarianceSubmitted, self::CashSessionLeftOpen, self::CashSessionForceClosed, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::DepartureDelayed, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardRemittanceRejected, self::OnboardMomoPending, self::OnboardMomoRejected => true,
             default => false,
         };
     }
@@ -124,8 +135,17 @@ enum OpsNotificationType: string
     public function notifiesOperationsDirectors(): bool
     {
         return match ($this) {
-            self::ManifestStale, self::SyncCompleted => false,
+            self::ManifestStale, self::SyncCompleted, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardRemittanceRejected, self::OnboardMomoPending, self::OnboardMomoRejected => false,
             default => true,
+        };
+    }
+
+    /** L'e-mail est envoyé aux seuls destinataires primaires (sans directeurs ni super-admins en To/Cc). */
+    public function mailsPrimaryRecipients(): bool
+    {
+        return match ($this) {
+            self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardRemittanceRejected, self::OnboardMomoPending, self::OnboardMomoRejected => true,
+            default => false,
         };
     }
 

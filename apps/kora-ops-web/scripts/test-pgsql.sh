@@ -7,7 +7,9 @@ DB_USERNAME="${KORA_TEST_DB_USERNAME:-${DB_USERNAME:-kora}}"
 DB_PASSWORD="${KORA_TEST_DB_PASSWORD:-${DB_PASSWORD:-}}"
 DB_ADMIN_DATABASE="${KORA_TEST_DB_ADMIN_DATABASE:-postgres}"
 DB_PREFIX="${KORA_TEST_DB_PREFIX:-kora_test}"
-TEST_PATH="${1:-tests/Feature/KoraBus}"
+if (( $# == 0 )); then
+    set -- tests/Feature/KoraBus tests/Unit/OnboardRemittancePostgresConcurrencyTest.php
+fi
 
 if [[ -z "$DB_PASSWORD" ]]; then
     echo "KORA_TEST_DB_PASSWORD is required. Example: KORA_TEST_DB_PASSWORD='...' composer test:pgsql" >&2
@@ -52,6 +54,11 @@ MSG
     exit 1
 fi
 
+# Share one disposable encryption key across seeding, PHPUnit and its workers.
+APP_KEY="$(php -r 'echo "base64:".base64_encode(random_bytes(32));')"
+export APP_KEY
+export BCRYPT_ROUNDS=4
+
 echo "Running migrations and seeders on $DB_DATABASE"
 
 APP_ENV=testing \
@@ -66,7 +73,7 @@ QUEUE_CONNECTION=sync \
 SESSION_DRIVER=array \
 php artisan migrate:fresh --seed --force
 
-echo "Running PostgreSQL-backed tests: $TEST_PATH"
+echo "Running PostgreSQL-backed tests: $*"
 
 APP_ENV=testing \
 DB_CONNECTION=pgsql \
@@ -78,6 +85,6 @@ DB_PASSWORD="$DB_PASSWORD" \
 CACHE_STORE=array \
 QUEUE_CONNECTION=sync \
 SESSION_DRIVER=array \
-php artisan test "$TEST_PATH"
+php artisan test "$@"
 
 echo "PostgreSQL test workflow passed."

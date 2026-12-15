@@ -1,0 +1,108 @@
+---
+title: Enregistrer un reversement d'espèces
+description: "POST /api/v1/ops/onboard-receivables/remit enregistre une remise d'espèces — nominative (convoyeur) ou par agence — affectée FIFO aux créances ouvertes du porteur."
+api: POST /api/v1/ops/onboard-receivables/remit
+---
+
+Enregistre une remise d'espèces à un responsable, pour **un porteur à la fois** :
+
+- `conductor_uuid` — remise nominative : les créances `holder_type: user` du convoyeur ;
+- `agency_uuid` — remise de caisse d'agence : toutes les créances `holder_type: agency` de l'agence, tous ses convoyeurs vendeurs confondus.
+
+Les deux champs sont exclusifs : en fournir deux renvoie `422` sur `agency_uuid`, aucun renvoie `422` sur les deux. Le montant est **affecté automatiquement FIFO** (plus ancienne créance d'abord) aux créances `cash_due` ouvertes du porteur :
+
+- **Reversements partiels multiples** : une créance passe `partially_remitted` puis `settled` au fil des remises ; une remise globale peut solder plusieurs ventes.
+- La remise est créée au statut `declared`. Seule une remise `confirmed` réduit la dette. Elle exige les confirmations du convoyeur et de son agence pour une remise nominative, ou celle de l’agence seule pour une remise de caisse.
+- Après mutation, chaque agence recouvre ses propres créances, dans l’ordre des ventes. Si plusieurs agences ont des créances ouvertes pour un convoyeur, leurs responsables doivent déclarer les remises séparément. Une déclaration réseau ambiguë renvoie `422`.
+- Le solde de chaque créance est **dérivé du journal** des affectations validées, jamais stocké.
+
+Le statut du billet vendu est **indépendant** : un passager voyage avec un billet valide même si les espèces ne sont pas encore reversées.
+
+<Note>
+  Enchaînement vérifié (créances → reversement → vérification) : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Accès réservé aux rôles direction, avec un jeton OPS web — aucun terminal requis.
+</Note>
+
+## Paramètres
+
+<ParamField body="conductor_uuid" type="UUID">
+  UUID du convoyeur qui remet les espèces. Obligatoire si `agency_uuid` est absent.
+</ParamField>
+
+<ParamField body="agency_uuid" type="UUID">
+  UUID de l'agence qui remet la caisse de ses convoyeurs vendeurs. Obligatoire si `conductor_uuid` est absent. Une agence ne peut reverser que pour elle-même (`403` sinon).
+</ParamField>
+
+<ParamField body="amount" type="integer" required>
+  Montant remis, en XOF. Doit être positif et inférieur ou égal au solde restant dû du convoyeur.
+</ParamField>
+
+<ParamField body="reference" type="string">
+  Référence interne de la remise (reçu papier, bordereau).
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remit \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'Content-Type: application/json' \
+  -d '{ "conductor_uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8", "amount": 9000, "reference": "BORD-2026-12-13-001" }'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 201
+{
+  "data": {
+    "remittance_uuid": "ba5b5207-fdc4-4340-afa7-338bfd70d173",
+    "amount": 9000,
+    "currency": "XOF",
+    "status": "declared",
+    "allocations": [
+      { "receivable_uuid": "f6610d3b-ebb7-4447-b7b8-11ac2e27fcb2", "amount": 9000 }
+    ]
+  }
+}
+```
+
+</ResponseExample>
+
+## Reversement d'une caisse d'agence
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remit \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'Content-Type: application/json' \
+  -d '{ "agency_uuid": "c44a5286-ea67-4f7c-9051-e4f6fcc44978", "amount": 4500, "reference": "REM-AG-DEMO-01" }'
+```
+
+```json 201
+{
+  "data": {
+    "remittance_uuid": "bd5f151a-2928-4c27-b7a4-0cc5f52d732a",
+    "amount": 4500,
+    "currency": "XOF",
+    "status": "declared",
+    "allocations": [
+      { "receivable_uuid": "8acb5554-0bfe-4110-9ff7-33d43c8c4a85", "amount": 4500 }
+    ]
+  }
+}
+```
+
+Une remise d'agence ne touche **jamais** les créances personnelles : la sélection se fait sur `holder_type: agency`, pas sur l'agence du vendeur. Un convoyeur de la même agence doit donc reverser séparément ce qu'il a encaissé pour lui.
+
+```json 403
+{ "message": "Vous ne pouvez reverser que pour votre propre agence." }
+```
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `201` | Remise enregistrée et validée, affectations FIFO détaillées. |
+| `401` | Token absent ou invalide. |
+| `403` | Permission `onboard-receivables.manage` manquante ou absence de rattachement ou de créance historique dans cette agence. |
+| `422` | Montant négatif/nul, supérieur au restant dû, ou aucune créance ouverte pour ce convoyeur. |

@@ -46,6 +46,7 @@ use Illuminate\Validation\ValidationException;
 class RecordCounterSalePaymentAction
 {
     public function __construct(
+        private readonly CreateSalePaymentAction $createPayment,
         private readonly RecordKoraPointSaleAction $recordKoraPointSale,
         private readonly CompanyCreditService $companyCredit,
         private readonly RecordPromotionRedemptionAction $recordPromotionRedemption,
@@ -86,7 +87,7 @@ class RecordCounterSalePaymentAction
                 ->first();
 
             if ($existingPayment !== null) {
-                if (! $this->matchesReplay($existingPayment, $lockedReservation, $attributes)) {
+                if ($existingPayment->verified_by !== $agent->getKey() || ! $this->matchesReplay($existingPayment, $lockedReservation, $attributes)) {
                     throw ValidationException::withMessages([
                         'idempotency_key' => 'Cette clé de paiement a déjà été utilisée avec un contenu différent.',
                     ]);
@@ -135,7 +136,7 @@ class RecordCounterSalePaymentAction
                 ]);
             }
 
-            $payment = Payment::query()->create($paymentData);
+            $payment = $this->createPayment->execute($paymentData);
 
             if ($method === PaymentMethod::Wallet) {
                 $this->debitWalletForSale->handle(
@@ -389,7 +390,7 @@ class RecordCounterSalePaymentAction
         return true;
     }
 
-    private function openCashSession(User $agent): CashSession
+    public function openCashSession(User $agent): CashSession
     {
         if ($agent->agency_id === null) {
             throw ValidationException::withMessages([
@@ -402,7 +403,7 @@ class RecordCounterSalePaymentAction
             ->where('agency_id', $agent->agency_id)
             ->whereDate('business_date', now()->toDateString())
             ->where('status', CashSessionStatus::Open->value)
-            ->with('ledgers')
+            ->with(['ledgers' => fn ($q) => $q->where('status', 'open')])
             ->lockForUpdate()
             ->first();
 
@@ -597,10 +598,9 @@ class RecordCounterSalePaymentAction
         if (Payment::query()
             ->where('provider', $network->value)
             ->where('provider_reference', $reference)
-            ->where('agency_payment_account_id', $account->getKey())
             ->exists()) {
             throw ValidationException::withMessages([
-                'provider_reference' => 'Cette référence Mobile Money a déjà été utilisée pour ce compte.',
+                'provider_reference' => 'Cette référence Mobile Money a déjà été utilisée.',
             ]);
         }
 

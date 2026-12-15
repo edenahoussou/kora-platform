@@ -1,0 +1,115 @@
+---
+title: Lister les créances convoyeur
+description: "GET /api/v1/ops/onboard-receivables liste les créances nées des ventes convoyeur : espèces à reverser et déclarations Mobile Money à rapprocher, portées par un convoyeur ou par une agence."
+api: GET /api/v1/ops/onboard-receivables
+---
+
+Vue direction / OPS des créances nées des ventes convoyeur :
+
+- `cash_due` : espèces encaissées sur le terrain, à reverser par le porteur — avec `remitted_amount` et `outstanding_amount` dérivés des reversements validés.
+- `momo_declared` : dépôt Mobile Money déclaré à bord, à rapprocher (`verification_status` : `pending`, `verified`, `rejected`).
+
+Chaque créance porte son **porteur** : `holder_type: user` (convoyeur, l'espèces est dans sa poche) ou `holder_type: agency` (agent ou chef d'agence, l'espèces est dans la caisse de l'agence). `seller` reste la personne qui a encaissé, quel que soit le porteur.
+
+Isolation : `onboard-receivables.view` limite la liste à l'agence de l'appelant ; `onboard-receivables.view-network` ouvre la vue réseau. Ces endpoints **restent actifs** même si le feature flag de vente convoyeur est coupé : désactiver la vente ne doit pas empêcher de solder l'existant.
+
+<Note>
+  Enchaînement vérifié (créances → reversement → vérification) : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Accès réservé aux rôles direction, avec un jeton OPS web — aucun terminal requis.
+</Note>
+
+## Paramètres
+
+<ParamField query="conductor_uuid" type="UUID">
+  Filtre par convoyeur.
+</ParamField>
+
+<ParamField query="departure_uuid" type="UUID">
+  Filtre par départ.
+</ParamField>
+
+<ParamField query="agency_uuid" type="UUID">
+  Filtre par agence porteuse.
+</ParamField>
+
+<ParamField query="holder_type" type="string">
+  `user` ou `agency`.
+</ParamField>
+
+<ParamField query="kind" type="string">
+  `cash_due` ou `momo_declared`.
+</ParamField>
+
+<ParamField query="status" type="string">
+  `pending`, `partially_remitted` ou `settled`.
+</ParamField>
+
+<ParamField query="page" type="integer">
+  Pagination (15 par page).
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X GET https://staging.koraexpress.app/api/v1/ops/onboard-receivables?status=pending \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": [
+    {
+      "uuid": "d0cd1a19-03a1-4b65-a367-9a3d65b5bdc1",
+      "kind": "momo_declared",
+      "amount": 4500,
+      "currency": "XOF",
+      "status": "pending",
+      "remitted_amount": null,
+      "outstanding_amount": null,
+      "verification_status": "pending",
+      "verification_note": null,
+      "conductor": { "uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8", "name": "Ibrahim Convoi" },
+      "departure_uuid": "740f3a9d-ecd2-4fc3-bd10-86ee82fed07f",
+      "payment": {
+        "uuid": "303ae4de-10ad-408e-914e-b0f26710831e",
+        "method": "mobile_money",
+        "provider_reference": "MP261213.1015.A12345",
+        "payer_phone": "+22997005566"
+      },
+      "created_at": "2026-12-13T10:25:38+00:00"
+    },
+    {
+      "uuid": "f6610d3b-ebb7-4447-b7b8-11ac2e27fcb2",
+      "kind": "cash_due",
+      "amount": 9000,
+      "currency": "XOF",
+      "status": "pending",
+      "remitted_amount": 0,
+      "outstanding_amount": 9000,
+      "verification_status": null,
+      "verification_note": null,
+      "conductor": { "uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8", "name": "Ibrahim Convoi" },
+      "departure_uuid": "740f3a9d-ecd2-4fc3-bd10-86ee82fed07f",
+      "payment": { "uuid": "f1622b55-a9ea-441f-9b54-cea32d892757", "method": "cash", "provider_reference": null, "payer_phone": null },
+      "created_at": "2026-12-13T10:25:37+00:00"
+    }
+  ],
+  "meta": { "current_page": 1, "last_page": 1, "total": 2 }
+}
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `200` | Liste paginée des créances visibles par l'appelant. |
+| `401` | Token absent ou invalide. |
+| `403` | Permission `onboard-receivables.view` / `.view-network` manquante. |

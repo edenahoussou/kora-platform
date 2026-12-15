@@ -1,0 +1,82 @@
+---
+title: Devis d'un segment à bord
+description: "POST /api/v1/ops/departures/{uuid}/sale/quote émet un devis immuable canal onboard pour un segment du départ du convoyeur."
+api: POST /api/v1/ops/departures/{departure_uuid}/sale/quote
+---
+
+Émet un devis immuable (`itinerary_quote_uuid`) sur le départ de l'URL, au canal `onboard`. La fenêtre de vente en ligne ne s'applique pas (le départ est déjà en cours), mais le devis expire comme tout devis : le hold doit le consommer avant `expires_at`.
+
+<Note>
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+</Note>
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ.
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal enregistré.
+</ParamField>
+
+<ParamField body="origin_stop_uuid" type="UUID" required>
+  UUID de l'arrêt de montée, parmi les arrêts du trajet.
+</ParamField>
+
+<ParamField body="destination_stop_uuid" type="UUID" required>
+  UUID de l'arrêt de descente, après l'arrêt de montée dans le sens de circulation.
+</ParamField>
+
+<ParamField body="passenger_count" type="integer">
+  Nombre de voyageurs (1 par défaut, plafond = limite de réservation groupée).
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/quote \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{
+  "origin_stop_uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1",
+  "destination_stop_uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe",
+  "passenger_count": 2
+}'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 201
+{
+  "data": {
+    "itinerary_quote_uuid": "2a6bd56a-3016-4738-a5de-a2c1832346be",
+    "channel": "onboard",
+    "passenger_count": 2,
+    "total_amount": 9000,
+    "currency": "XOF",
+    "expires_at": "2026-12-13T10:35:37+00:00",
+    "leg": {
+      "origin_stop_uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1",
+      "destination_stop_uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe",
+      "base_amount": 4500,
+      "final_amount": 4500
+    }
+  }
+}
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `201` | Devis émis. |
+| `401` | Token absent ou invalide. |
+| `403` | `sale_not_authorized` — compte sans la permission `onboard-sales.create`. |
+| `422` | `departure_not_sellable` ou `invalid_segment` (arrêts hors trajet ou dans le mauvais ordre). |

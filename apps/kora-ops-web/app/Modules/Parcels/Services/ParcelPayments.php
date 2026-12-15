@@ -16,6 +16,7 @@ use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Exceptions\ParcelPaymentException;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelCharge;
+use App\Modules\Payments\Actions\CreateSalePaymentAction;
 use App\Modules\Payments\Contracts\ProviderResponse;
 use App\Modules\Payments\Data\MobileMoneyNetwork;
 use App\Modules\Payments\Data\PaymentMethod;
@@ -44,6 +45,7 @@ use Throwable;
 class ParcelPayments
 {
     public function __construct(
+        private readonly CreateSalePaymentAction $createPayment,
         private ParcelAccess $access,
         private ParcelFinance $finance,
         private ParcelNotifications $notifications,
@@ -121,7 +123,7 @@ class ParcelPayments
                 $cashAttributes = ['provider_amount' => $providerFunding['amount'], 'provider_currency' => $providerFunding['currency']];
             }
 
-            $payment = Payment::query()->create($cashAttributes + [
+            $payment = $this->createPayment->execute($cashAttributes + [
                 'parcel_charge_id' => $charge->id,
                 'idempotency_key' => $input['idempotency_key'],
                 'request_fingerprint' => $fingerprint,
@@ -455,8 +457,8 @@ class ParcelPayments
                 ->where('agency_id', $actor->agency_id)->where('network', $network)->where('status', 'active')->lockForUpdate()->first();
             abort_if($account === null, 422, __('parcels.mobile_money_account_inactive'));
             $ledger->where('agency_payment_account_id', $account->id);
-            $reference = $input['provider_reference'];
-            abort_if(Payment::query()->where('agency_payment_account_id', $account->id)->where('provider', $network->value)->where('provider_reference', $reference)->exists(), 409, __('parcels.mobile_money_reference_duplicate'));
+            $reference = trim((string) $input['provider_reference']);
+            abort_if(Payment::query()->where('provider', $network->value)->where('provider_reference', $reference)->exists(), 409, __('parcels.mobile_money_reference_duplicate'));
             $extra = ['agency_payment_account_id' => $account->id, 'provider_reference' => $reference];
         }
 

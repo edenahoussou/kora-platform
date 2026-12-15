@@ -129,10 +129,22 @@ class OpsNotificationRecipientResolver
      * deviennent destinataires. Les préférences e-mail sont respectées
      * (sauf pour une alerte critique).
      *
+     * Pour les événements routés par acteur de la chaîne
+     * ({@see OpsNotificationType::mailsPrimaryRecipients()}), seuls les
+     * destinataires primaires reçoivent le mail (pas de directeur ni de
+     * super-admin en copie).
+     *
      * @return array{to: Collection<int, User>, cc: Collection<int, User>}
      */
     public function mailRecipients(OpsNotificationDraft $draft): array
     {
+        if ($draft->type->mailsPrimaryRecipients()) {
+            return [
+                'to' => $this->eligibleForMail($draft->primaryRecipients, $draft),
+                'cc' => new Collection,
+            ];
+        }
+
         $directors = $this->eligibleForMail($this->operationsDirectorsOf($draft->subject), $draft);
         $superAdmins = $this->eligibleForMail($this->superAdmins(), $draft);
 

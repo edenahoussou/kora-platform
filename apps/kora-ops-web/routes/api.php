@@ -8,10 +8,14 @@ use App\Modules\Booking\Http\Controllers\ItineraryController;
 use App\Modules\Booking\Http\Controllers\ReservationController;
 use App\Modules\Booking\Http\Controllers\ReservationPassengerController;
 use App\Modules\BusNetwork\Http\Controllers\BusCatalogController;
+use App\Modules\Cash\Http\Controllers\OpsCashController;
 use App\Modules\CompanyAccounts\Http\Controllers\CompanyAccountController;
 use App\Modules\Departures\Http\Controllers\BusDepartureController;
+use App\Modules\Departures\Http\Controllers\OpsConductorCashController;
 use App\Modules\Departures\Http\Controllers\OpsDepartureController;
 use App\Modules\Departures\Http\Controllers\OpsDepartureProgressController;
+use App\Modules\Departures\Http\Controllers\OpsDepartureSaleController;
+use App\Modules\Departures\Http\Controllers\OpsOnboardReceivableController;
 use App\Modules\Departures\Http\Controllers\OpsPassengerCorrectionController;
 use App\Modules\DynamicPricing\Http\Controllers\GroupDiscountRuleController;
 use App\Modules\FleetLite\Http\Controllers\OpsIncidentController;
@@ -72,6 +76,17 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::get('{parcel:uuid}/payments/{payment:uuid}', 'payment')->name('payments.show');
             Route::post('{parcel:uuid}/payments/{payment:uuid}/verify', 'verify')->middleware('throttle:10,1')->name('payments.verify');
         });
+    });
+    Route::prefix('ops/cash')->name('ops.cash.')->middleware(['auth:sanctum', 'ops.session:terminal'])->controller(OpsCashController::class)->group(function (): void {
+        Route::get('context', 'context')->name('context');
+        Route::get('session', 'session')->name('session');
+        Route::post('sessions/open', 'open')->name('open');
+        Route::get('sessions/{cashSession:uuid}', 'detail')->name('detail');
+        Route::get('operations', 'operations')->name('operations');
+        Route::get('sessions/{cashSession:uuid}/summary', 'detail')->name('summary');
+        Route::post('sessions/{cashSession:uuid}/close', 'close')->name('close');
+        Route::get('sessions/{cashSession:uuid}/report', 'detail')->name('report');
+        Route::post('movements', 'movement')->name('movement');
     });
     Route::prefix('ops/parcels')->name('ops.parcels.')->middleware(['auth:sanctum', 'ops.session:terminal'])->group(function (): void {
         Route::get('departures/{departure:uuid}/manifest', [OpsParcelController::class, 'manifest'])->name('manifest');
@@ -187,6 +202,25 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             // Manifeste frontière PDF (A4) — mode téléphone, MEZ-94.
             Route::get('{departure:uuid}/manifest/pdf', [OpsDepartureController::class, 'manifestPdf'])->name('manifest-pdf');
 
+            // Vente convoyeur par le convoyeur (MEZ-196/MEZ-197) : contexte,
+            // segments vendables, devis, hold, voyageurs, encaissement
+            // déclaré (espèces / MoMo déclaré, sans checkout PSP) et récap.
+            // Le départ de l'URL est le périmètre — le mobile ne recherche
+            // jamais un autre départ. Feature flag :
+            // Paramètre opérations « Vente convoyeur » (désactivé par défaut).
+            Route::get('{departure:uuid}/sale/context', [OpsDepartureSaleController::class, 'context'])->name('sale.context');
+            Route::get('{departure:uuid}/sale/segments', [OpsDepartureSaleController::class, 'segments'])->name('sale.segments');
+            Route::post('{departure:uuid}/sale/quote', [OpsDepartureSaleController::class, 'quote'])->name('sale.quote');
+            Route::post('{departure:uuid}/sale/hold', [OpsDepartureSaleController::class, 'hold'])->name('sale.hold');
+            // Même contrainte de binding que la correction passager :
+            // `{reservation:uuid}` sans scoping implicite, le contrôleur
+            // vérifie que la réservation appartient à ce départ.
+            Route::post('{departure:uuid}/sale/{reservation:uuid}/passengers', [OpsDepartureSaleController::class, 'passengers'])
+                ->withoutScopedBindings()
+                ->name('sale.passengers');
+            Route::post('{departure:uuid}/sale/payment', [OpsDepartureSaleController::class, 'payment'])->name('sale.payment');
+            Route::get('{departure:uuid}/sales', [OpsDepartureSaleController::class, 'sales'])->name('sales.index');
+
             // Correction des informations d'un passager par le convoyeur
             // (saisie erronée constatée à l'embarquement). Même contrainte
             // de binding que le PDF de confirmation : `{ticket:uuid}` sans
@@ -208,6 +242,44 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::post('{departure:uuid}/trip-expenses', [OpsTripLogController::class, 'storeExpense'])
                 ->middleware('throttle:30,1')
                 ->name('trip-expenses.store');
+        });
+
+    // Direction / OPS — suivi financier des ventes convoyeur (MEZ-197) :
+    // créances, remises d'espèces à double confirmation (déclarée par
+    // l'agence, confirmée par le convoyeur ET l'agence), rapprochement des
+    // MoMo déclarés. Reste actif même si le feature flag de vente est coupé,
+    // pour solder l'existant.
+    Route::prefix('ops/onboard-receivables')
+        ->name('ops.onboard-receivables.')
+        ->middleware('auth:sanctum')
+        ->group(function (): void {
+            Route::get('/', [OpsOnboardReceivableController::class, 'index'])->name('index');
+            Route::post('remit', [OpsOnboardReceivableController::class, 'remit'])->name('remit');
+            Route::get('remittances', [OpsOnboardReceivableController::class, 'remittances'])->name('remittances.index');
+            Route::post('remittances/{remittance:uuid}/confirm', [OpsOnboardReceivableController::class, 'confirmRemittance'])
+                ->withoutScopedBindings()
+                ->name('remittances.confirm');
+            Route::post('remittances/{remittance:uuid}/reject', [OpsOnboardReceivableController::class, 'rejectRemittance'])
+                ->withoutScopedBindings()
+                ->name('remittances.reject');
+            Route::post('{receivable:uuid}/verify-momo', [OpsOnboardReceivableController::class, 'verifyMomo'])->name('verify-momo');
+        });
+
+    // OPS Mobile — trésorerie de la vente convoyeur (MEZ-197, retour lead).
+    // Le convoyeur voit ses espèces encaissées, ce qu'il doit à l'agence et
+    // l'état de ses remises ; il confirme ou conteste la sienne. Session
+    // terminal obligatoire : ce sont des écrans de téléphone.
+    Route::prefix('ops/conductor-cash')
+        ->name('ops.conductor-cash.')
+        ->middleware(['auth:sanctum', 'ops.session'])
+        ->group(function (): void {
+            Route::get('/', [OpsConductorCashController::class, 'show'])->name('show');
+            Route::post('remittances/{remittance:uuid}/confirm', [OpsConductorCashController::class, 'confirm'])
+                ->withoutScopedBindings()
+                ->name('remittances.confirm');
+            Route::post('remittances/{remittance:uuid}/reject', [OpsConductorCashController::class, 'reject'])
+                ->withoutScopedBindings()
+                ->name('remittances.reject');
         });
 
     // OPS Mobile — signalement d'incident par le convoyeur (MEZ-98). Même

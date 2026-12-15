@@ -1,0 +1,64 @@
+---
+title: "Confirmer une remise (convoyeur)"
+description: "Le convoyeur atteste avoir remis le montant déclaré par l'agence. La remise ne se solde qu'avec cette signature et celle de l'agence."
+api: POST /api/v1/ops/conductor-cash/remittances/{remittance_uuid}/confirm
+---
+
+`POST /api/v1/ops/conductor-cash/remittances/{remittance_uuid}/confirm`
+
+## Requête
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/conductor-cash/remittances/2f845da1-00f1-4594-a1ee-a1ca9f3eda4f/confirm" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H "X-Terminal-Serial: P501-000123" \
+  -H 'Content-Type: application/json' \
+  -d '{ "amount": 4000, "note": "Remis en main propre." }'
+```
+
+| Champ | Type | Requis | Rôle |
+|---|---|---|---|
+| `amount` | entier | non | Montant confirmé. S'il diffère du déclaré, la requête est refusée |
+| `note` | chaîne ≤ 255 | non | Précision libre, conservée au journal |
+
+Le côté (convoyeur ou agence) n'est jamais un paramètre : il est déduit de l'identité du jeton. Seul le convoyeur de la remise peut la confirmer côté convoyeur ; l'agence destinataire, côté agence.
+
+## Réponses
+
+```json 200
+{
+  "data": {
+    "uuid": "2f845da1-00f1-4594-a1ee-a1ca9f3eda4f",
+    "status": "confirmed",
+    "status_label": "Confirmée par les deux parties",
+    "conductor_confirmed_at": "2026-12-13T20:11:35+00:00",
+    "conductor_confirmed_by": "Ibrahim Convoi",
+    "receiver_confirmed_at": "2026-12-13T20:11:35+00:00",
+    "receiver_confirmed_by": "Directrice Agence",
+    "awaiting": [],
+    "side": "conductor",
+    "settled": true
+  }
+}
+```
+
+Si l'agence n'a pas encore confirmé, la réponse est `200` avec `settled: false` et `awaiting: ["receiver"]` : la signature est enregistrée, la dette reste ouverte.
+
+```json 422
+{
+  "message": "Le montant confirmé (3500) ne correspond pas au montant déclaré (4000). Signalez l'écart plutôt que de confirmer.",
+  "errors": { "amount": ["…"] }
+}
+```
+
+```json 403
+{ "message": "Seuls le convoyeur concerné et son agence peuvent confirmer cette remise." }
+```
+
+```json 422
+{ "message": "Cette remise a été rejetée : elle ne peut plus être confirmée." }
+```
+
+<Note>
+  Confirmer deux fois est sans effet : la seconde requête renvoie `200` avec l'état déjà enregistré, jamais une erreur — un mobile qui réessaie après une coupure réseau ne casse rien.
+</Note>

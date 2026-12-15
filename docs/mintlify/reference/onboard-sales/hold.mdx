@@ -1,0 +1,144 @@
+---
+title: Bloquer les sièges (hold) à bord
+description: "POST /api/v1/ops/departures/{uuid}/sale/hold crée la réservation canal onboard et verrouille les sièges de façon atomique et idempotente."
+api: POST /api/v1/ops/departures/{departure_uuid}/sale/hold
+---
+
+Crée la réservation au canal `onboard` et verrouille les sièges atomiquement : un siège déjà pris (billet ou hold concurrent) est refusé, jamais écrasé. **Idempotent** : rejouer la même `idempotency_key` rend la même réservation, sans second hold ni doublon. Le devis consommé doit viser le départ de l'URL.
+
+Le payeur est obligatoirement renseigné avec son téléphone (`payer.phone`) : c'est lui qui porte le compte voyageur — jamais le convoyeur, sinon chaque billet vendu atterrirait dans ses « Mes billets ».
+
+<Note>
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+</Note>
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ.
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal enregistré.
+</ParamField>
+
+<ParamField body="itinerary_quote_uuid" type="UUID" required>
+  UUID du devis émis par `POST sale/quote`, non expiré.
+</ParamField>
+
+<ParamField body="idempotency_key" type="string" required>
+  Clé d'idempotence (max 100 caractères) générée par le mobile à chaque intention de vente.
+</ParamField>
+
+<ParamField body="payer.type" type="string" required>
+  Toujours `personal` pour la vente convoyeur.
+</ParamField>
+
+<ParamField body="payer.phone" type="string" required>
+  Téléphone du payeur : rattache ou crée son compte voyageur.
+</ParamField>
+
+<ParamField body="payer.name" type="string">
+  Nom du payeur, utilisé à la création du compte voyageur.
+</ParamField>
+
+<ParamField body="passengers" type="array" required>
+  Un siège par voyageur : `passenger_index` (0-based, distinct) et `seat_uuid`.
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sale/hold \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{
+  "itinerary_quote_uuid": "2a6bd56a-3016-4738-a5de-a2c1832346be",
+  "idempotency_key": "hold-curl-demo-0001",
+  "payer": {
+    "type": "personal",
+    "phone": "+22997001122",
+    "name": "Awa Bio"
+  },
+  "passengers": [
+    {
+      "passenger_index": 0,
+      "seat_uuid": "e70443d0-e57f-4834-a093-30cfd9fe65fb"
+    },
+    {
+      "passenger_index": 1,
+      "seat_uuid": "8d825d8f-696e-4bae-af81-5ed5562565b2"
+    }
+  ]
+}'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 201
+{
+  "data": {
+    "uuid": "bdbaeb0d-9c8b-4367-95bc-daf22cb93981",
+    "status": "held",
+    "ticket_issuance_status": "not_started",
+    "expires_at": "2026-12-13T10:35:37+00:00",
+    "total_amount": 9000,
+    "subtotal_amount": 9000,
+    "promotion_discount_amount": 0,
+    "currency": "XOF",
+    "channel": "onboard",
+    "purchase_type": "individual",
+    "group_size": 2,
+    "payer": { "type": "personal", "user_uuid": "88b06b00-7402-4f29-946a-d519147b8a01", "company_account_uuid": null },
+    "departure_uuid": "740f3a9d-ecd2-4fc3-bd10-86ee82fed07f",
+    "itinerary_quote_uuid": "2a6bd56a-3016-4738-a5de-a2c1832346be",
+    "segments": [
+      {
+        "uuid": "062dff2c-2290-4d76-b321-d59bac2a77d9",
+        "leg_order": 1,
+        "passenger_index": 0,
+        "seat_uuid": "e70443d0-e57f-4834-a093-30cfd9fe65fb",
+        "seat_code": "1A",
+        "origin_stop": { "uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1", "name": "Cotonou Gare" },
+        "destination_stop": { "uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe", "name": "Parakou Gare" },
+        "status": "held"
+      },
+      {
+        "uuid": "5e113aab-4690-40a2-b27d-5e04a43ddb5d",
+        "leg_order": 1,
+        "passenger_index": 1,
+        "seat_uuid": "8d825d8f-696e-4bae-af81-5ed5562565b2",
+        "seat_code": "1B",
+        "origin_stop": { "uuid": "bd63cfb5-bdad-47de-9e3e-e5a3605d1ed1", "name": "Cotonou Gare" },
+        "destination_stop": { "uuid": "79dc7512-7271-4f2b-be7b-5b87011da4fe", "name": "Parakou Gare" },
+        "status": "held"
+      }
+    ],
+    "passengers": []
+  }
+}
+```
+
+<Info>
+  Rejouer ce hold avec le **même** `idempotency_key` renvoie `201` et le **même** `uuid` `bdbaeb0d-…`, sans consommer de siège supplémentaire.
+</Info>
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `201` | Réservation créée, sièges verrouillés. |
+| `401` | Token absent ou invalide. |
+| `403` | `sale_not_authorized` — compte sans la permission `onboard-sales.create`. |
+| `409` | Siège indisponible (déjà vendu ou bloqué) — choisir un autre siège. |
+| `422` | `departure_not_sellable`, `invalid_segment` (devis d'un autre départ) ou payload invalide. |
+
+<Warning>
+  Le mobile ne doit jamais afficher un succès de vente sans ce `201` serveur : aucun mode « soft success » offline n'existe.
+</Warning>

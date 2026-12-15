@@ -1,0 +1,55 @@
+---
+title: "Contester une remise"
+description: "Le convoyeur (ou l'agence) signale que le montant déclaré ne correspond pas à l'espèces remise. Le motif est obligatoire et la dette est rouverte."
+api: POST /api/v1/ops/conductor-cash/remittances/{remittance_uuid}/reject
+---
+
+`POST /api/v1/ops/conductor-cash/remittances/{remittance_uuid}/reject`
+
+Côté agence, la même opération existe sous `POST /api/v1/ops/onboard-receivables/remittances/{remittance_uuid}/reject`.
+
+## Requête
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/conductor-cash/remittances/0e00942b-38b0-4818-8a23-9d3c01bbc37e/reject" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H "X-Terminal-Serial: P501-000123" \
+  -H 'Content-Type: application/json' \
+  -d '{ "reason": "Je n’ai remis que 3 500 F, pas 5 000 F." }'
+```
+
+| Champ | Type | Requis | Rôle |
+|---|---|---|---|
+| `reason` | chaîne ≤ 255 | oui | Motif du désaccord, conservé au journal |
+
+## Réponse
+
+```json 200
+{
+  "data": {
+    "uuid": "0e00942b-38b0-4818-8a23-9d3c01bbc37e",
+    "amount": 5000,
+    "currency": "XOF",
+    "status": "rejected",
+    "status_label": "Rejetée",
+    "declared_by": { "uuid": "9570bab2-9d59-4f50-a3d6-d4f672083fd2", "name": "Directrice Agence" },
+    "conductor_confirmed_at": null,
+    "receiver_confirmed_at": null,
+    "rejection_reason": "Je n'ai remis que 3 500 F, pas 5 000 F."
+  }
+}
+```
+
+Le rejet n'efface rien : la remise reste au journal avec son motif et ses allocations. Comme seules les remises `confirmed` comptent dans le solde, la dette est mécaniquement rouverte — `available_to_declare` remonte, l'agence peut redéclarer le bon montant.
+
+## Erreurs
+
+```json 422
+{ "message": "Seule une remise en attente de confirmation peut être rejetée." }
+```
+
+Une remise déjà confirmée ne se rejette pas : il faut alors passer par un correctif comptable, pas par une annulation silencieuse.
+
+```json 403
+{ "message": "Seuls le convoyeur concerné et son agence peuvent contester cette remise." }
+```

@@ -30,9 +30,11 @@ class OpenCashSessionAction
         }
 
         return DB::transaction(function () use ($agent, $attributes): CashSession {
+            User::query()->whereKey($agent->id)->lockForUpdate()->firstOrFail();
             $ledgers = $attributes['ledgers'];
             $register = $this->resolveRegister($agent, $attributes['cash_register_uuid']);
 
+            CashRegister::query()->whereKey($register->id)->where('status', 'active')->lockForUpdate()->firstOrFail();
             $existingForAgent = CashSession::query()
                 ->where('agent_id', $agent->getKey())
                 ->where('agency_id', $agent->agency_id)

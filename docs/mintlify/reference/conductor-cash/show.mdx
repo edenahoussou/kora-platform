@@ -1,0 +1,116 @@
+---
+title: "Trésorerie du convoyeur"
+description: "Ce que le convoyeur a encaissé en espèces, ce qu'il doit à son agence, ce qui est déclaré et ce qui est confirmé — son rapport personnel, sur son téléphone."
+api: GET /api/v1/ops/conductor-cash
+---
+
+`GET /api/v1/ops/conductor-cash`
+
+Le convoyeur consulte sa propre caisse, tous départs confondus. Les totaux couvrent tout l’historique, y compris les remises en attente. La liste détaillée affiche les 50 dernières remises. Le champ `agency_uuid` de chaque créance et remise identifie son agence d’origine, même après mutation.
+
+## Requête
+
+```bash cURL
+curl "https://staging.koraexpress.app/api/v1/ops/conductor-cash" \
+  -H "Authorization: Bearer $CONDUCTOR_TOKEN" \
+  -H "X-Terminal-Serial: P501-000123"
+```
+
+Session terminal active obligatoire (`ops.session`) : cet écran est un écran de téléphone. Le compte renvoyé est toujours celui du porteur du jeton — aucun paramètre ne permet de demander la caisse d'un autre convoyeur.
+
+## Réponse
+
+```json 200
+{
+  "data": {
+    "conductor": { "uuid": "b205ba6f-3dd3-49f1-9af6-6ea2f7012e99", "name": "Ibrahim Convoi" },
+    "agency": { "uuid": "44b87eb3-ded1-47ea-b1e0-d25e46312185", "code": "AG-COT-01", "name": "Agence Cotonou Gare" },
+    "currency": "XOF",
+    "sales": {
+      "count": 2,
+      "cash_count": 2,
+      "cash_collected": 9000,
+      "momo_declared": 0,
+      "by_departure": [
+        {
+          "departure_uuid": "9984f209-9350-4f57-ad80-843180851933",
+          "line_code": "COT-PAR",
+          "departure_date": "2026-12-13",
+          "departure_time": "18:00",
+          "sales_count": 2,
+          "cash_collected": 9000,
+          "outstanding_amount": 9000
+        }
+      ],
+      "recent": [
+        {
+          "uuid": "a9d420fb-1e50-43cf-94c1-621b40e95359",
+          "departure_uuid": "9984f209-9350-4f57-ad80-843180851933",
+          "line_code": "COT-PAR",
+          "amount": 4500,
+          "currency": "XOF",
+          "status": "pending",
+          "outstanding_amount": 4500,
+          "created_at": "2026-12-13T20:11:35+00:00"
+        }
+      ]
+    },
+    "cash": {
+      "collected": 9000,
+      "remitted_confirmed": 0,
+      "declared_pending": 0,
+      "due_to_agency": 9000,
+      "available_to_declare": 9000
+    },
+    "remittances": [],
+    "receivables": []
+  },
+  "meta": { "server_time": "2026-12-13T20:11:35+00:00" }
+}
+```
+
+### `cash`, les cinq nombres qui comptent
+
+| Champ | Sens | Évolue quand |
+|---|---|---|
+| `collected` | Espèces encaissées par lui | À chaque vente espèces |
+| `remitted_confirmed` | Remis et confirmé des deux côtés | À la seconde confirmation |
+| `declared_pending` | Déclaré par l'agence, non confirmé | À la déclaration |
+| `due_to_agency` | Reste dû à l'agence | À la seconde confirmation seulement |
+| `available_to_declare` | Encore déclarable sans doublon | À la déclaration |
+
+`due_to_agency` **ne baisse pas** à la déclaration : tant que le convoyeur n'a pas confirmé, l'argent n'est pas réputé remis. Une remise déclarée immobilise le montant (`available_to_declare` baisse) pour empêcher de le déclarer deux fois.
+
+### `sales.by_departure`
+
+Le « petit rapport » propre au convoyeur : par départ, le nombre de ventes, l'espèces encaissée et ce qui reste dû. `sales.recent` donne les dix dernières ventes à l'unité.
+
+### `remittances`
+
+Les cinquante dernières remises, avec leur état de confirmation :
+
+```json
+{
+  "uuid": "2f845da1-00f1-4594-a1ee-a1ca9f3eda4f",
+  "amount": 4000,
+  "currency": "XOF",
+  "status": "declared",
+  "status_label": "Déclarée, en attente de confirmation",
+  "declared_at": "2026-12-13T20:11:35+00:00",
+  "declared_by": { "uuid": "9570bab2-9d59-4f50-a3d6-d4f672083fd2", "name": "Directrice Agence" },
+  "conductor_confirmed_at": null,
+  "receiver_confirmed_at": "2026-12-13T20:11:35+00:00",
+  "awaiting": ["conductor"],
+  "rejection_reason": null
+}
+```
+
+`awaiting` liste les signatures manquantes : `["conductor"]`, `["receiver"]`, ou `[]` une fois confirmée (ou rejetée).
+
+### `receivables`
+
+Le détail par créance espèces, avec `remitted_amount`, `declared_pending_amount`, `outstanding_amount` et `available_amount` — les quatre lectures d'une même dette.
+
+<Note>
+  Les montants sont des entiers dans la devise `currency` (XOF, sans décimale).
+</Note>

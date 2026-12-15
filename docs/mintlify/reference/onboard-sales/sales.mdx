@@ -1,0 +1,63 @@
+---
+title: Récapitulatif des ventes à bord
+description: "GET /api/v1/ops/departures/{uuid}/sales retourne le récapitulatif financier des ventes du convoyeur sur le départ : billets, espèces, MoMo déclaré, soldes à reverser."
+api: GET /api/v1/ops/departures/{departure_uuid}/sales
+---
+
+Récapitulatif temps réel des ventes à bord du convoyeur appelant sur SON départ : nombre de billets émis, totaux espèces et Mobile Money déclaré, espèces déjà reversées et **solde restant à récupérer** (`cash_outstanding`), déclarations MoMo en attente de rapprochement et déjà vérifiées.
+
+Tous les soldes sont **dérivés du journal** des reversements — jamais de compteur stocké qui pourrait diverger.
+
+<Note>
+  Parcours complet, exécuté et capturé de bout en bout : [guide curl de la vente convoyeur](/guides/onboard-sale-curl). Cette route exige une session OPS ouverte (`POST /api/v1/ops-mobile/terminal/handshake`).
+</Note>
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ.
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal enregistré.
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X GET https://staging.koraexpress.app/api/v1/ops/departures/740f3a9d-ecd2-4fc3-bd10-86ee82fed07f/sales \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": {
+    "tickets_count": 2,
+    "cash_total": 9000,
+    "momo_declared_total": 0,
+    "cash_remitted": 0,
+    "cash_outstanding": 9000,
+    "momo_pending_verification": 0,
+    "momo_verified": 0,
+    "currency": "XOF"
+  }
+}
+```
+
+</ResponseExample>
+
+## Codes de réponse
+
+| Code | Description |
+|------|-------------|
+| `200` | Récapitulatif du convoyeur sur ce départ. |
+| `401` | Token absent ou invalide. |
+| `403` | `sale_not_authorized` — compte sans la permission `onboard-sales.create`. |
+| `404` | `feature_disabled` — la vente convoyeur n'est pas activée. |

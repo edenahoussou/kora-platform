@@ -56,12 +56,20 @@ class CreateItineraryHoldAction
                 ->whereKey($itineraryQuote->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+            $quotedChannel = $quote->snapshot['sale_channel'] ?? null;
+            if (($quotedChannel === 'onboard' || $channel === ReservationChannel::Onboard) && $quotedChannel !== $channel->value) {
+                throw ValidationException::withMessages(['itinerary_quote_uuid' => 'Le canal de vente du devis est incompatible.']);
+            }
             $existingReservation = Reservation::query()
                 ->where('idempotency_key', $idempotencyKey)
                 ->where('created_by_user_id', $user?->id)
                 ->lockForUpdate()
                 ->first();
             if ($existingReservation) {
+                if ($existingReservation->channel !== $channel) {
+                    throw ValidationException::withMessages(['idempotency_key' => 'Clé utilisée sur un autre canal.']);
+                }
+
                 return $existingReservation->load([
                     'itineraryQuote', 'segments.departure', 'segments.seat',
                     'segments.originStop', 'segments.destinationStop', 'passengers',

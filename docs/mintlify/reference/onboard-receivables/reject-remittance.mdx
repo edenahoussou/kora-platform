@@ -1,0 +1,52 @@
+---
+title: "Contester une remise (agence)"
+description: "POST /api/v1/ops/onboard-receivables/remittances/{uuid}/reject : l'agence signale un écart entre le montant déclaré et l'espèces reçue. Motif obligatoire, dette rouverte."
+api: POST /api/v1/ops/onboard-receivables/remittances/{remittance_uuid}/reject
+---
+
+Le rejet est le seul recours en cas de désaccord : la confirmation, elle, n'accepte qu'un montant identique au déclaré. Côté convoyeur, la même opération existe sous [`POST /api/v1/ops/conductor-cash/remittances/{uuid}/reject`](/reference/conductor-cash/reject).
+
+## Requête
+
+```bash cURL
+curl -X POST "https://staging.koraexpress.app/api/v1/ops/onboard-receivables/remittances/0e00942b-38b0-4818-8a23-9d3c01bbc37e/reject" \
+  -H "Authorization: Bearer $MANAGER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "reason": "Le convoyeur a remis 5 000 F, la déclaration en annonçait 4 000 F." }'
+```
+
+| Champ | Type | Requis | Rôle |
+|---|---|---|---|
+| `reason` | chaîne ≤ 255 | **oui** | Motif du désaccord, conservé au journal |
+
+## Réponse
+
+```json 200
+{
+  "data": {
+    "uuid": "0e00942b-38b0-4818-8a23-9d3c01bbc37e",
+    "amount": 4000,
+    "currency": "XOF",
+    "status": "rejected",
+    "status_label": "Rejetée",
+    "declared_by": { "uuid": "9570bab2-9d59-4f50-a3d6-d4f672083fd2", "name": "Directrice Agence" },
+    "conductor_confirmed_at": null,
+    "receiver_confirmed_at": null,
+    "rejection_reason": "Le convoyeur a remis 5 000 F, la déclaration en annonçait 4 000 F."
+  }
+}
+```
+
+Rien n'est effacé : la remise reste au journal avec ses allocations et son motif. Comme seules les remises `confirmed` comptent dans le solde, la dette se rouvre mécaniquement — `available_to_declare` remonte et le bon montant peut être redéclaré.
+
+## Erreurs
+
+```json 422
+{ "message": "Seule une remise en attente de confirmation peut être rejetée." }
+```
+
+Une remise déjà confirmée ne se rejette pas : on passe par un correctif comptable, jamais par une annulation silencieuse.
+
+```json 403
+{ "message": "Seuls le convoyeur concerné et son agence peuvent contester cette remise." }
+```

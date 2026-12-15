@@ -1,0 +1,183 @@
+---
+title: Ouvrir une session terminal
+description: "POST /api/v1/ops-mobile/terminal/handshake ouvre la session OPS d'un terminal pour l'utilisateur authentifié et retourne ses capacités."
+api: POST /api/v1/ops-mobile/terminal/handshake
+---
+
+Point d'entrée de toute l'application terrain. Le handshake vérifie que l'utilisateur peut travailler sur ce terminal, ouvre une session de 12 h et renvoie un bloc `capabilities` calculé à partir du rôle. Tous les appels suivants réutilisent cette session : seuls le jeton `Bearer` et l'en-tête `X-Terminal-Serial` sont à renvoyer.
+
+Le terminal est disponible pour l'utilisateur dans deux cas : il lui est **affecté nominativement** (convoyeur) ou il est **rattaché à son agence** (guichet partagé). Voir [Agences : connexion sur terminal partagé](/guides/onboard-agency-session).
+
+## Paramètres
+
+<ParamField body="serial_number" type="string" required>
+  Numéro de série du terminal enregistré. **Obligatoire dans le corps** — l'en-tête `X-Terminal-Serial` seul ne suffit pas pour le handshake. La casse est ignorée.
+</ParamField>
+
+<ParamField body="hardware_model" type="string">
+  Modèle matériel remonté par l'application (télémétrie, facultatif).
+</ParamField>
+
+<ParamField body="os_version" type="string">
+  Version du système du terminal (télémétrie, facultatif).
+</ParamField>
+
+<ParamField body="app_version" type="string">
+  Version de l'application cliente (télémétrie, facultatif).
+</ParamField>
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops-mobile/terminal/handshake \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{
+  "serial_number": "P501-CURL-01",
+  "app_version": "1.0.0",
+  "hardware_model": "Tecno Spark 10"
+}'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": {
+    "uuid": "a640e368-c106-4f24-ac45-6f4a88860c4d",
+    "serial_number": "P501-CURL-01",
+    "type": "p501",
+    "hardware_model": null,
+    "os_version": null,
+    "app_version": "1.0.0",
+    "status": "active",
+    "assigned_user": { "uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8", "name": "Ibrahim Convoi" },
+    "agency": { "uuid": "397e86d0-d29f-4d11-b07e-8dfd083b8fdf", "code": "AG-COT-01", "name": "Agence Cotonou Gare" },
+    "last_sync_at": null,
+    "last_handshake_at": "2026-12-13T10:25:36.000000Z",
+    "created_at": "2026-12-13T10:25:30.000000Z",
+    "session": {
+      "uuid": "ab3c9a54-1246-499f-a272-e8192c9e1bfa",
+      "state": "active",
+      "opened_at": "2026-12-13T10:25:36.000000Z",
+      "expires_at": "2026-12-13T22:25:36.000000Z",
+      "renewable_until": "2026-12-14T10:25:36.000000Z",
+      "renewed_at": null,
+      "renewal_count": 0
+    },
+    "capabilities": { "departures_view": true, "boarding_scan": true, "seat_release": true },
+    "user": {
+      "uuid": "55f910cf-b1d0-454f-ac7a-28d23ba9a1f8",
+      "name": "Ibrahim Convoi",
+      "email": "hamon.raymond@example.net",
+      "phone": "+22986159537",
+      "country_code": "+229",
+      "birth_date": null,
+      "avatar_url": null,
+      "status": "active",
+      "permissions": [
+        "departures.view",
+        "trip-logs.create",
+        "parcels.scan",
+        "departures.progress",
+        "incidents.report",
+        "notifications.view",
+        "boarding.scan",
+        "tracking.report",
+        "onboard-sales.create",
+        "seat-releases.create",
+        "seat-releases.view",
+        "tickets.view"
+      ],
+      "roles": ["conductor"],
+      "requires_terminal": true
+    },
+    "update": null
+  },
+  "meta": { "server_time": "2026-12-13T10:25:36.757450Z" }
+}
+```
+
+```json 422
+{
+  "message": "Le champ serial number est obligatoire.",
+  "errors": { "serial_number": ["Le champ serial number est obligatoire."] }
+}
+```
+
+```json 403
+{
+  "error": {
+    "code": "terminal_not_assigned",
+    "message": "Ce terminal ne vous est pas affecté. Contactez votre agence.",
+    "action": "contact_agency"
+  }
+}
+```
+
+</ResponseExample>
+
+## Lecture de la réponse
+
+| Champ | Usage côté application |
+|---|---|
+| `session.expires_at` | Date de fin de session (12 h). Passé ce délai, refus `session_expired` et reconnexion obligatoire. |
+| `session.renewable_until` | Limite absolue de prolongation ; `POST /api/v1/ops-mobile/session/renew` accepté jusque-là. |
+| `capabilities` | Ce que l'écran peut afficher pour **ce** rôle : le guichet obtient `departures_view` sans `boarding_scan` ni `seat_release`. |
+| `user.permissions` | Liste fine des actions autorisées, utilisée pour masquer les boutons. |
+| `user.requires_terminal` | `false` pour un chauffeur dispensé de terminal : la session est alors portée par le seul jeton. |
+| `assigned_user` | `null` sur un terminal d'agence partagé (aucune affectation nominative). |
+| `update` | Mise à jour applicative à proposer, si le serveur en publie une. |
+
+## Codes de réponse
+
+| Code | `error.code` | Signification |
+|------|------|-------------|
+| `200` | — | Session ouverte ; la session précédente du même terminal, si elle existait, est révoquée (`replaced`). |
+| `401` | — | Token absent ou invalide. |
+| `401` | `session_not_opened` / `session_expired` / `session_revoked` / `session_invalid` | Refus de session sur les routes protégées : ouvrir ou rouvrir la session. |
+| `403` | `terminal_not_assigned` | Terminal ni affecté à l'utilisateur ni rattaché à son agence. |
+| `403` | `account_suspended`, `account_locked`, `role_not_authorized`, `permission_denied` | Compte ou rôle non habilité côté terrain. |
+| `403` | `terminal_inactive`, `terminal_maintenance`, `terminal_lost` | Terminal enregistré mais non utilisable. |
+| `403` | `terminal_mismatch` | Session ouverte sur un autre terminal que celui présenté. |
+| `404` | `terminal_unknown` | Numéro de série inexistant. |
+| `422` | — | `serial_number` manquant ou invalide. |
+
+<Warning>
+  Un terminal ne porte qu'une session active. Un second handshake sur le même terminal déconnecte le premier utilisateur — sur un guichet partagé, c'est le comportement attendu au changement d'agent, pas sur deux postes simultanés.
+</Warning>
+
+## Cycle de vie de la session
+
+```bash cURL
+# État courant
+curl -X GET https://staging.koraexpress.app/api/v1/ops-mobile/session \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01'
+
+# Prolongation (jusqu'à renewable_until)
+curl -X POST https://staging.koraexpress.app/api/v1/ops-mobile/session/renew \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01'
+
+# Fermeture en fin de service : 204, sans corps
+curl -X DELETE https://staging.koraexpress.app/api/v1/ops-mobile/session \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01'
+```
+
+Après une fermeture, tout appel terrain répond :
+
+```json 401
+{
+  "error": {
+    "code": "session_revoked",
+    "message": "Votre session a été fermée. Reconnectez-vous.",
+    "action": "reauthenticate",
+    "reason": "logout"
+  }
+}
+```

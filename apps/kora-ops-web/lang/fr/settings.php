@@ -39,6 +39,8 @@ return [
     'paymentTimeoutMinutes' => 'Expiration d’un paiement',
     'staleDepartureHours' => 'Seuil des départs périmés',
     'maxDepartureDelayMinutes' => 'Retard maximal autorisé',
+    'onboardSalesEnabled' => 'Vente convoyeur',
+    'terminalCounterEnabled' => 'Guichet P501',
     'earlyDepartureMaxMinutes' => 'Avance tolérée au départ effectif',
     'connectionMarginMinutes' => 'Marge correspondance',
     'roundTripMarginMinutes' => 'Marge aller-retour',

@@ -43,6 +43,7 @@ type NavChild = {
     requiresCompanyBackOffice?: boolean;
     exact?: boolean;
     capability?: WalletNavCapability;
+    badge?: number;
 };
 
 export type OpsNavEntry = {
@@ -335,6 +336,22 @@ const navItems: OpsNavEntry[] = [
         href: '/cash',
         icon: Wallet,
         permission: 'cash.view',
+        children: [
+            {
+                title: 'Journal de mouvements',
+                href: '/cash',
+                permission: 'cash.view',
+                exact: true,
+            },
+            {
+                title: 'Reversements convoyeurs',
+                href: '/cash/reversements',
+                permission: [
+                    'onboard-receivables.view',
+                    'onboard-receivables.view-network',
+                ],
+            },
+        ],
     },
     {
         title: 'Wallet & fidélité',
@@ -707,14 +724,26 @@ export function useOpsNavigation() {
             return [item];
         }
 
-        const children = item.children.filter(
-            (child) =>
-                canAccess(child.permission) &&
-                canAccessWalletCapability(child.capability) &&
-                (!child.role || hasRole(child.role)) &&
-                (!child.requiresCompanyBackOffice ||
-                    canAny(['company-accounts.manage', 'company-credit.view'])),
-        );
+        const children = item.children
+            .filter(
+                (child) =>
+                    canAccess(child.permission) &&
+                    canAccessWalletCapability(child.capability) &&
+                    (!child.role || hasRole(child.role)) &&
+                    (!child.requiresCompanyBackOffice ||
+                        canAny([
+                            'company-accounts.manage',
+                            'company-credit.view',
+                        ])),
+            )
+            .map((child) =>
+                child.href === '/cash/reversements'
+                    ? {
+                          ...child,
+                          badge: auth?.user?.reversementsPending ?? undefined,
+                      }
+                    : child,
+            );
 
         return children.length > 0 ? [{ ...item, children }] : [];
     });

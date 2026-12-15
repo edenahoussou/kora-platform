@@ -1,5 +1,7 @@
 <?php
 
+use App\Jobs\FiscalizeReservationInvoiceJob;
+use App\Jobs\SendReservationWhatsAppNotificationJob;
 use App\Models\User;
 use App\Modules\BusNetwork\Models\Line;
 use App\Modules\BusNetwork\Models\PhysicalStop;
@@ -156,3 +158,4 @@ function pinUser(string $email, ?string $phone = null): User
 require_once __DIR__.'/Support/BoardingHelpers.php';
 require_once __DIR__.'/Support/WalletHelpers.php';
 require_once __DIR__.'/Support/ParcelApiHelpers.php';
+require_once __DIR__.'/Support/OnboardSaleFixtures.php';

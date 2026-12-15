@@ -21,6 +21,7 @@ use App\Modules\Notifications\Models\OpsNotification;
 use App\Modules\Notifications\Models\OpsNotificationDelivery;
 use App\Modules\Notifications\Models\OpsNotificationEvent;
 use App\Modules\Notifications\Models\OpsNotificationPreference;
+use App\Modules\Notifications\Services\OpsNotificationRecipientResolver;
 use App\Modules\Notifications\Services\OpsNotifier;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Facades\Mail;
@@ -443,4 +444,32 @@ it('routes new and reassigned assistance notifications to claim-capable agencies
     $reassignedRecipients = OpsNotification::query()->where('event_id', $reassignedEvent->id)->pluck('user_id')->all();
     expect($reassignedRecipients)->toContain($agentA->id, $agentB->id, $directorA->id, $directorB->id)
         ->not->toContain($unrelated->id);
+});
+
+it('routes onboard mail to primary recipients only and keeps existing cash mail routing unchanged', function (): void {
+    $w = pubWorld();
+
+    $draft = new OpsNotificationDraft(
+        OpsNotificationType::OnboardRemittanceDeclared,
+        'onboard_remittance_declared:test-mail',
+        'msg',
+        [],
+        collect([$w['conductor']]),
+        $w['conductor'],
+        null,
+        null,
+        now(),
+    );
+
+    $resolver = app(OpsNotificationRecipientResolver::class);
+    $mail = $resolver->mailRecipients($draft);
+
+    expect($mail['to']->pluck('id')->all())->toBe([$w['conductor']->id])
+        ->and($mail['cc'])->toBeEmpty();
+
+    $cashDraft = pubDraft(OpsNotificationType::CashVarianceSubmitted, 'cash-var-mail', $w['conductor']);
+    $cashMail = $resolver->mailRecipients($cashDraft);
+
+    expect($cashMail['to']->pluck('id')->all())->toContain($w['directorA']->id)
+        ->and($cashMail['cc']->pluck('id')->all())->toContain($w['admin']->id);
 });

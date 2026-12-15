@@ -89,6 +89,16 @@ class CrewDepartureScope
     }
 
     /**
+     * OPS Mobile vente convoyeur (MEZ-196) : peut vendre un billet sur ce
+     * départ — affecté au départ (non annulé) et permission
+     * `onboard-sales.create` (convoyeur uniquement).
+     */
+    public function canSellOnboard(User $user, Departure $departure): bool
+    {
+        return $this->query($user, 'onboard-sales.create')->whereKey($departure->getKey())->exists();
+    }
+
+    /**
      * OPS Mobile : peut saisir le carnet de bord du départ (kilométrage,
      * carburant, péages, taxes frontières) — affecté au départ (non annulé)
      * et permission `trip-logs.create` (chauffeur et convoyeur).
