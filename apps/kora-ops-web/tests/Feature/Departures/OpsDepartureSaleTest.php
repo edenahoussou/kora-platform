@@ -183,6 +183,8 @@ it('refuses the sale to a field role without the onboard sale permission', funct
 });
 
 it('refuses the sale once the online window is closed, on arrival and on cancellation', function (string $status, int $httpStatus): void {
+    $this->travelTo(now()->setTime(9, 0));
+
     $conductor = saleUser('conductor');
     // Départ du jour à 08:00 : sa fenêtre de vente en ligne est refermée
     // (cutoff dépassé), et `arrived` / `cancelled` ne sont vendables nulle

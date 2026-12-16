@@ -21,7 +21,12 @@ beforeEach(function (): void {
     config([
         'services.store_review.enabled' => true,
         'services.store_review.otp_code' => REVIEW_CODE,
-        'services.store_review.identifiers' => [REVIEW_LOGIN, REVIEW_SIGNUP],
+        'services.store_review.identifiers' => [
+            REVIEW_LOGIN,
+            REVIEW_SIGNUP,
+            'ops-conductor-review@koraexpress.app',
+            'ops-driver-review@koraexpress.app',
+        ],
         'services.store_review.login_identifier' => REVIEW_LOGIN,
         'services.store_review.pin' => '2468',
     ]);
@@ -84,6 +89,31 @@ it('accepts the store review code on a new device login without sending a notifi
             && $context['purpose'] === 'login_new_device')
         ->once();
 });
+
+it('accepts the fixed code for dedicated OPS review identifiers without sending a notification', function (string $identifier): void {
+    User::factory()->create([
+        'email' => $identifier,
+        'phone' => null,
+    ]);
+
+    $request = $this->postJson('/api/v1/auth/otp/request', [
+        'identifier' => $identifier,
+        'purpose' => 'pin_reset',
+    ])->assertAccepted();
+
+    Notification::assertCount(0);
+
+    $this->postJson('/api/v1/auth/otp/verify', [
+        'otp_challenge_uuid' => $request->json('data.otp_challenge_uuid'),
+        'purpose' => 'pin_reset',
+        'code' => REVIEW_CODE,
+    ])->assertOk();
+
+    Notification::assertCount(0);
+})->with([
+    'convoyeur' => 'ops-conductor-review@koraexpress.app',
+    'chauffeur' => 'ops-driver-review@koraexpress.app',
+]);
 
 it('allows the reviewer to register the second whitelisted account with the fixed code', function (): void {
     $request = $this->postJson('/api/v1/auth/otp/request', [

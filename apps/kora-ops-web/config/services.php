@@ -124,10 +124,12 @@ return [
     |
     | `identifiers` est une liste CSV (une seule variable d'environnement) :
     |   STORE_REVIEW_IDENTIFIERS=apple-review@koraexpress.app,apple-review+signup@koraexpress.app
+    | Les comptes OPS précréés par `StoreReviewOpsAccountSeeder` doivent aussi
+    | figurer dans cette whitelist.
     |
-    | `login_identifier` désigne LE compte que le seeder crée. Les autres
-    | identifiants de la liste servent aux tests d'inscription et ne sont
-    | jamais pré-créés (sinon l'inscription renverrait `account_exists`).
+    | `login_identifier` désigne le compte passager que le seeder passager
+    | crée. L'identifiant d'inscription passager reste vierge ; les deux
+    | identifiants OPS sont créés par leur seeder dédié.
     |
     */
 
@@ -140,6 +142,11 @@ return [
         ))),
         'login_identifier' => strtolower(trim((string) env('STORE_REVIEW_LOGIN_IDENTIFIER', 'apple-review@koraexpress.app'))),
         'pin' => (string) env('STORE_REVIEW_PIN', '2468'),
+        'ops' => [
+            'conductor_identifier' => strtolower(trim((string) env('STORE_REVIEW_OPS_CONDUCTOR_IDENTIFIER', 'ops-conductor-review@koraexpress.app'))),
+            'driver_identifier' => strtolower(trim((string) env('STORE_REVIEW_OPS_DRIVER_IDENTIFIER', 'ops-driver-review@koraexpress.app'))),
+            'terminal_serial' => strtoupper(trim((string) env('STORE_REVIEW_OPS_TERMINAL_SERIAL', 'P501-STORE-REVIEW-01'))),
+        ],
     ],
 
     /*

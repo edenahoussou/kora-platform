@@ -20,6 +20,9 @@ avec log d'audit `store_review.otp_code_accepted`).
 | `STORE_REVIEW_IDENTIFIERS` | Whitelist CSV : qui peut utiliser le code fixe | `apple-review@koraexpress.app,apple-review+signup@koraexpress.app` |
 | `STORE_REVIEW_LOGIN_IDENTIFIER` | Le compte que le seeder crée ; doit figurer dans la whitelist | `apple-review@koraexpress.app` |
 | `STORE_REVIEW_PIN` | PIN 4 chiffres du compte de revue | `2468` |
+| `STORE_REVIEW_OPS_CONDUCTOR_IDENTIFIER` | Compte OPS Mobile convoyeur ; doit figurer dans la whitelist | `ops-conductor-review@koraexpress.app` |
+| `STORE_REVIEW_OPS_DRIVER_IDENTIFIER` | Compte OPS Mobile chauffeur ; doit figurer dans la whitelist | `ops-driver-review@koraexpress.app` |
+| `STORE_REVIEW_OPS_TERMINAL_SERIAL` | Terminal P501 fixe affecté au convoyeur | `P501-STORE-REVIEW-01` |
 
 Règles :
 
@@ -35,10 +38,16 @@ Règles :
 |---|---|---|
 | `apple-review@koraexpress.app` | Oui | Connexion (PIN + code fixe) |
 | `apple-review+signup@koraexpress.app` | **Non** | Parcours d'inscription (doit rester vierge) |
+| `ops-conductor-review@koraexpress.app` | Oui, seeder OPS | Convoyeur : terminal P501, tournée et embarquement |
+| `ops-driver-review@koraexpress.app` | Oui, seeder OPS | Chauffeur : départ affecté, progression et incidents |
 
 Le seeder ne crée **jamais** le second compte : s'il existait déjà avec un PIN, l'inscription
 renverrait `account_exists` (409) et le reviewer serait bloqué. Voir §5 pour le remettre à zéro
 entre deux soumissions.
+
+Le seeder OPS crée les deux comptes dédiés, affecte le terminal P501 fixe au convoyeur et affecte
+un départ futur au convoyeur et au chauffeur. Le chauffeur est volontairement dispensé de terminal :
+il travaille avec son jeton mobile, conformément au comportement OPS Mobile standard.
 
 ---
 
@@ -61,6 +70,8 @@ docker compose -f docker-compose.staging.yml exec app php artisan queue:restart
 
 # 4. Créer/réinitialiser le compte de revue (et les données démo hors prod).
 docker compose -f docker-compose.staging.yml exec app php artisan db:seed --class=StoreReviewAccountSeeder --force
+# Pré-requis : KoraDemoUserSeeder doit avoir été exécuté (ops.director@kora.demo requis).
+docker compose -f docker-compose.staging.yml exec app php artisan db:seed --class=StoreReviewOpsAccountSeeder --force
 
 # 5. Vérifier que la fonctionnalité est active (sans afficher le code).
 docker compose -f docker-compose.staging.yml exec app php artisan tinker --execute="var_dump(config('services.store_review.enabled'));"
@@ -110,6 +121,32 @@ Champ **App Review Information** :
 
 Remplacer `XXXXXX` par `STORE_REVIEW_OTP_CODE` de la campagne.
 
+### 4.1 KORA OPS Mobile
+
+Dans les notes de revue, fournir les deux comptes OPS avec le PIN commun et le code OTP de la
+campagne. Le code OTP ne doit pas apparaître dans le dépôt, une capture ou un ticket.
+
+**Convoyeur**
+
+- Identifiant : `ops-conductor-review@koraexpress.app`
+- PIN : `STORE_REVIEW_PIN`
+- OTP : `STORE_REVIEW_OTP_CODE`
+- Numéro du terminal P501 : `P501-STORE-REVIEW-01`
+- Parcours : connexion, saisie de l'OTP fixe sur un nouvel appareil, saisie du numéro P501,
+  ouverture de session terminal, consultation de la tournée et test de l'embarquement.
+
+**Chauffeur**
+
+- Identifiant : `ops-driver-review@koraexpress.app`
+- PIN : `STORE_REVIEW_PIN`
+- OTP : `STORE_REVIEW_OTP_CODE`
+- Terminal : aucun terminal requis pour un chauffeur seul.
+- Parcours : connexion, saisie de l'OTP fixe sur un nouvel appareil, accès direct à l'accueil,
+  consultation du départ affecté, progression ou déclaration d'incident.
+
+Le terminal fixe n'accepte qu'une session OPS active à la fois. Apple et Google ne doivent donc
+pas ouvrir simultanément le même compte convoyeur sur deux appareils.
+
 ---
 
 ## 5. Remettre à zéro entre deux soumissions
@@ -120,6 +157,13 @@ confiance. Avant chaque nouvelle campagne :
 ```bash
 # Réinitialise le PIN, l'email vérifié et la whitelist côté compte de connexion.
 docker compose -f docker-compose.prod.yml exec app php artisan db:seed --class=StoreReviewAccountSeeder --force
+```
+
+Sur staging, réexécuter également le seeder OPS pour remettre le PIN, les rôles, le terminal et
+les affectations opérationnelles dans l'état attendu :
+
+```bash
+docker compose -f docker-compose.staging.yml exec app php artisan db:seed --class=StoreReviewOpsAccountSeeder --force
 ```
 
 Supprimer le compte d'inscription (uniquement s'il a été créé par une revue précédente) :
@@ -181,6 +225,22 @@ Contrôles :
 - aucune tentative WhatsApp/email vers les adresses de revue ;
 - en staging : écran « Mes voyages » peuplé (données démo) ; en prod : état vide attendu.
 
+Pour vérifier rapidement le compte convoyeur OPS après le login, utiliser le token retourné par
+la dernière requête :
+
+```bash
+# Session terminal P501 → 200 + session active
+curl -s -X POST "$API/ops-mobile/terminal/handshake" \
+  -H "Authorization: Bearer <ops_token>" \
+  -H 'Content-Type: application/json' \
+  -d '{"serial_number":"P501-STORE-REVIEW-01"}'
+
+# Départs visibles par le convoyeur → 200 avec le départ affecté
+curl -s "$API/ops/departures" \
+  -H "Authorization: Bearer <ops_token>" \
+  -H 'X-Terminal-Serial: P501-STORE-REVIEW-01'
+```
+
 ---
 
 ## 7. Fermer la fenêtre (obligatoire après acceptation de la fiche)
@@ -227,3 +287,5 @@ passager), mais il ne doit plus être whitelisté et le code doit être tourné 
   `verification_token` à usage unique.
 - Fenêtre bornée : `enabled=false` hors revue, code tourné à chaque campagne, log d'audit pour
   tracer les usages.
+- Les comptes OPS de revue sont préparés sur staging uniquement dans ce runbook. Aucun seeder OPS
+  de revue ne doit être lancé en production sans décision opérationnelle séparée.
