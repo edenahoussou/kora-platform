@@ -5,7 +5,7 @@ namespace App\Modules\Notifications\Channels;
 use App\Models\User;
 use App\Modules\IdentityAccess\Exceptions\OtpDeliveryException;
 use App\Modules\Notifications\Services\NotificationLogRecorder;
-use App\Modules\Notifications\Services\Sms\ConexteoSmsClient;
+use App\Modules\Notifications\Services\Sms\SmsClientContract;
 use App\Modules\Notifications\Services\WhatsApp\WhatsAppMessageDispatcher;
 use App\Notifications\IdentityAccess\OtpCodeNotification;
 use Illuminate\Notifications\Channels\MailChannel;
@@ -25,7 +25,7 @@ class OtpCodeChannel
     public function __construct(
         private readonly WhatsAppMessageDispatcher $whatsapp,
         private readonly MailChannel $mail,
-        private readonly ConexteoSmsClient $sms,
+        private readonly SmsClientContract $sms,
         private readonly NotificationLogRecorder $recorder,
     ) {}
 

@@ -7,7 +7,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
-final class ConexteoSmsClient
+final class ConexteoSmsClient implements SmsClientContract
 {
     private const ENDPOINT = 'https://api.conexteo.com/messages/sms';
 
