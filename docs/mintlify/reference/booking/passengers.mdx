@@ -47,6 +47,8 @@ Enregistre les voyageurs d'une réservation directe ou multi-leg. `passenger_ind
   </ParamField>
 </ParamField>
 
+Le téléphone est une coordonnée de contact et peut être identique pour plusieurs passagers d’une même réservation. Lorsqu’un numéro apparaît plusieurs fois, les fiches sont enregistrées sans créer ni rattacher automatiquement un compte voyageur à partir de ce contact partagé. Lorsqu’un numéro n’apparaît qu’une seule fois, le backend réutilise le compte existant correspondant ou en crée un si nécessaire.
+
 <RequestExample>
 
 ```bash cURL

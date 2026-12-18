@@ -85,6 +85,53 @@ it('searches, quotes and holds a two-leg itinerary without trusting client prici
     expect(ReservationSegment::query()->where('reservation_passenger_id', $passenger?->id)->count())->toBe(2);
 });
 
+it('returns a clear error when the personal payer has no phone', function (): void {
+    $scenario = itineraryTestScenario();
+    $scenario['user']->update(['phone' => null]);
+    Sanctum::actingAs($scenario['user']);
+
+    $quote = $this->postJson('/api/v1/bus/itinerary-quotes', [
+        'passenger_count' => 1,
+        'legs' => [
+            [
+                'leg_order' => 1,
+                'departure_uuid' => $scenario['firstDeparture']->uuid,
+                'origin_stop_uuid' => $scenario['origin']->uuid,
+                'destination_stop_uuid' => $scenario['connection']->uuid,
+            ],
+            [
+                'leg_order' => 2,
+                'departure_uuid' => $scenario['secondDeparture']->uuid,
+                'origin_stop_uuid' => $scenario['secondConnection']->uuid,
+                'destination_stop_uuid' => $scenario['destination']->uuid,
+            ],
+        ],
+    ])->assertOk();
+
+    $reservationsBefore = Reservation::query()
+        ->where('created_by_user_id', $scenario['user']->id)
+        ->count();
+
+    $this->postJson('/api/v1/bus/itinerary-holds', [
+        'itinerary_quote_uuid' => $quote->json('data.itinerary_quote_uuid'),
+        'idempotency_key' => 'payer-phone-required-test',
+        'passengers' => [[
+            'passenger_index' => 0,
+            'seat_assignments' => [
+                ['leg_order' => 1, 'seat_uuid' => $scenario['firstSeat']->uuid],
+                ['leg_order' => 2, 'seat_uuid' => $scenario['secondSeat']->uuid],
+            ],
+        ]],
+    ])->assertUnprocessable()
+        ->assertJsonPath('message', 'Ajoutez un numéro de téléphone à votre profil avant de continuer l’achat.')
+        ->assertJsonPath('error.code', 'payer_phone_required')
+        ->assertJsonValidationErrors(['payer.phone']);
+
+    expect(Reservation::query()
+        ->where('created_by_user_id', $scenario['user']->id)
+        ->count())->toBe($reservationsBefore);
+});
+
 it('returns the same itinerary hold for a repeated idempotency key', function (): void {
     $scenario = itineraryTestScenario();
     Sanctum::actingAs($scenario['user']);

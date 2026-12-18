@@ -17,6 +17,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Sentry\Laravel\Integration;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -58,6 +59,27 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->render(function (ValidationException $exception, Request $request) {
+            if (! $request->is('api/*') && ! $request->expectsJson()) {
+                return null;
+            }
+
+            $errors = $exception->errors();
+            $message = $errors['payer.phone'][0] ?? null;
+            if (! is_string($message)) {
+                return null;
+            }
+
+            return response()->json([
+                'message' => $message,
+                'errors' => $errors,
+                'error' => [
+                    'code' => 'payer_phone_required',
+                    'message' => $message,
+                ],
+            ], 422);
+        });
 
         // Routes OPS Mobile : un état d'authentification déterministe
         // (session_expired / session_revoked / session_invalid) à la place du

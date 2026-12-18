@@ -23,7 +23,9 @@ class ResolvePayerContextAction
                 $normalizedPhone = $this->identityResolver->normalizePhone($actor->phone);
             }
             if ($normalizedPhone === null) {
-                throw ValidationException::withMessages(['payer.phone' => 'Le téléphone du payeur est obligatoire.']);
+                throw ValidationException::withMessages([
+                    'payer.phone' => 'Ajoutez un numéro de téléphone à votre profil avant de continuer l’achat.',
+                ]);
             }
 
             $payer = $this->identityResolver->resolveOrCreateByPhone($normalizedPhone, $data['name'] ?? null);
