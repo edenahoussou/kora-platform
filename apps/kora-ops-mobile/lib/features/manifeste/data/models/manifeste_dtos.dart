@@ -25,8 +25,9 @@ abstract final class ManifesteDtos {
       segmentDestination: destination is Map ? '${destination['name']}' : '—',
       ticketId: row['shortCode'] as String? ?? '',
       originStopUuid: origin is Map ? origin['uuid'] as String? : null,
-      destinationStopUuid:
-          destination is Map ? destination['uuid'] as String? : null,
+      destinationStopUuid: destination is Map
+          ? destination['uuid'] as String?
+          : null,
       boardingEventUuid: row['boardingEventUuid'] as String?,
       // Champs de contrôle frontière (MEZ-94) : absents pour un départ
       // national, `null` si non renseignés côté réservation.

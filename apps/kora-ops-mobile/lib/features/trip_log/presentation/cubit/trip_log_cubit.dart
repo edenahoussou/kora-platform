@@ -60,10 +60,9 @@ class TripLogCubit extends Cubit<TripLogState> {
     result.when(
       onSuccess: (TripLog log) =>
           emit(state.copyWith(status: TripLogStatus.ready, log: log)),
-      onFailure: (Failure failure) => emit(state.copyWith(
-        status: TripLogStatus.error,
-        message: failure.message,
-      )),
+      onFailure: (Failure failure) => emit(
+        state.copyWith(status: TripLogStatus.error, message: failure.message),
+      ),
     );
   }
 
@@ -76,7 +75,8 @@ class TripLogCubit extends Cubit<TripLogState> {
     final String? departureUuid = _departureUuid;
     if (departureUuid == null) {
       return const Result<TripLog>.failure(
-          ValidationFailure('Aucun départ sélectionné.'));
+        ValidationFailure('Aucun départ sélectionné.'),
+      );
     }
     final Result<TripLog> result = await _repository.recordOdometer(
       departureUuid: departureUuid,

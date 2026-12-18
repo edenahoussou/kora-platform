@@ -31,10 +31,10 @@ enum TripExpenseKind {
   final String formTitle;
 
   static TripExpenseKind fromValue(String? value) => switch (value) {
-        'toll' => TripExpenseKind.toll,
-        'border_tax' => TripExpenseKind.borderTax,
-        _ => TripExpenseKind.fuel,
-      };
+    'toll' => TripExpenseKind.toll,
+    'border_tax' => TripExpenseKind.borderTax,
+    _ => TripExpenseKind.fuel,
+  };
 }
 
 /// Moyen de paiement — mêmes codes que `ExpensePaymentChannel` côté
@@ -75,8 +75,13 @@ class OdometerReading extends Equatable {
   final bool pendingSync;
 
   @override
-  List<Object?> get props =>
-      <Object?>[kind, valueKm, recordedAt, recordedBy, pendingSync];
+  List<Object?> get props => <Object?>[
+    kind,
+    valueKm,
+    recordedAt,
+    recordedBy,
+    pendingSync,
+  ];
 }
 
 /// Dépense de voyage déclarée (ou en attente d'envoi).
@@ -141,25 +146,25 @@ class TripExpense extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        clientUuid,
-        kind,
-        amount,
-        occurredAt,
-        status,
-        reference,
-        liters,
-        unitPrice,
-        stationLabel,
-        checkpointLabel,
-        countryCode,
-        odometerKm,
-        paymentChannel,
-        rejectionReason,
-        hasPhoto,
-        submittedBy,
-        pendingSync,
-        note,
-      ];
+    clientUuid,
+    kind,
+    amount,
+    occurredAt,
+    status,
+    reference,
+    liters,
+    unitPrice,
+    stationLabel,
+    checkpointLabel,
+    countryCode,
+    odometerKm,
+    paymentChannel,
+    rejectionReason,
+    hasPhoto,
+    submittedBy,
+    pendingSync,
+    note,
+  ];
 }
 
 /// Saisie d'une dépense de voyage avant envoi.
@@ -209,40 +214,40 @@ class TripExpenseDraft extends Equatable {
   }
 
   TripExpense toPendingExpense() => TripExpense(
-        clientUuid: clientUuid,
-        kind: kind,
-        amount: effectiveAmount,
-        occurredAt: occurredAt,
-        status: 'pending',
-        liters: liters,
-        unitPrice: unitPrice,
-        stationLabel: stationLabel,
-        checkpointLabel: checkpointLabel,
-        countryCode: countryCode,
-        odometerKm: odometerKm,
-        paymentChannel: paymentChannel,
-        hasPhoto: photoPath != null,
-        pendingSync: true,
-        note: note,
-      );
+    clientUuid: clientUuid,
+    kind: kind,
+    amount: effectiveAmount,
+    occurredAt: occurredAt,
+    status: 'pending',
+    liters: liters,
+    unitPrice: unitPrice,
+    stationLabel: stationLabel,
+    checkpointLabel: checkpointLabel,
+    countryCode: countryCode,
+    odometerKm: odometerKm,
+    paymentChannel: paymentChannel,
+    hasPhoto: photoPath != null,
+    pendingSync: true,
+    note: note,
+  );
 
   @override
   List<Object?> get props => <Object?>[
-        clientUuid,
-        departureUuid,
-        kind,
-        occurredAt,
-        amount,
-        liters,
-        unitPrice,
-        stationLabel,
-        checkpointLabel,
-        countryCode,
-        odometerKm,
-        paymentChannel,
-        note,
-        photoPath,
-      ];
+    clientUuid,
+    departureUuid,
+    kind,
+    occurredAt,
+    amount,
+    liters,
+    unitPrice,
+    stationLabel,
+    checkpointLabel,
+    countryCode,
+    odometerKm,
+    paymentChannel,
+    note,
+    photoPath,
+  ];
 }
 
 class TripLog extends Equatable {
@@ -256,11 +261,11 @@ class TripLog extends Equatable {
   });
 
   const TripLog.empty(this.departureUuid)
-      : busRegistration = null,
-        lastKnownOdometerKm = null,
-        start = null,
-        end = null,
-        expenses = const <TripExpense>[];
+    : busRegistration = null,
+      lastKnownOdometerKm = null,
+      start = null,
+      end = null,
+      expenses = const <TripExpense>[];
 
   final String departureUuid;
   final String? busRegistration;
@@ -310,11 +315,11 @@ class TripLog extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        departureUuid,
-        busRegistration,
-        lastKnownOdometerKm,
-        start,
-        end,
-        expenses,
-      ];
+    departureUuid,
+    busRegistration,
+    lastKnownOdometerKm,
+    start,
+    end,
+    expenses,
+  ];
 }

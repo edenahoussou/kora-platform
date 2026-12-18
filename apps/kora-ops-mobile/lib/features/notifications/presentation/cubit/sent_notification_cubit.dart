@@ -14,7 +14,7 @@ part 'sent_notification_state.dart';
 /// aussi le badge cloche).
 class SentNotificationCubit extends Cubit<SentNotificationState> {
   SentNotificationCubit(this._repository)
-      : super(const SentNotificationState());
+    : super(const SentNotificationState());
 
   final NotificationRepository _repository;
 
@@ -23,16 +23,20 @@ class SentNotificationCubit extends Cubit<SentNotificationState> {
 
     final result = await _repository.listSent();
     result.when(
-      onSuccess: (notifications) => emit(state.copyWith(
-        status: notifications.isEmpty
-            ? SentNotificationStatus.empty
-            : SentNotificationStatus.success,
-        notifications: notifications,
-      )),
-      onFailure: (Failure failure) => emit(state.copyWith(
-        status: SentNotificationStatus.error,
-        errorMessage: failure.message,
-      )),
+      onSuccess: (notifications) => emit(
+        state.copyWith(
+          status: notifications.isEmpty
+              ? SentNotificationStatus.empty
+              : SentNotificationStatus.success,
+          notifications: notifications,
+        ),
+      ),
+      onFailure: (Failure failure) => emit(
+        state.copyWith(
+          status: SentNotificationStatus.error,
+          errorMessage: failure.message,
+        ),
+      ),
     );
   }
 }

@@ -50,9 +50,9 @@ class SupportChatCubit extends Cubit<SupportChatState> {
     this._remote, {
     Connectivity? connectivity,
     AuthCubit? authCubit,
-  })  : _connectivity = connectivity ?? Connectivity(),
-        _authCubit = authCubit,
-        super(const SupportChatState()) {
+  }) : _connectivity = connectivity ?? Connectivity(),
+       _authCubit = authCubit,
+       super(const SupportChatState()) {
     _subscription = _connectivity.onConnectivityChanged.listen((_) => load());
     _authSubscription = _authCubit?.stream.listen((AuthState authState) {
       if (authState is AuthAuthenticated) {
@@ -73,22 +73,30 @@ class SupportChatCubit extends Cubit<SupportChatState> {
   Future<void> load() async {
     if (_authCubit != null && _authCubit.state is! AuthAuthenticated) return;
     try {
-      final List<ConnectivityResult> link =
-          await _connectivity.checkConnectivity();
+      final List<ConnectivityResult> link = await _connectivity
+          .checkConnectivity();
       if (link.isEmpty || link.every((r) => r == ConnectivityResult.none)) {
         if (!isClosed) {
-          emit(SupportChatState(
-              status: SupportChatStatus.offline, config: state.config));
+          emit(
+            SupportChatState(
+              status: SupportChatStatus.offline,
+              config: state.config,
+            ),
+          );
         }
         return;
       }
 
       final SupportChatConfig? config = await _remote.fetchConfig();
       if (isClosed) return;
-      emit(config == null
-          ? const SupportChatState(status: SupportChatStatus.unavailable)
-          : SupportChatState(
-              status: SupportChatStatus.available, config: config));
+      emit(
+        config == null
+            ? const SupportChatState(status: SupportChatStatus.unavailable)
+            : SupportChatState(
+                status: SupportChatStatus.available,
+                config: config,
+              ),
+      );
     } catch (_) {
       if (isClosed) return;
       emit(const SupportChatState(status: SupportChatStatus.unavailable));

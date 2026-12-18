@@ -26,6 +26,25 @@
     },
     {
       "client_info": {
+        "mobilesdk_app_id": "1:714264651339:android:1c25918b7d2320a752cfce",
+        "android_client_info": {
+          "package_name": "com.koraexpress.opsmobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDFIlaNe78GaYjD54IDRRqeu0pAiINyfQI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:714264651339:android:4ec748c4735fc07252cfce",
         "android_client_info": {
           "package_name": "com.koraexpress.passenger"

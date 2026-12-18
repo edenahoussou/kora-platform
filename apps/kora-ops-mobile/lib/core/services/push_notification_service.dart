@@ -103,32 +103,36 @@ class PushNotificationService {
       await _initLocalNotifications();
 
       FirebaseMessaging.onMessage.listen(_onForeground);
-      FirebaseMessaging.onMessageOpenedApp
-          .listen((RemoteMessage m) => _onTap(OpsPushPayload.fromData(m.data)));
+      FirebaseMessaging.onMessageOpenedApp.listen(
+        (RemoteMessage m) => _onTap(OpsPushPayload.fromData(m.data)),
+      );
       // ignore: deprecated_member_use
-      FirebaseMessaging.instance.onTokenRefresh
-          .listen((_) => unawaited(_syncToken()));
+      FirebaseMessaging.instance.onTokenRefresh.listen(
+        (_) => unawaited(_syncToken()),
+      );
 
       // App tuée, lancée par le tap sur un push système.
-      final RemoteMessage? initial =
-          await FirebaseMessaging.instance.getInitialMessage();
+      final RemoteMessage? initial = await FirebaseMessaging.instance
+          .getInitialMessage();
       if (initial != null) {
         _pendingTap = OpsPushPayload.fromData(initial.data);
       }
 
       // App tuée, lancée par le tap sur une notif locale (premier plan).
-      final NotificationAppLaunchDetails? launch =
-          await _local.getNotificationAppLaunchDetails();
+      final NotificationAppLaunchDetails? launch = await _local
+          .getNotificationAppLaunchDetails();
       if (_pendingTap == null && (launch?.didNotificationLaunchApp ?? false)) {
-        _pendingTap =
-            OpsPushPayload.decode(launch?.notificationResponse?.payload);
+        _pendingTap = OpsPushPayload.decode(
+          launch?.notificationResponse?.payload,
+        );
       }
     } catch (e) {
       AppLogger.d('Initialisation push partielle : $e');
     }
 
-    _connectivity.onConnectivityChanged
-        .listen((List<ConnectivityResult> results) {
+    _connectivity.onConnectivityChanged.listen((
+      List<ConnectivityResult> results,
+    ) {
       if (results.any((ConnectivityResult r) => r != ConnectivityResult.none)) {
         unawaited(_syncToken());
       }
@@ -148,10 +152,12 @@ class PushNotificationService {
   /// injoignable (hors ligne) — l'écran affiche alors un état neutre.
   Future<bool?> fetchPushPreference() async {
     try {
-      final Response<dynamic> response =
-          await _dio.get<dynamic>(ApiConstants.preferences);
-      final Object? data =
-          response.data is Map ? (response.data as Map)['data'] : null;
+      final Response<dynamic> response = await _dio.get<dynamic>(
+        ApiConstants.preferences,
+      );
+      final Object? data = response.data is Map
+          ? (response.data as Map)['data']
+          : null;
       final Object? value = data is Map ? data['push_notifications'] : null;
       return value is bool ? value : null;
     } catch (e) {
@@ -188,8 +194,8 @@ class PushNotificationService {
   Future<bool> isSystemPermissionDenied() async {
     if (!_available) return false;
     try {
-      final NotificationSettings settings =
-          await FirebaseMessaging.instance.getNotificationSettings();
+      final NotificationSettings settings = await FirebaseMessaging.instance
+          .getNotificationSettings();
       return settings.authorizationStatus == AuthorizationStatus.denied;
     } catch (_) {
       return false;
@@ -245,8 +251,8 @@ class PushNotificationService {
     if (_authCubit.state is! AuthAuthenticated) return;
     _syncing = true;
     try {
-      final NotificationSettings settings =
-          await FirebaseMessaging.instance.getNotificationSettings();
+      final NotificationSettings settings = await FirebaseMessaging.instance
+          .getNotificationSettings();
       if (settings.authorizationStatus == AuthorizationStatus.denied) return;
 
       final String? deviceUuid = (await _authLocal.readSession())?.device?.uuid;
@@ -292,12 +298,15 @@ class PushNotificationService {
     );
     await _local
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(const AndroidNotificationChannel(
-          _channelId,
-          _channelName,
-          importance: Importance.high,
-        ));
+          AndroidFlutterLocalNotificationsPlugin
+        >()
+        ?.createNotificationChannel(
+          const AndroidNotificationChannel(
+            _channelId,
+            _channelName,
+            importance: Importance.high,
+          ),
+        );
   }
 
   /// Premier plan : FCM n'affiche rien, on affiche nous-mêmes en gardant
@@ -310,7 +319,9 @@ class PushNotificationService {
     final OpsPushPayload payload = OpsPushPayload.fromData(message.data);
     final bool critical = payload.severity == OpsNotificationSeverity.critical;
 
-    unawaited(_safe(() => _local.show(
+    unawaited(
+      _safe(
+        () => _local.show(
           id: message.messageId?.hashCode ?? n.hashCode,
           title: n.title,
           body: n.body,
@@ -327,11 +338,14 @@ class PushNotificationService {
             ),
             iOS: const DarwinNotificationDetails(),
           ),
-        )));
+        ),
+      ),
+    );
   }
 
   void _onTap(OpsPushPayload? payload) {
-    _pendingTap = payload ??
+    _pendingTap =
+        payload ??
         const OpsPushPayload(
           type: 'unknown',
           action: OpsNotificationAction.none,
@@ -375,8 +389,9 @@ class PushNotificationService {
     for (int attempt = 0; attempt < 30; attempt++) {
       final BuildContext? context = rootNavigatorKey.currentContext;
       if (context != null && context.mounted) {
-        final String path =
-            GoRouter.of(context).routerDelegate.currentConfiguration.uri.path;
+        final String path = GoRouter.of(
+          context,
+        ).routerDelegate.currentConfiguration.uri.path;
         if (!_notReadyRoutes.contains(path)) return context;
       }
       if (_authCubit.state is! AuthAuthenticated) return null;

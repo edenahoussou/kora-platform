@@ -24,7 +24,12 @@ part 'app_update_state.dart';
 /// [AppUpdateState.shouldPromptOptional] (prompt « Nouvelle version
 /// disponible » reportable).
 class AppUpdateCubit extends Cubit<AppUpdateState> {
-  AppUpdateCubit(this._repository) : super(const AppUpdateState());
+  /// [enabled] à `false` pour le build Play Store : Google interdit qu'une
+  /// app du Play Store se mette à jour par un autre moyen que le Play Store.
+  AppUpdateCubit(this._repository, {this.enabled = true})
+    : super(const AppUpdateState());
+
+  final bool enabled;
 
   /// Durée du report « Plus tard » d'une mise à jour non obligatoire.
   static const Duration snoozeDuration = Duration(hours: 24);
@@ -35,7 +40,7 @@ class AppUpdateCubit extends Cubit<AppUpdateState> {
   /// Au lancement — non bloquant pour le splash : l'écran bloquant
   /// s'affiche dès que l'information arrive.
   Future<void> bootstrap() async {
-    if (_bootstrapped) return;
+    if (_bootstrapped || !enabled) return;
     _bootstrapped = true;
 
     final AppVersion? installed = await _repository.installedVersion();
@@ -88,7 +93,8 @@ class AppUpdateCubit extends Cubit<AppUpdateState> {
 
   Future<void> _apply(AppUpdateInfo info) async {
     final bool sameRelease = state.info?.releaseUuid == info.releaseUuid;
-    final bool snoozed = !info.isMandatoryFor(state.installed) &&
+    final bool snoozed =
+        !info.isMandatoryFor(state.installed) &&
         await _repository.isSnoozed(info);
 
     if (isClosed) return;
@@ -191,8 +197,8 @@ class AppUpdateCubit extends Cubit<AppUpdateState> {
       case AppUpdatePhase.installerOpened:
         emit(state.copyWith(phase: AppUpdatePhase.idle));
       case AppUpdatePhase.idle ||
-            AppUpdatePhase.failed ||
-            AppUpdatePhase.downloading:
+          AppUpdatePhase.failed ||
+          AppUpdatePhase.downloading:
         break;
     }
 

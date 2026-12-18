@@ -52,17 +52,17 @@ class TrackingPosition extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        positionUuid,
-        departureUuid,
-        sequence,
-        status,
-        source,
-        recordedAt,
-        latitude,
-        longitude,
-        accuracyMeters,
-        speedKmh,
-        headingDegrees,
-        pendingSync,
-      ];
+    positionUuid,
+    departureUuid,
+    sequence,
+    status,
+    source,
+    recordedAt,
+    latitude,
+    longitude,
+    accuracyMeters,
+    speedKmh,
+    headingDegrees,
+    pendingSync,
+  ];
 }

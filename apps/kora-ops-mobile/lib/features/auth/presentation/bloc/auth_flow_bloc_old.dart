@@ -74,24 +74,24 @@ class AuthFlowBloc extends Bloc<AuthFlowEvent, AuthFlowState> {
       result.when(
         onSuccess: (outcome) => switch (outcome) {
           LoginSucceeded(:final session) => state.copyWith(
-              isSubmitting: false,
-              step: AuthFlowStep.done,
-              session: session,
-            ),
+            isSubmitting: false,
+            step: AuthFlowStep.done,
+            session: session,
+          ),
           // Appareil inconnu : le serveur a déjà créé le défi et envoyé
           // le code — direct sur l'écran de saisie, le PIN reste en
           // mémoire ([pendingPin]) pour ne pas le refaire taper.
           LoginNeedsOtp(:final challenge) => state.copyWith(
-              isSubmitting: false,
-              step: AuthFlowStep.code,
+            isSubmitting: false,
+            step: AuthFlowStep.code,
+            purpose: OtpPurpose.loginNewDevice,
+            challenge: OtpChallenge(
+              uuid: challenge.uuid,
               purpose: OtpPurpose.loginNewDevice,
-              challenge: OtpChallenge(
-                uuid: challenge.uuid,
-                purpose: OtpPurpose.loginNewDevice,
-                email: event.email,
-                expiresAt: challenge.expiresAt,
-              ),
+              email: event.email,
+              expiresAt: challenge.expiresAt,
             ),
+          ),
         },
         onFailure: _failed,
       ),
@@ -179,10 +179,12 @@ class AuthFlowBloc extends Bloc<AuthFlowEvent, AuthFlowState> {
         emit(verifiedState);
         await _retryLogin(emit);
       case OtpPurpose.pinReset:
-        emit(verifiedState.copyWith(
-          isSubmitting: false,
-          step: AuthFlowStep.newPin,
-        ));
+        emit(
+          verifiedState.copyWith(
+            isSubmitting: false,
+            step: AuthFlowStep.newPin,
+          ),
+        );
       case OtpPurpose.accountUnlock:
         emit(verifiedState);
         await _unlock(emit, verification);
@@ -209,20 +211,20 @@ class AuthFlowBloc extends Bloc<AuthFlowEvent, AuthFlowState> {
       result.when(
         onSuccess: (outcome) => switch (outcome) {
           LoginSucceeded(:final session) => state.copyWith(
-              isSubmitting: false,
-              step: AuthFlowStep.done,
-              session: session,
-            ),
+            isSubmitting: false,
+            step: AuthFlowStep.done,
+            session: session,
+          ),
           LoginNeedsOtp(:final challenge) => state.copyWith(
-              isSubmitting: false,
-              step: AuthFlowStep.code,
-              challenge: OtpChallenge(
-                uuid: challenge.uuid,
-                purpose: OtpPurpose.loginNewDevice,
-                email: state.email,
-                expiresAt: challenge.expiresAt,
-              ),
+            isSubmitting: false,
+            step: AuthFlowStep.code,
+            challenge: OtpChallenge(
+              uuid: challenge.uuid,
+              purpose: OtpPurpose.loginNewDevice,
+              email: state.email,
+              expiresAt: challenge.expiresAt,
             ),
+          ),
         },
         onFailure: _failed,
       ),
@@ -298,10 +300,7 @@ class AuthFlowBloc extends Bloc<AuthFlowEvent, AuthFlowState> {
     );
 
     emit(
-      result.when(
-        onSuccess: (_) => const AuthFlowState(),
-        onFailure: _failed,
-      ),
+      result.when(onSuccess: (_) => const AuthFlowState(), onFailure: _failed),
     );
   }
 
@@ -312,10 +311,7 @@ class AuthFlowBloc extends Bloc<AuthFlowEvent, AuthFlowState> {
     final result = await _repository.unlockAccount(verification);
 
     emit(
-      result.when(
-        onSuccess: (_) => const AuthFlowState(),
-        onFailure: _failed,
-      ),
+      result.when(onSuccess: (_) => const AuthFlowState(), onFailure: _failed),
     );
   }
 

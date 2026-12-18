@@ -23,21 +23,20 @@ class NotificationState extends Equatable {
     int? unreadCount,
     int? criticalUnreadCount,
     String? errorMessage,
-  }) =>
-      NotificationState(
-        status: status ?? this.status,
-        notifications: notifications ?? this.notifications,
-        unreadCount: unreadCount ?? this.unreadCount,
-        criticalUnreadCount: criticalUnreadCount ?? this.criticalUnreadCount,
-        errorMessage: errorMessage,
-      );
+  }) => NotificationState(
+    status: status ?? this.status,
+    notifications: notifications ?? this.notifications,
+    unreadCount: unreadCount ?? this.unreadCount,
+    criticalUnreadCount: criticalUnreadCount ?? this.criticalUnreadCount,
+    errorMessage: errorMessage,
+  );
 
   @override
   List<Object?> get props => <Object?>[
-        status,
-        notifications,
-        unreadCount,
-        criticalUnreadCount,
-        errorMessage,
-      ];
+    status,
+    notifications,
+    unreadCount,
+    criticalUnreadCount,
+    errorMessage,
+  ];
 }

@@ -78,7 +78,8 @@ class _AppUpdateGateState extends State<AppUpdateGate> {
     final bool update = await KoraDialogs.confirm(
       dialogContext,
       title: 'Nouvelle version disponible',
-      description: 'KORA OPS $label est disponible. Installez-la pour '
+      description:
+          'KORA OPS $label est disponible. Installez-la pour '
           'profiter des dernières améliorations.',
       confirmLabel: 'Mettre à jour',
       cancelLabel: 'Plus tard',
@@ -104,8 +105,8 @@ class _AppUpdateGateState extends State<AppUpdateGate> {
               previous.info?.releaseUuid != current.info?.releaseUuid),
       listener: (BuildContext context, AppUpdateState state) =>
           WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _maybePrompt();
-      }),
+            if (mounted) _maybePrompt();
+          }),
       buildWhen: (AppUpdateState previous, AppUpdateState current) =>
           previous.isBlocking != current.isBlocking,
       builder: (BuildContext context, AppUpdateState state) {

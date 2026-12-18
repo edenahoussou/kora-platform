@@ -35,6 +35,16 @@ linter:
     unnecessary_await_in_return: true
     use_key_in_widget_constructors: true
 
+    # Désactivée à dessein : les Cubits/services du projet reçoivent leurs
+    # dépendances par paramètre nommé (`{required X repo}`) puis les
+    # affectent à un champ privé (`_repo = repo`) dans la liste
+    # d'initialisation — un style suivi dans toutes les features (scan,
+    # manifeste, printing, synchro, border_manifest…). `prefer_initializing_formals`
+    # ne fait rien gagner ici (on ne peut pas nommer un champ privé comme un
+    # paramètre public) et ne s'est mis à signaler ce style qu'après le
+    # passage du plancher SDK à 3.12.2 (requis par flutter_design_system).
+    prefer_initializing_formals: false
+
     # Désactivée car le style feature-first du projet regroupe volontairement
     # entités/modèles/usecases dans des fichiers courts nommés par rôle plutôt
     # que par répertoire unique — voir document.md § Conventions.

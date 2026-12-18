@@ -29,10 +29,10 @@ class ManifesteCubit extends Cubit<ManifesteState> {
     required SyncCubit syncCubit,
     required ManifesteRepository repository,
     PassengerCorrectionRepository? passengerCorrectionRepository,
-  })  : _syncCubit = syncCubit,
-        _repository = repository,
-        _corrections = passengerCorrectionRepository,
-        super(const ManifesteState()) {
+  }) : _syncCubit = syncCubit,
+       _repository = repository,
+       _corrections = passengerCorrectionRepository,
+       super(const ManifesteState()) {
     _subscription = selectedDepartCubit.stream.listen(_onDepartChanged);
     if (_corrections != null) {
       // Retour de la connexion : renvoie les corrections passager faites
@@ -89,32 +89,40 @@ class ManifesteCubit extends Cubit<ManifesteState> {
     if (corrections != null && result is Success<ManifestSnapshot>) {
       try {
         overlaid = await corrections.overlayPending(
-            depart.id, result.value.passengers);
+          depart.id,
+          result.value.passengers,
+        );
         pendingCorrections = await corrections.pendingTicketUuids(depart.id);
       } on Object {
         overlaid = null;
       }
     }
     result.when(
-      onSuccess: (snapshot) => emit(state.copyWith(
-        status: ManifesteStatus.success,
-        passengers: overlaid ?? snapshot.passengers,
-        pendingCorrectionTicketUuids: pendingCorrections,
-        manifestVersion: snapshot.version,
-        fetchedAt: snapshot.fetchedAt,
-        isStale: snapshot.isStale,
-        isFromCache: snapshot.isFromCache,
-        // Sentinelle dans copyWith : `null` (inconnu) remplace bien la
-        // valeur du départ précédent au lieu de la conserver (MEZ-94).
-        isInternational: snapshot.isInternational,
-        // Un rafraîchissement complet fait foi : les indicateurs "en
-        // attente de sync" purement locaux n'ont plus lieu d'être — le
-        // vrai statut serveur (ou, à défaut, l'état persistant de la
-        // file — voir SyncStatusBanner) prend le relai.
-        pendingReleaseTicketUuids: const <String>{},
-      )),
-      onFailure: (Failure failure) => emit(state.copyWith(
-          status: ManifesteStatus.error, errorMessage: failure.message)),
+      onSuccess: (snapshot) => emit(
+        state.copyWith(
+          status: ManifesteStatus.success,
+          passengers: overlaid ?? snapshot.passengers,
+          pendingCorrectionTicketUuids: pendingCorrections,
+          manifestVersion: snapshot.version,
+          fetchedAt: snapshot.fetchedAt,
+          isStale: snapshot.isStale,
+          isFromCache: snapshot.isFromCache,
+          // Sentinelle dans copyWith : `null` (inconnu) remplace bien la
+          // valeur du départ précédent au lieu de la conserver (MEZ-94).
+          isInternational: snapshot.isInternational,
+          // Un rafraîchissement complet fait foi : les indicateurs "en
+          // attente de sync" purement locaux n'ont plus lieu d'être — le
+          // vrai statut serveur (ou, à défaut, l'état persistant de la
+          // file — voir SyncStatusBanner) prend le relai.
+          pendingReleaseTicketUuids: const <String>{},
+        ),
+      ),
+      onFailure: (Failure failure) => emit(
+        state.copyWith(
+          status: ManifesteStatus.error,
+          errorMessage: failure.message,
+        ),
+      ),
     );
   }
 
@@ -123,13 +131,15 @@ class ManifesteCubit extends Cubit<ManifesteState> {
   /// synchronisation — voir document.md § Synchro.
   void updateStatut(String passengerId, BoardingStatus statut) {
     final List<Passenger> updated = state.passengers
-        .map((Passenger p) =>
-            p.id == passengerId ? p.copyWith(statut: statut) : p)
+        .map(
+          (Passenger p) => p.id == passengerId ? p.copyWith(statut: statut) : p,
+        )
         .toList();
     emit(state.copyWith(passengers: updated));
 
-    final Passenger passenger =
-        updated.firstWhere((Passenger p) => p.id == passengerId);
+    final Passenger passenger = updated.firstWhere(
+      (Passenger p) => p.id == passengerId,
+    );
     _syncCubit.enqueue(
       PendingOperation(
         id: '${passengerId}_${DateTime.now().microsecondsSinceEpoch}',
@@ -152,17 +162,22 @@ class ManifesteCubit extends Cubit<ManifesteState> {
   /// [ticketUuid] n'est pas dans le manifeste en cache (ex. scan accepté
   /// hors ligne, manifeste pas encore rafraîchi).
   Future<void> markBoarded(String ticketUuid) async {
-    final bool exists =
-        state.passengers.any((Passenger p) => p.id == ticketUuid);
+    final bool exists = state.passengers.any(
+      (Passenger p) => p.id == ticketUuid,
+    );
     if (!exists) return;
 
-    emit(state.copyWith(
-      passengers: state.passengers
-          .map((Passenger p) => p.id == ticketUuid
-              ? p.copyWith(statut: BoardingStatus.embarque)
-              : p)
-          .toList(),
-    ));
+    emit(
+      state.copyWith(
+        passengers: state.passengers
+            .map(
+              (Passenger p) => p.id == ticketUuid
+                  ? p.copyWith(statut: BoardingStatus.embarque)
+                  : p,
+            )
+            .toList(),
+      ),
+    );
 
     final Depart? depart = _depart;
     if (depart != null) {
@@ -183,20 +198,28 @@ class ManifesteCubit extends Cubit<ManifesteState> {
   /// "empêcher une nouvelle vente locale fondée sur une libération non
   /// acceptée" (voir [markSeatReleasePending] pour le cas hors ligne).
   Future<void> markSeatReleaseAccepted(
-      String ticketUuid, BoardingStatus statut) async {
-    final bool exists =
-        state.passengers.any((Passenger p) => p.id == ticketUuid);
+    String ticketUuid,
+    BoardingStatus statut,
+  ) async {
+    final bool exists = state.passengers.any(
+      (Passenger p) => p.id == ticketUuid,
+    );
     if (!exists) return;
 
-    final Set<String> stillPending =
-        Set<String>.of(state.pendingReleaseTicketUuids)..remove(ticketUuid);
-    emit(state.copyWith(
-      passengers: state.passengers
-          .map((Passenger p) =>
-              p.id == ticketUuid ? p.copyWith(statut: statut) : p)
-          .toList(),
-      pendingReleaseTicketUuids: stillPending,
-    ));
+    final Set<String> stillPending = Set<String>.of(
+      state.pendingReleaseTicketUuids,
+    )..remove(ticketUuid);
+    emit(
+      state.copyWith(
+        passengers: state.passengers
+            .map(
+              (Passenger p) =>
+                  p.id == ticketUuid ? p.copyWith(statut: statut) : p,
+            )
+            .toList(),
+        pendingReleaseTicketUuids: stillPending,
+      ),
+    );
 
     final Depart? depart = _depart;
     if (depart != null) {
@@ -214,10 +237,13 @@ class ManifesteCubit extends Cubit<ManifesteState> {
   /// sur la ligne du manifeste (voir `ManifestePage`, badge "en attente
   /// de sync").
   void markSeatReleasePending(String ticketUuid) {
-    emit(state.copyWith(
-      pendingReleaseTicketUuids: Set<String>.of(state.pendingReleaseTicketUuids)
-        ..add(ticketUuid),
-    ));
+    emit(
+      state.copyWith(
+        pendingReleaseTicketUuids: Set<String>.of(
+          state.pendingReleaseTicketUuids,
+        )..add(ticketUuid),
+      ),
+    );
   }
 
   /// Reflète localement une annulation exceptionnelle d'embarquement
@@ -225,17 +251,22 @@ class ManifesteCubit extends Cubit<ManifesteState> {
   /// attente" (le segment repasse "ticketed" côté serveur — voir
   /// `ReverseBoardingEventAction` — donc de nouveau scannable).
   Future<void> markBoardingReversed(String ticketUuid) async {
-    final bool exists =
-        state.passengers.any((Passenger p) => p.id == ticketUuid);
+    final bool exists = state.passengers.any(
+      (Passenger p) => p.id == ticketUuid,
+    );
     if (!exists) return;
 
-    emit(state.copyWith(
-      passengers: state.passengers
-          .map((Passenger p) => p.id == ticketUuid
-              ? p.copyWith(statut: BoardingStatus.enAttente)
-              : p)
-          .toList(),
-    ));
+    emit(
+      state.copyWith(
+        passengers: state.passengers
+            .map(
+              (Passenger p) => p.id == ticketUuid
+                  ? p.copyWith(statut: BoardingStatus.enAttente)
+                  : p,
+            )
+            .toList(),
+      ),
+    );
 
     final Depart? depart = _depart;
     if (depart != null) {
@@ -288,18 +319,23 @@ class ManifesteCubit extends Cubit<ManifesteState> {
     );
 
     if (result is Success<PassengerCorrectionOutcome>) {
-      final Set<String> pending =
-          Set<String>.of(state.pendingCorrectionTicketUuids);
+      final Set<String> pending = Set<String>.of(
+        state.pendingCorrectionTicketUuids,
+      );
       if (result.value == PassengerCorrectionOutcome.pendingSync) {
         pending.add(ticketUuid);
       }
-      emit(state.copyWith(
-        passengers: state.passengers
-            .map((Passenger p) =>
-                p.id == ticketUuid ? p.withCorrection(correction) : p)
-            .toList(),
-        pendingCorrectionTicketUuids: pending,
-      ));
+      emit(
+        state.copyWith(
+          passengers: state.passengers
+              .map(
+                (Passenger p) =>
+                    p.id == ticketUuid ? p.withCorrection(correction) : p,
+              )
+              .toList(),
+          pendingCorrectionTicketUuids: pending,
+        ),
+      );
     }
     return result;
   }

@@ -15,15 +15,17 @@ class MockAuthCubit extends Mock implements AuthCubit {}
 
 void main() {
   setUpAll(() {
-    registerFallbackValue(const Depart(
-      id: 'fallback',
-      route: '—',
-      date: '—',
-      heure: '—',
-      vehiculeImmat: '—',
-      totalPlaces: 0,
-      placesOccupees: 0,
-    ));
+    registerFallbackValue(
+      const Depart(
+        id: 'fallback',
+        route: '—',
+        date: '—',
+        heure: '—',
+        vehiculeImmat: '—',
+        totalPlaces: 0,
+        placesOccupees: 0,
+      ),
+    );
   });
 
   late MockSelectedDepartureLocalDataSource local;

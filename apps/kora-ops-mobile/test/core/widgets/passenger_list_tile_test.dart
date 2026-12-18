@@ -14,15 +14,18 @@ void main() {
     ticketId: 'ticket-1',
   );
 
-  testWidgets('affiche le nom, le siège/segment et déclenche onTap',
-      (WidgetTester tester) async {
+  testWidgets('affiche le nom, le siège/segment et déclenche onTap', (
+    WidgetTester tester,
+  ) async {
     bool tapped = false;
 
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: PassengerListTile(
-              passenger: passenger, onTap: () => tapped = true),
+            passenger: passenger,
+            onTap: () => tapped = true,
+          ),
         ),
       ),
     );

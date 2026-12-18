@@ -4,8 +4,12 @@ import '../../app/theme/app_radius.dart';
 /// Badge/pastille de statut — fond teinté clair + texte de la même
 /// couleur, forme pilule. Réutilisé par `StatutBadge` (badges métier OPS).
 class KoraTag extends StatelessWidget {
-  const KoraTag(
-      {required this.label, required this.color, this.icon, super.key});
+  const KoraTag({
+    required this.label,
+    required this.color,
+    this.icon,
+    super.key,
+  });
 
   final String label;
   final Color color;
@@ -24,12 +28,15 @@ class KoraTag extends StatelessWidget {
         children: <Widget>[
           if (icon != null) ...<Widget>[
             Icon(icon, size: 12, color: color),
-            const SizedBox(width: 4)
+            const SizedBox(width: 4),
           ],
           Text(
             label,
             style: TextStyle(
-                color: color, fontSize: 11, fontWeight: FontWeight.w700),
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ],
       ),

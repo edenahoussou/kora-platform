@@ -20,7 +20,7 @@ import 'cubit/selected_depart_cubit.dart';
 typedef DepartProgressStep = ({
   String label,
   IconData icon,
-  String targetStatus
+  String targetStatus,
 });
 
 /// Prochaine étape de progression du départ (embarquement → parti →
@@ -29,20 +29,20 @@ typedef DepartProgressStep = ({
 DepartProgressStep? nextDepartProgressStep(Depart depart) {
   return switch (depart.status) {
     null || 'scheduled' => (
-        label: 'Commencer l\'embarquement',
-        icon: Icons.how_to_reg,
-        targetStatus: 'boarding',
-      ),
+      label: 'Commencer l\'embarquement',
+      icon: Icons.how_to_reg,
+      targetStatus: 'boarding',
+    ),
     'boarding' => (
-        label: 'Marquer le bus parti',
-        icon: Icons.directions_bus,
-        targetStatus: 'departed',
-      ),
+      label: 'Marquer le bus parti',
+      icon: Icons.directions_bus,
+      targetStatus: 'departed',
+    ),
     'departed' => (
-        label: 'Marquer l\'arrivé',
-        icon: Icons.flag_circle,
-        targetStatus: 'arrived',
-      ),
+      label: 'Marquer l\'arrivée',
+      icon: Icons.flag_circle,
+      targetStatus: 'arrived',
+    ),
     _ => null, // 'arrived' ou 'cancelled'.
   };
 }
@@ -66,16 +66,18 @@ Future<void> progressDeparture(
   if (!confirmed || !context.mounted) return;
 
   KoraDialogs.showLoading(context, message: 'Mise à jour…');
-  final result = await getIt<DepartureRepository>()
-      .updateStatus(depart.id, step.targetStatus);
+  final result = await getIt<DepartureRepository>().updateStatus(
+    depart.id,
+    step.targetStatus,
+  );
   if (!context.mounted) return;
   KoraDialogs.hideLoading(context);
 
   await result.when(
     onSuccess: (newStatus) async {
-      await context
-          .read<SelectedDepartCubit>()
-          .select(depart.copyWith(status: newStatus));
+      await context.read<SelectedDepartCubit>().select(
+        depart.copyWith(status: newStatus),
+      );
       if (context.mounted) {
         await KoraDialogs.success(
           context,
@@ -133,7 +135,8 @@ Future<void> _offerLocationSettingsIfBlocked(BuildContext context) async {
   final bool openSettings = await KoraDialogs.confirm(
     context,
     title: 'Localisation requise',
-    description: 'Le suivi de position du bus a besoin de la localisation, '
+    description:
+        'Le suivi de position du bus a besoin de la localisation, '
         'et le convoyeur ne l\'a pas encore autorisée. Ouvrir les réglages '
         'pour l\'activer maintenant ?',
     confirmLabel: 'Ouvrir les réglages',
@@ -152,14 +155,18 @@ Future<void> recordDepartureDelay(BuildContext context, Depart depart) async {
   final result = await showDelaySheet(
     context,
     title: 'Signaler un retard',
-    description: 'Retard en minutes et motif — 0 minute annule un retard '
+    description:
+        'Retard en minutes et motif — 0 minute annule un retard '
         'déjà enregistré.',
   );
   if (result == null || !context.mounted) return;
 
   KoraDialogs.showLoading(context, message: 'Enregistrement…');
-  final delayResult = await getIt<DepartureRepository>()
-      .recordDelay(depart.id, result.minutes, result.reason);
+  final delayResult = await getIt<DepartureRepository>().recordDelay(
+    depart.id,
+    result.minutes,
+    result.reason,
+  );
   if (!context.mounted) return;
   KoraDialogs.hideLoading(context);
 

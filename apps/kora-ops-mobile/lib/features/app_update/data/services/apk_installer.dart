@@ -36,8 +36,8 @@ abstract class ApkInstaller {
 
 class MethodChannelApkInstaller implements ApkInstaller {
   MethodChannelApkInstaller({MethodChannel? channel, bool? isAndroid})
-      : _channel = channel ?? const MethodChannel('kora.ops/apk_installer'),
-        _isAndroid = isAndroid ?? Platform.isAndroid;
+    : _channel = channel ?? const MethodChannel('kora.ops/apk_installer'),
+      _isAndroid = isAndroid ?? Platform.isAndroid;
 
   final MethodChannel _channel;
   final bool _isAndroid;
@@ -47,13 +47,14 @@ class MethodChannelApkInstaller implements ApkInstaller {
     if (!_isAndroid) return null;
 
     try {
-      final Map<Object?, Object?>? info =
-          await _channel.invokeMapMethod<Object?, Object?>('installedVersion');
+      final Map<Object?, Object?>? info = await _channel
+          .invokeMapMethod<Object?, Object?>('installedVersion');
       final Object? name = info?['versionName'];
       final Object? code = info?['versionCode'];
 
-      return AppVersion.tryParse(name is String ? name : null)
-          ?.withBuild(code is int ? code : null);
+      return AppVersion.tryParse(
+        name is String ? name : null,
+      )?.withBuild(code is int ? code : null);
     } on PlatformException {
       return null;
     } on MissingPluginException {

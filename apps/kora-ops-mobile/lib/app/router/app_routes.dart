@@ -74,6 +74,28 @@ abstract final class AppRoutes {
   /// `TripExpenseFormArgs`).
   static const String tripExpenseForm = '/tournee/carnet-de-bord/depense';
 
+  /// Vente guichet (MEZ — convoyeur agissant comme un agent au comptoir) :
+  /// composer n'importe quel trajet et vendre/réserver, parcours identique
+  /// à l'achat passager. Ouverte depuis la card « Départ géré aujourd'hui »
+  /// de l'accueil ; aucun `extra` (le trajet se cherche dans l'écran).
+  static const String venteGuichet = '/home/vente-guichet';
+
+  /// « Ma caisse » du convoyeur au guichet : ouverture, suivi, fermeture
+  /// (voir `AppConfig.guichetCaisse`).
+  static const String caisse = '/home/caisse';
+
+  /// « Mes ventes » : billets vendus au guichet par le convoyeur, statuts
+  /// et argent disponible dans ses caisses.
+  static const String mesVentes = '/home/ventes';
+
+  /// Onglets « Ventes » et « Caisse » de la barre du bas d'agence : les
+  /// mêmes écrans que [mesVentes] et [caisse], sans bouton retour.
+  static const String ventesTab = '/ventes';
+  static const String caisseTab = '/caisse';
+
+  /// Une vente de « Mes ventes » ; `extra` : la `CounterSale`.
+  static const String venteDetail = '/home/ventes/detail';
+
   /// Mise à jour non obligatoire de l'app (MEZ-150), ouverte depuis le
   /// prompt « Nouvelle version disponible ». Accessible connecté ou non
   /// (voir `AuthGuard`). La mise à jour OBLIGATOIRE n'est pas une route :

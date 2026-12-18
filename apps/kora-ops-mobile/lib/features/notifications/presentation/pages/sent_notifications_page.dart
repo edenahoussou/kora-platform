@@ -44,29 +44,31 @@ class _SentNotificationsPageState extends State<SentNotificationsPage> {
         child: BlocBuilder<SentNotificationCubit, SentNotificationState>(
           builder: (context, state) {
             return switch (state.status) {
-              SentNotificationStatus.loading =>
-                const Center(child: CircularProgressIndicator()),
+              SentNotificationStatus.loading => const Center(
+                child: CircularProgressIndicator(),
+              ),
               SentNotificationStatus.error => AppStatePlaceholder.error(
-                  message: state.errorMessage ??
-                      'Impossible de charger vos notifications envoyées.',
-                  actionLabel: 'Réessayer',
-                  onAction: () => context.read<SentNotificationCubit>().load(),
-                ),
+                message:
+                    state.errorMessage ??
+                    'Impossible de charger vos notifications envoyées.',
+                actionLabel: 'Réessayer',
+                onAction: () => context.read<SentNotificationCubit>().load(),
+              ),
               SentNotificationStatus.empty => const AppStatePlaceholder.empty(
-                  message: 'Vous n\'avez encore déclenché aucune alerte.',
-                ),
+                message: 'Vous n\'avez encore déclenché aucune alerte.',
+              ),
               SentNotificationStatus.success => RefreshIndicator(
-                  onRefresh: () => context.read<SentNotificationCubit>().load(),
-                  child: ListView.separated(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    itemCount: state.notifications.length,
-                    separatorBuilder: (_, __) =>
-                        const SizedBox(height: AppSpacing.sm),
-                    itemBuilder: (context, index) => _SentNotificationTile(
-                      notification: state.notifications[index],
-                    ),
+                onRefresh: () => context.read<SentNotificationCubit>().load(),
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  itemCount: state.notifications.length,
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(height: AppSpacing.sm),
+                  itemBuilder: (context, index) => _SentNotificationTile(
+                    notification: state.notifications[index],
                   ),
                 ),
+              ),
             };
           },
         ),
@@ -81,16 +83,16 @@ class _SentNotificationTile extends StatelessWidget {
   final OpsNotification notification;
 
   Color _severityColor() => switch (notification.severity) {
-        OpsNotificationSeverity.critical => AppColors.danger,
-        OpsNotificationSeverity.warning => AppColors.warning,
-        OpsNotificationSeverity.info => AppColors.info,
-      };
+    OpsNotificationSeverity.critical => AppColors.danger,
+    OpsNotificationSeverity.warning => AppColors.warning,
+    OpsNotificationSeverity.info => AppColors.info,
+  };
 
   IconData _severityIcon() => switch (notification.severity) {
-        OpsNotificationSeverity.critical => Icons.error_rounded,
-        OpsNotificationSeverity.warning => Icons.warning_rounded,
-        OpsNotificationSeverity.info => Icons.info_rounded,
-      };
+    OpsNotificationSeverity.critical => Icons.error_rounded,
+    OpsNotificationSeverity.warning => Icons.warning_rounded,
+    OpsNotificationSeverity.info => Icons.info_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -102,10 +104,8 @@ class _SentNotificationTile extends StatelessWidget {
       // l'événement, pas de `NotificationCubit.markAsRead` à appeler (ce
       // ne sont pas des lignes `ops_notifications`, voir
       // `OpsSentNotificationResource`).
-      onTap: () => context.push(
-        AppRoutes.notificationDetail,
-        extra: notification,
-      ),
+      onTap: () =>
+          context.push(AppRoutes.notificationDetail, extra: notification),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

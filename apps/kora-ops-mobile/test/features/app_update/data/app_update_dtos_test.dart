@@ -4,23 +4,22 @@ import 'package:kora_ops_mobile/features/app_update/domain/entities/app_update_i
 import 'package:kora_ops_mobile/features/app_update/domain/entities/app_version.dart';
 
 Map<String, dynamic> _block({bool mandatory = true}) => <String, dynamic>{
-      'app': 'ops_mobile',
-      'status': mandatory ? 'update_required' : 'update_available',
-      'latest_version': '1.4.0',
-      'latest_build': 42,
-      'mandatory': mandatory,
-      'minimum_version': mandatory ? '1.3.0' : null,
-      'minimum_build': mandatory ? 35 : null,
-      'release_uuid': '6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71',
-      'release_notes': 'Correctifs',
-      'download_url':
-          'https://ops.koraexpress.app/downloads/apps/ops-mobile/releases/6f0c',
-      'download_page_url':
-          'https://ops.koraexpress.app/downloads/apps/ops-mobile',
-      'sha256': 'ABCDEF',
-      'size_bytes': 31457280,
-      'published_at': '2026-10-25T09:00:00.000Z',
-    };
+  'app': 'ops_mobile',
+  'status': mandatory ? 'update_required' : 'update_available',
+  'latest_version': '1.4.0',
+  'latest_build': 42,
+  'mandatory': mandatory,
+  'minimum_version': mandatory ? '1.3.0' : null,
+  'minimum_build': mandatory ? 35 : null,
+  'release_uuid': '6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71',
+  'release_notes': 'Correctifs',
+  'download_url':
+      'https://ops.koraexpress.app/downloads/apps/ops-mobile/releases/6f0c',
+  'download_page_url': 'https://ops.koraexpress.app/downloads/apps/ops-mobile',
+  'sha256': 'ABCDEF',
+  'size_bytes': 31457280,
+  'published_at': '2026-10-25T09:00:00.000Z',
+};
 
 void main() {
   group('AppUpdateDtos.fromOpsResponse (handshake/sync/activity)', () {
@@ -63,8 +62,9 @@ void main() {
 
   test('fromCheckResponse lit le bloc à la racine de data', () {
     expect(
-      AppUpdateDtos.fromCheckResponse(<String, dynamic>{'data': _block()})
-          ?.releaseUuid,
+      AppUpdateDtos.fromCheckResponse(<String, dynamic>{
+        'data': _block(),
+      })?.releaseUuid,
       '6f0c1d3e-7c1b-4a8a-9d6e-2b1a0c9f8e71',
     );
     expect(
@@ -81,8 +81,9 @@ void main() {
 
   group('AppUpdateInfo — décision locale', () {
     final AppUpdateInfo mandatory = AppUpdateDtos.fromBlock(_block())!;
-    final AppUpdateInfo optional =
-        AppUpdateDtos.fromBlock(_block(mandatory: false))!;
+    final AppUpdateInfo optional = AppUpdateDtos.fromBlock(
+      _block(mandatory: false),
+    )!;
 
     test('bloque sous le seuil minimal, propose seulement au-delà', () {
       expect(mandatory.isMandatoryFor(AppVersion.tryParse('1.2.0+30')), isTrue);
@@ -93,8 +94,7 @@ void main() {
       expect(mandatory.isAvailableFor(AppVersion.tryParse('1.3.0+35')), isTrue);
     });
 
-    test(
-        'ne bloque jamais une version déjà à jour, même si le serveur '
+    test('ne bloque jamais une version déjà à jour, même si le serveur '
         's’appuie sur une version remontée plus ancienne', () {
       expect(
         mandatory.isMandatoryFor(AppVersion.tryParse('1.4.0+42')),

@@ -44,6 +44,12 @@ import '../features/border_manifest/data/repositories/border_manifest_print_repo
 import '../features/border_manifest/domain/repositories/border_manifest_pdf_repository.dart';
 import '../features/border_manifest/domain/repositories/border_manifest_print_repository.dart';
 import '../features/border_manifest/presentation/cubit/border_manifest_print_cubit.dart';
+import '../features/caisse/data/datasources/caisse_remote_datasource.dart';
+import '../features/caisse/data/repositories/caisse_demo_repository.dart';
+import '../features/caisse/data/repositories/caisse_repository_impl.dart';
+import '../features/caisse/domain/repositories/caisse_repository.dart';
+import '../features/caisse/presentation/cubit/caisse_cubit.dart';
+import '../features/caisse_convoyeur/data/conductor_cash_repository.dart';
 import '../features/incidents/data/datasources/incident_local_datasource.dart';
 import '../features/incidents/data/datasources/incident_remote_datasource.dart';
 import '../features/incidents/data/repositories/incident_repository_impl.dart';
@@ -57,6 +63,7 @@ import '../features/manifeste/data/repositories/passenger_correction_repository_
 import '../features/manifeste/domain/repositories/manifeste_repository.dart';
 import '../features/manifeste/domain/repositories/passenger_correction_repository.dart';
 import '../features/manifeste/presentation/cubit/manifeste_cubit.dart';
+import '../features/mes_ventes/data/mes_ventes_repository.dart';
 import '../features/notifications/data/datasources/notification_local_datasource.dart';
 import '../features/notifications/data/datasources/notification_remote_datasource.dart';
 import '../features/notifications/data/repositories/notification_repository_impl.dart';
@@ -105,11 +112,16 @@ import '../features/tracking/data/services/mock_location_provider.dart';
 import '../features/tracking/domain/repositories/tracking_repository.dart';
 import '../features/tracking/domain/services/location_provider.dart';
 import '../features/tracking/presentation/cubit/tracking_cubit.dart';
+import '../features/tracking/presentation/widgets/location_disclosure.dart';
 import '../features/trip_log/data/datasources/trip_log_local_datasource.dart';
 import '../features/trip_log/data/datasources/trip_log_remote_datasource.dart';
 import '../features/trip_log/data/repositories/trip_log_repository_impl.dart';
 import '../features/trip_log/domain/repositories/trip_log_repository.dart';
 import '../features/trip_log/presentation/cubit/trip_log_cubit.dart';
+import '../features/vente_guichet/data/datasources/guichet_sale_remote_datasource.dart';
+import '../features/vente_guichet/data/repositories/guichet_sale_demo_repository.dart';
+import '../features/vente_guichet/data/repositories/guichet_sale_repository_impl.dart';
+import '../features/vente_guichet/domain/repositories/guichet_sale_repository.dart';
 
 final GetIt getIt = GetIt.instance;
 
@@ -209,10 +221,8 @@ Future<void> configureDependencies() async {
   // de ce dernier lui transmet le bloc `update` des réponses OPS Mobile.
   getIt.registerLazySingleton<ApkInstaller>(MethodChannelApkInstaller.new);
   getIt.registerLazySingleton<AppTelemetryProvider>(
-    () => AppTelemetryProvider(
-      getIt<ApkInstaller>(),
-      getIt<DeviceInfoPlugin>(),
-    ),
+    () =>
+        AppTelemetryProvider(getIt<ApkInstaller>(), getIt<DeviceInfoPlugin>()),
   );
   getIt.registerLazySingleton<AppUpdateRepository>(
     () => AppUpdateRepositoryImpl(
@@ -223,7 +233,10 @@ Future<void> configureDependencies() async {
     ),
   );
   getIt.registerSingleton<AppUpdateCubit>(
-    AppUpdateCubit(getIt<AppUpdateRepository>()),
+    AppUpdateCubit(
+      getIt<AppUpdateRepository>(),
+      enabled: !AppConfig.isPlayStore,
+    ),
   );
 
   // --- Feature: terminal P501 (MEZ-91) ---
@@ -271,9 +284,13 @@ Future<void> configureDependencies() async {
   );
   // Même raison que pour authDioClient : un 401 ici doit aussi purger la
   // session (ex. token expiré pendant un scan hors ligne prolongé).
+  // Exception : `session_not_opened` (jeton valide, session OPS du
+  // terminal pas encore ouverte) rouvre la session au lieu de déconnecter.
   opsDioClient.dio.interceptors.add(
     SessionExpiryInterceptor(
       onSessionExpired: () => getIt<AuthCubit>().sessionExpired(),
+      onSessionNotOpened: () => getIt<TerminalCubit>().reopenSession(),
+      retryClient: opsDioClient.dio,
     ),
   );
 
@@ -347,13 +364,17 @@ Future<void> configureDependencies() async {
   }
 
   getIt.registerLazySingleton<ScanBarcode>(
-      () => ScanBarcode(getIt<BarcodeScanner>()));
+    () => ScanBarcode(getIt<BarcodeScanner>()),
+  );
   getIt.registerLazySingleton<PrintTicket>(
-      () => PrintTicket(getIt<ThermalPrinter>()));
+    () => PrintTicket(getIt<ThermalPrinter>()),
+  );
 
   getIt.registerFactory<PrintingCubit>(
     () => PrintingCubit(
-        scanBarcode: getIt<ScanBarcode>(), printTicket: getIt<PrintTicket>()),
+      scanBarcode: getIt<ScanBarcode>(),
+      printTicket: getIt<PrintTicket>(),
+    ),
   );
 
   // --- Feature: ops (MEZ-92 — départs réels : GET /ops/departures,
@@ -482,6 +503,71 @@ Future<void> configureDependencies() async {
     ),
   );
 
+  // --- Feature: vente guichet (convoyeur = agent au comptoir).
+  //
+  // Branchée sur l'API de l'app passager (`bus/*`, `bookings/*`,
+  // `payments/*`) en attendant des routes guichet propres au convoyeur :
+  // Mobile Money à valider sur le téléphone du payeur, pas d'espèces, et
+  // le serveur classe ces ventes au canal de l'app. Le dépôt de
+  // démonstration reste derrière `--dart-define=VENTE_GUICHET_DEMO=true`.
+  getIt.registerLazySingleton<GuichetSaleRemoteDataSource>(
+    () => GuichetSaleRemoteDataSourceImpl(opsDioClient.dio),
+  );
+  // Caisse guichet de l'agence (`ops/cash/*`) : démo avec le guichet démo.
+  // Un seul Cubit pour l'accueil, l'écran caisse et le guichet.
+  getIt.registerLazySingleton<CaisseRemoteDataSource>(
+    () => CaisseRemoteDataSourceImpl(opsDioClient.dio),
+  );
+  String? connectedAgent(AuthState auth) =>
+      auth is AuthAuthenticated ? auth.user.uuid : null;
+  getIt.registerLazySingleton<CaisseRepository>(
+    () => AppConfig.instance.venteGuichetDemo
+        ? CaisseDemoRepository(
+            currentUser: () => connectedAgent(getIt<AuthCubit>().state),
+          )
+        : CaisseRepositoryImpl(getIt<CaisseRemoteDataSource>()),
+  );
+  // La caisse suit l'agent connecté : oubliée à la déconnexion ou quand un
+  // autre convoyeur se connecte sur le même téléphone. Les états
+  // intermédiaires (chargement) ne changent rien.
+  getIt.registerLazySingleton<CaisseCubit>(() {
+    final AuthCubit auth = getIt<AuthCubit>();
+    final CaisseCubit cubit = CaisseCubit(getIt<CaisseRepository>())
+      ..bindUser(connectedAgent(auth.state));
+    auth.stream
+        .where(
+          (AuthState state) =>
+              state is AuthAuthenticated || state is AuthUnauthenticated,
+        )
+        .listen((AuthState state) => cubit.bindUser(connectedAgent(state)));
+
+    return cubit;
+  });
+  getIt.registerLazySingleton<GuichetSaleRepository>(
+    () => AppConfig.instance.venteGuichetDemo
+        ? GuichetSaleDemoRepository(
+            caisse: getIt<CaisseRepository>() as CaisseDemoRepository,
+          )
+        : GuichetSaleRepositoryImpl(getIt<GuichetSaleRemoteDataSource>()),
+  );
+  // Trésorerie du convoyeur (`ops/conductor-cash`) : ce qu'il doit à son
+  // agence et les remises à confirmer.
+  getIt.registerLazySingleton<ConductorCashRepository>(
+    () => ConductorCashRepository(
+      opsDioClient.dio,
+      demo: AppConfig.instance.venteGuichetDemo,
+    ),
+  );
+  // « Mes ventes » : journal des ventes guichet, un par agent connecté ;
+  // statuts et billets relus sur les routes existantes des réservations.
+  getIt.registerLazySingleton<MesVentesRepository>(
+    () => MesVentesRepository(
+      preferences: getIt<SharedPreferences>(),
+      guichet: getIt<GuichetSaleRepository>(),
+      currentUser: () => connectedAgent(getIt<AuthCubit>().state),
+    ),
+  );
+
   // --- Feature: carnet de bord (chauffeur et convoyeur — kilométrage,
   // carburant, péages, taxes frontières ; file hors ligne rejouée par
   // SyncCubit, voir TripLogRepositoryImpl). Enregistrée avant Synchro.
@@ -551,6 +637,7 @@ Future<void> configureDependencies() async {
       getIt<TrackingRepository>(),
       getIt<TerminalLocalDataSource>(),
       getIt<SelectedDepartCubit>(),
+      disclosure: showLocationDisclosure,
     ),
   );
 

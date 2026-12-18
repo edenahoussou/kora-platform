@@ -57,11 +57,11 @@ class SyncState extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        isOnline,
-        isSyncing,
-        pending,
-        pendingOperationsCount,
-        lastSyncSummary,
-        lastSyncError,
-      ];
+    isOnline,
+    isSyncing,
+    pending,
+    pendingOperationsCount,
+    lastSyncSummary,
+    lastSyncError,
+  ];
 }

@@ -38,8 +38,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
     // AuthFlowPinResetRequested est asynchrone côté bloc (appel réseau) ;
     // on attend le prochain état stable avant de décider où naviguer.
-    final AuthFlowState next = await bloc.stream
-        .firstWhere((AuthFlowState state) => !state.isSubmitting);
+    final AuthFlowState next = await bloc.stream.firstWhere(
+      (AuthFlowState state) => !state.isSubmitting,
+    );
 
     if (!context.mounted) return;
 
@@ -63,8 +64,11 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: Responsive.value<double>(context,
-                  mobile: double.infinity, tablet: 480),
+              maxWidth: Responsive.value<double>(
+                context,
+                mobile: double.infinity,
+                tablet: 480,
+              ),
             ),
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(AppSpacing.lg),
@@ -85,10 +89,10 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                     BlocBuilder<AuthFlowBloc, AuthFlowState>(
                       builder: (BuildContext context, AuthFlowState state) =>
                           KoraButton(
-                        label: 'Envoyer le code',
-                        isLoading: state.isSubmitting,
-                        onPressed: () => _submit(context),
-                      ),
+                            label: 'Envoyer le code',
+                            isLoading: state.isSubmitting,
+                            onPressed: () => _submit(context),
+                          ),
                     ),
                   ],
                 ),

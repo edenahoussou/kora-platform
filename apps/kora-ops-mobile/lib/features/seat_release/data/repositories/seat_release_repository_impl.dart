@@ -15,11 +15,8 @@ import '../datasources/seat_release_remote_datasource.dart';
 /// Couche DATA : anti-doublon local, appel réseau, file hors ligne — voir
 /// docstring de `SeatReleaseRepository`.
 class SeatReleaseRepositoryImpl implements SeatReleaseRepository {
-  SeatReleaseRepositoryImpl(
-    this._remote,
-    this._local, {
-    Uuid? uuid,
-  }) : _uuid = uuid ?? const Uuid();
+  SeatReleaseRepositoryImpl(this._remote, this._local, {Uuid? uuid})
+    : _uuid = uuid ?? const Uuid();
 
   final SeatReleaseRemoteDataSource _remote;
   final SeatReleaseLocalDataSource _local;
@@ -82,13 +79,15 @@ class SeatReleaseRepositoryImpl implements SeatReleaseRepository {
       return Result<SeatReleaseOutcome>.success(outcome);
     } on DioException catch (error) {
       if (_isNetworkUnreachable(error)) {
-        return Result<SeatReleaseOutcome>.success(await _queueRelease(
-          operationUuid: operationUuid,
-          departureUuid: departureUuid,
-          ticketUuid: ticketUuid,
-          actualStopUuid: actualStopUuid,
-          localRecordedAt: localRecordedAt,
-        ));
+        return Result<SeatReleaseOutcome>.success(
+          await _queueRelease(
+            operationUuid: operationUuid,
+            departureUuid: departureUuid,
+            ticketUuid: ticketUuid,
+            actualStopUuid: actualStopUuid,
+            localRecordedAt: localRecordedAt,
+          ),
+        );
       }
       return const Result<SeatReleaseOutcome>.failure(
         ServerFailure('Le serveur est momentanément indisponible.'),
@@ -105,7 +104,8 @@ class SeatReleaseRepositoryImpl implements SeatReleaseRepository {
   }) async {
     if (uncontrolledTicketUuids.isEmpty) {
       return const Result<List<SeatReleaseOutcome>>.success(
-          <SeatReleaseOutcome>[]);
+        <SeatReleaseOutcome>[],
+      );
     }
 
     try {
@@ -160,12 +160,11 @@ class SeatReleaseRepositoryImpl implements SeatReleaseRepository {
     required String operationUuid,
     required SeatReleaseOutcome outcome,
     required DateTime serverRecordedAt,
-  }) =>
-      _local.markSynced(
-        operationUuid: operationUuid,
-        outcome: outcome,
-        serverRecordedAt: serverRecordedAt,
-      );
+  }) => _local.markSynced(
+    operationUuid: operationUuid,
+    outcome: outcome,
+    serverRecordedAt: serverRecordedAt,
+  );
 
   Future<SeatReleaseOutcome> _queueRelease({
     required String operationUuid,

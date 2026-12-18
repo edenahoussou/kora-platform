@@ -16,11 +16,10 @@ class MockManifesteLocalDataSource extends Mock
     implements ManifesteLocalDataSource {}
 
 DioException _networkError() => DioException(
-      requestOptions:
-          RequestOptions(path: '/api/v1/ops/sync/manifest-versions'),
-      error: const NetworkApiException(),
-      type: DioExceptionType.connectionError,
-    );
+  requestOptions: RequestOptions(path: '/api/v1/ops/sync/manifest-versions'),
+  error: const NetworkApiException(),
+  type: DioExceptionType.connectionError,
+);
 
 void main() {
   setUpAll(() {
@@ -50,17 +49,20 @@ void main() {
     local = MockManifesteLocalDataSource();
   });
 
-  test(
-      'cache vide (jamais chargé) : télécharge tout, sans vérifier de '
+  test('cache vide (jamais chargé) : télécharge tout, sans vérifier de '
       'version', () async {
     when(() => local.readCache(departureUuid)).thenAnswer((_) async => null);
     when(() => remote.fetch(departureUuid)).thenAnswer(
       (_) async => const ManifesteFetchResult(<Passenger>[passenger], 'v1'),
     );
-    when(() => local.replaceCache(departureUuid, any(),
-            manifestVersion: any(named: 'manifestVersion'),
-            isInternational: any(named: 'isInternational')))
-        .thenAnswer((_) async {});
+    when(
+      () => local.replaceCache(
+        departureUuid,
+        any(),
+        manifestVersion: any(named: 'manifestVersion'),
+        isInternational: any(named: 'isInternational'),
+      ),
+    ).thenAnswer((_) async {});
 
     final result = await repositoryOnline().load(departureUuid);
 
@@ -75,18 +77,22 @@ void main() {
     verifyNever(() => remote.checkVersion(any(), any()));
   });
 
-  test(
-      'cache valide (version vérifiée à jour) : sert le cache sans '
+  test('cache valide (version vérifiée à jour) : sert le cache sans '
       'retélécharger', () async {
-    when(() => local.readCache(departureUuid)).thenAnswer((_) async =>
-        CachedManifest(
-            passengers: <Passenger>[passenger],
-            version: 'v1',
-            fetchedAt: fetchedAt,
-            isInternational: true));
+    when(() => local.readCache(departureUuid)).thenAnswer(
+      (_) async => CachedManifest(
+        passengers: <Passenger>[passenger],
+        version: 'v1',
+        fetchedAt: fetchedAt,
+        isInternational: true,
+      ),
+    );
     when(() => remote.checkVersion(departureUuid, 'v1')).thenAnswer(
       (_) async => const ManifestVersionCheck(
-          currentVersion: 'v1', stale: false, accessible: true),
+        currentVersion: 'v1',
+        stale: false,
+        accessible: true,
+      ),
     );
 
     final result = await repositoryOnline().load(departureUuid);
@@ -103,26 +109,37 @@ void main() {
     verifyNever(() => remote.fetch(any()));
   });
 
-  test(
-      'cache antérieur à MEZ-94 (indicateur international inconnu) : '
+  test('cache antérieur à MEZ-94 (indicateur international inconnu) : '
       'retélécharge même si la version est à jour', () async {
-    when(() => local.readCache(departureUuid)).thenAnswer((_) async =>
-        CachedManifest(
-            passengers: <Passenger>[passenger],
-            version: 'v1',
-            fetchedAt: fetchedAt));
+    when(() => local.readCache(departureUuid)).thenAnswer(
+      (_) async => CachedManifest(
+        passengers: <Passenger>[passenger],
+        version: 'v1',
+        fetchedAt: fetchedAt,
+      ),
+    );
     when(() => remote.checkVersion(departureUuid, 'v1')).thenAnswer(
       (_) async => const ManifestVersionCheck(
-          currentVersion: 'v1', stale: false, accessible: true),
+        currentVersion: 'v1',
+        stale: false,
+        accessible: true,
+      ),
     );
     when(() => remote.fetch(departureUuid)).thenAnswer(
-      (_) async => const ManifesteFetchResult(<Passenger>[passenger], 'v1',
-          isInternational: true),
+      (_) async => const ManifesteFetchResult(
+        <Passenger>[passenger],
+        'v1',
+        isInternational: true,
+      ),
     );
-    when(() => local.replaceCache(departureUuid, any(),
-            manifestVersion: any(named: 'manifestVersion'),
-            isInternational: any(named: 'isInternational')))
-        .thenAnswer((_) async {});
+    when(
+      () => local.replaceCache(
+        departureUuid,
+        any(),
+        manifestVersion: any(named: 'manifestVersion'),
+        isInternational: any(named: 'isInternational'),
+      ),
+    ).thenAnswer((_) async {});
 
     final result = await repositoryOnline().load(departureUuid);
 
@@ -134,12 +151,17 @@ void main() {
       onFailure: (_) => fail('devait réussir'),
     );
     verify(() => remote.fetch(departureUuid)).called(1);
-    verify(() => local.replaceCache(departureUuid, any(),
-        manifestVersion: 'v1', isInternational: true)).called(1);
+    verify(
+      () => local.replaceCache(
+        departureUuid,
+        any(),
+        manifestVersion: 'v1',
+        isInternational: true,
+      ),
+    ).called(1);
   });
 
-  test(
-      'l\'indicateur international et les champs frontière du '
+  test('l\'indicateur international et les champs frontière du '
       'téléchargement sont persistés dans le cache', () async {
     const Passenger border = Passenger(
       id: 'ticket-2',
@@ -154,13 +176,20 @@ void main() {
     );
     when(() => local.readCache(departureUuid)).thenAnswer((_) async => null);
     when(() => remote.fetch(departureUuid)).thenAnswer(
-      (_) async => const ManifesteFetchResult(<Passenger>[border], 'v9',
-          isInternational: true),
+      (_) async => const ManifesteFetchResult(
+        <Passenger>[border],
+        'v9',
+        isInternational: true,
+      ),
     );
-    when(() => local.replaceCache(departureUuid, any(),
-            manifestVersion: any(named: 'manifestVersion'),
-            isInternational: any(named: 'isInternational')))
-        .thenAnswer((_) async {});
+    when(
+      () => local.replaceCache(
+        departureUuid,
+        any(),
+        manifestVersion: any(named: 'manifestVersion'),
+        isInternational: any(named: 'isInternational'),
+      ),
+    ).thenAnswer((_) async {});
 
     final result = await repositoryOnline().load(departureUuid);
 
@@ -172,27 +201,42 @@ void main() {
       },
       onFailure: (_) => fail('devait réussir'),
     );
-    verify(() => local.replaceCache(departureUuid, <Passenger>[border],
-        manifestVersion: 'v9', isInternational: true)).called(1);
+    verify(
+      () => local.replaceCache(
+        departureUuid,
+        <Passenger>[border],
+        manifestVersion: 'v9',
+        isInternational: true,
+      ),
+    ).called(1);
   });
 
   test('cache périmé (version différente) : retélécharge', () async {
-    when(() => local.readCache(departureUuid)).thenAnswer((_) async =>
-        CachedManifest(
-            passengers: <Passenger>[passenger],
-            version: 'v1',
-            fetchedAt: fetchedAt));
+    when(() => local.readCache(departureUuid)).thenAnswer(
+      (_) async => CachedManifest(
+        passengers: <Passenger>[passenger],
+        version: 'v1',
+        fetchedAt: fetchedAt,
+      ),
+    );
     when(() => remote.checkVersion(departureUuid, 'v1')).thenAnswer(
       (_) async => const ManifestVersionCheck(
-          currentVersion: 'v2', stale: true, accessible: true),
+        currentVersion: 'v2',
+        stale: true,
+        accessible: true,
+      ),
     );
     when(() => remote.fetch(departureUuid)).thenAnswer(
       (_) async => const ManifesteFetchResult(<Passenger>[passenger], 'v2'),
     );
-    when(() => local.replaceCache(departureUuid, any(),
-            manifestVersion: any(named: 'manifestVersion'),
-            isInternational: any(named: 'isInternational')))
-        .thenAnswer((_) async {});
+    when(
+      () => local.replaceCache(
+        departureUuid,
+        any(),
+        manifestVersion: any(named: 'manifestVersion'),
+        isInternational: any(named: 'isInternational'),
+      ),
+    ).thenAnswer((_) async {});
 
     final result = await repositoryOnline().load(departureUuid);
 
@@ -208,14 +252,19 @@ void main() {
   });
 
   test('départ non accessible (plus affecté) : échec', () async {
-    when(() => local.readCache(departureUuid)).thenAnswer((_) async =>
-        CachedManifest(
-            passengers: <Passenger>[passenger],
-            version: 'v1',
-            fetchedAt: fetchedAt));
+    when(() => local.readCache(departureUuid)).thenAnswer(
+      (_) async => CachedManifest(
+        passengers: <Passenger>[passenger],
+        version: 'v1',
+        fetchedAt: fetchedAt,
+      ),
+    );
     when(() => remote.checkVersion(departureUuid, 'v1')).thenAnswer(
       (_) async => const ManifestVersionCheck(
-          currentVersion: null, stale: false, accessible: false),
+        currentVersion: null,
+        stale: false,
+        accessible: false,
+      ),
     );
 
     final result = await repositoryOnline().load(departureUuid);
@@ -226,27 +275,31 @@ void main() {
     );
   });
 
-  test('absence réseau avec cache : sert le cache, marqué non vérifié',
-      () async {
-    when(() => local.readCache(departureUuid)).thenAnswer((_) async =>
-        CachedManifest(
-            passengers: <Passenger>[passenger],
-            version: 'v1',
-            fetchedAt: fetchedAt));
+  test(
+    'absence réseau avec cache : sert le cache, marqué non vérifié',
+    () async {
+      when(() => local.readCache(departureUuid)).thenAnswer(
+        (_) async => CachedManifest(
+          passengers: <Passenger>[passenger],
+          version: 'v1',
+          fetchedAt: fetchedAt,
+        ),
+      );
 
-    final result = await repositoryOnline(online: false).load(departureUuid);
+      final result = await repositoryOnline(online: false).load(departureUuid);
 
-    result.when(
-      onSuccess: (snapshot) {
-        expect(snapshot.passengers.single, passenger);
-        expect(snapshot.isStale, isTrue);
-        expect(snapshot.isFromCache, isTrue);
-      },
-      onFailure: (_) => fail('devait réussir'),
-    );
-    verifyNever(() => remote.checkVersion(any(), any()));
-    verifyNever(() => remote.fetch(any()));
-  });
+      result.when(
+        onSuccess: (snapshot) {
+          expect(snapshot.passengers.single, passenger);
+          expect(snapshot.isStale, isTrue);
+          expect(snapshot.isFromCache, isTrue);
+        },
+        onFailure: (_) => fail('devait réussir'),
+      );
+      verifyNever(() => remote.checkVersion(any(), any()));
+      verifyNever(() => remote.fetch(any()));
+    },
+  );
 
   test('absence réseau sans cache : échec', () async {
     when(() => local.readCache(departureUuid)).thenAnswer((_) async => null);
@@ -259,16 +312,18 @@ void main() {
     );
   });
 
-  test(
-      'la vérification de version échoue en réseau (avec cache) : repli '
+  test('la vérification de version échoue en réseau (avec cache) : repli '
       'sur le cache, marqué non vérifié', () async {
-    when(() => local.readCache(departureUuid)).thenAnswer((_) async =>
-        CachedManifest(
-            passengers: <Passenger>[passenger],
-            version: 'v1',
-            fetchedAt: fetchedAt));
-    when(() => remote.checkVersion(departureUuid, 'v1'))
-        .thenThrow(_networkError());
+    when(() => local.readCache(departureUuid)).thenAnswer(
+      (_) async => CachedManifest(
+        passengers: <Passenger>[passenger],
+        version: 'v1',
+        fetchedAt: fetchedAt,
+      ),
+    );
+    when(
+      () => remote.checkVersion(departureUuid, 'v1'),
+    ).thenThrow(_networkError());
 
     final result = await repositoryOnline().load(departureUuid);
 

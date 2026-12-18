@@ -7,8 +7,10 @@ import 'package:kora_ops_mobile/features/terminal/presentation/cubit/terminal_cu
 import '../../core/widgets/kora_bottom_nav.dart';
 import '../../features/app_update/presentation/cubit/app_update_cubit.dart';
 import '../../features/app_update/presentation/pages/app_update_page.dart';
+import '../../features/auth/domain/entities/ops_profile.dart';
 import '../../features/auth/presentation/bloc/auth_flow_bloc.dart';
 import '../../features/auth/presentation/cubit/auth_cubit.dart';
+import '../../features/auth/presentation/ops_profile_scope.dart';
 import '../../features/auth/presentation/pages/change_pin_page.dart';
 import '../../features/auth/presentation/pages/forgot_password_page.dart';
 import '../../features/auth/presentation/pages/login_identifier_page.dart';
@@ -19,11 +21,21 @@ import '../../features/auth/presentation/pages/pin_entry_page.dart';
 import '../../features/border_manifest/presentation/cubit/border_manifest_print_cubit.dart';
 import '../../features/border_manifest/presentation/pages/border_manifest_pdf_page.dart';
 import '../../features/border_manifest/presentation/pages/border_manifest_print_page.dart';
+import '../../features/caisse/presentation/cubit/caisse_cubit.dart';
+import '../../features/caisse/presentation/pages/caisse_page.dart';
+import '../../features/caisse_convoyeur/data/conductor_cash_repository.dart';
+import '../../features/caisse_convoyeur/presentation/conductor_cash_cubit.dart';
+import '../../features/caisse_convoyeur/presentation/conductor_cash_page.dart';
 import '../../features/descente/presentation/pages/descente_anticipee_page.dart';
 import '../../features/home/presentation/pages/accueil_page.dart';
 import '../../features/incidents/presentation/pages/incident_report_page.dart';
 import '../../features/manifeste/presentation/pages/detail_passager_page.dart';
 import '../../features/manifeste/presentation/pages/manifeste_page.dart';
+import '../../features/mes_ventes/data/mes_ventes_repository.dart';
+import '../../features/mes_ventes/domain/entities/counter_sale.dart';
+import '../../features/mes_ventes/presentation/cubit/mes_ventes_cubit.dart';
+import '../../features/mes_ventes/presentation/pages/mes_ventes_page.dart';
+import '../../features/mes_ventes/presentation/pages/vente_detail_page.dart';
 import '../../features/notifications/domain/entities/ops_notification.dart';
 import '../../features/notifications/presentation/pages/notification_detail_page.dart';
 import '../../features/notifications/presentation/pages/notifications_page.dart';
@@ -47,7 +59,11 @@ import '../../features/terminal/presentation/pages/terminal_setup_page.dart';
 import '../../features/tournee/presentation/pages/tournee_page.dart';
 import '../../features/trip_log/presentation/pages/trip_expense_form_page.dart';
 import '../../features/trip_log/presentation/pages/trip_log_page.dart';
+import '../../features/vente_guichet/domain/repositories/guichet_sale_repository.dart';
+import '../../features/vente_guichet/presentation/cubit/guichet_sale_cubit.dart';
+import '../../features/vente_guichet/presentation/pages/vente_guichet_page.dart';
 import '../../injection/injection.dart';
+import '../config/app_config.dart';
 import 'app_routes.dart';
 import 'auth_guard.dart';
 import 'root_navigator_key.dart';
@@ -62,7 +78,9 @@ class AppRouter {
   /// survivent à la navigation entre écrans.
   Widget _withAuthFlow(Widget child) {
     return BlocProvider<AuthFlowBloc>.value(
-        value: getIt<AuthFlowBloc>(), child: child);
+      value: getIt<AuthFlowBloc>(),
+      child: child,
+    );
   }
 
   late final GoRouter router = GoRouter(
@@ -72,8 +90,9 @@ class AppRouter {
     redirect: (context, state) => _authGuard.redirect(state.matchedLocation),
     routes: <RouteBase>[
       GoRoute(
-          path: AppRoutes.splash,
-          builder: (context, state) => const SplashPage()),
+        path: AppRoutes.splash,
+        builder: (context, state) => const SplashPage(),
+      ),
       GoRoute(
         path: AppRoutes.onboarding,
         builder: (context, state) => OnboardingPage(
@@ -136,9 +155,8 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.borderManifestPdf,
-        builder: (context, state) => BorderManifestPdfPage(
-          args: state.extra! as BorderManifestPdfArgs,
-        ),
+        builder: (context, state) =>
+            BorderManifestPdfPage(args: state.extra! as BorderManifestPdfArgs),
       ),
       GoRoute(
         path: AppRoutes.boardingPdfPreview,
@@ -179,11 +197,74 @@ class AppRouter {
         path: AppRoutes.tripLog,
         builder: (context, state) => const TripLogPage(),
       ),
+      // Vente guichet : aucun départ en `extra` — le convoyeur compose le
+      // trajet dans l'écran. Le Cubit naît avec la route et porte le dépôt
+      // (démo tant que le backend guichet n'est pas publié).
+      GoRoute(
+        path: AppRoutes.venteGuichet,
+        // Sans ses paramètres (route reconstruite par le système, lien
+        // direct), l'écran ne peut pas s'ouvrir : retour à l'accueil plutôt
+        // qu'un écran d'erreur.
+        redirect: (context, state) =>
+            state.extra is GuichetSaleArgs ? null : AppRoutes.home,
+        builder: (context, state) {
+          final GuichetSaleArgs args = state.extra! as GuichetSaleArgs;
+
+          return BlocProvider<GuichetSaleCubit>(
+            create: (_) => GuichetSaleCubit(
+              getIt<GuichetSaleRepository>(),
+              criteria: args.criteria,
+              seatCount: args.seatCount,
+              // L'agence encaisse dans sa caisse ouverte ; le convoyeur
+              // déclare ce qu'il reçoit, sans caisse à ouvrir.
+              caisse:
+                  AppConfig.instance.guichetCaisse &&
+                      opsProfileFor(getIt<AuthCubit>().state).isAgency
+                  ? getIt<CaisseCubit>()
+                  : null,
+              declaredPayments:
+                  AppConfig.instance.guichetCaisse &&
+                  !opsProfileFor(getIt<AuthCubit>().state).isAgency,
+              journal: getIt<MesVentesRepository>(),
+            ),
+            child: const VenteGuichetPage(),
+          );
+        },
+      ),
+      // Caisse du convoyeur : le même Cubit que l'accueil et le guichet.
+      GoRoute(
+        path: AppRoutes.caisse,
+        // L'agence tient une caisse ; le convoyeur suit ce qu'il doit.
+        builder: (context, state) =>
+            opsProfileFor(getIt<AuthCubit>().state).isAgency
+            ? BlocProvider<CaisseCubit>.value(
+                value: getIt<CaisseCubit>(),
+                child: const CaissePage(),
+              )
+            : BlocProvider<ConductorCashCubit>(
+                create: (_) =>
+                    ConductorCashCubit(getIt<ConductorCashRepository>()),
+                child: const ConductorCashPage(),
+              ),
+      ),
+      GoRoute(
+        path: AppRoutes.mesVentes,
+        builder: (context, state) => BlocProvider<MesVentesCubit>(
+          create: (_) => MesVentesCubit(getIt<MesVentesRepository>()),
+          child: const MesVentesPage(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.venteDetail,
+        redirect: (context, state) =>
+            state.extra is CounterSale ? null : AppRoutes.mesVentes,
+        builder: (context, state) =>
+            VenteDetailPage(sale: state.extra! as CounterSale),
+      ),
       GoRoute(
         path: AppRoutes.tripExpenseForm,
-        builder: (context, state) => TripExpenseFormPage(
-          args: state.extra! as TripExpenseFormArgs,
-        ),
+        builder: (context, state) =>
+            TripExpenseFormPage(args: state.extra! as TripExpenseFormArgs),
       ),
       // Mise à jour non obligatoire (MEZ-150) — « Plus tard » reporte la
       // proposition de 24 h puis referme l'écran.
@@ -229,28 +310,34 @@ class AppRouter {
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                  path: AppRoutes.home,
-                  builder: (context, state) => const AccueilPage()),
+                path: AppRoutes.home,
+                builder: (context, state) => const AccueilPage(),
+              ),
             ],
           ),
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                  path: AppRoutes.tournee,
-                  builder: (context, state) => const TourneePage()),
+                path: AppRoutes.tournee,
+                redirect: _conductorOnly,
+                builder: (context, state) => const TourneePage(),
+              ),
             ],
           ),
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                  path: AppRoutes.scanBoarding,
-                  builder: (context, state) => const ScanBoardingPage()),
+                path: AppRoutes.scanBoarding,
+                redirect: _conductorOnly,
+                builder: (context, state) => const ScanBoardingPage(),
+              ),
             ],
           ),
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
                 path: AppRoutes.descenteAnticipee,
+                redirect: _conductorOnly,
                 builder: (context, state) => const DescenteAnticipeePage(),
               ),
             ],
@@ -258,8 +345,33 @@ class AppRouter {
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                  path: AppRoutes.profil,
-                  builder: (context, state) => const ProfilPage()),
+                path: AppRoutes.profil,
+                builder: (context, state) => const ProfilPage(),
+              ),
+            ],
+          ),
+          // Onglets d'agence (5 : Ventes, 6 : Caisse) — voir
+          // `KoraBottomNav.items`. Absents de la barre du convoyeur.
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.ventesTab,
+                builder: (context, state) => BlocProvider<MesVentesCubit>(
+                  create: (_) => MesVentesCubit(getIt<MesVentesRepository>()),
+                  child: const MesVentesPage(asTab: true),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.caisseTab,
+                builder: (context, state) => BlocProvider<CaisseCubit>.value(
+                  value: getIt<CaisseCubit>(),
+                  child: const CaissePage(asTab: true),
+                ),
+              ),
             ],
           ),
         ],
@@ -281,6 +393,18 @@ class AppRouter {
 /// l'app se fermer via [SystemNavigator.pop] (pas `Navigator.pop`, qui
 /// n'aurait rien à dépiler ici — GoRouter a déjà consommé la navigation
 /// interne des onglets via `navigationShell.goBranch`).
+/// Onglets d'exploitation (tournée, scan, descente) : sans objet au
+/// comptoir, et refusés par le serveur à l'agence — retour à l'accueil,
+/// même par lien direct.
+String? _conductorOnly(BuildContext context, GoRouterState state) =>
+    opsProfileFor(getIt<AuthCubit>().state).isAgency ? AppRoutes.home : null;
+
+/// Onglets de la barre du bas selon le métier (index de branche, voir
+/// `KoraBottomNav.items`).
+List<int> _branchesFor(OpsProfile profile) => profile.isAgency
+    ? <int>[0, 5, if (AppConfig.instance.guichetCaisse) 6, 4]
+    : KoraBottomNav.conductorBranches;
+
 class _ScaffoldWithBottomNav extends StatefulWidget {
   const _ScaffoldWithBottomNav({required this.navigationShell});
 
@@ -307,10 +431,12 @@ class _ScaffoldWithBottomNavState extends State<_ScaffoldWithBottomNav> {
     _lastBackPress = now;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(
-        content: Text('Appuyez de nouveau pour quitter'),
-        duration: _exitWindow,
-      ));
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Appuyez de nouveau pour quitter'),
+          duration: _exitWindow,
+        ),
+      );
   }
 
   @override
@@ -327,6 +453,7 @@ class _ScaffoldWithBottomNavState extends State<_ScaffoldWithBottomNav> {
         bottomNavigationBar: Padding(
           padding: const EdgeInsets.fromLTRB(11, 0, 11, 11),
           child: KoraBottomNav(
+            branches: _branchesFor(watchOpsProfile(context)),
             currentIndex: widget.navigationShell.currentIndex,
             onTap: (int index) => widget.navigationShell.goBranch(
               index,

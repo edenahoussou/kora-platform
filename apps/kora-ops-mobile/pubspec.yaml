@@ -2,10 +2,12 @@ name: kora_ops_mobile
 description: "KORA OPS Mobile (P501) — application terrain pour chauffeurs bus, convoyeurs et agences KORA EXPRESS."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.0.2+4
 
 environment:
-  sdk: ^3.5.0
+  # Aligné sur packages/flutter-design-system (et l'app passager) : la
+  # dépendance au design-system exige >= 3.12.2.
+  sdk: ^3.12.2
 
 dependencies:
   flutter:
@@ -32,6 +34,10 @@ dependencies:
 
   # Navigation
   go_router: ^14.6.2
+
+  # Sélecteur d'indicatif / de nationalité (liste complète des pays),
+  # identique à l'app passager pour le formulaire voyageur guichet.
+  country_picker: ^2.0.28
 
   # Dependency Injection
   get_it: ^8.0.2
@@ -130,9 +136,22 @@ dependencies:
   # Chat support tawk.to (page HTML locale dans une WebView) — MEZ-122.
   webview_flutter: 
 
-  firebase_core: 
-  firebase_messaging: 
-  flutter_local_notifications: 
+  firebase_core:
+  firebase_messaging:
+  flutter_local_notifications:
+
+  # UI partagée KORA (voir AGENTS.md « Shared UI stays in
+  # packages/flutter-design-system ») — réutilisée par les parcours de
+  # vente du convoyeur (vente à bord, guichet) pour coller trait pour
+  # trait à l'app passager : SeatMap (bus complet + légende), inputs,
+  # sélecteur de ville, typographie et couleurs KORA. Le reste de l'app
+  # convoyeur garde son propre thème (lib/app/theme).
+  flutter_design_system:
+    path: ../../packages/flutter-design-system
+
+  # Either/Option pour la couche réservation portée depuis l'app passager
+  # (les repositories booking renvoient des Either<Failure, T>).
+  dartz: ^0.10.1
 
 dev_dependencies:
   flutter_test:
@@ -156,3 +175,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/images/operators/
+    - assets/images/payment/

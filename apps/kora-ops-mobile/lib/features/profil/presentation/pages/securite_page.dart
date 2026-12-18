@@ -34,21 +34,27 @@ class SecuritePage extends StatelessWidget {
                       color: context.koraColors.background,
                       borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
-                    child: Icon(Icons.pin_outlined,
-                        size: 18, color: context.koraColors.textPrimary),
+                    child: Icon(
+                      Icons.pin_outlined,
+                      size: 18,
+                      color: context.koraColors.textPrimary,
+                    ),
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('PIN KORA',
-                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                          'PIN KORA',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         Text(
                           'Défini — utilisé à chaque connexion',
                           style: TextStyle(
-                              color: context.koraColors.textMuted,
-                              fontSize: 12),
+                            color: context.koraColors.textMuted,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
@@ -64,46 +70,57 @@ class SecuritePage extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.lg),
             FutureBuilder<AuthSession?>(
-              future: getIt<AuthRepository>().currentSession().then((result) =>
-                  result.when(
-                      onSuccess: (session) => session, onFailure: (_) => null)),
+              future: getIt<AuthRepository>().currentSession().then(
+                (result) => result.when(
+                  onSuccess: (session) => session,
+                  onFailure: (_) => null,
+                ),
+              ),
               builder:
                   (BuildContext context, AsyncSnapshot<AuthSession?> snapshot) {
-                final String? deviceName = snapshot.data?.device?.name;
-                return KoraCard(
-                  child: Row(
-                    children: <Widget>[
-                      Container(
-                        width: 36,
-                        height: 36,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: context.koraColors.background,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: Icon(Icons.phone_iphone,
-                            size: 18, color: context.koraColors.textPrimary),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text('Appareil activé',
-                                style: Theme.of(context).textTheme.titleMedium),
-                            Text(
-                              deviceName ?? 'Aucun appareil activé',
-                              style: TextStyle(
-                                  color: context.koraColors.textMuted,
-                                  fontSize: 12),
+                    final String? deviceName = snapshot.data?.device?.name;
+                    return KoraCard(
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 36,
+                            height: 36,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: context.koraColors.background,
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                             ),
-                          ],
-                        ),
+                            child: Icon(
+                              Icons.phone_iphone,
+                              size: 18,
+                              color: context.koraColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Appareil activé',
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
+                                Text(
+                                  deviceName ?? 'Aucun appareil activé',
+                                  style: TextStyle(
+                                    color: context.koraColors.textMuted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                );
-              },
+                    );
+                  },
             ),
           ],
         ),

@@ -28,7 +28,8 @@ abstract final class AuthDtos {
     return OtpChallenge(
       uuid: '${data['otp_challenge_uuid']}',
       purpose: OtpPurpose.fromValue('${data['purpose']}'),
-      identifier: data['identifier'] as String? ??
+      identifier:
+          data['identifier'] as String? ??
           data['email'] as String? ??
           identifier,
       expiresAt: _date(data['expires_at']) ?? DateTime.now().add(_otpFallback),
@@ -93,8 +94,9 @@ abstract final class AuthDtos {
   }
 
   static AuthDevice device(Object? raw) {
-    final data =
-        raw is Map ? Map<String, dynamic>.from(raw) : const <String, dynamic>{};
+    final data = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : const <String, dynamic>{};
 
     return AuthDevice(
       uuid: '${data['uuid']}',

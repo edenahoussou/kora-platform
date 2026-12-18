@@ -112,6 +112,12 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- Envoi d'un billet par WhatsApp (« Mes ventes ») : Android 11+
+             ne laisse voir que les applications déclarées ici. -->
+        <package android:name="com.whatsapp"/>
+        <package android:name="com.whatsapp.w4b"/>
+        <!-- Imprimante intégrée du terminal P501 (service BLD). -->
+        <package android:name="com.bld.server.print"/>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

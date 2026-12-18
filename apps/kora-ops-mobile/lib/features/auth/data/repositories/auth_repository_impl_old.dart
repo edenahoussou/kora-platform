@@ -48,59 +48,58 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Result<OtpChallenge>> requestOtp({
     required String email,
     required OtpPurpose purpose,
-  }) =>
-      _attempt(() => _remote.requestOtp(email: email, purpose: purpose));
+  }) => _attempt(() => _remote.requestOtp(email: email, purpose: purpose));
 
   @override
   Future<Result<OtpVerification>> verifyOtp({
     required String challengeUuid,
     required OtpPurpose purpose,
     required String code,
-  }) =>
-      _attempt(() => _remote.verifyOtp(
-            challengeUuid: challengeUuid,
-            purpose: purpose,
-            code: code,
-          ));
+  }) => _attempt(
+    () => _remote.verifyOtp(
+      challengeUuid: challengeUuid,
+      purpose: purpose,
+      code: code,
+    ),
+  );
 
   @override
   Future<Result<LoginOutcome>> login({
     required String email,
     required String pin,
     OtpVerification? verification,
-  }) =>
-      _attempt(() async {
-        final outcome = await _remote.login(
-          email: email,
-          pin: pin,
-          device: await _deviceInfo.currentDevice(),
-          verification: verification,
-        );
+  }) => _attempt(() async {
+    final outcome = await _remote.login(
+      email: email,
+      pin: pin,
+      device: await _deviceInfo.currentDevice(),
+      verification: verification,
+    );
 
-        // Un appareil inconnu ne rend pas de session : rien à stocker,
-        // l'app enchaîne sur la vérification du code.
-        if (outcome is LoginSucceeded) {
-          await _local.saveSession(outcome.session);
-        }
+    // Un appareil inconnu ne rend pas de session : rien à stocker,
+    // l'app enchaîne sur la vérification du code.
+    if (outcome is LoginSucceeded) {
+      await _local.saveSession(outcome.session);
+    }
 
-        return outcome;
-      }, loginAttempt: true);
+    return outcome;
+  }, loginAttempt: true);
 
   @override
   Future<Result<AuthSession?>> currentSession() => _attempt(() async {
-        final session = await _local.readSession();
-        if (session == null) return null;
+    final session = await _local.readSession();
+    if (session == null) return null;
 
-        // Le token vaut ~7 jours et rien ne le renouvelle : une session
-        // périmée est purgée ici plutôt que de laisser l'app enchaîner
-        // les 401 jusqu'à ce que l'utilisateur comprenne.
-        if (session.isExpiredAt(_now())) {
-          await _local.clear();
-          return null;
-        }
+    // Le token vaut ~7 jours et rien ne le renouvelle : une session
+    // périmée est purgée ici plutôt que de laisser l'app enchaîner
+    // les 401 jusqu'à ce que l'utilisateur comprenne.
+    if (session.isExpiredAt(_now())) {
+      await _local.clear();
+      return null;
+    }
 
-        return session;
-      });
+    return session;
+  });
 
   @override
   Future<String?> lastEmail() => _local.readLastEmail();
@@ -110,10 +109,10 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<Result<AuthUser>> refreshUser() => _attempt(() async {
-        final user = await _remote.me();
-        await _local.saveUser(user);
-        return user;
-      });
+    final user = await _remote.me();
+    await _local.saveUser(user);
+    return user;
+  });
 
   @override
   Future<Result<void>> logout() async {
@@ -141,8 +140,7 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Result<void>> resetPin({
     required OtpVerification verification,
     required String pin,
-  }) =>
-      _attempt(() => _remote.resetPin(verification: verification, pin: pin));
+  }) => _attempt(() => _remote.resetPin(verification: verification, pin: pin));
 
   @override
   Future<Result<void>> changePin({
@@ -184,29 +182,34 @@ class AuthRepositoryImpl implements AuthRepository {
     final message = apiError is ApiException ? apiError.message : null;
 
     return switch (apiError) {
-      UnauthorizedApiException() =>
-        AuthenticationFailure(message ?? 'Identifiants incorrects.'),
-      ForbiddenApiException() => loginAttempt
-          ? AccountSuspendedFailure(
-              message ?? 'Compte suspendu. Contactez votre responsable.')
-          : AuthenticationFailure(message ?? 'Accès refusé.'),
-      ValidationApiException() =>
-        ValidationFailure(message ?? 'Les données saisies sont invalides.'),
+      UnauthorizedApiException() => AuthenticationFailure(
+        message ?? 'Identifiants incorrects.',
+      ),
+      ForbiddenApiException() =>
+        loginAttempt
+            ? AccountSuspendedFailure(
+                message ?? 'Compte suspendu. Contactez votre responsable.',
+              )
+            : AuthenticationFailure(message ?? 'Accès refusé.'),
+      ValidationApiException() => ValidationFailure(
+        message ?? 'Les données saisies sont invalides.',
+      ),
       LockedApiException() => AccountLockedFailure(
-          message ?? 'Compte temporairement verrouillé après trop d’essais.',
-        ),
+        message ?? 'Compte temporairement verrouillé après trop d’essais.',
+      ),
       NetworkApiException() => const NetworkFailure(),
-      TimeoutApiException() =>
-        const NetworkFailure('Le serveur met trop de temps à répondre.'),
-      ServerApiException() =>
-        ServerFailure(message ?? 'Le serveur est momentanément indisponible.'),
+      TimeoutApiException() => const NetworkFailure(
+        'Le serveur met trop de temps à répondre.',
+      ),
+      ServerApiException() => ServerFailure(
+        message ?? 'Le serveur est momentanément indisponible.',
+      ),
       _ => ServerFailure(message ?? 'Une erreur est survenue.'),
     };
   }
 
   Failure _failureOfCode(AuthApiException error) => switch (error.code) {
-        AuthApiException.accountSuspended =>
-          AccountSuspendedFailure(error.message),
-        _ => AuthenticationFailure(error.message),
-      };
+    AuthApiException.accountSuspended => AccountSuspendedFailure(error.message),
+    _ => AuthenticationFailure(error.message),
+  };
 }

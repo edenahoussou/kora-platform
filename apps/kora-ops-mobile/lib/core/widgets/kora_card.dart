@@ -45,9 +45,10 @@ class KoraCard extends StatelessWidget {
             : null,
         boxShadow: <BoxShadow>[
           BoxShadow(
-              color: koraColors.shadow,
-              blurRadius: 20,
-              offset: const Offset(0, 8)),
+            color: koraColors.shadow,
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
         ],
       ),
       child: child,

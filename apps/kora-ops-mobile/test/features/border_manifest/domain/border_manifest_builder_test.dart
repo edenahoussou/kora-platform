@@ -9,8 +9,10 @@ void main() {
 
   group('BorderManifestBuilder.build', () {
     test('manifeste complet d\'un départ international : payload prêt', () {
-      final BorderManifestBuild build =
-          BorderManifestBuilder.build(borderInput(), now: now);
+      final BorderManifestBuild build = BorderManifestBuilder.build(
+        borderInput(),
+        now: now,
+      );
 
       expect(build.isReady, isTrue);
       expect(build.issues, isEmpty);
@@ -32,26 +34,30 @@ void main() {
     });
 
     test('départ national : refusé', () {
-      final BorderManifestBuild build =
-          BorderManifestBuilder.build(borderInput(isInternational: false));
+      final BorderManifestBuild build = BorderManifestBuilder.build(
+        borderInput(isInternational: false),
+      );
 
       expect(build.isReady, isFalse);
       expect(build.issues.single, contains('pas international'));
     });
 
     test(
-        'départ dont le type est inconnu : refusé, demande un rafraîchissement',
-        () {
-      final BorderManifestBuild build =
-          BorderManifestBuilder.build(borderInput(isInternational: null));
+      'départ dont le type est inconnu : refusé, demande un rafraîchissement',
+      () {
+        final BorderManifestBuild build = BorderManifestBuilder.build(
+          borderInput(isInternational: null),
+        );
 
-      expect(build.isReady, isFalse);
-      expect(build.issues.single, contains('Rafraîchissez'));
-    });
+        expect(build.isReady, isFalse);
+        expect(build.issues.single, contains('Rafraîchissez'));
+      },
+    );
 
     test('aucun passager : refusé', () {
-      final BorderManifestBuild build =
-          BorderManifestBuilder.build(borderInput(passengers: <Passenger>[]));
+      final BorderManifestBuild build = BorderManifestBuilder.build(
+        borderInput(passengers: <Passenger>[]),
+      );
 
       expect(build.isReady, isFalse);
       expect(build.issues.single, contains('Aucun passager'));
@@ -59,15 +65,18 @@ void main() {
 
     test('champ obligatoire manquant : refusé, le passager est nommé', () {
       final BorderManifestBuild build = BorderManifestBuilder.build(
-        borderInput(passengers: <Passenger>[
-          borderPassenger(),
-          borderPassenger(
+        borderInput(
+          passengers: <Passenger>[
+            borderPassenger(),
+            borderPassenger(
               id: 'ticket-2',
               name: 'Koffi Mensah',
               seat: '1B',
               nationality: null,
-              document: '  '),
-        ]),
+              document: '  ',
+            ),
+          ],
+        ),
       );
 
       expect(build.isReady, isFalse);
@@ -81,9 +90,11 @@ void main() {
 
     test('siège, destination et nom absents (valeurs de repli du DTO)', () {
       final BorderManifestBuild build = BorderManifestBuilder.build(
-        borderInput(passengers: <Passenger>[
-          borderPassenger(name: 'Passager', seat: '—', destination: '—'),
-        ]),
+        borderInput(
+          passengers: <Passenger>[
+            borderPassenger(name: 'Passager', seat: '—', destination: '—'),
+          ],
+        ),
       );
 
       expect(build.isReady, isFalse);
@@ -95,44 +106,59 @@ void main() {
 
     test('plusieurs passagers incomplets : une ligne par passager', () {
       final BorderManifestBuild build = BorderManifestBuilder.build(
-        borderInput(passengers: <Passenger>[
-          borderPassenger(nationality: null),
-          borderPassenger(id: 't2', name: 'Autre', seat: '2A', document: null),
-        ]),
+        borderInput(
+          passengers: <Passenger>[
+            borderPassenger(nationality: null),
+            borderPassenger(
+              id: 't2',
+              name: 'Autre',
+              seat: '2A',
+              document: null,
+            ),
+          ],
+        ),
       );
 
       expect(build.issues, hasLength(2));
     });
 
-    test('les passagers refusés / descendus avant la frontière sont exclus',
-        () {
-      final BorderManifestBuild build = BorderManifestBuilder.build(
-        borderInput(passengers: <Passenger>[
-          borderPassenger(),
-          // Incomplet mais no-show : ne bloque pas et n'est pas imprimé.
-          borderPassenger(
-              id: 't2',
-              name: 'No Show',
-              nationality: null,
-              status: BoardingStatus.refuse),
-          borderPassenger(
-              id: 't3',
-              name: 'Descendu',
-              document: null,
-              status: BoardingStatus.descenduAnticipe),
-        ]),
-      );
+    test(
+      'les passagers refusés / descendus avant la frontière sont exclus',
+      () {
+        final BorderManifestBuild build = BorderManifestBuilder.build(
+          borderInput(
+            passengers: <Passenger>[
+              borderPassenger(),
+              // Incomplet mais no-show : ne bloque pas et n'est pas imprimé.
+              borderPassenger(
+                id: 't2',
+                name: 'No Show',
+                nationality: null,
+                status: BoardingStatus.refuse,
+              ),
+              borderPassenger(
+                id: 't3',
+                name: 'Descendu',
+                document: null,
+                status: BoardingStatus.descenduAnticipe,
+              ),
+            ],
+          ),
+        );
 
-      expect(build.isReady, isTrue);
-      expect(build.payload!.passengerCount, 1);
-      expect(build.payload!.passengers.single.nomComplet, 'Awa Traoré');
-    });
+        expect(build.isReady, isTrue);
+        expect(build.payload!.passengerCount, 1);
+        expect(build.payload!.passengers.single.nomComplet, 'Awa Traoré');
+      },
+    );
 
     test('les passagers embarqués sont inclus', () {
       final BorderManifestBuild build = BorderManifestBuilder.build(
-        borderInput(passengers: <Passenger>[
-          borderPassenger(status: BoardingStatus.embarque),
-        ]),
+        borderInput(
+          passengers: <Passenger>[
+            borderPassenger(status: BoardingStatus.embarque),
+          ],
+        ),
       );
 
       expect(build.payload!.passengerCount, 1);
@@ -140,10 +166,12 @@ void main() {
 
     test('un manifeste refusé n\'a jamais de payload partiel', () {
       final BorderManifestBuild build = BorderManifestBuilder.build(
-        borderInput(passengers: <Passenger>[
-          borderPassenger(),
-          borderPassenger(id: 't2', document: null),
-        ]),
+        borderInput(
+          passengers: <Passenger>[
+            borderPassenger(),
+            borderPassenger(id: 't2', document: null),
+          ],
+        ),
       );
 
       expect(build.payload, isNull);

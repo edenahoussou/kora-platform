@@ -11,17 +11,17 @@ enum TerminalStatus {
   lost;
 
   static TerminalStatus fromValue(String? value) => switch (value) {
-        'active' => TerminalStatus.active,
-        'inactive' => TerminalStatus.inactive,
-        'maintenance' => TerminalStatus.maintenance,
-        'lost' => TerminalStatus.lost,
-        _ => TerminalStatus.inactive,
-      };
+    'active' => TerminalStatus.active,
+    'inactive' => TerminalStatus.inactive,
+    'maintenance' => TerminalStatus.maintenance,
+    'lost' => TerminalStatus.lost,
+    _ => TerminalStatus.inactive,
+  };
 
   String get value => switch (this) {
-        TerminalStatus.active => 'active',
-        TerminalStatus.inactive => 'inactive',
-        TerminalStatus.maintenance => 'maintenance',
-        TerminalStatus.lost => 'lost',
-      };
+    TerminalStatus.active => 'active',
+    TerminalStatus.inactive => 'inactive',
+    TerminalStatus.maintenance => 'maintenance',
+    TerminalStatus.lost => 'lost',
+  };
 }

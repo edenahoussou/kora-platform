@@ -49,13 +49,14 @@ void main() {
   });
 
   Widget host(Widget child) => BlocProvider<AppUpdateCubit>.value(
-        value: cubit,
-        child: MaterialApp(home: child),
-      );
+    value: cubit,
+    child: MaterialApp(home: child),
+  );
 
   group('AppUpdatePage — mise à jour obligatoire', () {
-    testWidgets('affiche un écran bloquant sans aucun moyen de le fermer',
-        (WidgetTester tester) async {
+    testWidgets('affiche un écran bloquant sans aucun moyen de le fermer', (
+      WidgetTester tester,
+    ) async {
       when(() => cubit.state).thenReturn(
         const AppUpdateState(installed: installed, info: mandatoryInfo),
       );
@@ -66,15 +67,18 @@ void main() {
       expect(find.text('1.2.0+30'), findsOneWidget);
       expect(find.text('1.4.0+42'), findsOneWidget);
       expect(
-          find.text('Correctifs d’impression du manifeste.'), findsOneWidget);
+        find.text('Correctifs d’impression du manifeste.'),
+        findsOneWidget,
+      );
       expect(find.text('Télécharger et installer'), findsOneWidget);
       expect(find.byKey(const Key('app-update-later')), findsNothing);
       expect(find.byKey(const Key('app-update-close')), findsNothing);
       expect(find.text('Plus tard'), findsNothing);
     });
 
-    testWidgets('lance le téléchargement et l’installation',
-        (WidgetTester tester) async {
+    testWidgets('lance le téléchargement et l’installation', (
+      WidgetTester tester,
+    ) async {
       when(() => cubit.state).thenReturn(
         const AppUpdateState(installed: installed, info: mandatoryInfo),
       );
@@ -85,8 +89,9 @@ void main() {
       verify(() => cubit.startUpdate()).called(1);
     });
 
-    testWidgets('affiche la progression puis la vérification d’intégrité',
-        (WidgetTester tester) async {
+    testWidgets('affiche la progression puis la vérification d’intégrité', (
+      WidgetTester tester,
+    ) async {
       when(() => cubit.state).thenReturn(
         const AppUpdateState(
           installed: installed,
@@ -102,8 +107,9 @@ void main() {
       expect(find.text('Téléchargement… 42 %'), findsOneWidget);
     });
 
-    testWidgets('guide vers l’autorisation d’installation Android',
-        (WidgetTester tester) async {
+    testWidgets('guide vers l’autorisation d’installation Android', (
+      WidgetTester tester,
+    ) async {
       when(() => cubit.state).thenReturn(
         const AppUpdateState(
           installed: installed,
@@ -119,8 +125,9 @@ void main() {
       verify(() => cubit.openPermissionSettings()).called(1);
     });
 
-    testWidgets('affiche l’erreur et propose de réessayer',
-        (WidgetTester tester) async {
+    testWidgets('affiche l’erreur et propose de réessayer', (
+      WidgetTester tester,
+    ) async {
       when(() => cubit.state).thenReturn(
         const AppUpdateState(
           installed: installed,
@@ -138,8 +145,9 @@ void main() {
     });
   });
 
-  testWidgets('AppUpdatePage non obligatoire : « Plus tard » est proposé',
-      (WidgetTester tester) async {
+  testWidgets('AppUpdatePage non obligatoire : « Plus tard » est proposé', (
+    WidgetTester tester,
+  ) async {
     var later = 0;
     when(() => cubit.state).thenReturn(
       const AppUpdateState(installed: installed, info: optionalInfo),
@@ -156,26 +164,27 @@ void main() {
 
   group('AppUpdateGate', () {
     GoRouter router() => GoRouter(
-          initialLocation: '/',
-          routes: <RouteBase>[
-            GoRoute(
-              path: '/',
-              builder: (_, __) => const Scaffold(body: Text('Application')),
-            ),
-          ],
-        );
+      initialLocation: '/',
+      routes: <RouteBase>[
+        GoRoute(
+          path: '/',
+          builder: (_, __) => const Scaffold(body: Text('Application')),
+        ),
+      ],
+    );
 
     Widget gated(GoRouter goRouter) => BlocProvider<AppUpdateCubit>.value(
-          value: cubit,
-          child: MaterialApp.router(
-            routerConfig: goRouter,
-            builder: (BuildContext context, Widget? child) =>
-                AppUpdateGate(router: goRouter, child: child),
-          ),
-        );
+      value: cubit,
+      child: MaterialApp.router(
+        routerConfig: goRouter,
+        builder: (BuildContext context, Widget? child) =>
+            AppUpdateGate(router: goRouter, child: child),
+      ),
+    );
 
-    testWidgets('remplace toute l’application quand la MAJ est obligatoire',
-        (WidgetTester tester) async {
+    testWidgets('remplace toute l’application quand la MAJ est obligatoire', (
+      WidgetTester tester,
+    ) async {
       when(() => cubit.state).thenReturn(
         const AppUpdateState(installed: installed, info: mandatoryInfo),
       );
@@ -187,11 +196,12 @@ void main() {
       expect(find.text('Application'), findsNothing);
     });
 
-    testWidgets('laisse l’application utilisable sans MAJ obligatoire',
-        (WidgetTester tester) async {
-      when(() => cubit.state).thenReturn(
-        const AppUpdateState(installed: installed),
-      );
+    testWidgets('laisse l’application utilisable sans MAJ obligatoire', (
+      WidgetTester tester,
+    ) async {
+      when(
+        () => cubit.state,
+      ).thenReturn(const AppUpdateState(installed: installed));
 
       await tester.pumpWidget(gated(router()));
       await tester.pumpAndSettle();
@@ -200,8 +210,9 @@ void main() {
       expect(find.byKey(const Key('app-update-blocking')), findsNothing);
     });
 
-    testWidgets('lève le blocage dès que la version installée est à jour',
-        (WidgetTester tester) async {
+    testWidgets('lève le blocage dès que la version installée est à jour', (
+      WidgetTester tester,
+    ) async {
       whenListen(
         cubit,
         Stream<AppUpdateState>.fromIterable(<AppUpdateState>[
@@ -210,8 +221,10 @@ void main() {
             info: mandatoryInfo,
           ),
         ]),
-        initialState:
-            const AppUpdateState(installed: installed, info: mandatoryInfo),
+        initialState: const AppUpdateState(
+          installed: installed,
+          info: mandatoryInfo,
+        ),
       );
 
       await tester.pumpWidget(gated(router()));

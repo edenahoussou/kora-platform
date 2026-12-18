@@ -112,15 +112,19 @@ class IncidentRepositoryImpl implements IncidentRepository {
     final message = apiError is ApiException ? apiError.message : null;
 
     return switch (apiError) {
-      UnauthorizedApiException() =>
-        AuthenticationFailure(message ?? 'Authentification requise.'),
-      ForbiddenApiException() =>
-        AuthenticationFailure(message ?? 'Ce départ ne vous est pas affecté.'),
+      UnauthorizedApiException() => AuthenticationFailure(
+        message ?? 'Authentification requise.',
+      ),
+      ForbiddenApiException() => AuthenticationFailure(
+        message ?? 'Ce départ ne vous est pas affecté.',
+      ),
       NetworkApiException() => const NetworkFailure(),
-      TimeoutApiException() =>
-        const NetworkFailure('Le serveur met trop de temps à répondre.'),
-      ServerApiException() =>
-        ServerFailure(message ?? 'Le serveur est momentanément indisponible.'),
+      TimeoutApiException() => const NetworkFailure(
+        'Le serveur met trop de temps à répondre.',
+      ),
+      ServerApiException() => ServerFailure(
+        message ?? 'Le serveur est momentanément indisponible.',
+      ),
       _ => ServerFailure(message ?? 'Impossible de signaler l\'incident.'),
     };
   }

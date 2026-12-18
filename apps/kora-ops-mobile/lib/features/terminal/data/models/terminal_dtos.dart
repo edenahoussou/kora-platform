@@ -25,8 +25,9 @@ abstract final class TerminalDtos {
       serialNumber: data['serial_number'] as String? ?? '',
       status: TerminalStatus.fromValue(data['status'] as String?),
       agencyName: agency is Map ? agency['name'] as String? : null,
-      assignedUserName:
-          assignedUser is Map ? assignedUser['name'] as String? : null,
+      assignedUserName: assignedUser is Map
+          ? assignedUser['name'] as String?
+          : null,
       lastHandshakeAt: _date(data['last_handshake_at']),
       lastSyncAt: _date(data['last_sync_at']),
     );

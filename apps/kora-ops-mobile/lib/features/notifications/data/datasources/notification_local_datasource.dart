@@ -69,7 +69,8 @@ class NotificationLocalDataSourceImpl implements NotificationLocalDataSource {
           whereArgs: <Object?>[notification.uuid],
           limit: 1,
         );
-        final bool hasPendingLocalRead = existingRows.isNotEmpty &&
+        final bool hasPendingLocalRead =
+            existingRows.isNotEmpty &&
             (existingRows.first['mark_read_pending'] as int? ?? 0) == 1;
 
         final bool isRead = hasPendingLocalRead ? true : notification.isRead;
@@ -77,29 +78,25 @@ class NotificationLocalDataSourceImpl implements NotificationLocalDataSource {
             ? existingRows.first['read_at'] as String?
             : notification.readAt?.toIso8601String();
 
-        await txn.insert(
-          'ops_notifications',
-          <String, Object?>{
-            'uuid': notification.uuid,
-            'event_uuid': notification.eventUuid,
-            'type': notification.type,
-            'severity': notification.severity.value,
-            'title': notification.title,
-            'message': notification.message,
-            'action': notification.action.name,
-            'is_read': isRead ? 1 : 0,
-            'read_at': readAt,
-            'created_at': notification.createdAt.toIso8601String(),
-            'occurred_at': notification.occurredAt?.toIso8601String(),
-            'departure_uuid': notification.departure?.uuid,
-            'departure_line_code': notification.departure?.lineCode,
-            'departure_date': notification.departure?.date,
-            'departure_time': notification.departure?.time,
-            'data': jsonEncode(notification.data),
-            'mark_read_pending': hasPendingLocalRead ? 1 : 0,
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        await txn.insert('ops_notifications', <String, Object?>{
+          'uuid': notification.uuid,
+          'event_uuid': notification.eventUuid,
+          'type': notification.type,
+          'severity': notification.severity.value,
+          'title': notification.title,
+          'message': notification.message,
+          'action': notification.action.name,
+          'is_read': isRead ? 1 : 0,
+          'read_at': readAt,
+          'created_at': notification.createdAt.toIso8601String(),
+          'occurred_at': notification.occurredAt?.toIso8601String(),
+          'departure_uuid': notification.departure?.uuid,
+          'departure_line_code': notification.departure?.lineCode,
+          'departure_date': notification.departure?.date,
+          'departure_time': notification.departure?.time,
+          'data': jsonEncode(notification.data),
+          'mark_read_pending': hasPendingLocalRead ? 1 : 0,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
     });
   }
@@ -122,15 +119,11 @@ class NotificationLocalDataSourceImpl implements NotificationLocalDataSource {
   @override
   Future<void> markAllReadLocally(DateTime readAt) async {
     final Database db = await _database.database;
-    await db.update(
-      'ops_notifications',
-      <String, Object?>{
-        'is_read': 1,
-        'read_at': readAt.toIso8601String(),
-        'mark_read_pending': 1,
-      },
-      where: 'is_read = 0',
-    );
+    await db.update('ops_notifications', <String, Object?>{
+      'is_read': 1,
+      'read_at': readAt.toIso8601String(),
+      'mark_read_pending': 1,
+    }, where: 'is_read = 0');
   }
 
   @override
@@ -201,7 +194,8 @@ class NotificationLocalDataSourceImpl implements NotificationLocalDataSource {
       readAt: row['read_at'] != null
           ? DateTime.tryParse(row['read_at'] as String)
           : null,
-      createdAt: DateTime.tryParse(row['created_at'] as String? ?? '') ??
+      createdAt:
+          DateTime.tryParse(row['created_at'] as String? ?? '') ??
           DateTime.now(),
       occurredAt: row['occurred_at'] != null
           ? DateTime.tryParse(row['occurred_at'] as String)

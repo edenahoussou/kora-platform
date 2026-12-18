@@ -62,14 +62,17 @@ class TicketCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Text('KORA EXPRESS',
-                              style: AppTextStyles.eyebrow(AppColors.gold)),
+                          Text(
+                            'KORA EXPRESS',
+                            style: AppTextStyles.eyebrow(AppColors.gold),
+                          ),
                           Text(
                             route,
                             style: const TextStyle(
-                                color: AppColors.white,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14),
+                              color: AppColors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ],
@@ -81,18 +84,24 @@ class TicketCard extends StatelessWidget {
               // --- Infos départ / passager / siège ---
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.sm),
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                ),
                 child: Row(
                   children: <Widget>[
                     _TicketField(
-                        label: 'PASSAGER',
-                        value: passengerName,
-                        koraColors: koraColors,
-                        flex: 2),
+                      label: 'PASSAGER',
+                      value: passengerName,
+                      koraColors: koraColors,
+                      flex: 2,
+                    ),
                     _TicketField(
-                        label: 'SIÈGE',
-                        value: ticket.siege,
-                        koraColors: koraColors),
+                      label: 'SIÈGE',
+                      value: ticket.siege,
+                      koraColors: koraColors,
+                    ),
                   ],
                 ),
               ),
@@ -101,25 +110,37 @@ class TicketCard extends StatelessWidget {
                 child: Row(
                   children: <Widget>[
                     _TicketField(
-                        label: 'DATE', value: date, koraColors: koraColors),
+                      label: 'DATE',
+                      value: date,
+                      koraColors: koraColors,
+                    ),
                     _TicketField(
-                        label: 'HEURE', value: heure, koraColors: koraColors),
+                      label: 'HEURE',
+                      value: heure,
+                      koraColors: koraColors,
+                    ),
                   ],
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  0,
+                ),
                 child: Row(
                   children: <Widget>[
                     _TicketField(
-                        label: 'ORIGINE',
-                        value: ticket.segmentOrigine,
-                        koraColors: koraColors),
+                      label: 'ORIGINE',
+                      value: ticket.segmentOrigine,
+                      koraColors: koraColors,
+                    ),
                     _TicketField(
-                        label: 'DESTINATION',
-                        value: ticket.segmentDestination,
-                        koraColors: koraColors),
+                      label: 'DESTINATION',
+                      value: ticket.segmentDestination,
+                      koraColors: koraColors,
+                    ),
                   ],
                 ),
               ),
@@ -143,7 +164,9 @@ class TicketCard extends StatelessWidget {
                         gapless: true,
                         backgroundColor: AppColors.white,
                         eyeStyle: const QrEyeStyle(
-                            eyeShape: QrEyeShape.square, color: AppColors.kora),
+                          eyeShape: QrEyeShape.square,
+                          color: AppColors.kora,
+                        ),
                         dataModuleStyle: const QrDataModuleStyle(
                           dataModuleShape: QrDataModuleShape.square,
                           color: AppColors.kora,
@@ -167,7 +190,9 @@ class TicketCard extends StatelessWidget {
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
-                    vertical: AppSpacing.sm, horizontal: AppSpacing.md),
+                  vertical: AppSpacing.sm,
+                  horizontal: AppSpacing.md,
+                ),
                 color: koraColors.background,
                 child: Text(
                   _fiscalFooter,
@@ -184,11 +209,12 @@ class TicketCard extends StatelessWidget {
 }
 
 class _TicketField extends StatelessWidget {
-  const _TicketField(
-      {required this.label,
-      required this.value,
-      required this.koraColors,
-      this.flex = 1});
+  const _TicketField({
+    required this.label,
+    required this.value,
+    required this.koraColors,
+    this.flex = 1,
+  });
 
   final String label;
   final String value;
@@ -209,9 +235,10 @@ class _TicketField extends StatelessWidget {
             Text(
               value,
               style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: koraColors.textPrimary),
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                color: koraColors.textPrimary,
+              ),
               overflow: TextOverflow.ellipsis,
             ),
           ],
@@ -251,18 +278,18 @@ class _PerforatedDivider extends StatelessWidget {
           Positioned(
             left: -10,
             child: Container(
-                width: 20,
-                height: 20,
-                decoration:
-                    BoxDecoration(color: color, shape: BoxShape.circle)),
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
           ),
           Positioned(
             right: -10,
             child: Container(
-                width: 20,
-                height: 20,
-                decoration:
-                    BoxDecoration(color: color, shape: BoxShape.circle)),
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
           ),
         ],
       ),

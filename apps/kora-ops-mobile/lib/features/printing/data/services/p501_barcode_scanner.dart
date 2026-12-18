@@ -13,7 +13,7 @@ import '../../domain/services/barcode_scanner.dart';
 /// Settings → Output Mode → "Broadcast Mode").
 class P501BarcodeScanner implements BarcodeScanner {
   P501BarcodeScanner({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel(channelName);
+    : _channel = channel ?? const MethodChannel(channelName);
 
   static const String channelName = 'kora.ops/p501_scanner';
 

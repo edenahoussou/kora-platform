@@ -22,7 +22,7 @@ class MockLocationProvider implements LocationProvider {
     this.startLongitude = 2.4183,
     LocationPermissionStatus? initialPermission,
   }) : permissionStatus =
-            initialPermission ?? LocationPermissionStatus.grantedAlways;
+           initialPermission ?? LocationPermissionStatus.grantedAlways;
 
   final double startLatitude;
   final double startLongitude;
@@ -68,23 +68,22 @@ class MockLocationProvider implements LocationProvider {
     required int intervalSeconds,
     required double minDistanceMeters,
   }) {
-    return Stream<LocationFix>.periodic(
-      Duration(seconds: intervalSeconds),
-      (int _) {
-        _step++;
-        // ~0,001° ≈ 100 m par pas — trajectoire simple mais réaliste pour
-        // vérifier l'ordre des séquences côté serveur.
-        return LocationFix(
-          latitude: startLatitude + (_step * 0.001),
-          longitude: startLongitude + (_step * 0.001),
-          accuracyMeters: preciseAccuracy ? 8 : 120,
-          timestamp: DateTime.now(),
-          source: TrackingPositionSource.gps,
-          speedKmh: 45,
-          headingDegrees: 90,
-        );
-      },
-    );
+    return Stream<LocationFix>.periodic(Duration(seconds: intervalSeconds), (
+      int _,
+    ) {
+      _step++;
+      // ~0,001° ≈ 100 m par pas — trajectoire simple mais réaliste pour
+      // vérifier l'ordre des séquences côté serveur.
+      return LocationFix(
+        latitude: startLatitude + (_step * 0.001),
+        longitude: startLongitude + (_step * 0.001),
+        accuracyMeters: preciseAccuracy ? 8 : 120,
+        timestamp: DateTime.now(),
+        source: TrackingPositionSource.gps,
+        speedKmh: 45,
+        headingDegrees: 90,
+      );
+    });
   }
 
   @override

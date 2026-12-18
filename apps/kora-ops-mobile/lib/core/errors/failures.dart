@@ -33,17 +33,18 @@ class AuthenticationFailure extends Failure {
 /// Distinct d'[AuthenticationFailure] : l'écran ne doit pas proposer de
 /// retenter le PIN, mais un déverrouillage par OTP.
 class AccountLockedFailure extends Failure {
-  const AccountLockedFailure(
-      [super.message =
-          'Compte temporairement verrouillé après trop d’essais.']);
+  const AccountLockedFailure([
+    super.message = 'Compte temporairement verrouillé après trop d’essais.',
+  ]);
 }
 
 /// Compte suspendu par un administrateur (403 métier) — distinct d'un 403
 /// « pas les droits sur cette ressource » : ici, aucune action de
 /// l'utilisateur ne rouvre le compte.
 class AccountSuspendedFailure extends Failure {
-  const AccountSuspendedFailure(
-      [super.message = 'Compte suspendu. Contactez votre responsable.']);
+  const AccountSuspendedFailure([
+    super.message = 'Compte suspendu. Contactez votre responsable.',
+  ]);
 }
 
 class ValidationFailure extends Failure {
@@ -63,9 +64,9 @@ class HardwareFailure extends Failure {
 /// côté serveur (`terminal_unknown`, 404 — voir `TerminalOpsMobileController.
 /// handshake`).
 class TerminalUnknownFailure extends Failure {
-  const TerminalUnknownFailure(
-      [super.message =
-          'Ce terminal n’est pas enregistré. Contactez votre agence.']);
+  const TerminalUnknownFailure([
+    super.message = 'Ce terminal n’est pas enregistré. Contactez votre agence.',
+  ]);
 }
 
 /// Terminal enregistré mais inutilisable en l'état (`terminal_lost`,

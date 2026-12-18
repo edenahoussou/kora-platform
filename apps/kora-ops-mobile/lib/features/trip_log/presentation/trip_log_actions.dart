@@ -33,7 +33,8 @@ Future<void> openTripLog(BuildContext context, Depart? depart) async {
     await KoraDialogs.info(
       context,
       title: 'Aucun départ sélectionné',
-      description: 'Choisissez d\'abord votre course dans Tournée pour '
+      description:
+          'Choisissez d\'abord votre course dans Tournée pour '
           'saisir le kilométrage, le carburant ou les péages.',
     );
     if (context.mounted) context.go(AppRoutes.tournee);

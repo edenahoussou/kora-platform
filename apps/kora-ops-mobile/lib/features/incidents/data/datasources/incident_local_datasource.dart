@@ -35,21 +35,17 @@ class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
   @override
   Future<void> record(Incident incident, {required bool synced}) async {
     final Database db = await _database.database;
-    await db.insert(
-      'incident_operations',
-      <String, Object?>{
-        'operation_uuid': incident.operationUuid,
-        'departure_uuid': incident.departureUuid,
-        'type': incident.type.name,
-        'description': incident.description,
-        'latitude': incident.latitude,
-        'longitude': incident.longitude,
-        'occurred_at': incident.occurredAt.toIso8601String(),
-        'sync_status': synced ? 'synced' : 'pending',
-        'created_at': DateTime.now().toIso8601String(),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('incident_operations', <String, Object?>{
+      'operation_uuid': incident.operationUuid,
+      'departure_uuid': incident.departureUuid,
+      'type': incident.type.name,
+      'description': incident.description,
+      'latitude': incident.latitude,
+      'longitude': incident.longitude,
+      'occurred_at': incident.occurredAt.toIso8601String(),
+      'sync_status': synced ? 'synced' : 'pending',
+      'created_at': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
@@ -86,14 +82,15 @@ class IncidentLocalDataSourceImpl implements IncidentLocalDataSource {
   }
 
   Incident _incidentOf(Map<String, Object?> row) => Incident(
-        operationUuid: row['operation_uuid'] as String,
-        departureUuid: row['departure_uuid'] as String,
-        type: IncidentType.fromValue(row['type'] as String?),
-        description: row['description'] as String? ?? '',
-        occurredAt: DateTime.tryParse(row['occurred_at'] as String? ?? '') ??
-            DateTime.now(),
-        latitude: row['latitude'] as double?,
-        longitude: row['longitude'] as double?,
-        pendingSync: (row['sync_status'] as String?) == 'pending',
-      );
+    operationUuid: row['operation_uuid'] as String,
+    departureUuid: row['departure_uuid'] as String,
+    type: IncidentType.fromValue(row['type'] as String?),
+    description: row['description'] as String? ?? '',
+    occurredAt:
+        DateTime.tryParse(row['occurred_at'] as String? ?? '') ??
+        DateTime.now(),
+    latitude: row['latitude'] as double?,
+    longitude: row['longitude'] as double?,
+    pendingSync: (row['sync_status'] as String?) == 'pending',
+  );
 }

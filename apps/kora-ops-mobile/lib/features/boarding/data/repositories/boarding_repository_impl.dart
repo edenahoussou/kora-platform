@@ -59,8 +59,9 @@ class BoardingRepositoryImpl implements BoardingRepository {
     // (`shortCode` seul) n'a pas de signature à vérifier, elle est
     // résolue contre le manifeste local déjà chargé.
     if (qrPayload != null) {
-      final TicketQrVerification verification =
-          await _qrVerifier.verify(qrPayload);
+      final TicketQrVerification verification = await _qrVerifier.verify(
+        qrPayload,
+      );
       if (verification is! TicketQrVerified) {
         final BoardingOutcome outcome = BoardingOutcome(
           status: BoardingOutcomeStatus.ticketUnknown,
@@ -151,12 +152,11 @@ class BoardingRepositoryImpl implements BoardingRepository {
     required String operationUuid,
     required BoardingOutcome outcome,
     required DateTime serverRecordedAt,
-  }) =>
-      _local.markSynced(
-        operationUuid: operationUuid,
-        outcome: outcome,
-        serverRecordedAt: serverRecordedAt,
-      );
+  }) => _local.markSynced(
+    operationUuid: operationUuid,
+    outcome: outcome,
+    serverRecordedAt: serverRecordedAt,
+  );
 
   @override
   Future<Result<Null>> reverse({
@@ -165,7 +165,9 @@ class BoardingRepositoryImpl implements BoardingRepository {
   }) async {
     try {
       await _remote.reverse(
-          boardingEventUuid: boardingEventUuid, reason: reason);
+        boardingEventUuid: boardingEventUuid,
+        reason: reason,
+      );
       return const Result<Null>.success(null);
     } on BoardingApiException catch (error) {
       return Result<Null>.failure(ValidationFailure(error.message));

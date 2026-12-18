@@ -27,8 +27,9 @@ class SynchroPage extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.md),
           child: BlocBuilder<SyncCubit, SyncState>(
             builder: (BuildContext context, SyncState state) {
-              final Color statusColor =
-                  state.isOnline ? AppColors.success : AppColors.danger;
+              final Color statusColor = state.isOnline
+                  ? AppColors.success
+                  : AppColors.danger;
 
               return ListView(
                 children: <Widget>[
@@ -66,9 +67,9 @@ class SynchroPage extends StatelessWidget {
                                     ? 'Les opérations se synchronisent automatiquement.'
                                     : 'Les opérations sont mises en file et envoyées au retour du réseau.',
                                 style: TextStyle(
-                                    color:
-                                        AppColors.white.withValues(alpha: 0.7),
-                                    fontSize: 12),
+                                  color: AppColors.white.withValues(alpha: 0.7),
+                                  fontSize: 12,
+                                ),
                               ),
                             ],
                           ),
@@ -107,8 +108,11 @@ class SynchroPage extends StatelessWidget {
                       child: KoraCard(
                         child: Row(
                           children: <Widget>[
-                            const Icon(Icons.cloud_done,
-                                color: AppColors.success, size: 18),
+                            const Icon(
+                              Icons.cloud_done,
+                              color: AppColors.success,
+                              size: 18,
+                            ),
                             const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: Text(
@@ -129,23 +133,28 @@ class SynchroPage extends StatelessWidget {
                       child: Text(
                         state.lastSyncError!,
                         style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                            fontSize: 12),
+                          color: Theme.of(context).colorScheme.error,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      Text('File d\'attente (${state.totalPending})',
-                          style: Theme.of(context).textTheme.titleMedium),
+                      Text(
+                        'File d\'attente (${state.totalPending})',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                       if (state.totalPending > 0)
                         TextButton(
                           onPressed: state.isOnline && !state.isSyncing
                               ? () => context.read<SyncCubit>().syncNow()
                               : null,
-                          child: Text(state.isSyncing
-                              ? 'Synchronisation…'
-                              : 'Synchroniser maintenant'),
+                          child: Text(
+                            state.isSyncing
+                                ? 'Synchronisation…'
+                                : 'Synchroniser maintenant',
+                          ),
                         ),
                     ],
                   ),
@@ -153,11 +162,16 @@ class SynchroPage extends StatelessWidget {
                   if (state.pendingOperationsCount > 0)
                     KoraCard(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
+                      ),
                       child: Row(
                         children: <Widget>[
-                          const Icon(Icons.confirmation_number_outlined,
-                              color: AppColors.warning, size: 18),
+                          const Icon(
+                            Icons.confirmation_number_outlined,
+                            color: AppColors.warning,
+                            size: 18,
+                          ),
                           const SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: Text(
@@ -171,30 +185,39 @@ class SynchroPage extends StatelessWidget {
                     ),
                   if (state.totalPending == 0)
                     const AppStatePlaceholder.empty(
-                        message: 'Aucune opération en attente.')
+                      message: 'Aucune opération en attente.',
+                    )
                   else
                     ...state.pending.map(
                       (op) => KoraCard(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.sm,
+                        ),
                         child: Row(
                           children: <Widget>[
-                            const Icon(Icons.hourglass_top,
-                                color: AppColors.warning, size: 18),
+                            const Icon(
+                              Icons.hourglass_top,
+                              color: AppColors.warning,
+                              size: 18,
+                            ),
                             const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: <Widget>[
-                                  Text(op.label,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium),
+                                  Text(
+                                    op.label,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodyMedium,
+                                  ),
                                   Text(
                                     op.createdAtLabel,
                                     style: TextStyle(
-                                        color: context.koraColors.textMuted,
-                                        fontSize: 11),
+                                      color: context.koraColors.textMuted,
+                                      fontSize: 11,
+                                    ),
                                   ),
                                 ],
                               ),

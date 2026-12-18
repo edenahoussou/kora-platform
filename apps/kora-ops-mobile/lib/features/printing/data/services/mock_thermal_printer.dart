@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../../core/exceptions/app_exceptions.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../../domain/entities/border_manifest_payload.dart';
@@ -47,6 +49,16 @@ class MockThermalPrinter implements ThermalPrinter {
       throw const PrinterException('Impression simulée en échec (mock).');
     }
     return TicketFormatter.isValid(lines);
+  }
+
+  @override
+  Future<bool> printDocument(Uint8List pdf) async {
+    AppLogger.i('MOCK PRINT (58mm) — document PDF de ${pdf.length} octets');
+    await Future<void>.delayed(simulatedDelay);
+    if (shouldFail) {
+      throw const PrinterException('Impression simulée en échec (mock).');
+    }
+    return pdf.isNotEmpty;
   }
 
   @override

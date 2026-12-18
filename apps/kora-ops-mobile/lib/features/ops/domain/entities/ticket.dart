@@ -31,13 +31,13 @@ class Ticket extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        id,
-        numero,
-        passengerId,
-        departId,
-        siege,
-        segmentOrigine,
-        segmentDestination,
-        qrData,
-      ];
+    id,
+    numero,
+    passengerId,
+    departId,
+    siege,
+    segmentOrigine,
+    segmentDestination,
+    qrData,
+  ];
 }

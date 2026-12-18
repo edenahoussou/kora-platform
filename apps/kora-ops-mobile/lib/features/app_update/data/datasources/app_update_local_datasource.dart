@@ -23,7 +23,7 @@ abstract class AppUpdateLocalDataSource {
 
 class AppUpdateLocalDataSourceImpl implements AppUpdateLocalDataSource {
   AppUpdateLocalDataSourceImpl(this._preferences, {DateTime Function()? now})
-      : _now = now ?? DateTime.now;
+    : _now = now ?? DateTime.now;
 
   final SharedPreferences _preferences;
   final DateTime Function() _now;

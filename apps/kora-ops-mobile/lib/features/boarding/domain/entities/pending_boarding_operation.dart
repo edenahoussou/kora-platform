@@ -20,10 +20,10 @@ class PendingBoardingOperation extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        operationUuid,
-        departureUuid,
-        qrPayload,
-        shortCode,
-        localRecordedAt,
-      ];
+    operationUuid,
+    departureUuid,
+    qrPayload,
+    shortCode,
+    localRecordedAt,
+  ];
 }

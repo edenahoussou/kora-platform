@@ -20,8 +20,10 @@ abstract final class TicketFormatter {
       _label('Date', payload.tripDate),
       _label('Heure', payload.tripTime),
       _divider(),
-      _label('Passager',
-          _truncate(payload.passengerName, prefixLength: 'Passager: '.length)),
+      _label(
+        'Passager',
+        _truncate(payload.passengerName, prefixLength: 'Passager: '.length),
+      ),
       _label('Siege', payload.seatNumber),
       _divider(),
       _centered('[ QR CODE ]'),

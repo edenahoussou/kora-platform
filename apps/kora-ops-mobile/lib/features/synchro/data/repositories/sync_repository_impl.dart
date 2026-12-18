@@ -57,27 +57,31 @@ class SyncRepositoryImpl implements SyncRepository {
     };
 
     final List<SyncWireOperation> operations = <SyncWireOperation>[
-      ...pendingBoarding.map((op) => SyncWireOperation(
-            operationUuid: op.operationUuid,
-            operationType: 'boarding.scan',
-            localRecordedAt: op.localRecordedAt,
-            payload: <String, dynamic>{
-              'departure_uuid': op.departureUuid,
-              if (op.qrPayload != null) 'qr_payload': op.qrPayload,
-              if (op.shortCode != null) 'short_code': op.shortCode,
-            },
-          )),
-      ...pendingSeatReleases.map((op) => SyncWireOperation(
-            operationUuid: op.operationUuid,
-            operationType: op.type.syncOperationType,
-            localRecordedAt: op.localRecordedAt,
-            payload: <String, dynamic>{
-              'departure_uuid': op.departureUuid,
-              'ticket_uuid': op.ticketUuid,
-              if (op.actualStopUuid != null)
-                'actual_stop_uuid': op.actualStopUuid,
-            },
-          )),
+      ...pendingBoarding.map(
+        (op) => SyncWireOperation(
+          operationUuid: op.operationUuid,
+          operationType: 'boarding.scan',
+          localRecordedAt: op.localRecordedAt,
+          payload: <String, dynamic>{
+            'departure_uuid': op.departureUuid,
+            if (op.qrPayload != null) 'qr_payload': op.qrPayload,
+            if (op.shortCode != null) 'short_code': op.shortCode,
+          },
+        ),
+      ),
+      ...pendingSeatReleases.map(
+        (op) => SyncWireOperation(
+          operationUuid: op.operationUuid,
+          operationType: op.type.syncOperationType,
+          localRecordedAt: op.localRecordedAt,
+          payload: <String, dynamic>{
+            'departure_uuid': op.departureUuid,
+            'ticket_uuid': op.ticketUuid,
+            if (op.actualStopUuid != null)
+              'actual_stop_uuid': op.actualStopUuid,
+          },
+        ),
+      ),
     ];
 
     try {
@@ -112,12 +116,14 @@ class SyncRepositoryImpl implements SyncRepository {
         }
       }
 
-      return Result<SyncSummary>.success(SyncSummary(
-        accepted: accepted,
-        pending: pendingResultCount,
-        conflict: conflict,
-        rejected: rejected,
-      ));
+      return Result<SyncSummary>.success(
+        SyncSummary(
+          accepted: accepted,
+          pending: pendingResultCount,
+          conflict: conflict,
+          rejected: rejected,
+        ),
+      );
     } on DioException catch (error) {
       // Une coupure réseau pendant l'envoi du lot n'est pas un échec à
       // afficher : les opérations restent `pending` localement (rien n'a
@@ -171,29 +177,28 @@ class SyncRepositoryImpl implements SyncRepository {
     return switch (result.code) {
       'ticket_cancelled' => BoardingOutcomeStatus.cancelled,
       'wrong_departure' ||
-      'leg_not_active' =>
-        BoardingOutcomeStatus.wrongDeparture,
+      'leg_not_active' => BoardingOutcomeStatus.wrongDeparture,
       'ticket_already_boarded' => BoardingOutcomeStatus.alreadyBoarded,
       _ => BoardingOutcomeStatus.error,
     };
   }
 
   SeatReleaseOutcomeStatus _seatReleaseStatusOf(
-          SyncOperationRawResult result) =>
-      switch (result.status) {
-        'accepted' => SeatReleaseOutcomeStatus.accepted,
-        'conflict' => SeatReleaseOutcomeStatus.conflict,
-        'pending' => SeatReleaseOutcomeStatus.pendingSync,
-        'rejected' => SeatReleaseOutcomeStatus.rejected,
-        _ => SeatReleaseOutcomeStatus.error,
-      };
+    SyncOperationRawResult result,
+  ) => switch (result.status) {
+    'accepted' => SeatReleaseOutcomeStatus.accepted,
+    'conflict' => SeatReleaseOutcomeStatus.conflict,
+    'pending' => SeatReleaseOutcomeStatus.pendingSync,
+    'rejected' => SeatReleaseOutcomeStatus.rejected,
+    _ => SeatReleaseOutcomeStatus.error,
+  };
 
   _Tally _tallyOfBoarding(BoardingOutcomeStatus status) => switch (status) {
-        BoardingOutcomeStatus.valid => _Tally.accepted,
-        BoardingOutcomeStatus.pendingSync => _Tally.pending,
-        BoardingOutcomeStatus.conflict => _Tally.conflict,
-        _ => _Tally.rejected,
-      };
+    BoardingOutcomeStatus.valid => _Tally.accepted,
+    BoardingOutcomeStatus.pendingSync => _Tally.pending,
+    BoardingOutcomeStatus.conflict => _Tally.conflict,
+    _ => _Tally.rejected,
+  };
 
   _Tally _tallyOfSeatRelease(SeatReleaseOutcomeStatus status) =>
       switch (status) {
@@ -218,10 +223,12 @@ class SyncRepositoryImpl implements SyncRepository {
     final message = apiError is ApiException ? apiError.message : null;
 
     return switch (apiError) {
-      UnauthorizedApiException() =>
-        AuthenticationFailure(message ?? 'Authentification requise.'),
-      ServerApiException() =>
-        ServerFailure(message ?? 'Le serveur est momentanément indisponible.'),
+      UnauthorizedApiException() => AuthenticationFailure(
+        message ?? 'Authentification requise.',
+      ),
+      ServerApiException() => ServerFailure(
+        message ?? 'Le serveur est momentanément indisponible.',
+      ),
       _ => const NetworkFailure(),
     };
   }

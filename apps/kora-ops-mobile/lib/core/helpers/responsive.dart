@@ -53,12 +53,8 @@ abstract final class Responsive {
 
   /// Nombre de colonnes suggéré pour une grille (listes de manifestes,
   /// cartes de tournée) selon la largeur disponible.
-  static int gridColumns(BuildContext context) => value<int>(
-        context,
-        mobile: 1,
-        tablet: 2,
-        desktop: 3,
-      );
+  static int gridColumns(BuildContext context) =>
+      value<int>(context, mobile: 1, tablet: 2, desktop: 3);
 }
 
 /// Wrapper pratique pour lire `MediaQuery` sans le répéter dans chaque

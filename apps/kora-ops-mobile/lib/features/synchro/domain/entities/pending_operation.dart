@@ -3,8 +3,11 @@ import 'package:equatable/equatable.dart';
 /// Une opération effectuée hors-ligne (embarquement, refus, descente
 /// anticipée…) en attente d'être synchronisée avec le serveur.
 class PendingOperation extends Equatable {
-  const PendingOperation(
-      {required this.id, required this.label, required this.createdAtLabel});
+  const PendingOperation({
+    required this.id,
+    required this.label,
+    required this.createdAtLabel,
+  });
 
   final String id;
 

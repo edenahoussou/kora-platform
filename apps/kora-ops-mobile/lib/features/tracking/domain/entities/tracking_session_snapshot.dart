@@ -22,10 +22,10 @@ class TrackingSessionSnapshot extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        departureUuid,
-        terminalSerial,
-        isActive,
-        lastSequence,
-        startedAt,
-      ];
+    departureUuid,
+    terminalSerial,
+    isActive,
+    lastSequence,
+    startedAt,
+  ];
 }

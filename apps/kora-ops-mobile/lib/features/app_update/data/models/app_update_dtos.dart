@@ -65,27 +65,27 @@ abstract final class AppUpdateDtos {
 
   /// Forme sérialisable (mêmes clés que le bloc serveur) — cache local.
   static Map<String, dynamic> toBlock(AppUpdateInfo info) => <String, dynamic>{
-        'latest_version': info.latestVersion,
-        'latest_build': info.latestBuild,
-        'mandatory': info.serverMandatory,
-        'minimum_version': info.minimumVersion,
-        'minimum_build': info.minimumBuild,
-        'release_uuid': info.releaseUuid,
-        'release_notes': info.releaseNotes,
-        'download_url': info.downloadUrl,
-        'download_page_url': info.downloadPageUrl,
-        'sha256': info.sha256,
-        'size_bytes': info.sizeBytes,
-        'published_at': info.publishedAt?.toIso8601String(),
-      };
+    'latest_version': info.latestVersion,
+    'latest_build': info.latestBuild,
+    'mandatory': info.serverMandatory,
+    'minimum_version': info.minimumVersion,
+    'minimum_build': info.minimumBuild,
+    'release_uuid': info.releaseUuid,
+    'release_notes': info.releaseNotes,
+    'download_url': info.downloadUrl,
+    'download_page_url': info.downloadPageUrl,
+    'sha256': info.sha256,
+    'size_bytes': info.sizeBytes,
+    'published_at': info.publishedAt?.toIso8601String(),
+  };
 
   static String? _string(Object? value) =>
       value is String && value.trim().isNotEmpty ? value.trim() : null;
 
   static int? _int(Object? value) => switch (value) {
-        final int number => number,
-        final num number => number.toInt(),
-        final String text => int.tryParse(text),
-        _ => null,
-      };
+    final int number => number,
+    final num number => number.toInt(),
+    final String text => int.tryParse(text),
+    _ => null,
+  };
 }

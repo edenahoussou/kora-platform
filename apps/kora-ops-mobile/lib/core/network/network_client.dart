@@ -26,12 +26,13 @@ class NetworkClient {
         },
         onResponse:
             (Response<dynamic> response, ResponseInterceptorHandler handler) {
-          if (enableLogging) {
-            AppLogger.d(
-                '← ${response.statusCode} ${response.requestOptions.uri}');
-          }
-          handler.next(response);
-        },
+              if (enableLogging) {
+                AppLogger.d(
+                  '← ${response.statusCode} ${response.requestOptions.uri}',
+                );
+              }
+              handler.next(response);
+            },
         onError: (DioException error, ErrorInterceptorHandler handler) {
           if (enableLogging) {
             AppLogger.e('✕ ${error.requestOptions.uri}', error);
@@ -48,8 +49,10 @@ class NetworkClient {
   void addInterceptor(Interceptor interceptor) =>
       _dio.interceptors.add(interceptor);
 
-  Future<Response<dynamic>> get(String path,
-          {Map<String, dynamic>? queryParameters}) =>
+  Future<Response<dynamic>> get(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+  }) =>
       _request(() => _dio.get<dynamic>(path, queryParameters: queryParameters));
 
   Future<Response<dynamic>> post(String path, {Object? data}) =>
@@ -62,7 +65,8 @@ class NetworkClient {
       _request(() => _dio.delete<dynamic>(path));
 
   Future<Response<dynamic>> _request(
-      Future<Response<dynamic>> Function() call) async {
+    Future<Response<dynamic>> Function() call,
+  ) async {
     try {
       return await call();
     } on DioException catch (error) {
@@ -98,9 +102,7 @@ class NetworkClient {
       case DioExceptionType.cancel:
       case DioExceptionType.badCertificate:
       case DioExceptionType.unknown:
-        return ApiException(
-          error.message ?? 'Erreur réseau inconnue.',
-        );
+        return ApiException(error.message ?? 'Erreur réseau inconnue.');
     }
   }
 }

@@ -44,12 +44,12 @@ class Terminal extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        uuid,
-        serialNumber,
-        status,
-        agencyName,
-        assignedUserName,
-        lastHandshakeAt,
-        lastSyncAt,
-      ];
+    uuid,
+    serialNumber,
+    status,
+    agencyName,
+    assignedUserName,
+    lastHandshakeAt,
+    lastSyncAt,
+  ];
 }

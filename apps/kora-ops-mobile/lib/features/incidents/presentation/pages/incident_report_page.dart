@@ -103,8 +103,8 @@ class _IncidentReportPageState extends State<IncidentReportPage> {
     try {
       final LocationProvider location = getIt<LocationProvider>();
 
-      final LocationPermissionStatus permission =
-          await location.checkPermission();
+      final LocationPermissionStatus permission = await location
+          .checkPermission();
       if (permission == LocationPermissionStatus.denied ||
           permission == LocationPermissionStatus.deniedForever) {
         return null;
@@ -146,36 +146,45 @@ class _IncidentReportPageState extends State<IncidentReportPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
-                            Text('Type d\'incident',
-                                style: AppTextStyles.titleMedium(
-                                    koraColors.textPrimary)),
+                            Text(
+                              'Type d\'incident',
+                              style: AppTextStyles.titleMedium(
+                                koraColors.textPrimary,
+                              ),
+                            ),
                             const SizedBox(height: AppSpacing.sm),
                             Wrap(
                               spacing: AppSpacing.sm,
                               runSpacing: AppSpacing.sm,
                               children: IncidentType.values
-                                  .map((IncidentType t) => ChoiceChip(
-                                        label: Text(t.label),
-                                        selected: _type == t,
-                                        onSelected: (_) =>
-                                            setState(() => _type = t),
-                                        selectedColor: AppColors.gold
-                                            .withValues(alpha: 0.25),
-                                        labelStyle: TextStyle(
-                                          color: _type == t
-                                              ? AppColors.kora
-                                              : koraColors.textPrimary,
-                                          fontWeight: _type == t
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                        ),
-                                      ))
+                                  .map(
+                                    (IncidentType t) => ChoiceChip(
+                                      label: Text(t.label),
+                                      selected: _type == t,
+                                      onSelected: (_) =>
+                                          setState(() => _type = t),
+                                      selectedColor: AppColors.gold.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                      labelStyle: TextStyle(
+                                        color: _type == t
+                                            ? AppColors.kora
+                                            : koraColors.textPrimary,
+                                        fontWeight: _type == t
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
+                                    ),
+                                  )
                                   .toList(),
                             ),
                             const SizedBox(height: AppSpacing.lg),
-                            Text('Description',
-                                style: AppTextStyles.titleMedium(
-                                    koraColors.textPrimary)),
+                            Text(
+                              'Description',
+                              style: AppTextStyles.titleMedium(
+                                koraColors.textPrimary,
+                              ),
+                            ),
                             const SizedBox(height: AppSpacing.sm),
                             TextField(
                               controller: _descriptionController,

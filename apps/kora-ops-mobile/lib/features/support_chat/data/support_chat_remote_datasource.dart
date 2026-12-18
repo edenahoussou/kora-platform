@@ -16,8 +16,9 @@ class SupportChatRemoteDataSourceImpl implements SupportChatRemoteDataSource {
 
   @override
   Future<SupportChatConfig?> fetchConfig() async {
-    final Response<dynamic> response =
-        await _dio.get<dynamic>(ApiConstants.supportChatConfiguration);
+    final Response<dynamic> response = await _dio.get<dynamic>(
+      ApiConstants.supportChatConfiguration,
+    );
 
     final Object? body = response.data;
     final Object? raw = body is Map ? body['data'] : null;
@@ -33,7 +34,8 @@ class SupportChatRemoteDataSourceImpl implements SupportChatRemoteDataSource {
     return SupportChatConfig(
       propertyId: propertyId,
       widgetId: widgetId,
-      directChatUrl: raw['direct_chat_url'] as String? ??
+      directChatUrl:
+          raw['direct_chat_url'] as String? ??
           'https://tawk.to/chat/$propertyId/$widgetId',
       secureHash: raw['secure_hash'] as String?,
       visitorName: visitor is Map ? visitor['name'] as String? : null,

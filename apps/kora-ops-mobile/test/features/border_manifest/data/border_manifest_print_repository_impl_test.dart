@@ -45,18 +45,20 @@ void main() {
       expect(store.jobs, hasLength(1));
     });
 
-    test('ne crée jamais un second job non terminé pour le même départ',
-        () async {
-      final BorderManifestPrintJob first = await newJob();
-      await repository.markCopyStarted(first.jobUuid, 1);
-      await repository.markCopyConfirmed(first.jobUuid, 1);
+    test(
+      'ne crée jamais un second job non terminé pour le même départ',
+      () async {
+        final BorderManifestPrintJob first = await newJob();
+        await repository.markCopyStarted(first.jobUuid, 1);
+        await repository.markCopyConfirmed(first.jobUuid, 1);
 
-      final BorderManifestPrintJob second = await newJob();
+        final BorderManifestPrintJob second = await newJob();
 
-      expect(second.jobUuid, first.jobUuid);
-      expect(second.confirmedCopies, 1);
-      expect(store.jobs, hasLength(1));
-    });
+        expect(second.jobUuid, first.jobUuid);
+        expect(second.confirmedCopies, 1);
+        expect(store.jobs, hasLength(1));
+      },
+    );
 
     test('un nouveau job est possible une fois le précédent terminé', () async {
       final BorderManifestPrintJob first = await newJob(copies: 1);
@@ -79,28 +81,35 @@ void main() {
       final BorderManifestPrintJob job = await newJob();
 
       for (int copy = 1; copy <= 3; copy++) {
-        final BorderManifestPrintJob started =
-            await repository.markCopyStarted(job.jobUuid, copy);
+        final BorderManifestPrintJob started = await repository.markCopyStarted(
+          job.jobUuid,
+          copy,
+        );
         expect(started.inFlightCopy, copy);
         // Pas encore compté tant que l'imprimante n'a pas confirmé.
         expect(started.confirmedCopies, copy - 1);
 
-        final BorderManifestPrintJob confirmed =
-            await repository.markCopyConfirmed(job.jobUuid, copy);
+        final BorderManifestPrintJob confirmed = await repository
+            .markCopyConfirmed(job.jobUuid, copy);
         expect(confirmed.confirmedCopies, copy);
         expect(confirmed.inFlightCopy, isNull);
       }
 
-      final BorderManifestPrintJob done =
-          (await repository.findLastJob(kDepartureUuid))!;
+      final BorderManifestPrintJob done = (await repository.findLastJob(
+        kDepartureUuid,
+      ))!;
       expect(done.isCompleted, isTrue);
       expect(done.nextCopy, isNull);
       expect(await repository.findUnfinishedJob(kDepartureUuid), isNull);
 
       await expectLater(
-          repository.markCopyStarted(job.jobUuid, 4), throwsStateError);
+        repository.markCopyStarted(job.jobUuid, 4),
+        throwsStateError,
+      );
       await expectLater(
-          repository.markCopyStarted(job.jobUuid, 3), throwsStateError);
+        repository.markCopyStarted(job.jobUuid, 3),
+        throwsStateError,
+      );
     });
   });
 
@@ -111,8 +120,11 @@ void main() {
       await repository.markCopyConfirmed(job.jobUuid, 1);
       await repository.markCopyStarted(job.jobUuid, 2);
 
-      final BorderManifestPrintJob failed =
-          await repository.markCopyFailed(job.jobUuid, 2, 'Plus de papier');
+      final BorderManifestPrintJob failed = await repository.markCopyFailed(
+        job.jobUuid,
+        2,
+        'Plus de papier',
+      );
 
       expect(failed.status, BorderManifestPrintJobStatus.interrupted);
       expect(failed.confirmedCopies, 1);
@@ -131,10 +143,14 @@ void main() {
 
       // Reprendre l'exemplaire 1 (déjà imprimé) est interdit.
       await expectLater(
-          repository.markCopyStarted(job.jobUuid, 1), throwsStateError);
+        repository.markCopyStarted(job.jobUuid, 1),
+        throwsStateError,
+      );
 
-      final BorderManifestPrintJob resumed =
-          await repository.markCopyStarted(job.jobUuid, 2);
+      final BorderManifestPrintJob resumed = await repository.markCopyStarted(
+        job.jobUuid,
+        2,
+      );
       expect(resumed.inFlightCopy, 2);
       expect(resumed.status, BorderManifestPrintJobStatus.inProgress);
       // L'ancien message d'erreur ne doit pas survivre à la reprise.
@@ -147,38 +163,55 @@ void main() {
       final BorderManifestPrintJob job = await newJob();
 
       await expectLater(
-          repository.markCopyStarted(job.jobUuid, 2), throwsStateError);
+        repository.markCopyStarted(job.jobUuid, 2),
+        throwsStateError,
+      );
     });
 
     test(
-        'impossible de démarrer un exemplaire pendant qu\'un autre est en cours',
-        () async {
-      final BorderManifestPrintJob job = await newJob();
-      await repository.markCopyStarted(job.jobUuid, 1);
+      'impossible de démarrer un exemplaire pendant qu\'un autre est en cours',
+      () async {
+        final BorderManifestPrintJob job = await newJob();
+        await repository.markCopyStarted(job.jobUuid, 1);
 
-      await expectLater(
-          repository.markCopyStarted(job.jobUuid, 1), throwsStateError);
-      await expectLater(
-          repository.markCopyStarted(job.jobUuid, 2), throwsStateError);
-    });
+        await expectLater(
+          repository.markCopyStarted(job.jobUuid, 1),
+          throwsStateError,
+        );
+        await expectLater(
+          repository.markCopyStarted(job.jobUuid, 2),
+          throwsStateError,
+        );
+      },
+    );
 
-    test('impossible de confirmer ou d\'échouer un exemplaire pas en cours',
-        () async {
-      final BorderManifestPrintJob job = await newJob();
+    test(
+      'impossible de confirmer ou d\'échouer un exemplaire pas en cours',
+      () async {
+        final BorderManifestPrintJob job = await newJob();
 
-      await expectLater(
-          repository.markCopyConfirmed(job.jobUuid, 1), throwsStateError);
-      await expectLater(
-          repository.markCopyFailed(job.jobUuid, 1, 'x'), throwsStateError);
+        await expectLater(
+          repository.markCopyConfirmed(job.jobUuid, 1),
+          throwsStateError,
+        );
+        await expectLater(
+          repository.markCopyFailed(job.jobUuid, 1, 'x'),
+          throwsStateError,
+        );
 
-      await repository.markCopyStarted(job.jobUuid, 1);
-      await expectLater(
-          repository.markCopyConfirmed(job.jobUuid, 2), throwsStateError);
-    });
+        await repository.markCopyStarted(job.jobUuid, 1);
+        await expectLater(
+          repository.markCopyConfirmed(job.jobUuid, 2),
+          throwsStateError,
+        );
+      },
+    );
 
     test('un job inconnu lève une StateError', () async {
       await expectLater(
-          repository.markCopyStarted('inconnu', 1), throwsStateError);
+        repository.markCopyStarted('inconnu', 1),
+        throwsStateError,
+      );
     });
   });
 
@@ -201,27 +234,34 @@ void main() {
       // Après « redémarrage » : un nouveau repository sur le même stockage.
       final BorderManifestPrintRepositoryImpl restarted =
           BorderManifestPrintRepositoryImpl(store);
-      final BorderManifestPrintJob? found =
-          await restarted.findUnfinishedJob(kDepartureUuid);
+      final BorderManifestPrintJob? found = await restarted.findUnfinishedJob(
+        kDepartureUuid,
+      );
       expect(found?.needsConfirmation, isTrue);
       expect(found?.inFlightCopy, 2);
     });
 
-    test('impossible de démarrer un autre exemplaire avant le constat',
-        () async {
-      final BorderManifestPrintJob crashed = await crashedDuringCopy2();
+    test(
+      'impossible de démarrer un autre exemplaire avant le constat',
+      () async {
+        final BorderManifestPrintJob crashed = await crashedDuringCopy2();
 
-      await expectLater(
-          repository.markCopyStarted(crashed.jobUuid, 2), throwsStateError);
-      await expectLater(
-          repository.markCopyStarted(crashed.jobUuid, 3), throwsStateError);
-    });
+        await expectLater(
+          repository.markCopyStarted(crashed.jobUuid, 2),
+          throwsStateError,
+        );
+        await expectLater(
+          repository.markCopyStarted(crashed.jobUuid, 3),
+          throwsStateError,
+        );
+      },
+    );
 
     test('constat « il est sorti » : compté, jamais réimprimé', () async {
       final BorderManifestPrintJob crashed = await crashedDuringCopy2();
 
-      final BorderManifestPrintJob resolved =
-          await repository.resolveInFlightCopy(crashed.jobUuid, printed: true);
+      final BorderManifestPrintJob resolved = await repository
+          .resolveInFlightCopy(crashed.jobUuid, printed: true);
 
       expect(resolved.confirmedCopies, 2);
       expect(resolved.inFlightCopy, isNull);
@@ -232,8 +272,8 @@ void main() {
     test('constat « il n\'est pas sorti » : sera réimprimé', () async {
       final BorderManifestPrintJob crashed = await crashedDuringCopy2();
 
-      final BorderManifestPrintJob resolved =
-          await repository.resolveInFlightCopy(crashed.jobUuid, printed: false);
+      final BorderManifestPrintJob resolved = await repository
+          .resolveInFlightCopy(crashed.jobUuid, printed: false);
 
       expect(resolved.confirmedCopies, 1);
       expect(resolved.inFlightCopy, isNull);
@@ -245,8 +285,8 @@ void main() {
       final BorderManifestPrintJob job = await newJob(copies: 1);
       await repository.markCopyStarted(job.jobUuid, 1);
 
-      final BorderManifestPrintJob resolved =
-          await repository.resolveInFlightCopy(job.jobUuid, printed: true);
+      final BorderManifestPrintJob resolved = await repository
+          .resolveInFlightCopy(job.jobUuid, printed: true);
 
       expect(resolved.isCompleted, isTrue);
       expect(await repository.findUnfinishedJob(kDepartureUuid), isNull);

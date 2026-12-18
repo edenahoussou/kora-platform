@@ -72,12 +72,14 @@ class SyncRemoteDataSourceImpl implements SyncRemoteDataSource {
       data: <String, dynamic>{
         'batch_uuid': batchUuid,
         'operations': operations
-            .map((op) => <String, dynamic>{
-                  'operation_uuid': op.operationUuid,
-                  'operation_type': op.operationType,
-                  'local_recorded_at': op.localRecordedAt.toIso8601String(),
-                  'payload': op.payload,
-                })
+            .map(
+              (op) => <String, dynamic>{
+                'operation_uuid': op.operationUuid,
+                'operation_type': op.operationType,
+                'local_recorded_at': op.localRecordedAt.toIso8601String(),
+                'payload': op.payload,
+              },
+            )
             .toList(),
       },
     );
@@ -104,8 +106,9 @@ class SyncRemoteDataSourceImpl implements SyncRemoteDataSource {
 
   SyncOperationRawResult _resultOf(Map<String, dynamic> op) {
     final Object? rawResult = op['result'];
-    final Map<String, dynamic> result =
-        rawResult is Map ? Map<String, dynamic>.from(rawResult) : const {};
+    final Map<String, dynamic> result = rawResult is Map
+        ? Map<String, dynamic>.from(rawResult)
+        : const {};
 
     return SyncOperationRawResult(
       operationUuid: '${op['operationUuid']}',

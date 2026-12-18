@@ -124,15 +124,19 @@ class NotificationRepositoryImpl implements NotificationRepository {
     final message = apiError is ApiException ? apiError.message : null;
 
     return switch (apiError) {
-      UnauthorizedApiException() =>
-        AuthenticationFailure(message ?? 'Authentification requise.'),
-      ForbiddenApiException() =>
-        AuthenticationFailure(message ?? 'Accès refusé.'),
+      UnauthorizedApiException() => AuthenticationFailure(
+        message ?? 'Authentification requise.',
+      ),
+      ForbiddenApiException() => AuthenticationFailure(
+        message ?? 'Accès refusé.',
+      ),
       NetworkApiException() => const NetworkFailure(),
-      TimeoutApiException() =>
-        const NetworkFailure('Le serveur met trop de temps à répondre.'),
-      ServerApiException() =>
-        ServerFailure(message ?? 'Le serveur est momentanément indisponible.'),
+      TimeoutApiException() => const NetworkFailure(
+        'Le serveur met trop de temps à répondre.',
+      ),
+      ServerApiException() => ServerFailure(
+        message ?? 'Le serveur est momentanément indisponible.',
+      ),
       _ => ServerFailure(message ?? 'Impossible de charger les notifications.'),
     };
   }

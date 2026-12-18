@@ -20,8 +20,9 @@ class NetworkException extends AppException {
 }
 
 class UnauthorizedException extends AppException {
-  const UnauthorizedException(
-      [super.message = 'Session expirée ou non authentifiée.']);
+  const UnauthorizedException([
+    super.message = 'Session expirée ou non authentifiée.',
+  ]);
 }
 
 class ServerException extends AppException {
@@ -60,28 +61,29 @@ extension PrinterFailureKindX on PrinterFailureKind {
   /// [PrinterFailureKind.unknown] (le message du SDK est alors le seul
   /// indice disponible).
   String userMessage([String? fallback]) => switch (this) {
-        PrinterFailureKind.notConnected =>
-          'Imprimante introuvable ou déconnectée. Vérifiez le terminal '
-              'puis réessayez.',
-        PrinterFailureKind.outOfPaper =>
-          'Plus de papier dans l\'imprimante. Rechargez le rouleau puis '
-              'reprenez l\'impression.',
-        PrinterFailureKind.overheated =>
-          'L\'imprimante est en surchauffe. Patientez quelques instants '
-              'puis reprenez l\'impression.',
-        PrinterFailureKind.unknown =>
-          (fallback == null || fallback.trim().isEmpty)
-              ? 'Erreur de l\'imprimante. Réessayez.'
-              : fallback,
-      };
+    PrinterFailureKind.notConnected =>
+      'Imprimante introuvable ou déconnectée. Vérifiez le terminal '
+          'puis réessayez.',
+    PrinterFailureKind.outOfPaper =>
+      'Plus de papier dans l\'imprimante. Rechargez le rouleau puis '
+          'reprenez l\'impression.',
+    PrinterFailureKind.overheated =>
+      'L\'imprimante est en surchauffe. Patientez quelques instants '
+          'puis reprenez l\'impression.',
+    PrinterFailureKind.unknown =>
+      (fallback == null || fallback.trim().isEmpty)
+          ? 'Erreur de l\'imprimante. Réessayez.'
+          : fallback,
+  };
 }
 
 /// L'impression a échoué (papier absent, imprimante déconnectée, SDK P501
 /// en erreur…). [kind] précise la panne quand elle est identifiable.
 class PrinterException extends AppException {
-  const PrinterException(
-      [super.message = 'Erreur de l\'imprimante.',
-      this.kind = PrinterFailureKind.unknown]);
+  const PrinterException([
+    super.message = 'Erreur de l\'imprimante.',
+    this.kind = PrinterFailureKind.unknown,
+  ]);
 
   final PrinterFailureKind kind;
 

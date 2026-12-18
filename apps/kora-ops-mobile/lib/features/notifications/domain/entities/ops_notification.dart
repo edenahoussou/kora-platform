@@ -9,16 +9,16 @@ enum OpsNotificationSeverity { info, warning, critical }
 
 extension OpsNotificationSeverityX on OpsNotificationSeverity {
   static OpsNotificationSeverity fromValue(String? value) => switch (value) {
-        'critical' => OpsNotificationSeverity.critical,
-        'warning' => OpsNotificationSeverity.warning,
-        _ => OpsNotificationSeverity.info,
-      };
+    'critical' => OpsNotificationSeverity.critical,
+    'warning' => OpsNotificationSeverity.warning,
+    _ => OpsNotificationSeverity.info,
+  };
 
   String get value => switch (this) {
-        OpsNotificationSeverity.critical => 'critical',
-        OpsNotificationSeverity.warning => 'warning',
-        OpsNotificationSeverity.info => 'info',
-      };
+    OpsNotificationSeverity.critical => 'critical',
+    OpsNotificationSeverity.warning => 'warning',
+    OpsNotificationSeverity.info => 'info',
+  };
 }
 
 /// Action proposée au convoyeur — miroir de `OpsNotificationAction` côté
@@ -36,16 +36,16 @@ enum OpsNotificationAction {
   checkPrinter;
 
   static OpsNotificationAction fromValue(String? value) => switch (value) {
-        'open_departure' => OpsNotificationAction.openDeparture,
-        'refresh_manifest' => OpsNotificationAction.refreshManifest,
-        'reauthenticate' => OpsNotificationAction.reauthenticate,
-        'review_scan_conflict' => OpsNotificationAction.reviewScanConflict,
-        'review_rejected_operations' =>
-          OpsNotificationAction.reviewRejectedOperations,
-        'retry_sync' => OpsNotificationAction.retrySync,
-        'check_printer' => OpsNotificationAction.checkPrinter,
-        _ => OpsNotificationAction.none,
-      };
+    'open_departure' => OpsNotificationAction.openDeparture,
+    'refresh_manifest' => OpsNotificationAction.refreshManifest,
+    'reauthenticate' => OpsNotificationAction.reauthenticate,
+    'review_scan_conflict' => OpsNotificationAction.reviewScanConflict,
+    'review_rejected_operations' =>
+      OpsNotificationAction.reviewRejectedOperations,
+    'retry_sync' => OpsNotificationAction.retrySync,
+    'check_printer' => OpsNotificationAction.checkPrinter,
+    _ => OpsNotificationAction.none,
+  };
 }
 
 /// Départ associé à la notification, réduit au strict nécessaire pour la
@@ -105,39 +105,35 @@ class OpsNotification extends Equatable {
   final OpsNotificationDeparture? departure;
   final Map<String, dynamic> data;
 
-  OpsNotification copyWith({
-    bool? isRead,
-    DateTime? readAt,
-  }) =>
-      OpsNotification(
-        uuid: uuid,
-        type: type,
-        severity: severity,
-        title: title,
-        message: message,
-        action: action,
-        isRead: isRead ?? this.isRead,
-        createdAt: createdAt,
-        eventUuid: eventUuid,
-        readAt: readAt ?? this.readAt,
-        occurredAt: occurredAt,
-        departure: departure,
-        data: data,
-      );
+  OpsNotification copyWith({bool? isRead, DateTime? readAt}) => OpsNotification(
+    uuid: uuid,
+    type: type,
+    severity: severity,
+    title: title,
+    message: message,
+    action: action,
+    isRead: isRead ?? this.isRead,
+    createdAt: createdAt,
+    eventUuid: eventUuid,
+    readAt: readAt ?? this.readAt,
+    occurredAt: occurredAt,
+    departure: departure,
+    data: data,
+  );
 
   @override
   List<Object?> get props => <Object?>[
-        uuid,
-        type,
-        severity,
-        title,
-        message,
-        action,
-        isRead,
-        createdAt,
-        eventUuid,
-        readAt,
-        occurredAt,
-        departure,
-      ];
+    uuid,
+    type,
+    severity,
+    title,
+    message,
+    action,
+    isRead,
+    createdAt,
+    eventUuid,
+    readAt,
+    occurredAt,
+    departure,
+  ];
 }

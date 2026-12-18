@@ -93,30 +93,30 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
   }
 
   Map<String, dynamic> _sessionToJson(AuthSession session) => <String, dynamic>{
-        'token': session.token,
-        'token_type': session.tokenType,
-        'expires_at': session.expiresAt.toIso8601String(),
-        'user': <String, dynamic>{
-          'uuid': session.user.uuid,
-          'name': session.user.name,
-          'email': session.user.email,
-          'phone': session.user.phone,
-          'status': session.user.status,
-          'avatar_url': session.user.avatarUrl,
-          'permissions': session.user.permissions,
-          'roles': session.user.roles,
-          'requires_terminal': session.user.requiresTerminal,
-        },
-        if (session.device != null)
-          'device': <String, dynamic>{
-            'uuid': session.device!.uuid,
-            'name': session.device!.name,
-            'platform': session.device!.platform.value,
-            'status': session.device!.status,
-            'trusted_at': session.device!.trustedAt?.toIso8601String(),
-            'last_seen_at': session.device!.lastSeenAt?.toIso8601String(),
-          },
-      };
+    'token': session.token,
+    'token_type': session.tokenType,
+    'expires_at': session.expiresAt.toIso8601String(),
+    'user': <String, dynamic>{
+      'uuid': session.user.uuid,
+      'name': session.user.name,
+      'email': session.user.email,
+      'phone': session.user.phone,
+      'status': session.user.status,
+      'avatar_url': session.user.avatarUrl,
+      'permissions': session.user.permissions,
+      'roles': session.user.roles,
+      'requires_terminal': session.user.requiresTerminal,
+    },
+    if (session.device != null)
+      'device': <String, dynamic>{
+        'uuid': session.device!.uuid,
+        'name': session.device!.name,
+        'platform': session.device!.platform.value,
+        'status': session.device!.status,
+        'trusted_at': session.device!.trustedAt?.toIso8601String(),
+        'last_seen_at': session.device!.lastSeenAt?.toIso8601String(),
+      },
+  };
 
   AuthSession _sessionFromJson(Map<String, dynamic> json) {
     final userJson = json['user'] as Map<String, dynamic>? ?? const {};
@@ -125,7 +125,8 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
     return AuthSession(
       token: json['token'] as String? ?? '',
       tokenType: json['token_type'] as String? ?? 'Bearer',
-      expiresAt: DateTime.tryParse(json['expires_at'] as String? ?? '') ??
+      expiresAt:
+          DateTime.tryParse(json['expires_at'] as String? ?? '') ??
           DateTime.now(),
       user: AuthUser(
         uuid: userJson['uuid'] as String? ?? '',

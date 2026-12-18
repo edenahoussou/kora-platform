@@ -39,9 +39,9 @@ class _LoginIdentifierPageState extends State<LoginIdentifierPage> {
 
   void _submit(BuildContext context) {
     if (!_formKey.currentState!.validate()) return;
-    context
-        .read<AuthFlowBloc>()
-        .add(AuthFlowIdentifierEntered(_controller.resolved));
+    context.read<AuthFlowBloc>().add(
+      AuthFlowIdentifierEntered(_controller.resolved),
+    );
     context.push(AppRoutes.loginPin);
   }
 
@@ -53,8 +53,11 @@ class _LoginIdentifierPageState extends State<LoginIdentifierPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: Responsive.value<double>(context,
-                  mobile: double.infinity, tablet: 480),
+              maxWidth: Responsive.value<double>(
+                context,
+                mobile: double.infinity,
+                tablet: 480,
+              ),
             ),
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(AppSpacing.lg),

@@ -15,11 +15,11 @@ class TrackingRuntimeStatus extends Equatable {
   });
 
   const TrackingRuntimeStatus.initial()
-      : isOnline = true,
-        isSyncing = false,
-        pendingCount = 0,
-        lastPositionAt = null,
-        lastError = null;
+    : isOnline = true,
+      isSyncing = false,
+      pendingCount = 0,
+      lastPositionAt = null,
+      lastError = null;
 
   final bool isOnline;
   final bool isSyncing;
@@ -50,12 +50,12 @@ class TrackingRuntimeStatus extends Equatable {
   /// Charge utile envoyée par le TaskHandler — voir
   /// `TrackingTaskHandler._reportStatus`.
   Map<String, Object?> toData() => <String, Object?>{
-        'isOnline': isOnline,
-        'isSyncing': isSyncing,
-        'pendingCount': pendingCount,
-        'lastPositionAt': lastPositionAt?.toIso8601String(),
-        'lastError': lastError,
-      };
+    'isOnline': isOnline,
+    'isSyncing': isSyncing,
+    'pendingCount': pendingCount,
+    'lastPositionAt': lastPositionAt?.toIso8601String(),
+    'lastError': lastError,
+  };
 
   TrackingRuntimeStatus copyWith({
     bool? isOnline,
@@ -63,21 +63,20 @@ class TrackingRuntimeStatus extends Equatable {
     int? pendingCount,
     DateTime? lastPositionAt,
     String? lastError,
-  }) =>
-      TrackingRuntimeStatus(
-        isOnline: isOnline ?? this.isOnline,
-        isSyncing: isSyncing ?? this.isSyncing,
-        pendingCount: pendingCount ?? this.pendingCount,
-        lastPositionAt: lastPositionAt ?? this.lastPositionAt,
-        lastError: lastError ?? this.lastError,
-      );
+  }) => TrackingRuntimeStatus(
+    isOnline: isOnline ?? this.isOnline,
+    isSyncing: isSyncing ?? this.isSyncing,
+    pendingCount: pendingCount ?? this.pendingCount,
+    lastPositionAt: lastPositionAt ?? this.lastPositionAt,
+    lastError: lastError ?? this.lastError,
+  );
 
   @override
   List<Object?> get props => <Object?>[
-        isOnline,
-        isSyncing,
-        pendingCount,
-        lastPositionAt,
-        lastError,
-      ];
+    isOnline,
+    isSyncing,
+    pendingCount,
+    lastPositionAt,
+    lastError,
+  ];
 }

@@ -38,20 +38,23 @@ abstract final class DepartureDtos {
     final rawStops = json['stops'];
     final List<Stop> stops = rawStops is List
         ? rawStops
-            .whereType<Map<dynamic, dynamic>>()
-            .map((s) => Stop(
+              .whereType<Map<dynamic, dynamic>>()
+              .map(
+                (s) => Stop(
                   uuid: '${s['uuid']}',
                   name: s['name'] as String? ?? '',
                   city: s['city'] as String?,
                   country: s['country'] as String?,
                   order: s['order'] as int?,
-                ))
-            .toList()
+                ),
+              )
+              .toList()
         : const <Stop>[];
 
     final bus = json['bus'];
-    final String vehiculeImmat =
-        bus is Map ? (bus['registrationNumber'] as String? ?? '—') : '—';
+    final String vehiculeImmat = bus is Map
+        ? (bus['registrationNumber'] as String? ?? '—')
+        : '—';
     final int totalPlaces = bus is Map ? (bus['seatCount'] as int? ?? 0) : 0;
 
     // Échange du 26/09/2026 : la ville (pas le nom de l'arrêt, souvent un

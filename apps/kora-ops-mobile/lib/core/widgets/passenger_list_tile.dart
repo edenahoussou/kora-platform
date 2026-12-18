@@ -32,7 +32,9 @@ class PassengerListTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Padding(
           padding: const EdgeInsets.symmetric(
-              vertical: AppSpacing.sm, horizontal: AppSpacing.xs),
+            vertical: AppSpacing.sm,
+            horizontal: AppSpacing.xs,
+          ),
           child: Row(
             children: <Widget>[
               CircleAvatar(
@@ -41,7 +43,9 @@ class PassengerListTile extends StatelessWidget {
                 child: Text(
                   _initials,
                   style: const TextStyle(
-                      color: AppColors.onGold, fontWeight: FontWeight.w700),
+                    color: AppColors.onGold,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
@@ -57,8 +61,10 @@ class PassengerListTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       'Siège ${passenger.siege} · ${passenger.segmentOrigine} → ${passenger.segmentDestination}',
-                      style:
-                          TextStyle(color: koraColors.textMuted, fontSize: 12),
+                      style: TextStyle(
+                        color: koraColors.textMuted,
+                        fontSize: 12,
+                      ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],

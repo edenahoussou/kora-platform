@@ -110,11 +110,14 @@ class TrackingTaskHandler extends TaskHandler {
         .watchServiceEnabled()
         .listen(_onServiceEnabledChanged);
 
-    _connectivitySubscription =
-        Connectivity().onConnectivityChanged.listen(_onConnectivityChanged);
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
+      _onConnectivityChanged,
+    );
 
-    _flushTimer =
-        Timer.periodic(_flushInterval, (Timer _) => _flushAndReport());
+    _flushTimer = Timer.periodic(
+      _flushInterval,
+      (Timer _) => _flushAndReport(),
+    );
 
     await _reportStatus();
   }
@@ -129,24 +132,28 @@ class TrackingTaskHandler extends TaskHandler {
     const FlutterSecureStorage storage = FlutterSecureStorage();
     final AuthLocalDataSource authLocal = AuthLocalDataSourceImpl(storage);
 
-    final Dio dio = Dio(BaseOptions(
-      baseUrl: AppConfig.instance.apiBaseUrl,
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 20),
-      headers: <String, String>{'Content-Type': 'application/json'},
-    ));
+    final Dio dio = Dio(
+      BaseOptions(
+        baseUrl: AppConfig.instance.apiBaseUrl,
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 20),
+        headers: <String, String>{'Content-Type': 'application/json'},
+      ),
+    );
 
-    dio.interceptors.add(InterceptorsWrapper(
-      onRequest:
-          (RequestOptions options, RequestInterceptorHandler handler) async {
-        final session = await authLocal.readSession();
-        if (session?.token != null) {
-          options.headers['Authorization'] = 'Bearer ${session!.token}';
-        }
-        options.headers['X-Terminal-Serial'] = terminalSerial;
-        handler.next(options);
-      },
-    ));
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest:
+            (RequestOptions options, RequestInterceptorHandler handler) async {
+              final session = await authLocal.readSession();
+              if (session?.token != null) {
+                options.headers['Authorization'] = 'Bearer ${session!.token}';
+              }
+              options.headers['X-Terminal-Serial'] = terminalSerial;
+              handler.next(options);
+            },
+      ),
+    );
 
     return dio;
   }
@@ -155,8 +162,10 @@ class TrackingTaskHandler extends TaskHandler {
     final String? departureUuid = _departureUuid;
     if (departureUuid == null) return;
 
-    final TrackingPosition position =
-        await _engine.enqueueFix(departureUuid, fix);
+    final TrackingPosition position = await _engine.enqueueFix(
+      departureUuid,
+      fix,
+    );
 
     // Démarrage (critère d'acceptation) : le tout premier point de la
     // session est envoyé immédiatement plutôt que d'attendre le prochain
@@ -226,8 +235,9 @@ class TrackingTaskHandler extends TaskHandler {
 
   Future<void> _reportStatus() async {
     final String? departureUuid = _departureUuid;
-    final int pendingCount =
-        departureUuid == null ? 0 : await _engine.pendingCount(departureUuid);
+    final int pendingCount = departureUuid == null
+        ? 0
+        : await _engine.pendingCount(departureUuid);
 
     final TrackingRuntimeStatus status = TrackingRuntimeStatus(
       isOnline: _engine.isOnline,
@@ -243,10 +253,10 @@ class TrackingTaskHandler extends TaskHandler {
       notificationText: !status.isOnline
           ? 'Hors ligne — $pendingCount point(s) en file'
           : status.isSyncing
-              ? 'Synchronisation…'
-              : pendingCount > 0
-                  ? '$pendingCount point(s) en attente'
-                  : 'Position transmise',
+          ? 'Synchronisation…'
+          : pendingCount > 0
+          ? '$pendingCount point(s) en attente'
+          : 'Position transmise',
     );
   }
 

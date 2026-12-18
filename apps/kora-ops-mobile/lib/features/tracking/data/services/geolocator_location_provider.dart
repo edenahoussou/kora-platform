@@ -106,8 +106,9 @@ class GeolocatorLocationProvider implements LocationProvider {
   }
 
   @override
-  Stream<bool> watchServiceEnabled() => Geolocator.getServiceStatusStream()
-      .map((ServiceStatus status) => status == ServiceStatus.enabled);
+  Stream<bool> watchServiceEnabled() => Geolocator.getServiceStatusStream().map(
+    (ServiceStatus status) => status == ServiceStatus.enabled,
+  );
 
   LocationFix _fixOf(Position position) {
     final double accuracy = position.accuracy;

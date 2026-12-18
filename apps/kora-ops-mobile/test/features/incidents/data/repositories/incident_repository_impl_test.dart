@@ -16,16 +16,16 @@ class MockIncidentLocalDataSource extends Mock
     implements IncidentLocalDataSource {}
 
 DioException _networkError() => DioException(
-      requestOptions: RequestOptions(path: '/api/v1/ops/incidents'),
-      error: const NetworkApiException(),
-      type: DioExceptionType.connectionError,
-    );
+  requestOptions: RequestOptions(path: '/api/v1/ops/incidents'),
+  error: const NetworkApiException(),
+  type: DioExceptionType.connectionError,
+);
 
 DioException _serverError(Object apiException) => DioException(
-      requestOptions: RequestOptions(path: '/api/v1/ops/incidents'),
-      error: apiException,
-      type: DioExceptionType.badResponse,
-    );
+  requestOptions: RequestOptions(path: '/api/v1/ops/incidents'),
+  error: apiException,
+  type: DioExceptionType.badResponse,
+);
 
 void main() {
   setUpAll(() {
@@ -56,21 +56,24 @@ void main() {
     local = MockIncidentLocalDataSource();
     repository = IncidentRepositoryImpl(remote, local);
 
-    when(() => local.record(any(), synced: any(named: 'synced')))
-        .thenAnswer((_) async {});
+    when(
+      () => local.record(any(), synced: any(named: 'synced')),
+    ).thenAnswer((_) async {});
   });
 
   group('report()', () {
     test('en ligne : transmis puis enregistré comme synchronisé', () async {
-      when(() => remote.report(
-            operationUuid: 'op-1',
-            departureUuid: departureUuid,
-            type: IncidentType.breakdown,
-            description: 'Crevaison au niveau de Ouidah.',
-            occurredAt: localRecordedAt,
-            latitude: null,
-            longitude: null,
-          )).thenAnswer((_) async {});
+      when(
+        () => remote.report(
+          operationUuid: 'op-1',
+          departureUuid: departureUuid,
+          type: IncidentType.breakdown,
+          description: 'Crevaison au niveau de Ouidah.',
+          occurredAt: localRecordedAt,
+          latitude: null,
+          longitude: null,
+        ),
+      ).thenAnswer((_) async {});
 
       final result = await repository.report(
         operationUuid: 'op-1',
@@ -90,49 +93,53 @@ void main() {
       verify(() => local.record(any(), synced: true)).called(1);
     });
 
-    test(
-      'hors ligne : mis en file localement, jamais un échec — '
-      'pendingSync: true',
-      () async {
-        when(() => remote.report(
-              operationUuid: any(named: 'operationUuid'),
-              departureUuid: any(named: 'departureUuid'),
-              type: any(named: 'type'),
-              description: any(named: 'description'),
-              occurredAt: any(named: 'occurredAt'),
-              latitude: any(named: 'latitude'),
-              longitude: any(named: 'longitude'),
-            )).thenThrow(_networkError());
+    test('hors ligne : mis en file localement, jamais un échec — '
+        'pendingSync: true', () async {
+      when(
+        () => remote.report(
+          operationUuid: any(named: 'operationUuid'),
+          departureUuid: any(named: 'departureUuid'),
+          type: any(named: 'type'),
+          description: any(named: 'description'),
+          occurredAt: any(named: 'occurredAt'),
+          latitude: any(named: 'latitude'),
+          longitude: any(named: 'longitude'),
+        ),
+      ).thenThrow(_networkError());
 
-        final result = await repository.report(
-          operationUuid: 'op-2',
-          departureUuid: departureUuid,
-          type: IncidentType.accident,
-          description: 'Accrochage mineur au dépôt.',
-          localRecordedAt: localRecordedAt,
-        );
+      final result = await repository.report(
+        operationUuid: 'op-2',
+        departureUuid: departureUuid,
+        type: IncidentType.accident,
+        description: 'Accrochage mineur au dépôt.',
+        localRecordedAt: localRecordedAt,
+      );
 
-        result.when(
-          onSuccess: (incident) => expect(incident.pendingSync, isTrue),
-          onFailure: (_) => fail('une coupure réseau n\'est pas un échec'),
-        );
-        verify(() => local.record(any(), synced: false)).called(1);
-      },
-    );
+      result.when(
+        onSuccess: (incident) => expect(incident.pendingSync, isTrue),
+        onFailure: (_) => fail('une coupure réseau n\'est pas un échec'),
+      );
+      verify(() => local.record(any(), synced: false)).called(1);
+    });
 
     test('erreur serveur (ex. permission refusée) → Result.failure', () async {
-      when(() => remote.report(
-            operationUuid: any(named: 'operationUuid'),
-            departureUuid: any(named: 'departureUuid'),
-            type: any(named: 'type'),
-            description: any(named: 'description'),
-            occurredAt: any(named: 'occurredAt'),
-            latitude: any(named: 'latitude'),
-            longitude: any(named: 'longitude'),
-          )).thenThrow(_serverError(
-        const ForbiddenApiException(
-            'Votre compte n\'a pas la permission d\'utiliser KORA OPS Mobile.'),
-      ));
+      when(
+        () => remote.report(
+          operationUuid: any(named: 'operationUuid'),
+          departureUuid: any(named: 'departureUuid'),
+          type: any(named: 'type'),
+          description: any(named: 'description'),
+          occurredAt: any(named: 'occurredAt'),
+          latitude: any(named: 'latitude'),
+          longitude: any(named: 'longitude'),
+        ),
+      ).thenThrow(
+        _serverError(
+          const ForbiddenApiException(
+            'Votre compte n\'a pas la permission d\'utiliser KORA OPS Mobile.',
+          ),
+        ),
+      );
 
       final result = await repository.report(
         operationUuid: 'op-3',
@@ -168,26 +175,31 @@ void main() {
         occurredAt: localRecordedAt,
         pendingSync: true,
       );
-      when(() => local.listPending())
-          .thenAnswer((_) async => <Incident>[pendingA, pendingB]);
-      when(() => remote.report(
-            operationUuid: 'a',
-            departureUuid: departureUuid,
-            type: IncidentType.delay,
-            description: 'Retard au départ.',
-            occurredAt: localRecordedAt,
-            latitude: null,
-            longitude: null,
-          )).thenAnswer((_) async {});
-      when(() => remote.report(
-            operationUuid: 'b',
-            departureUuid: departureUuid,
-            type: IncidentType.other,
-            description: 'Autre incident.',
-            occurredAt: localRecordedAt,
-            latitude: null,
-            longitude: null,
-          )).thenThrow(_networkError());
+      when(
+        () => local.listPending(),
+      ).thenAnswer((_) async => <Incident>[pendingA, pendingB]);
+      when(
+        () => remote.report(
+          operationUuid: 'a',
+          departureUuid: departureUuid,
+          type: IncidentType.delay,
+          description: 'Retard au départ.',
+          occurredAt: localRecordedAt,
+          latitude: null,
+          longitude: null,
+        ),
+      ).thenAnswer((_) async {});
+      when(
+        () => remote.report(
+          operationUuid: 'b',
+          departureUuid: departureUuid,
+          type: IncidentType.other,
+          description: 'Autre incident.',
+          occurredAt: localRecordedAt,
+          latitude: null,
+          longitude: null,
+        ),
+      ).thenThrow(_networkError());
       when(() => local.markSynced(any())).thenAnswer((_) async {});
 
       await repository.retryPending();

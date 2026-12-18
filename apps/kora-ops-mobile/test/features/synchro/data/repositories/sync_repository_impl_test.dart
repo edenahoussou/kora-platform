@@ -22,20 +22,24 @@ class MockBoardingRepository extends Mock implements BoardingRepository {}
 class MockSeatReleaseRepository extends Mock implements SeatReleaseRepository {}
 
 DioException _networkError() => DioException(
-      requestOptions: RequestOptions(path: '/api/v1/ops/sync/batches'),
-      error: const NetworkApiException(),
-      type: DioExceptionType.connectionError,
-    );
+  requestOptions: RequestOptions(path: '/api/v1/ops/sync/batches'),
+  error: const NetworkApiException(),
+  type: DioExceptionType.connectionError,
+);
 
 void main() {
   setUpAll(() {
     registerFallbackValue(
       const BoardingOutcome(
-          status: BoardingOutcomeStatus.valid, message: 'fallback'),
+        status: BoardingOutcomeStatus.valid,
+        message: 'fallback',
+      ),
     );
     registerFallbackValue(
       const SeatReleaseOutcome(
-          status: SeatReleaseOutcomeStatus.accepted, message: 'fallback'),
+        status: SeatReleaseOutcomeStatus.accepted,
+        message: 'fallback',
+      ),
     );
   });
 
@@ -50,25 +54,34 @@ void main() {
     remote = MockSyncRemoteDataSource();
     boardingRepository = MockBoardingRepository();
     seatReleaseRepository = MockSeatReleaseRepository();
-    repository =
-        SyncRepositoryImpl(remote, boardingRepository, seatReleaseRepository);
-    when(() => boardingRepository.applySyncResult(
-          operationUuid: any(named: 'operationUuid'),
-          outcome: any(named: 'outcome'),
-          serverRecordedAt: any(named: 'serverRecordedAt'),
-        )).thenAnswer((_) async {});
-    when(() => seatReleaseRepository.applySyncResult(
-          operationUuid: any(named: 'operationUuid'),
-          outcome: any(named: 'outcome'),
-          serverRecordedAt: any(named: 'serverRecordedAt'),
-        )).thenAnswer((_) async {});
+    repository = SyncRepositoryImpl(
+      remote,
+      boardingRepository,
+      seatReleaseRepository,
+    );
+    when(
+      () => boardingRepository.applySyncResult(
+        operationUuid: any(named: 'operationUuid'),
+        outcome: any(named: 'outcome'),
+        serverRecordedAt: any(named: 'serverRecordedAt'),
+      ),
+    ).thenAnswer((_) async {});
+    when(
+      () => seatReleaseRepository.applySyncResult(
+        operationUuid: any(named: 'operationUuid'),
+        outcome: any(named: 'outcome'),
+        serverRecordedAt: any(named: 'serverRecordedAt'),
+      ),
+    ).thenAnswer((_) async {});
   });
 
   test('les deux files vides : aucun appel réseau, résumé vide', () async {
-    when(() => boardingRepository.listPending())
-        .thenAnswer((_) async => const <PendingBoardingOperation>[]);
-    when(() => seatReleaseRepository.listPending())
-        .thenAnswer((_) async => const <PendingSeatReleaseOperation>[]);
+    when(
+      () => boardingRepository.listPending(),
+    ).thenAnswer((_) async => const <PendingBoardingOperation>[]);
+    when(
+      () => seatReleaseRepository.listPending(),
+    ).thenAnswer((_) async => const <PendingSeatReleaseOperation>[]);
 
     final result = await repository.syncPending();
 
@@ -76,14 +89,15 @@ void main() {
       onSuccess: (summary) => expect(summary.total, 0),
       onFailure: (_) => fail('devait réussir'),
     );
-    verifyNever(() => remote.submitBatch(
-          batchUuid: any(named: 'batchUuid'),
-          operations: any(named: 'operations'),
-        ));
+    verifyNever(
+      () => remote.submitBatch(
+        batchUuid: any(named: 'batchUuid'),
+        operations: any(named: 'operations'),
+      ),
+    );
   });
 
-  test(
-      'lot mixte (embarquement + descente anticipée) : chaque résultat '
+  test('lot mixte (embarquement + descente anticipée) : chaque résultat '
       'appliqué au bon repository', () async {
     when(() => boardingRepository.listPending()).thenAnswer(
       (_) async => <PendingBoardingOperation>[
@@ -107,18 +121,23 @@ void main() {
         ),
       ],
     );
-    when(() => remote.submitBatch(
-          batchUuid: any(named: 'batchUuid'),
-          operations: any(named: 'operations'),
-        )).thenAnswer((_) async => SyncBatchFetchResult(
-          recordedAt,
-          <SyncOperationRawResult>[
-            const SyncOperationRawResult(
-                operationUuid: 'op-boarding-1', status: 'accepted'),
-            const SyncOperationRawResult(
-                operationUuid: 'op-release-1', status: 'accepted'),
-          ],
-        ));
+    when(
+      () => remote.submitBatch(
+        batchUuid: any(named: 'batchUuid'),
+        operations: any(named: 'operations'),
+      ),
+    ).thenAnswer(
+      (_) async => SyncBatchFetchResult(recordedAt, <SyncOperationRawResult>[
+        const SyncOperationRawResult(
+          operationUuid: 'op-boarding-1',
+          status: 'accepted',
+        ),
+        const SyncOperationRawResult(
+          operationUuid: 'op-release-1',
+          status: 'accepted',
+        ),
+      ]),
+    );
 
     final result = await repository.syncPending();
 
@@ -126,29 +145,40 @@ void main() {
       onSuccess: (summary) => expect(summary.accepted, 2),
       onFailure: (_) => fail('devait réussir'),
     );
-    verify(() => boardingRepository.applySyncResult(
-          operationUuid: 'op-boarding-1',
-          outcome: any(named: 'outcome'),
-          serverRecordedAt: recordedAt,
-        )).called(1);
-    verify(() => seatReleaseRepository.applySyncResult(
-          operationUuid: 'op-release-1',
-          outcome: any(named: 'outcome'),
-          serverRecordedAt: recordedAt,
-        )).called(1);
+    verify(
+      () => boardingRepository.applySyncResult(
+        operationUuid: 'op-boarding-1',
+        outcome: any(named: 'outcome'),
+        serverRecordedAt: recordedAt,
+      ),
+    ).called(1);
+    verify(
+      () => seatReleaseRepository.applySyncResult(
+        operationUuid: 'op-release-1',
+        outcome: any(named: 'outcome'),
+        serverRecordedAt: recordedAt,
+      ),
+    ).called(1);
 
     // Vérifie le contenu du lot envoyé : bons types d'opération.
-    final captured = verify(() => remote.submitBatch(
-          batchUuid: any(named: 'batchUuid'),
-          operations: captureAny(named: 'operations'),
-        )).captured.single as List<SyncWireOperation>;
-    expect(captured.map((o) => o.operationType),
-        containsAll(<String>['boarding.scan', 'seat_release']));
+    final captured =
+        verify(
+              () => remote.submitBatch(
+                batchUuid: any(named: 'batchUuid'),
+                operations: captureAny(named: 'operations'),
+              ),
+            ).captured.single
+            as List<SyncWireOperation>;
+    expect(
+      captured.map((o) => o.operationType),
+      containsAll(<String>['boarding.scan', 'seat_release']),
+    );
   });
 
   test('conflit sur une libération de siège comptabilisé', () async {
-    when(() => boardingRepository.listPending())
-        .thenAnswer((_) async => const <PendingBoardingOperation>[]);
+    when(
+      () => boardingRepository.listPending(),
+    ).thenAnswer((_) async => const <PendingBoardingOperation>[]);
     when(() => seatReleaseRepository.listPending()).thenAnswer(
       (_) async => <PendingSeatReleaseOperation>[
         PendingSeatReleaseOperation(
@@ -160,21 +190,22 @@ void main() {
         ),
       ],
     );
-    when(() => remote.submitBatch(
-          batchUuid: any(named: 'batchUuid'),
-          operations: any(named: 'operations'),
-        )).thenAnswer((_) async => SyncBatchFetchResult(
-          recordedAt,
-          <SyncOperationRawResult>[
-            const SyncOperationRawResult(
-              operationUuid: 'op-release-2',
-              status: 'conflict',
-              code: 'seat_release_conflict',
-              message: 'Ce trajet a déjà été libéré depuis un autre terminal.',
-              recommendedAction: 'Vérifiez auprès de l’autre terminal.',
-            ),
-          ],
-        ));
+    when(
+      () => remote.submitBatch(
+        batchUuid: any(named: 'batchUuid'),
+        operations: any(named: 'operations'),
+      ),
+    ).thenAnswer(
+      (_) async => SyncBatchFetchResult(recordedAt, <SyncOperationRawResult>[
+        const SyncOperationRawResult(
+          operationUuid: 'op-release-2',
+          status: 'conflict',
+          code: 'seat_release_conflict',
+          message: 'Ce trajet a déjà été libéré depuis un autre terminal.',
+          recommendedAction: 'Vérifiez auprès de l’autre terminal.',
+        ),
+      ]),
+    );
 
     final result = await repository.syncPending();
 
@@ -184,8 +215,7 @@ void main() {
     );
   });
 
-  test(
-      'résultat pour une opération inconnue (autre lot/terminal) : '
+  test('résultat pour une opération inconnue (autre lot/terminal) : '
       'ignoré sans erreur', () async {
     when(() => boardingRepository.listPending()).thenAnswer(
       (_) async => <PendingBoardingOperation>[
@@ -197,20 +227,26 @@ void main() {
         ),
       ],
     );
-    when(() => seatReleaseRepository.listPending())
-        .thenAnswer((_) async => const <PendingSeatReleaseOperation>[]);
-    when(() => remote.submitBatch(
-          batchUuid: any(named: 'batchUuid'),
-          operations: any(named: 'operations'),
-        )).thenAnswer((_) async => SyncBatchFetchResult(
-          recordedAt,
-          <SyncOperationRawResult>[
-            const SyncOperationRawResult(
-                operationUuid: 'op-boarding-1', status: 'accepted'),
-            const SyncOperationRawResult(
-                operationUuid: 'op-inconnue', status: 'accepted'),
-          ],
-        ));
+    when(
+      () => seatReleaseRepository.listPending(),
+    ).thenAnswer((_) async => const <PendingSeatReleaseOperation>[]);
+    when(
+      () => remote.submitBatch(
+        batchUuid: any(named: 'batchUuid'),
+        operations: any(named: 'operations'),
+      ),
+    ).thenAnswer(
+      (_) async => SyncBatchFetchResult(recordedAt, <SyncOperationRawResult>[
+        const SyncOperationRawResult(
+          operationUuid: 'op-boarding-1',
+          status: 'accepted',
+        ),
+        const SyncOperationRawResult(
+          operationUuid: 'op-inconnue',
+          status: 'accepted',
+        ),
+      ]),
+    );
 
     final result = await repository.syncPending();
 
@@ -218,11 +254,13 @@ void main() {
       onSuccess: (summary) => expect(summary.accepted, 1),
       onFailure: (_) => fail('devait réussir'),
     );
-    verifyNever(() => seatReleaseRepository.applySyncResult(
-          operationUuid: any(named: 'operationUuid'),
-          outcome: any(named: 'outcome'),
-          serverRecordedAt: any(named: 'serverRecordedAt'),
-        ));
+    verifyNever(
+      () => seatReleaseRepository.applySyncResult(
+        operationUuid: any(named: 'operationUuid'),
+        outcome: any(named: 'outcome'),
+        serverRecordedAt: any(named: 'serverRecordedAt'),
+      ),
+    );
   });
 
   test('coupure réseau pendant l\'envoi : silencieux, résumé vide', () async {
@@ -236,12 +274,15 @@ void main() {
         ),
       ],
     );
-    when(() => seatReleaseRepository.listPending())
-        .thenAnswer((_) async => const <PendingSeatReleaseOperation>[]);
-    when(() => remote.submitBatch(
-          batchUuid: any(named: 'batchUuid'),
-          operations: any(named: 'operations'),
-        )).thenThrow(_networkError());
+    when(
+      () => seatReleaseRepository.listPending(),
+    ).thenAnswer((_) async => const <PendingSeatReleaseOperation>[]);
+    when(
+      () => remote.submitBatch(
+        batchUuid: any(named: 'batchUuid'),
+        operations: any(named: 'operations'),
+      ),
+    ).thenThrow(_networkError());
 
     final result = await repository.syncPending();
 
@@ -262,16 +303,21 @@ void main() {
         ),
       ],
     );
-    when(() => seatReleaseRepository.listPending())
-        .thenAnswer((_) async => const <PendingSeatReleaseOperation>[]);
-    when(() => remote.submitBatch(
-          batchUuid: any(named: 'batchUuid'),
-          operations: any(named: 'operations'),
-        )).thenThrow(DioException(
-      requestOptions: RequestOptions(path: '/api/v1/ops/sync/batches'),
-      error: const ServerApiException(),
-      type: DioExceptionType.badResponse,
-    ));
+    when(
+      () => seatReleaseRepository.listPending(),
+    ).thenAnswer((_) async => const <PendingSeatReleaseOperation>[]);
+    when(
+      () => remote.submitBatch(
+        batchUuid: any(named: 'batchUuid'),
+        operations: any(named: 'operations'),
+      ),
+    ).thenThrow(
+      DioException(
+        requestOptions: RequestOptions(path: '/api/v1/ops/sync/batches'),
+        error: const ServerApiException(),
+        type: DioExceptionType.badResponse,
+      ),
+    );
 
     final result = await repository.syncPending();
 

@@ -11,12 +11,13 @@ import 'kora_icon_button.dart';
 /// widget de body : bouton retour, surtitre, titre, action optionnelle à
 /// droite.
 class ScreenHeader extends StatelessWidget implements PreferredSizeWidget {
-  const ScreenHeader(
-      {required this.eyebrow,
-      required this.title,
-      this.action,
-      this.onBack,
-      super.key});
+  const ScreenHeader({
+    required this.eyebrow,
+    required this.title,
+    this.action,
+    this.onBack,
+    super.key,
+  });
 
   /// Petite ligne au-dessus du titre ("Sécurité", "Manifeste"...).
   final String eyebrow;
@@ -54,19 +55,24 @@ class ScreenHeader extends StatelessWidget implements PreferredSizeWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          Text(eyebrow.toUpperCase(),
-              style: AppTextStyles.eyebrow(koraColors.textMuted)),
+          Text(
+            eyebrow.toUpperCase(),
+            style: AppTextStyles.eyebrow(koraColors.textMuted),
+          ),
           const SizedBox(height: 2),
-          Text(title,
-              style: AppTextStyles.heading2(koraColors.textPrimary),
-              overflow: TextOverflow.ellipsis),
+          Text(
+            title,
+            style: AppTextStyles.heading2(koraColors.textPrimary),
+            overflow: TextOverflow.ellipsis,
+          ),
         ],
       ),
       actions: action != null
           ? <Widget>[
               Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.md),
-                  child: action!)
+                padding: const EdgeInsets.only(right: AppSpacing.md),
+                child: action!,
+              ),
             ]
           : null,
     );

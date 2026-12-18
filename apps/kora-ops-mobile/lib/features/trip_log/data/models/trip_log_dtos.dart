@@ -24,13 +24,16 @@ abstract final class TripLogDtos {
       lastKnownOdometerKm: _int(json['last_known_odometer_km']),
       start: _reading(OdometerKind.start, odometer['start']),
       end: _reading(OdometerKind.end, odometer['end']),
-      expenses: (json['expenses'] is List
-              ? json['expenses'] as List<dynamic>
-              : const <dynamic>[])
-          .whereType<Map<dynamic, dynamic>>()
-          .map((Map<dynamic, dynamic> raw) =>
-              expense(Map<String, dynamic>.from(raw)))
-          .toList(),
+      expenses:
+          (json['expenses'] is List
+                  ? json['expenses'] as List<dynamic>
+                  : const <dynamic>[])
+              .whereType<Map<dynamic, dynamic>>()
+              .map(
+                (Map<dynamic, dynamic> raw) =>
+                    expense(Map<String, dynamic>.from(raw)),
+              )
+              .toList(),
     );
   }
 
@@ -46,8 +49,9 @@ abstract final class TripLogDtos {
       checkpointLabel: json['checkpoint_label'] as String?,
       countryCode: json['country_code'] as String?,
       odometerKm: _int(json['odometer_km']),
-      paymentChannel:
-          TripPaymentChannel.fromValue(json['payment_channel'] as String?),
+      paymentChannel: TripPaymentChannel.fromValue(
+        json['payment_channel'] as String?,
+      ),
       occurredAt: _date(json['occurred_at']) ?? DateTime.now(),
       status: json['status'] as String? ?? 'pending',
       rejectionReason: json['rejection_reason'] as String?,
@@ -91,8 +95,9 @@ abstract final class TripLogDtos {
       checkpointLabel: json['checkpoint_label'] as String?,
       countryCode: json['country_code'] as String?,
       odometerKm: _int(json['odometer_km']),
-      paymentChannel:
-          TripPaymentChannel.fromValue(json['payment_channel'] as String?),
+      paymentChannel: TripPaymentChannel.fromValue(
+        json['payment_channel'] as String?,
+      ),
       note: json['note'] as String?,
       photoPath: photoPath,
     );
@@ -114,17 +119,17 @@ abstract final class TripLogDtos {
       raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
 
   static int? _int(Object? raw) => switch (raw) {
-        final int value => value,
-        final num value => value.toInt(),
-        final String value => int.tryParse(value),
-        _ => null,
-      };
+    final int value => value,
+    final num value => value.toInt(),
+    final String value => int.tryParse(value),
+    _ => null,
+  };
 
   static double? _double(Object? raw) => switch (raw) {
-        final num value => value.toDouble(),
-        final String value => double.tryParse(value),
-        _ => null,
-      };
+    final num value => value.toDouble(),
+    final String value => double.tryParse(value),
+    _ => null,
+  };
 
   static DateTime? _date(Object? raw) =>
       raw is String ? DateTime.tryParse(raw)?.toLocal() : null;

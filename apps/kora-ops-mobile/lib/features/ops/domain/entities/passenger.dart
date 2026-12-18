@@ -5,11 +5,11 @@ enum BoardingStatus { enAttente, embarque, refuse, descenduAnticipe }
 
 extension BoardingStatusX on BoardingStatus {
   String get label => switch (this) {
-        BoardingStatus.enAttente => 'En attente',
-        BoardingStatus.embarque => 'Embarqué',
-        BoardingStatus.refuse => 'Refusé',
-        BoardingStatus.descenduAnticipe => 'Descente anticipée',
-      };
+    BoardingStatus.enAttente => 'En attente',
+    BoardingStatus.embarque => 'Embarqué',
+    BoardingStatus.refuse => 'Refusé',
+    BoardingStatus.descenduAnticipe => 'Descente anticipée',
+  };
 }
 
 /// Un passager du départ géré, tel qu'il apparaît dans le Manifeste.
@@ -103,47 +103,47 @@ class Passenger extends Equatable {
   final bool? fievreJauneVaccine;
 
   Passenger copyWith({BoardingStatus? statut}) => Passenger(
-        id: id,
-        nomComplet: nomComplet,
-        siege: siege,
-        statut: statut ?? this.statut,
-        segmentOrigine: segmentOrigine,
-        segmentDestination: segmentDestination,
-        ticketId: ticketId,
-        telephone: telephone,
-        originStopUuid: originStopUuid,
-        destinationStopUuid: destinationStopUuid,
-        boardingEventUuid: boardingEventUuid,
-        nationalite: nationalite,
-        documentNumero: documentNumero,
-        prenom: prenom,
-        nom: nom,
-        email: email,
-        documentType: documentType,
-        dateNaissance: dateNaissance,
-        fievreJauneVaccine: fievreJauneVaccine,
-      );
+    id: id,
+    nomComplet: nomComplet,
+    siege: siege,
+    statut: statut ?? this.statut,
+    segmentOrigine: segmentOrigine,
+    segmentDestination: segmentDestination,
+    ticketId: ticketId,
+    telephone: telephone,
+    originStopUuid: originStopUuid,
+    destinationStopUuid: destinationStopUuid,
+    boardingEventUuid: boardingEventUuid,
+    nationalite: nationalite,
+    documentNumero: documentNumero,
+    prenom: prenom,
+    nom: nom,
+    email: email,
+    documentType: documentType,
+    dateNaissance: dateNaissance,
+    fievreJauneVaccine: fievreJauneVaccine,
+  );
 
   @override
   List<Object?> get props => <Object?>[
-        id,
-        nomComplet,
-        siege,
-        statut,
-        segmentOrigine,
-        segmentDestination,
-        ticketId,
-        telephone,
-        originStopUuid,
-        destinationStopUuid,
-        boardingEventUuid,
-        nationalite,
-        documentNumero,
-        prenom,
-        nom,
-        email,
-        documentType,
-        dateNaissance,
-        fievreJauneVaccine,
-      ];
+    id,
+    nomComplet,
+    siege,
+    statut,
+    segmentOrigine,
+    segmentDestination,
+    ticketId,
+    telephone,
+    originStopUuid,
+    destinationStopUuid,
+    boardingEventUuid,
+    nationalite,
+    documentNumero,
+    prenom,
+    nom,
+    email,
+    documentType,
+    dateNaissance,
+    fievreJauneVaccine,
+  ];
 }

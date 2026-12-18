@@ -15,15 +15,19 @@ void main() {
       expect(passengers.length, depart.placesOccupees);
     });
 
-    test('passengersFor est déterministe pour un même départ (seed stable)',
-        () {
-      final depart = MockOpsDataSource.departs.first;
-      final first = MockOpsDataSource.passengersFor(depart.id);
-      final second = MockOpsDataSource.passengersFor(depart.id);
+    test(
+      'passengersFor est déterministe pour un même départ (seed stable)',
+      () {
+        final depart = MockOpsDataSource.departs.first;
+        final first = MockOpsDataSource.passengersFor(depart.id);
+        final second = MockOpsDataSource.passengersFor(depart.id);
 
-      expect(
-          first.map((Passenger p) => p.id), second.map((Passenger p) => p.id));
-    });
+        expect(
+          first.map((Passenger p) => p.id),
+          second.map((Passenger p) => p.id),
+        );
+      },
+    );
 
     test('seatsFor retourne un siège par passager', () {
       final depart = MockOpsDataSource.departs.first;

@@ -19,9 +19,43 @@ class AppConfig {
     required this.useMockHardware,
     required this.terminalMode,
     required this.ticketSigningPublicKeyBase64,
+    required this.venteGuichetDemo,
+    required this.guichetCaisse,
+    this.demoProfile,
   });
 
   final Environment environment;
+
+  /// Branche le dépôt de vente **guichet** de démonstration
+  /// (`GuichetSaleDemoRepository`) et fait apparaître l'entrée « vendre
+  /// comme au guichet » sur l'accueil.
+  ///
+  /// Échafaudage de recette : tant que le
+  /// backend ne publie pas de routes guichet avec l'auth ops, cet
+  /// échafaudage permet de dérouler le parcours sans parler à un mur. Il
+  /// ne s'active que par `--dart-define=VENTE_GUICHET_DEMO=true`, et
+  /// **jamais en production**.
+  final bool venteGuichetDemo;
+
+  /// Encaissement au comptoir (espèces et Mobile Money) : l'agence dans
+  /// sa caisse ouverte du jour (`ops/cash/*`), le convoyeur en paiement
+  /// déclaré (`ops/conductor-cash`). Voir
+  /// `docs/api/plan-api-caisse-guichet-convoyeur.md`.
+  ///
+  /// Actif par défaut en dev et en staging. Désactivable par
+  /// `--dart-define=GUICHET_CAISSE=false`. Avec [venteGuichetDemo], tout
+  /// est en démo. Coupé en production pour l'instant ; côté serveur,
+  /// seules les permissions décident (`terminal-counter.create`,
+  /// `onboard-sales.create`).
+  final bool guichetCaisse;
+
+  /// Profil métier imposé pour la recette (`agent`, `manager`,
+  /// `conductor`, `driver`), par `--dart-define=OPS_DEMO_PROFILE=agent` :
+  /// voir l'accueil d'agence avec un compte convoyeur de staging, par
+  /// exemple. Ne change que l'interface ; le serveur garde le dernier mot
+  /// sur chaque opération. **Jamais en production** : `null` quoi qu'on
+  /// passe.
+  final String? demoProfile;
   final String appName;
   final String apiBaseUrl;
   final bool enableDebugBanner;
@@ -77,6 +111,12 @@ class AppConfig {
   static const String _ticketSigningPublicKeyBase64 =
       '9csxdLdBfzIoFPHrt76YDy/F43oY6rtU6gCZEcSFE8A=';
 
+  /// `--dart-define=DISTRIBUTION=play` : build destiné au Play Store. La
+  /// mise à jour hors store (MEZ-150) y est coupée, Google ne l'autorise
+  /// pas ; la permission d'installation est retirée côté Gradle.
+  static const bool isPlayStore =
+      String.fromEnvironment('DISTRIBUTION') == 'play';
+
   static AppConfig? _instance;
 
   static AppConfig get instance {
@@ -97,8 +137,9 @@ class AppConfig {
     // committé dans le code, qui prime lui-même sur le défaut par
     // environnement — voir docstring [useMockHardware]. Sans dart-define,
     // le comportement reste exactement celui de [kUseMockHardwareOverride].
-    const String rawUseMockHardware =
-        String.fromEnvironment('USE_MOCK_HARDWARE');
+    const String rawUseMockHardware = String.fromEnvironment(
+      'USE_MOCK_HARDWARE',
+    );
     bool resolveUseMockHardware(bool defaultValue) {
       return switch (rawUseMockHardware) {
         'true' => true,
@@ -124,6 +165,22 @@ class AppConfig {
       defaultValue: _ticketSigningPublicKeyBase64,
     );
 
+    // `--dart-define=VENTE_GUICHET_DEMO=true` — voir docstring
+    // [venteGuichetDemo]. Refusé en production, quoi qu'on passe.
+    final bool venteGuichetDemo =
+        const String.fromEnvironment('VENTE_GUICHET_DEMO') == 'true' &&
+        env != Environment.prod;
+    final bool guichetCaisse =
+        env != Environment.prod &&
+        (venteGuichetDemo ||
+            const String.fromEnvironment('GUICHET_CAISSE') != 'false');
+
+    const String rawDemoProfile = String.fromEnvironment('OPS_DEMO_PROFILE');
+    final String? demoProfile =
+        env == Environment.prod || rawDemoProfile.isEmpty
+        ? null
+        : rawDemoProfile;
+
     switch (env) {
       case Environment.dev:
         _instance = AppConfig._(
@@ -135,6 +192,9 @@ class AppConfig {
           useMockHardware: resolveUseMockHardware(true),
           terminalMode: terminalMode,
           ticketSigningPublicKeyBase64: ticketSigningPublicKeyBase64,
+          venteGuichetDemo: venteGuichetDemo,
+          guichetCaisse: guichetCaisse,
+          demoProfile: demoProfile,
         );
       case Environment.staging:
         _instance = AppConfig._(
@@ -146,17 +206,22 @@ class AppConfig {
           useMockHardware: resolveUseMockHardware(true),
           terminalMode: terminalMode,
           ticketSigningPublicKeyBase64: ticketSigningPublicKeyBase64,
+          venteGuichetDemo: venteGuichetDemo,
+          guichetCaisse: guichetCaisse,
+          demoProfile: demoProfile,
         );
       case Environment.prod:
         _instance = AppConfig._(
           environment: env,
           appName: 'KORA OPS',
-          apiBaseUrl: 'https://staging.koraexpress.app',
+          apiBaseUrl: 'https://prod.koraexpress.app',
           enableDebugBanner: false,
           enableLogging: false,
           useMockHardware: resolveUseMockHardware(false),
           terminalMode: terminalMode,
           ticketSigningPublicKeyBase64: ticketSigningPublicKeyBase64,
+          venteGuichetDemo: venteGuichetDemo,
+          guichetCaisse: guichetCaisse,
         );
     }
   }

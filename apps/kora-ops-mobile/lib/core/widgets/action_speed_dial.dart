@@ -59,8 +59,11 @@ class SpeedDialAction {
 /// explicite) peut sinon entrer en collision pendant une transition de
 /// page et produire le même type de scintillement.
 class ActionSpeedDial extends StatefulWidget {
-  const ActionSpeedDial(
-      {required this.actions, required this.heroTag, super.key});
+  const ActionSpeedDial({
+    required this.actions,
+    required this.heroTag,
+    super.key,
+  });
 
   final List<SpeedDialAction> actions;
   final String heroTag;
@@ -145,11 +148,16 @@ class _ActionSpeedDialState extends State<ActionSpeedDial>
                 FadeTransition(
                   opacity: _controller,
                   child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, 0.2),
-                      end: Offset.zero,
-                    ).animate(CurvedAnimation(
-                        parent: _controller, curve: Curves.easeOut)),
+                    position:
+                        Tween<Offset>(
+                          begin: const Offset(0, 0.2),
+                          end: Offset.zero,
+                        ).animate(
+                          CurvedAnimation(
+                            parent: _controller,
+                            curve: Curves.easeOut,
+                          ),
+                        ),
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                       child: IgnorePointer(
@@ -199,8 +207,9 @@ class _SpeedDialItem extends StatelessWidget {
     // Même raison que le FAB principal : doré plutôt que marine, pour ne
     // jamais se fondre dans le fond de page en mode sombre.
     final Color accent = action.danger ? AppColors.danger : AppColors.gold;
-    final Color accentForeground =
-        action.danger ? AppColors.white : AppColors.onGold;
+    final Color accentForeground = action.danger
+        ? AppColors.white
+        : AppColors.onGold;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -214,13 +223,16 @@ class _SpeedDialItem extends StatelessWidget {
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm, vertical: 6),
+                horizontal: AppSpacing.sm,
+                vertical: 6,
+              ),
               child: Text(
                 action.label,
                 style: TextStyle(
-                    color: koraColors.textPrimary,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13),
+                  color: koraColors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
               ),
             ),
           ),

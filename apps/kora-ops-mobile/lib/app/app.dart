@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:phone_form_field/phone_form_field.dart';
+import '../core/widgets/phone_country_picker.dart';
 import '../features/app_update/presentation/cubit/app_update_cubit.dart';
 import '../features/app_update/presentation/widgets/app_update_gate.dart';
 import '../features/auth/presentation/cubit/auth_cubit.dart';
@@ -41,17 +42,22 @@ class App extends StatelessWidget {
         // au-dessus (détail passager, résultat de scan…) — voir
         // document.md § Navigation.
         BlocProvider<SelectedDepartCubit>.value(
-            value: getIt<SelectedDepartCubit>()),
+          value: getIt<SelectedDepartCubit>(),
+        ),
         BlocProvider<DepartureListCubit>.value(
-            value: getIt<DepartureListCubit>()),
+          value: getIt<DepartureListCubit>(),
+        ),
         BlocProvider<SyncCubit>.value(value: getIt<SyncCubit>()),
         BlocProvider<ManifesteCubit>.value(value: getIt<ManifesteCubit>()),
         BlocProvider<ScanBoardingCubit>.value(
-            value: getIt<ScanBoardingCubit>()),
+          value: getIt<ScanBoardingCubit>(),
+        ),
         BlocProvider<NotificationCubit>.value(
-            value: getIt<NotificationCubit>()),
+          value: getIt<NotificationCubit>(),
+        ),
         BlocProvider<SentNotificationCubit>.value(
-            value: getIt<SentNotificationCubit>()),
+          value: getIt<SentNotificationCubit>(),
+        ),
         BlocProvider<TrackingCubit>.value(value: getIt<TrackingCubit>()),
         // Chat support tawk.to : un seul cubit pour le bouton flottant
         // affiché sur tous les écrans connectés (voir SupportChatOverlay).
@@ -118,8 +124,10 @@ class _AppRouterHost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AuthGuard authGuard =
-        AuthGuard(context.read<AuthCubit>(), context.read<TerminalCubit>());
+    final AuthGuard authGuard = AuthGuard(
+      context.read<AuthCubit>(),
+      context.read<TerminalCubit>(),
+    );
     final AppRouter appRouter = AppRouter(authGuard);
 
     // ScreenUtilInit calibre .w / .h / .sp / .r sur un design de référence
@@ -144,11 +152,11 @@ class _AppRouterHost extends StatelessWidget {
                 GlobalWidgetsLocalizations.delegate,
                 GlobalCupertinoLocalizations.delegate,
                 ...PhoneFieldLocalization.delegates,
+                // Noms de pays traduits pour le sélecteur d'indicatif /
+                // nationalité du formulaire voyageur (paquet country_picker).
+                SyncCountryLocalizationsDelegate(),
               ],
-              supportedLocales: const <Locale>[
-                Locale('fr'),
-                Locale('en'),
-              ],
+              supportedLocales: const <Locale>[Locale('fr'), Locale('en')],
               locale: const Locale('fr'),
               theme: AppTheme.light,
               darkTheme: AppTheme.dark,

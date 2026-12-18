@@ -99,15 +99,15 @@ class ManifesteState extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        status,
-        passengers,
-        errorMessage,
-        manifestVersion,
-        fetchedAt,
-        isStale,
-        isFromCache,
-        pendingReleaseTicketUuids,
-        isInternational,
-        pendingCorrectionTicketUuids,
-      ];
+    status,
+    passengers,
+    errorMessage,
+    manifestVersion,
+    fetchedAt,
+    isStale,
+    isFromCache,
+    pendingReleaseTicketUuids,
+    isInternational,
+    pendingCorrectionTicketUuids,
+  ];
 }

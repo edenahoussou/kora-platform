@@ -86,8 +86,9 @@ class _NewPinPageState extends State<NewPinPage> {
   Future<void> _submit() async {
     final AuthFlowBloc flowBloc = context.read<AuthFlowBloc>();
     flowBloc.add(AuthFlowNewPinSubmitted(_pin));
-    final AuthFlowState next = await flowBloc.stream
-        .firstWhere((AuthFlowState state) => !state.isSubmitting);
+    final AuthFlowState next = await flowBloc.stream.firstWhere(
+      (AuthFlowState state) => !state.isSubmitting,
+    );
 
     if (!mounted) return;
 
@@ -130,18 +131,24 @@ class _NewPinPageState extends State<NewPinPage> {
           child: Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: Responsive.value<double>(context,
-                    mobile: double.infinity, tablet: 420),
+                maxWidth: Responsive.value<double>(
+                  context,
+                  mobile: double.infinity,
+                  tablet: 420,
+                ),
               ),
               child: ListView(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg, vertical: AppSpacing.xl),
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.xl,
+                ),
                 children: <Widget>[
                   const SizedBox(height: AppSpacing.lg),
                   Text(
                     _isConfirming ? 'CONFIRMEZ VOTRE PIN' : 'NOUVEAU PIN',
                     style: AppTextStyles.eyebrow(
-                        AppColors.white.withValues(alpha: 0.65)),
+                      AppColors.white.withValues(alpha: 0.65),
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 6),
@@ -150,13 +157,17 @@ class _NewPinPageState extends State<NewPinPage> {
                         ? 'Ressaisissez le même code'
                         : 'Choisissez un code à 4 chiffres',
                     style: const TextStyle(
-                        color: AppColors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800),
+                      color: AppColors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   PinDots(
-                      filled: current.length, total: _pinLength, onNavy: true),
+                    filled: current.length,
+                    total: _pinLength,
+                    onNavy: true,
+                  ),
                   PinKeypad(onKey: _onKey, onNavy: true),
                 ],
               ),

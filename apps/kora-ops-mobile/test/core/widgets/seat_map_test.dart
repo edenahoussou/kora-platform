@@ -4,8 +4,9 @@ import 'package:kora_ops_mobile/core/widgets/seat_map.dart';
 import 'package:kora_ops_mobile/features/ops/domain/entities/seat.dart';
 
 void main() {
-  testWidgets('SeatMap affiche un chip par siège et sa légende',
-      (WidgetTester tester) async {
+  testWidgets('SeatMap affiche un chip par siège et sa légende', (
+    WidgetTester tester,
+  ) async {
     const seats = <Seat>[
       Seat(numero: '1A', statut: SeatStatus.occupe, passengerName: 'Test'),
       Seat(numero: '1B', statut: SeatStatus.libere),
@@ -13,7 +14,9 @@ void main() {
     ];
 
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: SeatMap(seats: seats))),
+      const MaterialApp(
+        home: Scaffold(body: SeatMap(seats: seats)),
+      ),
     );
 
     expect(find.text('1A'), findsOneWidget);

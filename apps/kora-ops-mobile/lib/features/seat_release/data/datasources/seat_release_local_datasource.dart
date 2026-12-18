@@ -79,24 +79,20 @@ class SeatReleaseLocalDataSourceImpl implements SeatReleaseLocalDataSource {
     if (!outcome.status.isConclusive) return;
 
     final Database db = await _database.database;
-    await db.insert(
-      'seat_release_operations',
-      <String, Object?>{
-        'operation_uuid': operationUuid,
-        'departure_uuid': departureUuid,
-        'operation_type': type.syncOperationType,
-        'ticket_uuid': ticketUuid,
-        'actual_stop_uuid': actualStopUuid,
-        'local_recorded_at': localRecordedAt.toIso8601String(),
-        'server_recorded_at': synced ? DateTime.now().toIso8601String() : null,
-        'sync_status': synced ? 'synced' : 'pending',
-        'result_status': outcome.status.name,
-        'result_message': outcome.message,
-        'recommended_action': outcome.recommendedAction,
-        'created_at': DateTime.now().toIso8601String(),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('seat_release_operations', <String, Object?>{
+      'operation_uuid': operationUuid,
+      'departure_uuid': departureUuid,
+      'operation_type': type.syncOperationType,
+      'ticket_uuid': ticketUuid,
+      'actual_stop_uuid': actualStopUuid,
+      'local_recorded_at': localRecordedAt.toIso8601String(),
+      'server_recorded_at': synced ? DateTime.now().toIso8601String() : null,
+      'sync_status': synced ? 'synced' : 'pending',
+      'result_status': outcome.status.name,
+      'result_message': outcome.message,
+      'recommended_action': outcome.recommendedAction,
+      'created_at': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
@@ -121,17 +117,18 @@ class SeatReleaseLocalDataSourceImpl implements SeatReleaseLocalDataSource {
     );
 
     return rows
-        .map((row) => PendingSeatReleaseOperation(
-              operationUuid: row['operation_uuid'] as String,
-              type: (row['operation_type'] as String) == 'boarding.no_show'
-                  ? SeatReleaseType.noShow
-                  : SeatReleaseType.earlyDropOff,
-              departureUuid: row['departure_uuid'] as String,
-              ticketUuid: row['ticket_uuid'] as String,
-              actualStopUuid: row['actual_stop_uuid'] as String?,
-              localRecordedAt:
-                  DateTime.parse(row['local_recorded_at'] as String),
-            ))
+        .map(
+          (row) => PendingSeatReleaseOperation(
+            operationUuid: row['operation_uuid'] as String,
+            type: (row['operation_type'] as String) == 'boarding.no_show'
+                ? SeatReleaseType.noShow
+                : SeatReleaseType.earlyDropOff,
+            departureUuid: row['departure_uuid'] as String,
+            ticketUuid: row['ticket_uuid'] as String,
+            actualStopUuid: row['actual_stop_uuid'] as String?,
+            localRecordedAt: DateTime.parse(row['local_recorded_at'] as String),
+          ),
+        )
         .toList();
   }
 

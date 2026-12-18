@@ -33,8 +33,11 @@ class KoraIconButton extends StatelessWidget {
         child: SizedBox(
           width: size,
           height: size,
-          child: Icon(icon,
-              color: color ?? koraColors.textPrimary, size: size * 0.55),
+          child: Icon(
+            icon,
+            color: color ?? koraColors.textPrimary,
+            size: size * 0.55,
+          ),
         ),
       ),
     );

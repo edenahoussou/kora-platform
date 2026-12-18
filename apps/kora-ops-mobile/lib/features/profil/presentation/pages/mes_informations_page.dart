@@ -15,20 +15,25 @@ class MesInformationsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AuthState authState = context.watch<AuthCubit>().state;
-    final String fullName =
-        authState is AuthAuthenticated ? authState.user.name : '—';
-    final String email =
-        authState is AuthAuthenticated ? authState.user.email : '—';
-    final String phone =
-        authState is AuthAuthenticated ? (authState.user.phone ?? '—') : '—';
+    final String fullName = authState is AuthAuthenticated
+        ? authState.user.name
+        : '—';
+    final String email = authState is AuthAuthenticated
+        ? authState.user.email
+        : '—';
+    final String phone = authState is AuthAuthenticated
+        ? (authState.user.phone ?? '—')
+        : '—';
     // Le backend ne renvoie plus de libellé de rôle, seulement des
     // permissions — voir AuthUser et le commentaire équivalent dans
     // profil_page.dart.
     const String role = '—';
 
     return Scaffold(
-      appBar:
-          const ScreenHeader(eyebrow: 'Mon compte', title: 'Mes informations'),
+      appBar: const ScreenHeader(
+        eyebrow: 'Mon compte',
+        title: 'Mes informations',
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -38,22 +43,28 @@ class MesInformationsPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   _InfoRow(
-                      icon: Icons.badge_outlined,
-                      label: 'Nom complet',
-                      value: fullName),
+                    icon: Icons.badge_outlined,
+                    label: 'Nom complet',
+                    value: fullName,
+                  ),
                   const Divider(height: AppSpacing.lg),
                   _InfoRow(
-                      icon: Icons.email_outlined,
-                      label: 'Adresse email',
-                      value: email),
+                    icon: Icons.email_outlined,
+                    label: 'Adresse email',
+                    value: email,
+                  ),
                   const Divider(height: AppSpacing.lg),
                   _InfoRow(
-                      icon: Icons.phone_outlined,
-                      label: 'Téléphone',
-                      value: phone),
+                    icon: Icons.phone_outlined,
+                    label: 'Téléphone',
+                    value: phone,
+                  ),
                   const Divider(height: AppSpacing.lg),
                   const _InfoRow(
-                      icon: Icons.work_outline, label: 'Rôle', value: role),
+                    icon: Icons.work_outline,
+                    label: 'Rôle',
+                    value: role,
+                  ),
                 ],
               ),
             ),
@@ -61,8 +72,10 @@ class MesInformationsPage extends StatelessWidget {
             Text(
               'Ces informations sont provisionnées par votre administrateur d\'agence. '
               'Contactez-le pour toute correction.',
-              style:
-                  TextStyle(color: context.koraColors.textMuted, fontSize: 12),
+              style: TextStyle(
+                color: context.koraColors.textMuted,
+                fontSize: 12,
+              ),
             ),
           ],
         ),
@@ -72,8 +85,11 @@ class MesInformationsPage extends StatelessWidget {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow(
-      {required this.icon, required this.label, required this.value});
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
   final IconData icon;
   final String label;
@@ -98,9 +114,13 @@ class _InfoRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(label,
-                  style: TextStyle(
-                      color: context.koraColors.textMuted, fontSize: 11)),
+              Text(
+                label,
+                style: TextStyle(
+                  color: context.koraColors.textMuted,
+                  fontSize: 11,
+                ),
+              ),
               Text(value, style: Theme.of(context).textTheme.titleMedium),
             ],
           ),

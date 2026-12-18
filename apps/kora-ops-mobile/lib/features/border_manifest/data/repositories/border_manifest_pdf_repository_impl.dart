@@ -17,18 +17,21 @@ class BorderManifestPdfRepositoryImpl implements BorderManifestPdfRepository {
       final List<int> bytes = await _remote.fetch(departureUuid: departureUuid);
       return Result<Uint8List>.success(Uint8List.fromList(bytes));
     } on BorderManifestIncompleteException catch (error) {
-      final String details =
-          error.details.isEmpty ? '' : '\n${error.details.join('\n')}';
+      final String details = error.details.isEmpty
+          ? ''
+          : '\n${error.details.join('\n')}';
       return Result<Uint8List>.failure(
         ValidationFailure('${error.message}$details'),
       );
     } on UnauthorizedException catch (error) {
       return Result<Uint8List>.failure(AuthenticationFailure(error.message));
     } on NetworkException {
-      return const Result<Uint8List>.failure(NetworkFailure(
-        'Connexion requise pour générer le manifeste PDF. '
-        'Réessayez une fois en ligne.',
-      ));
+      return const Result<Uint8List>.failure(
+        NetworkFailure(
+          'Connexion requise pour générer le manifeste PDF. '
+          'Réessayez une fois en ligne.',
+        ),
+      );
     } on ApiException catch (error) {
       return Result<Uint8List>.failure(
         error.statusCode == 422

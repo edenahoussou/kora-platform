@@ -17,8 +17,10 @@ Future<String> _sign(
 ) async {
   final List<int> payloadBytes = utf8.encode(json.encode(payload));
   final Ed25519 algorithm = Ed25519();
-  final Signature signature =
-      await algorithm.sign(payloadBytes, keyPair: keyPair);
+  final Signature signature = await algorithm.sign(
+    payloadBytes,
+    keyPair: keyPair,
+  );
   return '${_base64UrlEncode(payloadBytes)}.${_base64UrlEncode(signature.bytes)}';
 }
 
@@ -53,8 +55,10 @@ void main() {
   });
 
   test('champ court code (s) absent : accepté, shortCode null', () async {
-    final String token =
-        await _sign(keyPair, <String, Object?>{'v': 2, 't': 'ticket-uuid-2'});
+    final String token = await _sign(keyPair, <String, Object?>{
+      'v': 2,
+      't': 'ticket-uuid-2',
+    });
 
     final TicketQrVerification result = await verifier.verify(token);
 
@@ -63,15 +67,18 @@ void main() {
   });
 
   test('payload altéré après signature : signature invalide', () async {
-    final String token =
-        await _sign(keyPair, <String, Object?>{'v': 2, 't': 'ticket-uuid-1'});
+    final String token = await _sign(keyPair, <String, Object?>{
+      'v': 2,
+      't': 'ticket-uuid-1',
+    });
     final List<String> parts = token.split('.');
 
     // Remplace le payload par un autre, signé légitimement par ailleurs,
     // sans toucher à la signature d'origine — simule une falsification
     // (copier un vrai token puis changer le billet visé).
     final String forgedPayload = _base64UrlEncode(
-        utf8.encode(json.encode(<String, Object?>{'t': 'ticket-uuid-HACKED'})));
+      utf8.encode(json.encode(<String, Object?>{'t': 'ticket-uuid-HACKED'})),
+    );
     final String forgedToken = '$forgedPayload.${parts[1]}';
 
     final TicketQrVerification result = await verifier.verify(forgedToken);
@@ -79,16 +86,20 @@ void main() {
     expect(result, isA<TicketQrSignatureInvalid>());
   });
 
-  test('signée par une autre clé (pas la clé KORA) : signature invalide',
-      () async {
-    final SimpleKeyPair otherKeyPair = await Ed25519().newKeyPair();
-    final String token = await _sign(
-        otherKeyPair, <String, Object?>{'v': 2, 't': 'ticket-uuid-1'});
+  test(
+    'signée par une autre clé (pas la clé KORA) : signature invalide',
+    () async {
+      final SimpleKeyPair otherKeyPair = await Ed25519().newKeyPair();
+      final String token = await _sign(otherKeyPair, <String, Object?>{
+        'v': 2,
+        't': 'ticket-uuid-1',
+      });
 
-    final TicketQrVerification result = await verifier.verify(token);
+      final TicketQrVerification result = await verifier.verify(token);
 
-    expect(result, isA<TicketQrSignatureInvalid>());
-  });
+      expect(result, isA<TicketQrSignatureInvalid>());
+    },
+  );
 
   test('pas au format payload.signature : malformé', () async {
     expect(await verifier.verify('pas-un-token'), isA<TicketQrMalformed>());
@@ -97,17 +108,19 @@ void main() {
   });
 
   test('base64url invalide : malformé (jamais une exception)', () async {
-    final TicketQrVerification result =
-        await verifier.verify('!!!caractères invalides!!!.abc');
+    final TicketQrVerification result = await verifier.verify(
+      '!!!caractères invalides!!!.abc',
+    );
 
     expect(result, isA<TicketQrMalformed>());
   });
 
-  test(
-      'signature cryptographiquement correcte mais payload sans champ t : '
+  test('signature cryptographiquement correcte mais payload sans champ t : '
       'malformé', () async {
-    final String token = await _sign(
-        keyPair, <String, Object?>{'v': 2, 'other_field': 'no-ticket-uuid'});
+    final String token = await _sign(keyPair, <String, Object?>{
+      'v': 2,
+      'other_field': 'no-ticket-uuid',
+    });
 
     final TicketQrVerification result = await verifier.verify(token);
 
@@ -120,7 +133,8 @@ void main() {
     // privée disponible ici pour un vrai test de bout en bout.
     expect(
       () => Ed25519TicketQrVerifier(
-          publicKeyBase64: '9csxdLdBfzIoFPHrt76YDy/F43oY6rtU6gCZEcSFE8A='),
+        publicKeyBase64: '9csxdLdBfzIoFPHrt76YDy/F43oY6rtU6gCZEcSFE8A=',
+      ),
       returnsNormally,
     );
   });

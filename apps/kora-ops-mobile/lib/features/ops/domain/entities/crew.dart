@@ -28,6 +28,10 @@ class Crew extends Equatable {
   final CrewMember? mechanic;
 
   @override
-  List<Object?> get props =>
-      <Object?>[driver, secondaryDriver, conductor, mechanic];
+  List<Object?> get props => <Object?>[
+    driver,
+    secondaryDriver,
+    conductor,
+    mechanic,
+  ];
 }

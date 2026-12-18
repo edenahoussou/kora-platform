@@ -12,7 +12,7 @@ enum IdentifierKind { email, phone }
 /// même logique de saisie/validation sans dupliquer le widget.
 class IdentifierInputController {
   IdentifierInputController({IdentifierKind initialKind = IdentifierKind.email})
-      : kind = ValueNotifier<IdentifierKind>(initialKind);
+    : kind = ValueNotifier<IdentifierKind>(initialKind);
 
   final ValueNotifier<IdentifierKind> kind;
   final TextEditingController emailController = TextEditingController();
@@ -109,7 +109,8 @@ class IdentifierInput extends StatelessWidget {
                 autofillHints: const <String>[AutofillHints.email],
                 autofocus: autofocus,
                 decoration: const InputDecoration(
-                    hintText: 'nom.prenom@kora-express.com'),
+                  hintText: 'nom.prenom@kora-express.com',
+                ),
                 validator: _validateEmail,
               )
             else

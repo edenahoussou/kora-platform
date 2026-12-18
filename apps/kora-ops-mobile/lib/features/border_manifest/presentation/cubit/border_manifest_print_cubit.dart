@@ -49,13 +49,13 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
     required Future<String?> Function() currentUserUuid,
     DateTime Function()? now,
     int copies = kBorderManifestCopies,
-  })  : _printer = printer,
-        _repository = repository,
-        _terminalRepository = terminalRepository,
-        _currentUserUuid = currentUserUuid,
-        _now = now ?? DateTime.now,
-        _copies = copies,
-        super(BorderManifestPrintState(requestedCopies: copies));
+  }) : _printer = printer,
+       _repository = repository,
+       _terminalRepository = terminalRepository,
+       _currentUserUuid = currentUserUuid,
+       _now = now ?? DateTime.now,
+       _copies = copies,
+       super(BorderManifestPrintState(requestedCopies: copies));
 
   final ThermalPrinter _printer;
   final BorderManifestPrintRepository _repository;
@@ -74,10 +74,12 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
     _input = input;
     _emit(BorderManifestPrintState(requestedCopies: _copies));
 
-    final BorderManifestBuild build =
-        BorderManifestBuilder.build(input, now: _now());
-    final BorderManifestPrintJob? unfinished =
-        await _repository.findUnfinishedJob(input.depart.id);
+    final BorderManifestBuild build = BorderManifestBuilder.build(
+      input,
+      now: _now(),
+    );
+    final BorderManifestPrintJob? unfinished = await _repository
+        .findUnfinishedJob(input.depart.id);
 
     if (unfinished != null) {
       _emit(_settled(unfinished, build));
@@ -85,32 +87,39 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
     }
 
     if (!build.isReady) {
-      _emit(BorderManifestPrintState(
-        phase: BorderManifestPrintPhase.refused,
-        issues: build.issues,
-        job: await _repository.findLastJob(input.depart.id),
-        requestedCopies: _copies,
-      ));
+      _emit(
+        BorderManifestPrintState(
+          phase: BorderManifestPrintPhase.refused,
+          issues: build.issues,
+          job: await _repository.findLastJob(input.depart.id),
+          requestedCopies: _copies,
+        ),
+      );
       return;
     }
 
-    final BorderManifestPrintJob? last =
-        await _repository.findLastJob(input.depart.id);
+    final BorderManifestPrintJob? last = await _repository.findLastJob(
+      input.depart.id,
+    );
     if (last != null && last.isCompleted) {
-      _emit(BorderManifestPrintState(
-        phase: BorderManifestPrintPhase.completed,
-        payload: build.payload,
-        job: last,
-        requestedCopies: _copies,
-      ));
+      _emit(
+        BorderManifestPrintState(
+          phase: BorderManifestPrintPhase.completed,
+          payload: build.payload,
+          job: last,
+          requestedCopies: _copies,
+        ),
+      );
       return;
     }
 
-    _emit(BorderManifestPrintState(
-      phase: BorderManifestPrintPhase.ready,
-      payload: build.payload,
-      requestedCopies: _copies,
-    ));
+    _emit(
+      BorderManifestPrintState(
+        phase: BorderManifestPrintPhase.ready,
+        payload: build.payload,
+        requestedCopies: _copies,
+      ),
+    );
   }
 
   /// Commande explicite « imprimer [kBorderManifestCopies] exemplaires ».
@@ -128,8 +137,10 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
       return;
     }
 
-    final BorderManifestBuild build =
-        BorderManifestBuilder.build(input, now: _now());
+    final BorderManifestBuild build = BorderManifestBuilder.build(
+      input,
+      now: _now(),
+    );
     if (!build.isReady) {
       await _log(
         departureUuid: input.depart.id,
@@ -138,26 +149,29 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
         copiesConfirmed: 0,
         error: build.issues.join(' | '),
       );
-      _emit(BorderManifestPrintState(
-        phase: BorderManifestPrintPhase.refused,
-        issues: build.issues,
-        job: state.job,
-        requestedCopies: _copies,
-      ));
+      _emit(
+        BorderManifestPrintState(
+          phase: BorderManifestPrintPhase.refused,
+          issues: build.issues,
+          job: state.job,
+          requestedCopies: _copies,
+        ),
+      );
       return;
     }
 
     _running = true;
     try {
-      final BorderManifestPrintJob? unfinished =
-          await _repository.findUnfinishedJob(input.depart.id);
+      final BorderManifestPrintJob? unfinished = await _repository
+          .findUnfinishedJob(input.depart.id);
 
       if (unfinished != null && unfinished.needsConfirmation) {
         _emit(_settled(unfinished, build));
         return;
       }
 
-      final BorderManifestPrintJob job = unfinished ??
+      final BorderManifestPrintJob job =
+          unfinished ??
           await _repository.createJob(
             departureUuid: input.depart.id,
             requestedCopies: _copies,
@@ -172,16 +186,19 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
       // Incohérence d'état persisté (StateError du repository) ou panne
       // sqlite : on ne devine rien, on relit l'état réel et on le montre.
       await load(input);
-      _emit(BorderManifestPrintState(
-        phase: state.phase,
-        payload: state.payload,
-        issues: state.issues,
-        job: state.job,
-        printingCopy: state.printingCopy,
-        message: 'Impossible de poursuivre l\'impression. Vérifiez les '
-            'exemplaires sortis, puis réessayez.',
-        requestedCopies: _copies,
-      ));
+      _emit(
+        BorderManifestPrintState(
+          phase: state.phase,
+          payload: state.payload,
+          issues: state.issues,
+          job: state.job,
+          printingCopy: state.printingCopy,
+          message:
+              'Impossible de poursuivre l\'impression. Vérifiez les '
+              'exemplaires sortis, puis réessayez.',
+          requestedCopies: _copies,
+        ),
+      );
     } finally {
       _running = false;
     }
@@ -203,8 +220,8 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
     _running = true;
     try {
       final int copy = job.inFlightCopy!;
-      final BorderManifestPrintJob updated =
-          await _repository.resolveInFlightCopy(job.jobUuid, printed: printed);
+      final BorderManifestPrintJob updated = await _repository
+          .resolveInFlightCopy(job.jobUuid, printed: printed);
 
       await _log(
         departureUuid: updated.departureUuid,
@@ -216,24 +233,28 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
         manifestVersion: updated.manifestVersion,
       );
 
-      final BorderManifestBuild build =
-          BorderManifestBuilder.build(input, now: _now());
+      final BorderManifestBuild build = BorderManifestBuilder.build(
+        input,
+        now: _now(),
+      );
       final BorderManifestPrintState settled = _settled(updated, build);
-      _emit(BorderManifestPrintState(
-        phase: settled.phase,
-        payload: settled.payload,
-        issues: settled.issues,
-        job: settled.job,
-        message: updated.isCompleted
-            ? null
-            : printed
-                ? 'Exemplaire $copy confirmé. Il reste '
+      _emit(
+        BorderManifestPrintState(
+          phase: settled.phase,
+          payload: settled.payload,
+          issues: settled.issues,
+          job: settled.job,
+          message: updated.isCompleted
+              ? null
+              : printed
+              ? 'Exemplaire $copy confirmé. Il reste '
                     '${updated.requestedCopies - updated.confirmedCopies} '
                     'exemplaire(s) à imprimer.'
-                : 'L\'exemplaire $copy n\'est pas sorti : il sera imprimé à '
+              : 'L\'exemplaire $copy n\'est pas sorti : il sera imprimé à '
                     'la reprise.',
-        requestedCopies: _copies,
-      ));
+          requestedCopies: _copies,
+        ),
+      );
     } finally {
       _running = false;
     }
@@ -254,13 +275,15 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
       // l'impression, ce marqueur permet de ne pas perdre la trace de
       // l'exemplaire (voir `BorderManifestPrintJob.needsConfirmation`).
       current = await _repository.markCopyStarted(current.jobUuid, copy);
-      _emit(BorderManifestPrintState(
-        phase: BorderManifestPrintPhase.printing,
-        payload: payload,
-        job: current,
-        printingCopy: copy,
-        requestedCopies: _copies,
-      ));
+      _emit(
+        BorderManifestPrintState(
+          phase: BorderManifestPrintPhase.printing,
+          payload: payload,
+          job: current,
+          printingCopy: copy,
+          requestedCopies: _copies,
+        ),
+      );
 
       String? failureMessage;
       PrinterFailureKind? failureKind;
@@ -312,13 +335,15 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
         error: failureMessage,
         errorKind: (failureKind ?? PrinterFailureKind.unknown).name,
       );
-      _emit(BorderManifestPrintState(
-        phase: BorderManifestPrintPhase.interrupted,
-        payload: payload,
-        job: current,
-        message: failureMessage,
-        requestedCopies: _copies,
-      ));
+      _emit(
+        BorderManifestPrintState(
+          phase: BorderManifestPrintPhase.interrupted,
+          payload: payload,
+          job: current,
+          message: failureMessage,
+          requestedCopies: _copies,
+        ),
+      );
       return;
     }
 
@@ -332,12 +357,14 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
       manifestVersion: current.manifestVersion,
       passengerCount: payload.passengerCount,
     );
-    _emit(BorderManifestPrintState(
-      phase: BorderManifestPrintPhase.completed,
-      payload: payload,
-      job: current,
-      requestedCopies: _copies,
-    ));
+    _emit(
+      BorderManifestPrintState(
+        phase: BorderManifestPrintPhase.completed,
+        payload: payload,
+        job: current,
+        requestedCopies: _copies,
+      ),
+    );
   }
 
   /// État à afficher pour un job non terminé (ou qui vient de se
@@ -361,7 +388,8 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
         payload: build.payload,
         issues: build.issues,
         job: job,
-        message: 'L\'application s\'est arrêtée pendant l\'impression de '
+        message:
+            'L\'application s\'est arrêtée pendant l\'impression de '
             'l\'exemplaire ${job.inFlightCopy}. Est-il sorti de '
             'l\'imprimante ?',
         requestedCopies: _copies,
@@ -381,7 +409,8 @@ class BorderManifestPrintCubit extends Cubit<BorderManifestPrintState> {
       phase: BorderManifestPrintPhase.interrupted,
       payload: build.payload,
       job: job,
-      message: job.lastError ??
+      message:
+          job.lastError ??
           'Impression interrompue : ${job.confirmedCopies}/'
               '${job.requestedCopies} exemplaire(s) confirmé(s).',
       requestedCopies: _copies,

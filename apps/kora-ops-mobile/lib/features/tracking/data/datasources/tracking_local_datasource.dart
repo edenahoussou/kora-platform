@@ -60,28 +60,26 @@ class TrackingLocalDataSourceImpl implements TrackingLocalDataSource {
   final AppDatabase _database;
 
   @override
-  Future<void> enqueue(TrackingPosition position,
-      {required bool synced}) async {
+  Future<void> enqueue(
+    TrackingPosition position, {
+    required bool synced,
+  }) async {
     final Database db = await _database.database;
-    await db.insert(
-      'tracking_positions_queue',
-      <String, Object?>{
-        'position_uuid': position.positionUuid,
-        'departure_uuid': position.departureUuid,
-        'sequence': position.sequence,
-        'status': position.status.value,
-        'latitude': position.latitude,
-        'longitude': position.longitude,
-        'accuracy_meters': position.accuracyMeters,
-        'speed_kmh': position.speedKmh,
-        'heading_degrees': position.headingDegrees,
-        'source': position.source.name,
-        'recorded_at': position.recordedAt.toIso8601String(),
-        'sync_status': synced ? 'synced' : 'pending',
-        'created_at': DateTime.now().toIso8601String(),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('tracking_positions_queue', <String, Object?>{
+      'position_uuid': position.positionUuid,
+      'departure_uuid': position.departureUuid,
+      'sequence': position.sequence,
+      'status': position.status.value,
+      'latitude': position.latitude,
+      'longitude': position.longitude,
+      'accuracy_meters': position.accuracyMeters,
+      'speed_kmh': position.speedKmh,
+      'heading_degrees': position.headingDegrees,
+      'source': position.source.name,
+      'recorded_at': position.recordedAt.toIso8601String(),
+      'sync_status': synced ? 'synced' : 'pending',
+      'created_at': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
@@ -120,8 +118,9 @@ class TrackingLocalDataSourceImpl implements TrackingLocalDataSource {
   @override
   Future<void> pruneSynced({required Duration olderThan}) async {
     final Database db = await _database.database;
-    final String threshold =
-        DateTime.now().subtract(olderThan).toIso8601String();
+    final String threshold = DateTime.now()
+        .subtract(olderThan)
+        .toIso8601String();
     await db.delete(
       'tracking_positions_queue',
       where: 'sync_status = ? AND created_at < ?',
@@ -132,8 +131,11 @@ class TrackingLocalDataSourceImpl implements TrackingLocalDataSource {
   @override
   Future<TrackingSessionSnapshot?> readSession() async {
     final Database db = await _database.database;
-    final List<Map<String, Object?>> rows =
-        await db.query('tracking_session_state', where: 'id = 1', limit: 1);
+    final List<Map<String, Object?>> rows = await db.query(
+      'tracking_session_state',
+      where: 'id = 1',
+      limit: 1,
+    );
     if (rows.isEmpty) return null;
 
     final Map<String, Object?> row = rows.first;
@@ -142,7 +144,8 @@ class TrackingLocalDataSourceImpl implements TrackingLocalDataSource {
       terminalSerial: row['terminal_serial'] as String,
       isActive: (row['status'] as String?) == 'active',
       lastSequence: row['last_sequence'] as int? ?? 0,
-      startedAt: DateTime.tryParse(row['started_at'] as String? ?? '') ??
+      startedAt:
+          DateTime.tryParse(row['started_at'] as String? ?? '') ??
           DateTime.now(),
     );
   }
@@ -150,19 +153,15 @@ class TrackingLocalDataSourceImpl implements TrackingLocalDataSource {
   @override
   Future<void> saveSession(TrackingSessionSnapshot session) async {
     final Database db = await _database.database;
-    await db.insert(
-      'tracking_session_state',
-      <String, Object?>{
-        'id': 1,
-        'departure_uuid': session.departureUuid,
-        'terminal_serial': session.terminalSerial,
-        'status': session.isActive ? 'active' : 'stopped',
-        'last_sequence': session.lastSequence,
-        'started_at': session.startedAt.toIso8601String(),
-        'updated_at': DateTime.now().toIso8601String(),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('tracking_session_state', <String, Object?>{
+      'id': 1,
+      'departure_uuid': session.departureUuid,
+      'terminal_serial': session.terminalSerial,
+      'status': session.isActive ? 'active' : 'stopped',
+      'last_sequence': session.lastSequence,
+      'started_at': session.startedAt.toIso8601String(),
+      'updated_at': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
@@ -179,21 +178,21 @@ class TrackingLocalDataSourceImpl implements TrackingLocalDataSource {
     // jamais appelée deux fois en parallèle DANS ce même isolate (toujours
     // `await`ée séquentiellement, un point GPS à la fois) — Dart étant
     // mono-thread par isolate, lecture puis écriture simples suffisent.
-    final List<Map<String, Object?>> rows =
-        await db.query('tracking_session_state', where: 'id = 1', limit: 1);
-    final int current =
-        rows.isEmpty ? 0 : (rows.first['last_sequence'] as int? ?? 0);
+    final List<Map<String, Object?>> rows = await db.query(
+      'tracking_session_state',
+      where: 'id = 1',
+      limit: 1,
+    );
+    final int current = rows.isEmpty
+        ? 0
+        : (rows.first['last_sequence'] as int? ?? 0);
     final int next = current + 1;
 
     if (rows.isNotEmpty) {
-      await db.update(
-        'tracking_session_state',
-        <String, Object?>{
-          'last_sequence': next,
-          'updated_at': DateTime.now().toIso8601String(),
-        },
-        where: 'id = 1',
-      );
+      await db.update('tracking_session_state', <String, Object?>{
+        'last_sequence': next,
+        'updated_at': DateTime.now().toIso8601String(),
+      }, where: 'id = 1');
     }
 
     return next;
@@ -206,18 +205,19 @@ class TrackingLocalDataSourceImpl implements TrackingLocalDataSource {
   }
 
   TrackingPosition _positionOf(Map<String, Object?> row) => TrackingPosition(
-        positionUuid: row['position_uuid'] as String,
-        departureUuid: row['departure_uuid'] as String,
-        sequence: row['sequence'] as int,
-        status: TrackingPositionStatus.fromValue(row['status'] as String?),
-        source: TrackingPositionSource.fromValue(row['source'] as String?),
-        recordedAt: DateTime.tryParse(row['recorded_at'] as String? ?? '') ??
-            DateTime.now(),
-        latitude: row['latitude'] as double?,
-        longitude: row['longitude'] as double?,
-        accuracyMeters: row['accuracy_meters'] as double?,
-        speedKmh: row['speed_kmh'] as double?,
-        headingDegrees: row['heading_degrees'] as double?,
-        pendingSync: true,
-      );
+    positionUuid: row['position_uuid'] as String,
+    departureUuid: row['departure_uuid'] as String,
+    sequence: row['sequence'] as int,
+    status: TrackingPositionStatus.fromValue(row['status'] as String?),
+    source: TrackingPositionSource.fromValue(row['source'] as String?),
+    recordedAt:
+        DateTime.tryParse(row['recorded_at'] as String? ?? '') ??
+        DateTime.now(),
+    latitude: row['latitude'] as double?,
+    longitude: row['longitude'] as double?,
+    accuracyMeters: row['accuracy_meters'] as double?,
+    speedKmh: row['speed_kmh'] as double?,
+    headingDegrees: row['heading_degrees'] as double?,
+    pendingSync: true,
+  );
 }

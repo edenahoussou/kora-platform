@@ -16,19 +16,19 @@ enum BoardingOutcomeStatus {
   /// (`qr_unknown` n'a pas de message métier dédié par ticket, par ex.) ou
   /// pour les états purement locaux (`pendingSync`).
   String get defaultMessage => switch (this) {
-        BoardingOutcomeStatus.valid => 'Billet valide.',
-        BoardingOutcomeStatus.wrongDeparture =>
-          'Ce billet ne correspond pas à ce départ.',
-        BoardingOutcomeStatus.ticketUnknown =>
-          'Billet inconnu ou signature invalide.',
-        BoardingOutcomeStatus.alreadyBoarded => 'Billet déjà embarqué.',
-        BoardingOutcomeStatus.cancelled => 'Ce billet a été annulé.',
-        BoardingOutcomeStatus.conflict =>
-          'Ce billet a déjà été embarqué sur un autre terminal.',
-        BoardingOutcomeStatus.pendingSync =>
-          'Enregistré hors ligne — en attente de synchronisation.',
-        BoardingOutcomeStatus.error => 'Une erreur est survenue.',
-      };
+    BoardingOutcomeStatus.valid => 'Billet valide.',
+    BoardingOutcomeStatus.wrongDeparture =>
+      'Ce billet ne correspond pas à ce départ.',
+    BoardingOutcomeStatus.ticketUnknown =>
+      'Billet inconnu ou signature invalide.',
+    BoardingOutcomeStatus.alreadyBoarded => 'Billet déjà embarqué.',
+    BoardingOutcomeStatus.cancelled => 'Ce billet a été annulé.',
+    BoardingOutcomeStatus.conflict =>
+      'Ce billet a déjà été embarqué sur un autre terminal.',
+    BoardingOutcomeStatus.pendingSync =>
+      'Enregistré hors ligne — en attente de synchronisation.',
+    BoardingOutcomeStatus.error => 'Une erreur est survenue.',
+  };
 
   /// `true` pour les états qui bloquent immédiatement un second scan du
   /// même billet sur ce terminal, y compris hors ligne (voir critère

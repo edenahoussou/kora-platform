@@ -33,8 +33,11 @@ void main() {
     });
 
     test('un ancien cache sans requires_terminal garde le terminal', () {
-      const AuthUser legacy =
-          AuthUser(uuid: 'x', name: 'Ancien', email: 'old@kora.com');
+      const AuthUser legacy = AuthUser(
+        uuid: 'x',
+        name: 'Ancien',
+        email: 'old@kora.com',
+      );
       expect(needsTerminal(legacy), isTrue);
     });
   });

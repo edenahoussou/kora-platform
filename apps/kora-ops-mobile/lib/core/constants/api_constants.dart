@@ -57,6 +57,60 @@ abstract final class ApiConstants {
   static String opsDepartureTripExpenses(String departureUuid) =>
       '$_v1/ops/departures/$departureUuid/trip-expenses';
 
+  /// Vente guichet par le convoyeur — **API de l'app passager**, en
+  /// attendant des routes guichet propres au convoyeur (voir
+  /// docs/api/plan-api-vente-guichet-convoyeur.md). Même jeton Bearer que
+  /// le reste de l'app ; le serveur y classe la vente au canal de l'app
+  /// et n'y accepte pas les espèces.
+  static const String busCities = '$_v1/bus/cities';
+  static const String busItineraries = '$_v1/bus/itineraries';
+  static String busDepartureSeats(String departureUuid) =>
+      '$_v1/bus/departures/$departureUuid/seats';
+  static const String busItineraryQuotes = '$_v1/bus/itinerary-quotes';
+  static const String busItineraryHolds = '$_v1/bus/itinerary-holds';
+  static String bookingPassengers(String reservationUuid) =>
+      '$_v1/bookings/$reservationUuid/passengers';
+  static String bookingShow(String reservationUuid) =>
+      '$_v1/bookings/$reservationUuid';
+  static String bookingTickets(String reservationUuid) =>
+      '$_v1/bookings/$reservationUuid/tickets';
+
+  /// PDF d'un billet émis, ouvert à l'agent qui a fait la vente (même
+  /// document que « Télécharger le PDF » du guichet web).
+  static String ticketPdf(String ticketUuid) => '$_v1/tickets/$ticketUuid/pdf';
+  static const String paymentMethods = '$_v1/payments/methods';
+  static const String paymentInitiate = '$_v1/payments/initiate';
+  static String paymentVerify(String paymentUuid) =>
+      '$_v1/payments/$paymentUuid/verify';
+
+  /// Caisse guichet du terminal (`OpsCashController`) : réservée aux
+  /// comptes d'agence ; sans caisse ouverte du jour, aucune vente guichet.
+  static const String opsCashContext = '$_v1/ops/cash/context';
+  static const String opsCashSession = '$_v1/ops/cash/session';
+  static const String opsCashSessionOpen = '$_v1/ops/cash/sessions/open';
+  static String opsCashSessionClose(String sessionUuid) =>
+      '$_v1/ops/cash/sessions/$sessionUuid/close';
+
+  /// Vente terminal sur un départ : le serveur choisit le canal selon le
+  /// compte (`counter` pour l'agence, `onboard` pour le convoyeur).
+  static String opsSaleQuote(String departureUuid) =>
+      '$_v1/ops/departures/$departureUuid/sale/quote';
+  static String opsSaleHold(String departureUuid) =>
+      '$_v1/ops/departures/$departureUuid/sale/hold';
+  static String opsSalePassengers(
+    String departureUuid,
+    String reservationUuid,
+  ) => '$_v1/ops/departures/$departureUuid/sale/$reservationUuid/passengers';
+  static String opsSalePayment(String departureUuid) =>
+      '$_v1/ops/departures/$departureUuid/sale/payment';
+
+  /// Trésorerie du convoyeur : encaissé, dû à l'agence, remises.
+  static const String opsConductorCash = '$_v1/ops/conductor-cash';
+  static String opsConductorRemittanceConfirm(String remittanceUuid) =>
+      '$_v1/ops/conductor-cash/remittances/$remittanceUuid/confirm';
+  static String opsConductorRemittanceReject(String remittanceUuid) =>
+      '$_v1/ops/conductor-cash/remittances/$remittanceUuid/reject';
+
   /// Signalement d'incident par le convoyeur (MEZ-98).
   static const String opsIncidents = '$_v1/ops/incidents';
 
@@ -75,8 +129,9 @@ abstract final class ApiConstants {
   /// Correction par le convoyeur des informations d'un passager
   /// (`PATCH`, voir `OpsPassengerCorrectionController`).
   static String opsPassengerCorrection(
-          String departureUuid, String ticketUuid) =>
-      '$_v1/ops/departures/$departureUuid/tickets/$ticketUuid/passenger';
+    String departureUuid,
+    String ticketUuid,
+  ) => '$_v1/ops/departures/$departureUuid/tickets/$ticketUuid/passenger';
   static const String opsBoarding = '$_v1/ops/boarding';
   static String opsBoardingReverse(String boardingEventUuid) =>
       '$_v1/ops/boarding/$boardingEventUuid/reverse';

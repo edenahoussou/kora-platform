@@ -44,11 +44,11 @@ class ManifestSnapshot extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        passengers,
-        version,
-        fetchedAt,
-        isStale,
-        isFromCache,
-        isInternational,
-      ];
+    passengers,
+    version,
+    fetchedAt,
+    isStale,
+    isFromCache,
+    isInternational,
+  ];
 }

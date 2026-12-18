@@ -1,4 +1,12 @@
 import 'package:flutter/material.dart';
+// Le design-system partagé expose sa propre extension de thème KoraColors,
+// que ses composants (SeatMap, KoraInput, sélecteur de ville…) lisent par
+// `Theme.of(context).extension<ds.KoraColors>()!` — assertion non-null.
+// Les parcours de vente du convoyeur réutilisent ces composants ; on
+// enregistre donc AUSSI l'extension du design-system dans ce thème, à côté
+// de celle de l'app (type distinct, les deux coexistent). Préfixe `ds`
+// pour éviter la collision de noms avec le KoraColors maison.
+import 'package:flutter_design_system/flutter_design_system.dart' as ds;
 import 'app_colors.dart';
 import 'app_radius.dart';
 import 'app_text_styles.dart';
@@ -14,8 +22,10 @@ abstract final class AppTheme {
   static ThemeData get dark =>
       _build(brightness: Brightness.dark, koraColors: KoraColors.dark);
 
-  static ThemeData _build(
-      {required Brightness brightness, required KoraColors koraColors}) {
+  static ThemeData _build({
+    required Brightness brightness,
+    required KoraColors koraColors,
+  }) {
     final ColorScheme colorScheme = ColorScheme.fromSeed(
       seedColor: AppColors.kora,
       primary: AppColors.kora,
@@ -32,7 +42,15 @@ abstract final class AppTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: koraColors.background,
       fontFamily: 'Aptos',
-      extensions: <ThemeExtension<dynamic>>[koraColors],
+      extensions: <ThemeExtension<dynamic>>[
+        koraColors,
+        // Pendant design-system, choisie sur la même luminosité : sans
+        // elle, tout composant partagé réutilisé par la vente planterait
+        // au premier `context.koraColors` (voir import ci-dessus).
+        brightness == Brightness.dark
+            ? ds.KoraColors.dark
+            : ds.KoraColors.light,
+      ],
       textTheme: TextTheme(
         displayMedium: AppTextStyles.heading1(koraColors.textPrimary),
         headlineMedium: AppTextStyles.heading2(koraColors.textPrimary),
@@ -62,20 +80,24 @@ abstract final class AppTheme {
           textStyle: AppTextStyles.button(AppColors.onGold),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md)),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor:
-              brightness == Brightness.dark ? AppColors.white : AppColors.kora,
+          foregroundColor: brightness == Brightness.dark
+              ? AppColors.white
+              : AppColors.kora,
           side: BorderSide(
-              color: brightness == Brightness.dark
-                  ? AppColors.white
-                  : AppColors.kora),
+            color: brightness == Brightness.dark
+                ? AppColors.white
+                : AppColors.kora,
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md)),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -84,8 +106,10 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: koraColors.surface,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         labelStyle: TextStyle(color: koraColors.textMuted),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -109,7 +133,8 @@ abstract final class AppTheme {
         elevation: 2,
         shadowColor: koraColors.shadow,
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg)),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
       ),
       dividerTheme: DividerThemeData(color: koraColors.line, thickness: 1),
     );

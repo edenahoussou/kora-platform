@@ -92,17 +92,15 @@ class TripLogLocalDataSourceImpl implements TripLogLocalDataSource {
 
   @override
   Future<void> writeCache(
-      String departureUuid, Map<String, dynamic> json) async {
+    String departureUuid,
+    Map<String, dynamic> json,
+  ) async {
     final Database db = await _database.database;
-    await db.insert(
-      'trip_log_cache',
-      <String, Object?>{
-        'departure_uuid': departureUuid,
-        'payload': jsonEncode(json),
-        'fetched_at': DateTime.now().toIso8601String(),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('trip_log_cache', <String, Object?>{
+      'departure_uuid': departureUuid,
+      'payload': jsonEncode(json),
+      'fetched_at': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
@@ -130,49 +128,42 @@ class TripLogLocalDataSourceImpl implements TripLogLocalDataSource {
           );
         }
       }
-      await txn.insert(
-        'trip_log_operations',
-        <String, Object?>{
-          'operation_uuid': operationUuid,
-          'departure_uuid': departureUuid,
-          'op_type': 'odometer',
-          'payload': jsonEncode(<String, dynamic>{
-            'kind': kind.value,
-            'value_km': valueKm,
-            'recorded_at': recordedAt.toIso8601String(),
-          }),
-          'photo_path': null,
-          'sync_status': 'pending',
-          'error': null,
-          'created_at': DateTime.now().toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await txn.insert('trip_log_operations', <String, Object?>{
+        'operation_uuid': operationUuid,
+        'departure_uuid': departureUuid,
+        'op_type': 'odometer',
+        'payload': jsonEncode(<String, dynamic>{
+          'kind': kind.value,
+          'value_km': valueKm,
+          'recorded_at': recordedAt.toIso8601String(),
+        }),
+        'photo_path': null,
+        'sync_status': 'pending',
+        'error': null,
+        'created_at': DateTime.now().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 
   @override
   Future<void> enqueueExpense(TripExpenseDraft draft) async {
     final Database db = await _database.database;
-    await db.insert(
-      'trip_log_operations',
-      <String, Object?>{
-        'operation_uuid': draft.clientUuid,
-        'departure_uuid': draft.departureUuid,
-        'op_type': 'expense',
-        'payload': jsonEncode(TripLogDtos.draftToJson(draft)),
-        'photo_path': draft.photoPath,
-        'sync_status': 'pending',
-        'error': null,
-        'created_at': DateTime.now().toIso8601String(),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('trip_log_operations', <String, Object?>{
+      'operation_uuid': draft.clientUuid,
+      'departure_uuid': draft.departureUuid,
+      'op_type': 'expense',
+      'payload': jsonEncode(TripLogDtos.draftToJson(draft)),
+      'photo_path': draft.photoPath,
+      'sync_status': 'pending',
+      'error': null,
+      'created_at': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
-  Future<List<PendingTripLogOperation>> listPending(
-      {String? departureUuid}) async {
+  Future<List<PendingTripLogOperation>> listPending({
+    String? departureUuid,
+  }) async {
     final Database db = await _database.database;
     final List<Map<String, Object?>> rows = await db.query(
       'trip_log_operations',
@@ -185,16 +176,18 @@ class TripLogLocalDataSourceImpl implements TripLogLocalDataSource {
       orderBy: 'created_at ASC',
     );
     return rows
-        .map((Map<String, Object?> row) => PendingTripLogOperation(
-              operationUuid: row['operation_uuid'] as String,
-              departureUuid: row['departure_uuid'] as String,
-              type: row['op_type'] as String,
-              payload: _decode(row['payload']),
-              photoPath: row['photo_path'] as String?,
-              createdAt:
-                  DateTime.tryParse(row['created_at'] as String? ?? '') ??
-                      DateTime.now(),
-            ))
+        .map(
+          (Map<String, Object?> row) => PendingTripLogOperation(
+            operationUuid: row['operation_uuid'] as String,
+            departureUuid: row['departure_uuid'] as String,
+            type: row['op_type'] as String,
+            payload: _decode(row['payload']),
+            photoPath: row['photo_path'] as String?,
+            createdAt:
+                DateTime.tryParse(row['created_at'] as String? ?? '') ??
+                DateTime.now(),
+          ),
+        )
         .toList();
   }
 

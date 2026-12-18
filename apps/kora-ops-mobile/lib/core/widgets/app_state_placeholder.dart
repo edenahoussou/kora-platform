@@ -6,18 +6,18 @@ import '../../app/theme/kora_colors.dart';
 /// Placeholder générique pour les états "vide" et "erreur" d'un écran.
 class AppStatePlaceholder extends StatelessWidget {
   const AppStatePlaceholder.empty({required this.message, super.key})
-      : icon = Icons.inbox_outlined,
-        isError = false,
-        actionLabel = null,
-        onAction = null;
+    : icon = Icons.inbox_outlined,
+      isError = false,
+      actionLabel = null,
+      onAction = null;
 
   const AppStatePlaceholder.error({
     required this.message,
     this.actionLabel,
     this.onAction,
     super.key,
-  })  : icon = Icons.error_outline,
-        isError = true;
+  }) : icon = Icons.error_outline,
+       isError = true;
 
   final String message;
   final IconData icon;
@@ -27,8 +27,9 @@ class AppStatePlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color iconColor =
-        isError ? AppColors.danger : context.koraColors.textMuted;
+    final Color iconColor = isError
+        ? AppColors.danger
+        : context.koraColors.textMuted;
 
     return Center(
       child: Padding(

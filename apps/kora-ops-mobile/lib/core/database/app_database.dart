@@ -238,9 +238,17 @@ class AppDatabase {
     // recréer `manifest_cache` avec ces colonnes déjà présentes.
     await _addColumnIfMissing(db, 'manifest_cache', 'origin_stop_uuid', 'TEXT');
     await _addColumnIfMissing(
-        db, 'manifest_cache', 'destination_stop_uuid', 'TEXT');
+      db,
+      'manifest_cache',
+      'destination_stop_uuid',
+      'TEXT',
+    );
     await _addColumnIfMissing(
-        db, 'manifest_cache', 'boarding_event_uuid', 'TEXT');
+      db,
+      'manifest_cache',
+      'boarding_event_uuid',
+      'TEXT',
+    );
   }
 
   /// Terminal déjà en service avant MEZ-94 : `manifest_cache`/`manifest_meta`
@@ -271,8 +279,9 @@ class AppDatabase {
     // Version volontairement invalide : au prochain chargement le serveur
     // la déclare périmée et le manifeste est retéléchargé, ce qui remplit
     // les nouvelles colonnes.
-    await db.update(
-        'manifest_meta', <String, Object?>{'manifest_version': 'legacy-v8'});
+    await db.update('manifest_meta', <String, Object?>{
+      'manifest_version': 'legacy-v8',
+    });
   }
 
   /// File des corrections d'informations passager en attente d'envoi (v9).
@@ -305,10 +314,12 @@ class AppDatabase {
     String column,
     String type,
   ) async {
-    final List<Map<String, Object?>> columns =
-        await db.rawQuery('PRAGMA table_info($table)');
-    final bool exists =
-        columns.any((Map<String, Object?> c) => c['name'] == column);
+    final List<Map<String, Object?>> columns = await db.rawQuery(
+      'PRAGMA table_info($table)',
+    );
+    final bool exists = columns.any(
+      (Map<String, Object?> c) => c['name'] == column,
+    );
     if (exists) return;
     await db.execute('ALTER TABLE $table ADD COLUMN $column $type');
   }

@@ -194,10 +194,7 @@ class _SplashPageState extends State<SplashPage>
                   child: Text(
                     'Connexion à vos tournées…',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Color(0x80FFFFFF),
-                      fontSize: 11,
-                    ),
+                    style: TextStyle(color: Color(0x80FFFFFF), fontSize: 11),
                   ),
                 ),
               ],

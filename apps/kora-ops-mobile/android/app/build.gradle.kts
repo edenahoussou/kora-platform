@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 import java.io.FileInputStream
 
@@ -26,6 +27,15 @@ if (keystorePropertiesFile.exists()) {
 
 
 
+// Build Play Store : `--dart-define=DISTRIBUTION=play` (voir
+// AppConfig.isPlayStore). Flutter transmet les dart-defines à Gradle en
+// base64, séparés par des virgules.
+val isPlayStoreBuild: Boolean = (project.findProperty("dart-defines") as String?)
+    ?.split(",")
+    ?.map { String(Base64.getDecoder().decode(it)) }
+    ?.contains("DISTRIBUTION=play")
+    ?: false
+
 android {
     namespace = "com.koraexpress.ops_mobile"
     compileSdk = flutter.compileSdkVersion
@@ -39,7 +49,10 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.koraexpress.ops_mobile"
+        // Le Play Store a son propre identifiant ; les APK hors store
+        // (P501, staging) gardent l'ancien pour continuer à se mettre à jour.
+        applicationId =
+            if (isPlayStoreBuild) "com.koraexpress.opsmobile" else "com.koraexpress.ops_mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -55,6 +68,11 @@ android {
             storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }
             storePassword = keystoreProperties.getProperty("storePassword")
         }
+    }
+
+    if (isPlayStoreBuild) {
+        // Retire REQUEST_INSTALL_PACKAGES, interdit sans mise à jour hors store.
+        sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
     }
 
     buildTypes {

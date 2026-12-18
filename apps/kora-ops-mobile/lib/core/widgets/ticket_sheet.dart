@@ -77,12 +77,18 @@ class TicketSheet extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md, AppSpacing.sm, AppSpacing.xs, 0),
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.xs,
+                  0,
+                ),
                 child: Row(
                   children: <Widget>[
                     Expanded(
-                      child: Text('Billet',
-                          style: Theme.of(context).textTheme.titleMedium),
+                      child: Text(
+                        'Billet',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
                     IconButton(
                       icon: const Icon(Icons.close),
@@ -94,7 +100,11 @@ class TicketSheet extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                ),
                 child: TicketCard(
                   ticket: ticket,
                   passengerName: passengerName,

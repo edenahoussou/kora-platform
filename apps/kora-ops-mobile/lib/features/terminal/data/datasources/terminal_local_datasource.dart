@@ -46,8 +46,9 @@ class TerminalLocalDataSourceImpl implements TerminalLocalDataSource {
   @override
   Future<Terminal?> readSnapshot() async {
     try {
-      final String? raw =
-          await _storage.read(key: StorageKeys.terminalSnapshot);
+      final String? raw = await _storage.read(
+        key: StorageKeys.terminalSnapshot,
+      );
       if (raw == null || raw.isEmpty) return null;
 
       final Map<String, dynamic> json = jsonDecode(raw) as Map<String, dynamic>;
@@ -106,26 +107,26 @@ class TerminalLocalDataSourceImpl implements TerminalLocalDataSource {
   }
 
   Map<String, dynamic> _toJson(Terminal terminal) => <String, dynamic>{
-        'uuid': terminal.uuid,
-        'serial_number': terminal.serialNumber,
-        'status': terminal.status.value,
-        'agency_name': terminal.agencyName,
-        'assigned_user_name': terminal.assignedUserName,
-        'last_handshake_at': terminal.lastHandshakeAt?.toIso8601String(),
-        'last_sync_at': terminal.lastSyncAt?.toIso8601String(),
-      };
+    'uuid': terminal.uuid,
+    'serial_number': terminal.serialNumber,
+    'status': terminal.status.value,
+    'agency_name': terminal.agencyName,
+    'assigned_user_name': terminal.assignedUserName,
+    'last_handshake_at': terminal.lastHandshakeAt?.toIso8601String(),
+    'last_sync_at': terminal.lastSyncAt?.toIso8601String(),
+  };
 
   Terminal _fromJson(Map<String, dynamic> json) => Terminal(
-        uuid: json['uuid'] as String? ?? '',
-        serialNumber: json['serial_number'] as String? ?? '',
-        status: TerminalStatus.fromValue(json['status'] as String?),
-        agencyName: json['agency_name'] as String?,
-        assignedUserName: json['assigned_user_name'] as String?,
-        lastHandshakeAt: json['last_handshake_at'] == null
-            ? null
-            : DateTime.tryParse(json['last_handshake_at'] as String),
-        lastSyncAt: json['last_sync_at'] == null
-            ? null
-            : DateTime.tryParse(json['last_sync_at'] as String),
-      );
+    uuid: json['uuid'] as String? ?? '',
+    serialNumber: json['serial_number'] as String? ?? '',
+    status: TerminalStatus.fromValue(json['status'] as String?),
+    agencyName: json['agency_name'] as String?,
+    assignedUserName: json['assigned_user_name'] as String?,
+    lastHandshakeAt: json['last_handshake_at'] == null
+        ? null
+        : DateTime.tryParse(json['last_handshake_at'] as String),
+    lastSyncAt: json['last_sync_at'] == null
+        ? null
+        : DateTime.tryParse(json['last_sync_at'] as String),
+  );
 }

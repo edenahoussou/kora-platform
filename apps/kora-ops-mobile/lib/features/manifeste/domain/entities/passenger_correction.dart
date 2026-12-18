@@ -48,7 +48,8 @@ extension PassengerCorrectionApply on Passenger {
 
     return Passenger(
       id: id,
-      nomComplet: (has(PassengerCorrectionKeys.firstName) ||
+      nomComplet:
+          (has(PassengerCorrectionKeys.firstName) ||
               has(PassengerCorrectionKeys.lastName))
           ? '$newPrenom $newNom'.trim()
           : nomComplet,

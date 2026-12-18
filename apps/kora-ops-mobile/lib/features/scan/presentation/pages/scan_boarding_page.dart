@@ -56,13 +56,13 @@ class _ScanBoardingPageState extends State<ScanBoardingPage> {
   };
 
   String _rejectionTitle(ScanBoardingStatus status) => switch (status) {
-        ScanBoardingStatus.mauvaisDepart => 'Mauvais départ',
-        ScanBoardingStatus.billetInconnu => 'Billet inconnu',
-        ScanBoardingStatus.dejaEmbarque => 'Déjà embarqué',
-        ScanBoardingStatus.annule => 'Billet annulé',
-        ScanBoardingStatus.conflit => 'Conflit terminal',
-        _ => 'Billet invalide',
-      };
+    ScanBoardingStatus.mauvaisDepart => 'Mauvais départ',
+    ScanBoardingStatus.billetInconnu => 'Billet inconnu',
+    ScanBoardingStatus.dejaEmbarque => 'Déjà embarqué',
+    ScanBoardingStatus.annule => 'Billet annulé',
+    ScanBoardingStatus.conflit => 'Conflit terminal',
+    _ => 'Billet invalide',
+  };
 
   Future<void> _afterSubmit(BuildContext context) async {
     final ScanBoardingCubit cubit = context.read<ScanBoardingCubit>();
@@ -71,8 +71,11 @@ class _ScanBoardingPageState extends State<ScanBoardingPage> {
     final ScanBoardingState state = cubit.state;
 
     if (state.status == ScanBoardingStatus.erreur) {
-      await KoraDialogs.error(context,
-          title: 'Scanner', description: state.message);
+      await KoraDialogs.error(
+        context,
+        title: 'Scanner',
+        description: state.message,
+      );
       return;
     }
 
@@ -132,15 +135,16 @@ class _ScanBoardingPageState extends State<ScanBoardingPage> {
     final String? explanation = depart == null
         ? 'Sélectionnez un départ à gérer pour scanner des billets.'
         : switch (depart.status) {
-            null ||
-            'scheduled' =>
+            null || 'scheduled' =>
               'L\'embarquement n\'a pas encore commencé pour ce départ. '
                   'Marquez-le "Embarquement en cours" depuis Tournée avant '
                   'de scanner des billets.',
-            'arrived' => 'Ce départ est arrivé — le scan n\'est plus '
-                'disponible.',
-            'cancelled' => 'Ce départ est annulé — le scan n\'est plus '
-                'disponible.',
+            'arrived' =>
+              'Ce départ est arrivé — le scan n\'est plus '
+                  'disponible.',
+            'cancelled' =>
+              'Ce départ est annulé — le scan n\'est plus '
+                  'disponible.',
             _ => null, // 'boarding' ou 'departed' : scan autorisé.
           };
 
@@ -162,19 +166,24 @@ class _ScanBoardingPageState extends State<ScanBoardingPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       const Align(
-                          alignment: Alignment.centerLeft,
-                          child: SyncStatusBanner()),
+                        alignment: Alignment.centerLeft,
+                        child: SyncStatusBanner(),
+                      ),
                       const SizedBox(height: AppSpacing.sm),
                       // `depart` est forcément non-null ici : `explanation`
                       // (vérifié juste au-dessus) est null seulement quand
                       // `depart != null` — voir sa définition plus haut.
-                      Text(depart!.route,
-                          style: Theme.of(context).textTheme.titleMedium),
+                      Text(
+                        depart!.route,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                       const SizedBox(height: AppSpacing.lg),
                       _ScanCard(onScan: () => _scan(context)),
                       const SizedBox(height: AppSpacing.lg),
-                      Text('QR illisible ? Recherche par code court',
-                          style: Theme.of(context).textTheme.titleMedium),
+                      Text(
+                        'QR illisible ? Recherche par code court',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                       const SizedBox(height: AppSpacing.sm),
                       TextField(
                         controller: _searchController,
@@ -207,8 +216,9 @@ class _ScanBoardingPageState extends State<ScanBoardingPage> {
                               return const SizedBox.shrink();
                             }
                             return Padding(
-                              padding:
-                                  const EdgeInsets.only(top: AppSpacing.sm),
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.sm,
+                              ),
                               child: Text(
                                 'Aucun billet ne correspond à ce code dans '
                                 'le manifeste chargé. Vérifiez le code, ou '
@@ -220,10 +230,12 @@ class _ScanBoardingPageState extends State<ScanBoardingPage> {
                           }
                           return Column(
                             children: state.manualResults
-                                .map((Passenger p) => _ManualResultTile(
-                                      passenger: p,
-                                      onTap: () => _submitManual(context, p),
-                                    ))
+                                .map(
+                                  (Passenger p) => _ManualResultTile(
+                                    passenger: p,
+                                    onTap: () => _submitManual(context, p),
+                                  ),
+                                )
                                 .toList(),
                           );
                         },
@@ -255,8 +267,10 @@ class _ScanCard extends StatelessWidget {
       ),
       child: Column(
         children: <Widget>[
-          Icon(_isPhoneMode ? Icons.qr_code_scanner : Icons.point_of_sale,
-              size: 48),
+          Icon(
+            _isPhoneMode ? Icons.qr_code_scanner : Icons.point_of_sale,
+            size: 48,
+          ),
           const SizedBox(height: AppSpacing.sm),
           Text(
             _isPhoneMode

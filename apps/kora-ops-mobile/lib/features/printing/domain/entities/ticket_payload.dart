@@ -40,12 +40,12 @@ class TicketPayload extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        tripRoute,
-        tripDate,
-        tripTime,
-        passengerName,
-        seatNumber,
-        qrData,
-        fiscalFooter,
-      ];
+    tripRoute,
+    tripDate,
+    tripTime,
+    passengerName,
+    seatNumber,
+    qrData,
+    fiscalFooter,
+  ];
 }

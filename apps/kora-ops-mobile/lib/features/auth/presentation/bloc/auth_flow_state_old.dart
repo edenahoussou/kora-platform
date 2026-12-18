@@ -93,15 +93,15 @@ class AuthFlowState extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        step,
-        purpose,
-        isSubmitting,
-        challenge,
-        verification,
-        session,
-        email,
-        pendingPin,
-        errorMessage,
-        isAccountLocked,
-      ];
+    step,
+    purpose,
+    isSubmitting,
+    challenge,
+    verification,
+    session,
+    email,
+    pendingPin,
+    errorMessage,
+    isAccountLocked,
+  ];
 }

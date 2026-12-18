@@ -31,14 +31,14 @@ class ScanBoardingCubit extends Cubit<ScanBoardingState> {
     required TerminalRepository terminalRepository,
     Uuid? uuid,
     DateTime Function()? now,
-  })  : _scanBarcode = scanBarcode,
-        _boardingRepository = boardingRepository,
-        _manifesteCubit = manifesteCubit,
-        _selectedDepartCubit = selectedDepartCubit,
-        _terminalRepository = terminalRepository,
-        _uuid = uuid ?? const Uuid(),
-        _now = now ?? DateTime.now,
-        super(const ScanBoardingState());
+  }) : _scanBarcode = scanBarcode,
+       _boardingRepository = boardingRepository,
+       _manifesteCubit = manifesteCubit,
+       _selectedDepartCubit = selectedDepartCubit,
+       _terminalRepository = terminalRepository,
+       _uuid = uuid ?? const Uuid(),
+       _now = now ?? DateTime.now,
+       super(const ScanBoardingState());
 
   final ScanBarcode _scanBarcode;
   final BoardingRepository _boardingRepository;
@@ -59,10 +59,12 @@ class ScanBoardingCubit extends Cubit<ScanBoardingState> {
     await scanResult.when(
       onSuccess: (code) => _submit(qrPayload: code),
       onFailure: (failure) async {
-        emit(state.copyWith(
-          status: ScanBoardingStatus.erreur,
-          message: failure.message,
-        ));
+        emit(
+          state.copyWith(
+            status: ScanBoardingStatus.erreur,
+            message: failure.message,
+          ),
+        );
       },
     );
   }
@@ -70,30 +72,36 @@ class ScanBoardingCubit extends Cubit<ScanBoardingState> {
   /// Filtre le manifeste déjà chargé par code court (QR illisible) — voir
   /// `ManifesteCubit.searchByShortCode`, fonctionne hors ligne.
   void searchManual(String query) {
-    emit(state.copyWith(
-      manualQuery: query,
-      manualResults: _manifesteCubit.searchByShortCode(query),
-    ));
+    emit(
+      state.copyWith(
+        manualQuery: query,
+        manualResults: _manifesteCubit.searchByShortCode(query),
+      ),
+    );
   }
 
   /// Soumet le billet choisi dans les résultats de la recherche manuelle.
   Future<void> submitManual(Passenger passenger) async {
-    emit(state.copyWith(
-      status: ScanBoardingStatus.scanning,
-      message: null,
-      manualResults: const <Passenger>[],
-      manualQuery: '',
-    ));
+    emit(
+      state.copyWith(
+        status: ScanBoardingStatus.scanning,
+        message: null,
+        manualResults: const <Passenger>[],
+        manualQuery: '',
+      ),
+    );
     await _submit(shortCode: passenger.ticketId);
   }
 
   Future<void> _submit({String? qrPayload, String? shortCode}) async {
     final String? departureUuid = _selectedDepartCubit.state?.id;
     if (departureUuid == null) {
-      emit(state.copyWith(
-        status: ScanBoardingStatus.erreur,
-        message: 'Sélectionnez un départ à gérer avant de scanner.',
-      ));
+      emit(
+        state.copyWith(
+          status: ScanBoardingStatus.erreur,
+          message: 'Sélectionnez un départ à gérer avant de scanner.',
+        ),
+      );
       return;
     }
 
@@ -115,21 +123,25 @@ class ScanBoardingCubit extends Cubit<ScanBoardingState> {
             outcome.ticketUuid != null) {
           _manifesteCubit.markBoarded(outcome.ticketUuid!);
         }
-        emit(state.copyWith(
-          status: ScanBoardingStatus.fromOutcome(outcome.status),
-          lastCode: code,
-          message: outcome.message,
-          matchedPassenger: outcome.ticketUuid == null
-              ? null
-              : _manifesteCubit.byId(outcome.ticketUuid!),
-        ));
+        emit(
+          state.copyWith(
+            status: ScanBoardingStatus.fromOutcome(outcome.status),
+            lastCode: code,
+            message: outcome.message,
+            matchedPassenger: outcome.ticketUuid == null
+                ? null
+                : _manifesteCubit.byId(outcome.ticketUuid!),
+          ),
+        );
       },
       onFailure: (failure) {
-        emit(state.copyWith(
-          status: ScanBoardingStatus.erreur,
-          lastCode: code,
-          message: failure.message,
-        ));
+        emit(
+          state.copyWith(
+            status: ScanBoardingStatus.erreur,
+            lastCode: code,
+            message: failure.message,
+          ),
+        );
       },
     );
 
@@ -138,14 +150,16 @@ class ScanBoardingCubit extends Cubit<ScanBoardingState> {
     // ni visible en cas d'échec : l'audit détaillé par opération vit déjà
     // dans `boarding_operations` (sqlite), cet appel est un journal
     // serveur complémentaire.
-    unawaited(_terminalRepository.logActivity(
-      TerminalActivityType.scan,
-      context: <String, dynamic>{
-        'departure_uuid': departureUuid,
-        'operation_uuid': operationUuid,
-        'result_status': state.status.name,
-      },
-    ));
+    unawaited(
+      _terminalRepository.logActivity(
+        TerminalActivityType.scan,
+        context: <String, dynamic>{
+          'departure_uuid': departureUuid,
+          'operation_uuid': operationUuid,
+          'result_status': state.status.name,
+        },
+      ),
+    );
   }
 
   void reset() => emit(const ScanBoardingState());

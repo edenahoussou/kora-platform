@@ -28,8 +28,13 @@ class BorderManifestPassengerLine extends Equatable {
   final String siege;
 
   @override
-  List<Object?> get props =>
-      <Object?>[nomComplet, nationalite, documentNumero, destination, siege];
+  List<Object?> get props => <Object?>[
+    nomComplet,
+    nationalite,
+    documentNumero,
+    destination,
+    siege,
+  ];
 }
 
 /// Données nécessaires à l'impression d'un exemplaire du manifeste
@@ -83,14 +88,14 @@ class BorderManifestPayload extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        departureNumber,
-        departureDate,
-        departureTime,
-        lineCode,
-        route,
-        passengers,
-        printedAt,
-        manifestVersion,
-        manifestFetchedAt,
-      ];
+    departureNumber,
+    departureDate,
+    departureTime,
+    lineCode,
+    route,
+    passengers,
+    printedAt,
+    manifestVersion,
+    manifestFetchedAt,
+  ];
 }
