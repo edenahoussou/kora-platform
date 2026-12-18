@@ -209,6 +209,18 @@ final class IntegrationsSettings extends Settings
 
     public string $conexteoSender = 'KoraExpress';
 
+    public bool $moovEnabled = false;
+
+    public ?string $moovUsername = null;
+
+    public ?string $moovPassword = null;
+
+    public ?string $moovApiKey = null;
+
+    public string $moovSenderId = 'KORAEXPRESS';
+
+    public string $moovBaseUrl = 'https://smsapi.moov.bj:8443';
+
     public ?string $googleOauthClientId = null;
 
     public ?string $googleOauthClientSecret = null;
@@ -262,6 +274,8 @@ final class IntegrationsSettings extends Settings
             'genukaConnectionId',
             'wahaToken',
             'conexteoApiKey',
+            'moovPassword',
+            'moovApiKey',
             'googleOauthClientSecret',
             'facebookOauthClientSecret',
             'tiktokOauthClientSecret',

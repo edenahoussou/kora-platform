@@ -43,6 +43,8 @@ use App\Modules\Notifications\Channels\PassengerFcmChannel;
 use App\Modules\Notifications\Channels\SmsChannel;
 use App\Modules\Notifications\Mail\TransactionalMailFooter;
 use App\Modules\Notifications\Observers\PaymentRefundNotificationObserver;
+use App\Modules\Notifications\Services\Sms\SmsClientContract;
+use App\Modules\Notifications\Services\Sms\SmsClientRouter;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Policies\ParcelPolicy;
 use App\Modules\Payments\Models\Payment;
@@ -131,6 +133,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(FiscalSyncAttemptRecorder::class, DatabaseFiscalSyncAttemptRecorder::class);
         $this->app->bind(FiscalTestInvoiceGateway::class, DgiFiscalTestInvoiceGateway::class);
         $this->app->bind(SettingsCoordinator::class, DatabaseSettingsCoordinator::class);
+        $this->app->bind(SmsClientContract::class, SmsClientRouter::class);
         $this->registerIdempotentFailedJobProvider();
     }
 

@@ -6,6 +6,7 @@ use App\Modules\IdentityAccess\Http\Controllers\TerminalManagementController;
 use App\Modules\IdentityAccess\Http\Controllers\UserController;
 use App\Modules\Monitoring\Http\Controllers\MonitoringController;
 use App\Modules\Settings\Http\Controllers\IntegrationConnectionTestController;
+use App\Modules\Settings\Http\Controllers\IntegrationTestMoovSmsController;
 use App\Modules\Settings\Http\Controllers\IntegrationTestSmsController;
 use App\Modules\Settings\Http\Controllers\SettingsController;
 use App\Modules\Wallet\Http\Controllers\OpsWalletRestitutionController;
@@ -47,6 +48,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::post('administration/settings/integrations/test-sms', IntegrationTestSmsController::class)
         ->middleware('throttle:settings-probes')
         ->name('administration.settings.integrations.test-sms');
+    Route::post('administration/settings/integrations/test-sms-moov', IntegrationTestMoovSmsController::class)
+        ->middleware('throttle:settings-probes')
+        ->name('administration.settings.integrations.test-sms-moov');
 
     Route::get('administration/wallet-restitutions', [OpsWalletRestitutionController::class, 'page'])
         ->name('administration.wallet-restitutions.index');

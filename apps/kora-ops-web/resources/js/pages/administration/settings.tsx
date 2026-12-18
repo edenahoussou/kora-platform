@@ -111,6 +111,8 @@ const sensitiveKeys = new Set([
     'tiktokOauthClientSecret',
     'tawktoApiKey',
     'conexteoApiKey',
+    'moovPassword',
+    'moovApiKey',
 ]);
 
 const integrationFields: Record<string, IntegrationFieldDefinition[]> = {
@@ -759,6 +761,50 @@ const integrationFields: Record<string, IntegrationFieldDefinition[]> = {
             suffix: 's',
         },
     ],
+    moovAfrica: [
+        {
+            key: 'moovUsername',
+            label: 'Nom d’utilisateur Moov',
+            hint: 'Identifiant du compte Moov Africa MMG.',
+            icon: Fingerprint,
+            required: true,
+            showConfigured: true,
+            source: 'Moov Africa MMG → votre espace client → Identifiants API.',
+        },
+        {
+            key: 'moovPassword',
+            label: 'Mot de passe Moov',
+            hint: 'Mot de passe du compte MMG. Il reste chiffré et masqué après enregistrement.',
+            secret: true,
+            icon: KeyRound,
+            required: true,
+            source: 'Moov Africa MMG → votre espace client → Identifiants API.',
+        },
+        {
+            key: 'moovApiKey',
+            label: 'Clé API Moov',
+            hint: 'Clé API transmise en paramètre `apikey`. Elle reste chiffrée et masquée après enregistrement.',
+            secret: true,
+            icon: KeyRound,
+            required: true,
+            source: 'Moov Africa MMG → votre espace client → Identifiants API.',
+        },
+        {
+            key: 'moovSenderId',
+            label: 'Expéditeur SMS',
+            hint: 'Nom ou code affiché comme expéditeur sur le téléphone du destinataire, homologué par Moov.',
+            icon: AtSign,
+            required: true,
+        },
+        {
+            key: 'moovBaseUrl',
+            label: 'URL de l’API Moov',
+            hint: 'URL de base de l’API Moov Africa MMG, TLS auto-signé accepté.',
+            type: 'url',
+            icon: Link2,
+            required: true,
+        },
+    ],
     conexteo: [
         {
             key: 'conexteoAppId',
@@ -984,6 +1030,16 @@ export default function SettingsPage({
             preserveScroll: true,
             onSuccess: () => testSmsForm.reset('phone'),
         });
+    };
+    const testSmsFormMoov = useForm<{ phone: string }>({ phone: '' });
+    const sendTestSmsMoov = () => {
+        testSmsFormMoov.post(
+            administration.settings.integrations.testSmsMoov.url(),
+            {
+                preserveScroll: true,
+                onSuccess: () => testSmsFormMoov.reset('phone'),
+            },
+        );
     };
 
     useEffect(() => {
@@ -2735,7 +2791,7 @@ export default function SettingsPage({
         <div className="cash-reveal cash-reveal-delay-2 grid gap-4 xl:grid-cols-2">
             {renderIntegrationGroup(
                 'Notifications',
-                'Firebase pour le push Web et Conexteo pour les SMS transactionnels.',
+                'Firebase pour le push Web, Conexteo et Moov Africa pour les SMS transactionnels.',
                 <div className="grid gap-3 xl:grid-cols-2">
                     {renderIntegrationCard(
                         'firebase',
@@ -2797,6 +2853,68 @@ export default function SettingsPage({
                                             onClick={sendTestSms}
                                         >
                                             <Smartphone className="size-3.5" />{' '}
+                                            Envoyer un SMS de test
+                                        </Button>
+                                    </div>
+                                </section>
+                            ),
+                        },
+                    )}
+                    {renderIntegrationCard(
+                        'moovAfrica',
+                        'Moov Africa SMS',
+                        'SMS transactionnels via l’API Moov Africa MMG, fournisseur alternatif.',
+                        {
+                            enabledKey: 'moovEnabled',
+                            icon: RadioTower,
+                            children: (
+                                <section className="mt-5 rounded-xl border border-slate-300/70 bg-slate-100/70 p-4 dark:border-slate-700/70 dark:bg-slate-800/40">
+                                    <div className="flex items-start gap-2.5">
+                                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                                            <RadioTower className="size-3.5" />
+                                        </span>
+                                        <div>
+                                            <h4 className="text-xs font-extrabold text-foreground">
+                                                Envoyer un SMS de test Moov
+                                            </h4>
+                                            <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+                                                Envoi réel via Moov Africa MMG,
+                                                journalisé dans les logs de
+                                                notification. Doit être
+                                                déclenché depuis une IP
+                                                autorisée par Moov.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                                        <SettingsPhoneField
+                                            label="Numéro de test"
+                                            hint="Format international sans espace, ex. 2290164656548."
+                                            icon={Phone}
+                                            value={
+                                                testSmsFormMoov.data.phone ||
+                                                null
+                                            }
+                                            disabled={!permissions.canManage}
+                                            error={testSmsFormMoov.errors.phone}
+                                            onChange={(nextValue) =>
+                                                testSmsFormMoov.setData(
+                                                    'phone',
+                                                    nextValue ?? '',
+                                                )
+                                            }
+                                        />
+                                        <Button
+                                            type="button"
+                                            variant="kora-secondary"
+                                            size="kora"
+                                            disabled={
+                                                !permissions.canManage ||
+                                                testSmsFormMoov.processing
+                                            }
+                                            onClick={sendTestSmsMoov}
+                                        >
+                                            <RadioTower className="size-3.5" />{' '}
                                             Envoyer un SMS de test
                                         </Button>
                                     </div>

@@ -4,11 +4,11 @@ namespace App\Modules\Notifications\Channels;
 
 use App\Modules\Notifications\Jobs\SendSmsJob;
 use App\Modules\Notifications\Notifications\PassengerSmsNotification;
-use App\Modules\Notifications\Services\Sms\ConexteoSmsClient;
+use App\Modules\Notifications\Services\Sms\SmsClientContract;
 
 class SmsChannel
 {
-    public function __construct(private readonly ConexteoSmsClient $client) {}
+    public function __construct(private readonly SmsClientContract $client) {}
 
     public function send(object $notifiable, PassengerSmsNotification $notification): void
     {
