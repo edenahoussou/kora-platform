@@ -249,11 +249,11 @@ Vente Bus finalisée par le référent d’un compte organisationnel, payée sur
 _Avoid_: Vente guichet ; vente via l’application passager ; vente en ligne générique
 
 **Compte voyageur**:
-Identite client KORA retrouvee ou creee automatiquement a partir d'un telephone personnel normalise lors de l'achat ou de l'emission d'un billet. Elle existe avec son Wallet meme sans acces active a l'application ; son titulaire peut voyager, payer pour un tiers ou faire les deux.
-_Avoid_: Inscription obligatoire dans l'application, fiche voyageur sans telephone personnel
+Identite client KORA retrouvee ou creee automatiquement a partir d'un telephone personnel normalise lorsqu'il identifie un voyageur unique lors de l'achat ou de l'emission d'un billet. Elle existe avec son Wallet meme sans acces active a l'application ; son titulaire peut voyager, payer pour un tiers ou faire les deux. Un telephone partage par plusieurs fiches d'une meme reservation reste un contact et ne rattache pas automatiquement ces fiches a ce compte.
+_Avoid_: Inscription obligatoire dans l'application, creation de plusieurs comptes pour un telephone partage
 
 **Fiche voyageur**:
-Informations de la personne transportee associees a son billet, distinctes du payeur. Une personne sans telephone personnel conserve sa fiche et son billet sans disposer d'un compte de fidelite ; un telephone de contact tiers ne prouve pas qu'elle est titulaire de ce compte.
+Informations de la personne transportee associees a son billet, distinctes du payeur. Une personne sans telephone personnel conserve sa fiche et son billet sans disposer d'un compte de fidelite ; un meme telephone peut figurer sur plusieurs fiches et un telephone de contact tiers ne prouve pas que leurs titulaires sont la meme personne.
 _Avoid_: Compte du parent, compte du payeur, compte partage par plusieurs voyageurs
 
 **Activation de l'acces**:

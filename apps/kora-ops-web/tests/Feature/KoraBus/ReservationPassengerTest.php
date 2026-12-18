@@ -14,6 +14,7 @@ use App\Modules\Departures\Models\Departure;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Laravel\Sanctum\Sanctum;
+use Spatie\Permission\Models\Role;
 
 it('requires authentication to store passengers', function (): void {
     $this->postJson('/api/v1/bookings/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb70/passengers', [])
@@ -57,6 +58,131 @@ it('stores passenger details and links to reservation segments', function (): vo
         'first_name' => 'Aïcha',
         'last_name' => 'HOUNKPÈ',
     ]);
+});
+
+it('reuses an existing account for a unique passenger phone', function (): void {
+    $scenario = passengerTestScenario(isInternational: false);
+    $existing = User::factory()->create([
+        'phone' => '+2290191003606',
+        'country_code' => '+229',
+    ]);
+    $existing->assignRole(Role::findOrCreate('system_admin', 'web'));
+    Sanctum::actingAs($scenario['user']);
+
+    $this->postJson("/api/v1/bookings/{$scenario['reservation']->uuid}/passengers", [
+        'passengers' => [
+            [
+                'first_name' => 'Aïcha',
+                'last_name' => 'HOUNKPÈ',
+                'phone' => '+2290191003606',
+                'seat_uuid' => $scenario['seat2A']->uuid,
+            ],
+            [
+                'first_name' => 'Koffi',
+                'last_name' => 'MENSAH',
+                'seat_uuid' => $scenario['seat2B']->uuid,
+            ],
+        ],
+    ])->assertOk();
+
+    expect($scenario['reservation']->fresh()->passengers->first()->user_id)
+        ->toBe($existing->id)
+        ->and($existing->fresh()->hasRole('system_admin'))->toBeTrue()
+        ->and($existing->fresh()->hasRole('passenger'))->toBeFalse();
+});
+
+it('accepts a shared passenger phone without creating or linking an account', function (): void {
+    $scenario = passengerTestScenario(isInternational: false);
+    $existing = User::factory()->create([
+        'phone' => '+2290191003606',
+        'country_code' => '+229',
+    ]);
+    $userCount = User::query()->count();
+    Sanctum::actingAs($scenario['user']);
+
+    $this->postJson("/api/v1/bookings/{$scenario['reservation']->uuid}/passengers", [
+        'passengers' => [
+            [
+                'first_name' => 'Aïcha',
+                'last_name' => 'HOUNKPÈ',
+                'phone' => '+2290191003606',
+                'seat_uuid' => $scenario['seat2A']->uuid,
+            ],
+            [
+                'first_name' => 'Koffi',
+                'last_name' => 'MENSAH',
+                'phone' => '002290191003606',
+                'seat_uuid' => $scenario['seat2B']->uuid,
+            ],
+        ],
+    ])->assertOk();
+
+    $passengers = $scenario['reservation']->fresh()->passengers;
+
+    expect(User::query()->count())->toBe($userCount)
+        ->and($passengers)->toHaveCount(2)
+        ->and($passengers->pluck('phone')->all())
+        ->toBe(['+2290191003606', '+2290191003606'])
+        ->and($passengers->pluck('user_id')->all())
+        ->toBe([null, null])
+        ->and($existing->fresh()->phone)->toBe('+2290191003606');
+});
+
+it('stores a new shared passenger phone without provisioning an account', function (): void {
+    $scenario = passengerTestScenario(isInternational: false);
+    $userCount = User::query()->count();
+    Sanctum::actingAs($scenario['user']);
+
+    $this->postJson("/api/v1/bookings/{$scenario['reservation']->uuid}/passengers", [
+        'passengers' => [
+            [
+                'first_name' => 'Aïcha',
+                'last_name' => 'HOUNKPÈ',
+                'phone' => '+2290191003607',
+                'seat_uuid' => $scenario['seat2A']->uuid,
+            ],
+            [
+                'first_name' => 'Koffi',
+                'last_name' => 'MENSAH',
+                'phone' => '002290191003607',
+                'seat_uuid' => $scenario['seat2B']->uuid,
+            ],
+        ],
+    ])->assertOk();
+
+    $passengers = $scenario['reservation']->fresh()->passengers;
+
+    expect(User::query()->count())->toBe($userCount)
+        ->and($passengers->pluck('user_id')->all())->toBe([null, null]);
+});
+
+it('stores a domestic passenger without a phone through the api', function (): void {
+    $scenario = passengerTestScenario(isInternational: false);
+    Sanctum::actingAs($scenario['user']);
+
+    $response = $this->postJson("/api/v1/bookings/{$scenario['reservation']->uuid}/passengers", [
+        'passengers' => [
+            [
+                'first_name' => 'Aïcha',
+                'last_name' => 'HOUNKPÈ',
+                'seat_uuid' => $scenario['seat2A']->uuid,
+            ],
+            [
+                'first_name' => 'Koffi',
+                'last_name' => 'MENSAH',
+                'seat_uuid' => $scenario['seat2B']->uuid,
+            ],
+        ],
+    ]);
+
+    $response->assertOk()
+        ->assertJsonPath('data.passengers.0.phone', null)
+        ->assertJsonPath('data.passengers.1.phone', null);
+
+    $passengers = $scenario['reservation']->fresh()->passengers;
+
+    expect($passengers->pluck('phone')->all())->toBe([null, null])
+        ->and($passengers->pluck('user_id')->all())->toBe([null, null]);
 });
 
 it('accepts a minimal international passenger profile and validates document pairs', function (): void {

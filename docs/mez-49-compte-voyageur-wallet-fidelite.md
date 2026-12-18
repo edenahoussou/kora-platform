@@ -23,7 +23,7 @@ Le [glossaire partagé](../CONTEXT.md) fixe les termes compte voyageur, fiche vo
 - L'activation de l'accès utilise un OTP WhatsApp (email de repli) puis la définition d'un PIN, sur le compte existant. Elle ne recrée ni le compte ni les soldes et ne conditionne pas l'achat, le voyage ou l'acquisition de points.
 - Le payeur consulte l'achat et ses justificatifs de paiement. Chaque voyageur consulte son propre billet et son propre Wallet ; il n'accède pas aux soldes ni à l'ensemble des billets des autres voyageurs du groupe.
 
-**Conséquence sur l'existant :** MEZ-57 prévoit actuellement un téléphone obligatoire dans la saisie des voyageurs groupe/entreprise. Les travaux d'identité et de formulaires devront distinguer téléphone personnel et contact tiers pour permettre les fiches sans compte décidées ici. Réutiliser le numéro d'un adulte comme identité personnelle de plusieurs voyageurs ne constitue pas une solution.
+**Conséquence sur l'existant :** MEZ-57 prévoit actuellement un téléphone obligatoire dans la saisie des voyageurs groupe/entreprise. Les travaux d'identité et de formulaires devront distinguer téléphone personnel et contact tiers pour permettre les fiches sans compte décidées ici. Un numéro partagé peut rester le contact de plusieurs fiches, mais ne doit pas rattacher automatiquement ces voyageurs au même compte personnel.
 
 ## 3. Wallet cash et utilisation au guichet
 

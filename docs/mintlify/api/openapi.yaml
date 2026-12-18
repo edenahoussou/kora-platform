@@ -2478,6 +2478,42 @@ paths:
                 data:
                   uuid: reservation-uuid
                   status: held
+        '422':
+          description: 'Personal payer phone missing'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Ajoutez un numéro de téléphone à votre profil avant de continuer l’achat.'
+                  errors:
+                    payer.phone:
+                      - 'Ajoutez un numéro de téléphone à votre profil avant de continuer l’achat.'
+                  error:
+                    code: payer_phone_required
+                    message: 'Ajoutez un numéro de téléphone à votre profil avant de continuer l’achat.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Ajoutez un numéro de téléphone à votre profil avant de continuer l’achat.'
+                  errors:
+                    type: object
+                    properties:
+                      payer.phone:
+                        type: array
+                        example:
+                          - 'Ajoutez un numéro de téléphone à votre profil avant de continuer l’achat.'
+                        items:
+                          type: string
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: payer_phone_required
+                      message:
+                        type: string
+                        example: 'Ajoutez un numéro de téléphone à votre profil avant de continuer l’achat.'
       tags:
         - Bus
       requestBody:

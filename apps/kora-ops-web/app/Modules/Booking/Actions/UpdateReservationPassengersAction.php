@@ -88,13 +88,14 @@ class UpdateReservationPassengersAction
         $normalizedPhones = collect($passengersData)
             ->map(fn (array $passenger): ?string => $this->identityResolver->normalizePhone($passenger['phone'] ?? null))
             ->filter();
-        if ($normalizedPhones->unique()->count() !== $normalizedPhones->count()) {
-            throw ValidationException::withMessages([
-                'passengers' => 'Un même numéro personnel ne peut identifier qu’un seul voyageur du groupe.',
-            ]);
-        }
+        /** @var list<string> $sharedPhones */
+        $sharedPhones = $normalizedPhones
+            ->countBy()
+            ->filter(fn (int $count): bool => $count > 1)
+            ->keys()
+            ->all();
 
-        return DB::transaction(function () use ($reservation, $segments, $passengersData, $isMultiSegmentMatrix): Reservation {
+        return DB::transaction(function () use ($reservation, $segments, $passengersData, $isMultiSegmentMatrix, $sharedPhones): Reservation {
             // Unlink existing segments
             $reservation->segments()->update(['reservation_passenger_id' => null]);
             $reservation->passengers()->delete();
@@ -108,16 +109,17 @@ class UpdateReservationPassengersAction
                 $docType = ! empty($pData['document_type'])
                     ? PassengerDocumentType::tryFrom($pData['document_type'])
                     : null;
+                $userId = $normalizedPhone !== null && ! in_array($normalizedPhone, $sharedPhones, true)
+                    ? $this->identityResolver->resolveOrCreateByPhone(
+                        $normalizedPhone,
+                        trim($pData['first_name'].' '.$pData['last_name']),
+                    )->getKey()
+                    : null;
 
                 $passenger = ReservationPassenger::create([
                     'reservation_id' => $reservation->id,
                     'passenger_index' => (int) ($pData['passenger_index'] ?? $index),
-                    'user_id' => $normalizedPhone === null
-                        ? null
-                        : $this->identityResolver->resolveOrCreateByPhone(
-                            $normalizedPhone,
-                            trim($pData['first_name'].' '.$pData['last_name']),
-                        )->getKey(),
+                    'user_id' => $userId,
                     'first_name' => $pData['first_name'],
                     'last_name' => $pData['last_name'],
                     'phone' => $normalizedPhone,

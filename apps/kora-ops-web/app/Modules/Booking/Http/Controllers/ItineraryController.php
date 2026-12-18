@@ -353,6 +353,11 @@ class ItineraryController extends Controller
      *     "status": "held"
      *   }
      * }
+     * @response 422 scenario="Personal payer phone missing" {
+     *   "message": "Ajoutez un numéro de téléphone à votre profil avant de continuer l’achat.",
+     *   "errors": {"payer.phone": ["Ajoutez un numéro de téléphone à votre profil avant de continuer l’achat."]},
+     *   "error": {"code": "payer_phone_required", "message": "Ajoutez un numéro de téléphone à votre profil avant de continuer l’achat."}
+     * }
      */
     public function hold(ItineraryHoldRequest $request, CreateItineraryHoldAction $createHold, ResolvePayerContextAction $resolvePayer): JsonResponse
     {
