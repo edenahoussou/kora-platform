@@ -75,6 +75,12 @@ class MainActivity : FlutterActivity() {
     // Mise à jour hors store (MEZ-150) — voir ApkInstallerChannel.
     private var apkInstallerChannel: ApkInstallerChannel? = null
 
+    // Billets PDF de « Mes ventes » : Téléchargements et WhatsApp.
+    private var ticketFileChannel: TicketFileChannel? = null
+
+    // Imprimante thermique intégrée du P501 (service BLD).
+    private var p501PrinterChannel: P501PrinterChannel? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
@@ -87,6 +93,8 @@ class MainActivity : FlutterActivity() {
             }
 
         apkInstallerChannel = ApkInstallerChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        ticketFileChannel = TicketFileChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        p501PrinterChannel = P501PrinterChannel(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     private fun startScan(result: MethodChannel.Result) {
@@ -222,6 +230,10 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         apkInstallerChannel?.dispose()
         apkInstallerChannel = null
+        ticketFileChannel?.dispose()
+        ticketFileChannel = null
+        p501PrinterChannel?.dispose()
+        p501PrinterChannel = null
         cancelPendingScan()
         super.onDestroy()
     }

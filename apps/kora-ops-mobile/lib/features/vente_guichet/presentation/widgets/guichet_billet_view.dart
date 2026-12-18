@@ -6,6 +6,8 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../mes_ventes/domain/entities/counter_sale.dart';
+import '../../../mes_ventes/presentation/widgets/ticket_actions.dart';
 import '../../domain/entities/guichet_sale_outcome.dart';
 import '../cubit/guichet_sale_cubit.dart';
 import 'guichet_error_note.dart';
@@ -54,6 +56,20 @@ class GuichetBilletView extends StatelessWidget {
                       ticket: ticket,
                       unitAmount: outcome.totalAmount ~/ outcome.tickets.length,
                       currency: outcome.currency,
+                      // Au guichet, la file attend : le billet se
+                      // télécharge, s'envoie ou s'imprime d'ici, sans
+                      // passer par « Mes ventes ».
+                      actions: TicketActionsBar(
+                        actions: guichetTicketActions,
+                        onAction: (TicketAction action) => unawaited(
+                          runTicketAction(
+                            context,
+                            saleOfOutcome(outcome),
+                            ticket,
+                            action,
+                          ),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ]
@@ -93,6 +109,30 @@ class GuichetBilletView extends StatelessWidget {
     );
   }
 }
+
+/// Les actions proposées sous chaque billet, à l'écran « Billets ».
+const List<TicketAction> guichetTicketActions = <TicketAction>[
+  TicketAction.download,
+  TicketAction.whatsapp,
+  TicketAction.print,
+];
+
+/// La vente que les actions sur billet attendent (texte WhatsApp,
+/// impression thermique), relue depuis le résultat de la vente.
+CounterSale saleOfOutcome(GuichetSaleOutcome outcome) => CounterSale(
+  reservationUuid: outcome.reservationUuid,
+  reference: outcome.reference,
+  status: CounterSaleStatus.paid,
+  totalAmount: outcome.totalAmount,
+  currency: outcome.currency,
+  lineLabel: outcome.lineLabel,
+  departsAt: outcome.departsAt,
+  soldAt: outcome.issuedAt,
+  seatCodes: outcome.seatCodes,
+  returnLineLabel: outcome.returnLineLabel,
+  returnDepartsAt: outcome.returnDepartsAt,
+  returnSeatCodes: outcome.returnSeatCodes,
+);
 
 class _ConfirmedBanner extends StatelessWidget {
   const _ConfirmedBanner({required this.subtitle});
@@ -232,9 +272,15 @@ class GuichetTicketTile extends StatelessWidget {
     required this.ticket,
     required this.unitAmount,
     required this.currency,
+    this.actions,
   });
 
   final GuichetTicket ticket;
+
+  /// Boutons d'action du billet (télécharger, WhatsApp, imprimer…),
+  /// affichés dans la carte, sous le code : chaque billet garde les siens,
+  /// même quand la vente en compte plusieurs.
+  final Widget? actions;
 
   /// Prix d'un billet (total de la vente ÷ nombre de billets).
   final int unitAmount;
@@ -322,6 +368,12 @@ class GuichetTicketTile extends StatelessWidget {
             value: guichetMoney(unitAmount, currency),
             colors: colors,
           ),
+          if (actions case final Widget actions) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            Divider(height: 1, color: colors.line),
+            const SizedBox(height: AppSpacing.md),
+            actions,
+          ],
         ],
       ),
     );

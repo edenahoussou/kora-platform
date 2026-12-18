@@ -11,13 +11,13 @@ class _RecordingHandler extends ResponseInterceptorHandler {
 }
 
 Response<dynamic> _response(String path, Object? data) => Response<dynamic>(
-      requestOptions: RequestOptions(
-        path: path,
-        baseUrl: 'https://ops.koraexpress.app',
-      ),
-      data: data,
-      statusCode: 200,
-    );
+  requestOptions: RequestOptions(
+    path: path,
+    baseUrl: 'https://ops.koraexpress.app',
+  ),
+  data: data,
+  statusCode: 200,
+);
 
 const Map<String, dynamic> _block = <String, dynamic>{
   'latest_version': '1.4.0',

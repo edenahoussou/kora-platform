@@ -4,6 +4,7 @@ import 'package:kora_ops_mobile/core/result/result.dart';
 import 'package:kora_ops_mobile/features/mes_ventes/data/mes_ventes_repository.dart';
 import 'package:kora_ops_mobile/features/mes_ventes/domain/entities/counter_sale.dart';
 import 'package:kora_ops_mobile/features/mes_ventes/presentation/cubit/mes_ventes_cubit.dart';
+import 'package:kora_ops_mobile/features/vente_guichet/domain/entities/guichet_sale_outcome.dart';
 import 'package:kora_ops_mobile/features/vente_guichet/domain/repositories/guichet_sale_repository.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -200,5 +201,53 @@ void main() {
     );
 
     expect(CounterSale.fromJson(roundTrip.toJson()), roundTrip);
+  });
+
+  test('recherche par voyageur, référence ou code billet', () async {
+    await repository.record(sale('p1'));
+    await repository.record(
+      CounterSale(
+        reservationUuid: 'p2',
+        reference: 'KG-ZX81',
+        status: CounterSaleStatus.paid,
+        totalAmount: 5000,
+        currency: 'XOF',
+        lineLabel: 'Cotonou → Bohicon',
+        departsAt: DateTime(2026, 12, 14, 14),
+        soldAt: now,
+        travellerNames: const <String>['Kévine Nassara'],
+      ),
+    );
+    when(() => guichet.tickets('p2')).thenAnswer(
+      (_) async => const Result<List<GuichetTicket>>.success(<GuichetTicket>[
+        GuichetTicket(
+          uuid: 't1',
+          shortCode: 'K7F3A2',
+          qrCode: 'qr',
+          passengerName: 'Kévine Nassara',
+          seatCode: '2A',
+        ),
+      ]),
+    );
+    // Les billets relus laissent leurs codes sur la vente.
+    await repository.tickets('p2');
+
+    final MesVentesCubit cubit = MesVentesCubit(repository);
+    await cubit.load();
+
+    cubit.search('kevine');
+    expect(cubit.state.visible.single.reservationUuid, 'p2');
+    cubit.search('NASSARA');
+    expect(cubit.state.visible.single.reservationUuid, 'p2');
+    cubit.search('kg-zx 81');
+    expect(cubit.state.visible.single.reservationUuid, 'p2');
+    cubit.search('k7f3a2');
+    expect(cubit.state.visible.single.reservationUuid, 'p2');
+    expect(cubit.state.countFor(MesVentesFilter.all), 1);
+    cubit.search('inconnu');
+    expect(cubit.state.visible, isEmpty);
+    cubit.search('');
+    expect(cubit.state.visible, hasLength(2));
+    await cubit.close();
   });
 }

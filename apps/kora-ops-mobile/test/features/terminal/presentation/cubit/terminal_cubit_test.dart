@@ -4,6 +4,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kora_ops_mobile/core/errors/failures.dart';
 import 'package:kora_ops_mobile/core/result/result.dart';
+import 'package:kora_ops_mobile/features/auth/domain/entities/auth_session.dart';
 import 'package:kora_ops_mobile/features/auth/domain/entities/auth_user.dart';
 import 'package:kora_ops_mobile/features/auth/domain/repositories/auth_repository.dart';
 import 'package:kora_ops_mobile/features/auth/presentation/cubit/auth_cubit.dart';
@@ -23,6 +24,7 @@ class _UnusedAuthRepository extends Mock implements AuthRepository {}
 void main() {
   late MockTerminalRepository repository;
   late AuthCubit authCubit;
+  late _UnusedAuthRepository authRepository;
 
   const Terminal terminal = Terminal(
     uuid: 't-1',
@@ -33,7 +35,8 @@ void main() {
 
   setUp(() {
     repository = MockTerminalRepository();
-    authCubit = AuthCubit(_UnusedAuthRepository());
+    authRepository = _UnusedAuthRepository();
+    authCubit = AuthCubit(authRepository);
   });
 
   tearDown(() => authCubit.close());
@@ -168,7 +171,111 @@ void main() {
       build: () => TerminalCubit(repository, authCubit),
       act: (_) => authCubit.authenticate(user),
       wait: const Duration(milliseconds: 1),
+      // Linking d'abord : AuthGuard garde l'agent sur l'écran de liaison
+      // tant que la session OPS du nouveau jeton n'est pas ouverte.
+      expect: () => <TerminalState>[
+        const TerminalLinking(),
+        const TerminalLinked(terminal),
+      ],
+      verify: (_) {
+        verify(() => repository.handshake('P501-000123')).called(1);
+      },
+    );
+
+    blocTest<TerminalCubit, TerminalState>(
+      'réseau absent après connexion → retour au terminal en cache',
+      setUp: () {
+        when(
+          () => repository.cachedTerminal(),
+        ).thenAnswer((_) async => terminal);
+        when(() => repository.handshake('P501-000123')).thenAnswer(
+          (_) async => const Result<Terminal>.failure(NetworkFailure()),
+        );
+      },
+      build: () => TerminalCubit(repository, authCubit),
+      act: (_) => authCubit.authenticate(user),
+      wait: const Duration(milliseconds: 1),
+      expect: () => <TerminalState>[
+        const TerminalLinking(),
+        const TerminalLinked(terminal, fromCache: true),
+      ],
+    );
+
+    blocTest<TerminalCubit, TerminalState>(
+      'déjà lié : passe en liaison avant même de relire le cache',
+      setUp: () {
+        when(
+          () => repository.cachedTerminal(),
+        ).thenAnswer((_) async => terminal);
+        when(
+          () => repository.handshake('P501-000123'),
+        ).thenAnswer((_) async => const Result<Terminal>.success(terminal));
+      },
+      build: () => TerminalCubit(repository, authCubit),
+      seed: () => const TerminalLinked(terminal, fromCache: true),
+      act: (_) => authCubit.authenticate(user),
+      wait: const Duration(milliseconds: 1),
+      expect: () => <TerminalState>[
+        const TerminalLinking(),
+        const TerminalLinked(terminal),
+      ],
+    );
+
+    blocTest<TerminalCubit, TerminalState>(
+      'retour au premier plan (même jeton) → aucune liaison, l’écran reste',
+      setUp: () {
+        when(() => authRepository.currentSession()).thenAnswer(
+          (_) async => Result<AuthSession?>.success(
+            AuthSession(token: 'jeton', expiresAt: DateTime(2030), user: user),
+          ),
+        );
+        when(() => authRepository.refreshUser()).thenAnswer(
+          (_) async => const Result<AuthUser>.failure(NetworkFailure()),
+        );
+      },
+      build: () => TerminalCubit(repository, authCubit),
+      seed: () => const TerminalLinked(terminal),
+      act: (_) => authCubit.checkAuthStatus(),
+      wait: const Duration(milliseconds: 1),
+      expect: () => <TerminalState>[],
+      verify: (_) {
+        verifyNever(() => repository.handshake(any()));
+      },
+    );
+
+    blocTest<TerminalCubit, TerminalState>(
+      'session OPS à rouvrir en cours de travail → sans écran de liaison',
+      setUp: () {
+        when(
+          () => repository.cachedTerminal(),
+        ).thenAnswer((_) async => terminal);
+        when(
+          () => repository.handshake('P501-000123'),
+        ).thenAnswer((_) async => const Result<Terminal>.success(terminal));
+      },
+      build: () => TerminalCubit(repository, authCubit),
+      seed: () => const TerminalLinked(terminal, fromCache: true),
+      act: (TerminalCubit cubit) async {
+        expect(await cubit.reopenSession(), isTrue);
+      },
       expect: () => <TerminalState>[const TerminalLinked(terminal)],
+    );
+
+    blocTest<TerminalCubit, TerminalState>(
+      'appels concurrents → un seul handshake',
+      setUp: () {
+        when(
+          () => repository.cachedTerminal(),
+        ).thenAnswer((_) async => terminal);
+        when(
+          () => repository.handshake('P501-000123'),
+        ).thenAnswer((_) async => const Result<Terminal>.success(terminal));
+      },
+      build: () => TerminalCubit(repository, authCubit),
+      act: (TerminalCubit cubit) => Future.wait(<Future<bool>>[
+        cubit.reopenSession(),
+        cubit.reopenSession(),
+      ]),
       verify: (_) {
         verify(() => repository.handshake('P501-000123')).called(1);
       },

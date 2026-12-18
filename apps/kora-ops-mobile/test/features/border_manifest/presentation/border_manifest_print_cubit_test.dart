@@ -40,6 +40,9 @@ class ScriptedPrinter implements ThermalPrinter {
 
   @override
   Future<bool> printTicket(payload) async => true;
+
+  @override
+  Future<bool> printDocument(pdf) async => true;
 }
 
 void main() {

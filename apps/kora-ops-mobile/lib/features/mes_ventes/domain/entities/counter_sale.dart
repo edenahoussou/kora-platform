@@ -95,6 +95,7 @@ class CounterSale extends Equatable {
     this.returnLineLabel,
     this.returnDepartsAt,
     this.returnSeatCodes = const <String>[],
+    this.ticketCodes = const <String>[],
   });
 
   factory CounterSale.fromJson(Map<String, dynamic> json) => CounterSale(
@@ -114,6 +115,7 @@ class CounterSale extends Equatable {
     returnLineLabel: json['return_line_label'] as String?,
     returnDepartsAt: _date(json['return_departs_at']),
     returnSeatCodes: _strings(json['return_seat_codes']),
+    ticketCodes: _strings(json['ticket_codes']),
   );
 
   final String reservationUuid;
@@ -143,6 +145,24 @@ class CounterSale extends Equatable {
   final DateTime? returnDepartsAt;
   final List<String> returnSeatCodes;
 
+  /// Codes courts des billets émis (« K7F3A2 »), notés dès qu'ils ont
+  /// été relus : la recherche les retrouve.
+  final List<String> ticketCodes;
+
+  /// La vente répond à une recherche : nom ou prénom d'un voyageur,
+  /// référence de la vente ou code d'un billet. Casse, accents, espaces
+  /// et tirets ignorés.
+  bool matches(String query) {
+    final String needle = normalizeSearch(query);
+    if (needle.isEmpty) return true;
+
+    return <String>[
+      reference,
+      ...ticketCodes,
+      ...travellerNames,
+    ].any((String value) => normalizeSearch(value).contains(needle));
+  }
+
   bool get isRoundTrip => returnDepartsAt != null;
 
   int get travellerCount => travellerNames.isNotEmpty
@@ -154,6 +174,7 @@ class CounterSale extends Equatable {
     CounterSalePayment? payment,
     String? paymentDetail,
     DateTime? paidAt,
+    List<String>? ticketCodes,
   }) => CounterSale(
     reservationUuid: reservationUuid,
     reference: reference,
@@ -171,6 +192,7 @@ class CounterSale extends Equatable {
     returnLineLabel: returnLineLabel,
     returnDepartsAt: returnDepartsAt,
     returnSeatCodes: returnSeatCodes,
+    ticketCodes: ticketCodes ?? this.ticketCodes,
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -191,6 +213,7 @@ class CounterSale extends Equatable {
     if (returnDepartsAt != null)
       'return_departs_at': returnDepartsAt!.toIso8601String(),
     'return_seat_codes': returnSeatCodes,
+    if (ticketCodes.isNotEmpty) 'ticket_codes': ticketCodes,
   };
 
   static List<String> _strings(Object? value) => value is List
@@ -218,7 +241,45 @@ class CounterSale extends Equatable {
     returnLineLabel,
     returnDepartsAt,
     returnSeatCodes,
+    ticketCodes,
   ];
+}
+
+/// Texte ramené à sa forme de recherche : minuscules, sans accents, sans
+/// espaces ni ponctuation (« Kévine N'Guessan » → « kevinenguessan »).
+String normalizeSearch(String value) {
+  const Map<String, String> accents = <String, String>{
+    'à': 'a',
+    'â': 'a',
+    'ä': 'a',
+    'á': 'a',
+    'ã': 'a',
+    'ç': 'c',
+    'é': 'e',
+    'è': 'e',
+    'ê': 'e',
+    'ë': 'e',
+    'î': 'i',
+    'ï': 'i',
+    'í': 'i',
+    'ô': 'o',
+    'ö': 'o',
+    'ó': 'o',
+    'õ': 'o',
+    'ù': 'u',
+    'û': 'u',
+    'ü': 'u',
+    'ú': 'u',
+    'ÿ': 'y',
+    'ñ': 'n',
+  };
+  final StringBuffer out = StringBuffer();
+  for (final String char in value.toLowerCase().split('')) {
+    final String plain = accents[char] ?? char;
+    if (RegExp(r'[a-z0-9]').hasMatch(plain)) out.write(plain);
+  }
+
+  return out.toString();
 }
 
 /// Le bilan d'une journée de vente.

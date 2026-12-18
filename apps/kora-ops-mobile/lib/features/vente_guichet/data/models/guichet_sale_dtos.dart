@@ -186,6 +186,8 @@ abstract final class GuichetSaleDtos {
       reservationUuid: uuid,
       reference: referenceOf(uuid),
       totalAmount: _int(data['total_amount']) ?? 0,
+      subtotalAmount: _int(data['subtotal_amount']),
+      promotionDiscountAmount: _int(data['promotion_discount_amount']) ?? 0,
       currency: _string(data['currency']) ?? 'XOF',
       seatCodes: codes.toList(),
       expiresAt: _dateTime(data['expires_at']),

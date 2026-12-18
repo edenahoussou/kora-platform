@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../../core/result/result.dart';
 import '../entities/guichet_catalog.dart';
 import '../entities/guichet_payment.dart';
@@ -92,4 +94,8 @@ abstract class GuichetSaleRepository {
   /// `ticketed`, `cancelled`, `expired`…) ; `null` s'il ne la connaît pas.
   /// Sert à « Mes ventes » pour suivre une vente après coup.
   Future<Result<String?>> reservationStatus(String reservationUuid);
+
+  /// Le PDF d'un billet émis, pour le partager, l'enregistrer ou
+  /// l'imprimer.
+  Future<Result<Uint8List>> ticketPdf(String ticketUuid);
 }

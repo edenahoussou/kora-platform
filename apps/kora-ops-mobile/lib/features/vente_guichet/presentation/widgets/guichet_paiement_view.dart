@@ -194,13 +194,39 @@ class _GuichetPaiementViewState extends State<GuichetPaiementView> {
                     state.departure?.comfortLabel,
                     roundTrip: state.isRoundTrip,
                   ),
-                  subtotal: total,
+                  subtotal: guichetMoney(
+                    booking.subtotalAmount,
+                    booking.currency,
+                  ),
                   unitPrice: state.travellers.length > 1
                       ? guichetMoney(
-                          booking.totalAmount ~/ state.travellers.length,
+                          booking.subtotalAmount ~/ state.travellers.length,
                           booking.currency,
                         )
                       : null,
+                  // Calculées par le serveur au devis : la remise groupe
+                  // tombe d'office dès que le seuil de voyageurs réglé par
+                  // l'exploitation est atteint.
+                  discounts: <SalePriceDiscount>[
+                    if (booking.promotionDiscountAmount > 0)
+                      SalePriceDiscount(
+                        label: 'Code promo',
+                        amount: guichetMoney(
+                          booking.promotionDiscountAmount,
+                          booking.currency,
+                        ),
+                      ),
+                    if (booking.groupDiscountAmount > 0)
+                      SalePriceDiscount(
+                        label:
+                            'Remise groupe (${state.travellers.length} '
+                            'voyageurs)',
+                        amount: guichetMoney(
+                          booking.groupDiscountAmount,
+                          booking.currency,
+                        ),
+                      ),
+                  ],
                   reference: booking.reference,
                   total: total,
                 ),
@@ -429,14 +455,82 @@ class _SectionTitle extends StatelessWidget {
 
 /// « Places retenues jusqu'à 12:15 » : la protection a une fin, le
 /// convoyeur doit la voir avant de faire patienter le voyageur.
-class _HoldReminder extends StatelessWidget {
+/// Le chrono du guichet web (`useHoldCountdown`) : le temps qui reste
+/// avant que le serveur relâche les places, mis à jour chaque seconde,
+/// avec une barre qui se vide. Il passe au rouge dans les 5 dernières
+/// minutes, puis annonce l'expiration.
+class _HoldReminder extends StatefulWidget {
   const _HoldReminder({required this.until});
 
   final DateTime until;
 
+  /// Durée d'un blocage quand le début n'est pas connu (même valeur que
+  /// le guichet web) : elle sert seulement à remplir la barre.
+  static const Duration holdDuration = Duration(minutes: 15);
+  static const Duration urgency = Duration(minutes: 5);
+
+  @override
+  State<_HoldReminder> createState() => _HoldReminderState();
+}
+
+class _HoldReminderState extends State<_HoldReminder> {
+  Timer? _ticker;
+  late Duration _total = _computeTotal();
+
+  Duration _remaining() {
+    final Duration left = widget.until.difference(DateTime.now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  Duration _computeTotal() {
+    final Duration left = _remaining();
+    return left > _HoldReminder.holdDuration
+        ? left
+        : _HoldReminder.holdDuration;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  void _start() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+      if (!mounted) return;
+      setState(() {});
+      // Expirée : plus rien ne bouge, le chrono s'arrête.
+      if (_remaining() == Duration.zero) timer.cancel();
+    });
+  }
+
+  @override
+  void didUpdateWidget(_HoldReminder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.until != widget.until) {
+      _total = _computeTotal();
+      if (_ticker?.isActive != true) _start();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final DateTime local = until.toLocal();
+    final KoraColors koraColors = context.koraColors;
+    final Duration left = _remaining();
+    final bool expired = left == Duration.zero;
+    final bool urgent = !expired && left <= _HoldReminder.urgency;
+    final Color accent = expired || urgent ? AppColors.danger : AppColors.kora;
+    final String clock =
+        '${left.inMinutes}:'
+        '${(left.inSeconds % 60).toString().padLeft(2, '0')}';
+    final DateTime local = widget.until.toLocal();
     final String hhmm =
         '${local.hour.toString().padLeft(2, '0')}:'
         '${local.minute.toString().padLeft(2, '0')}';
@@ -444,18 +538,57 @@ class _HoldReminder extends StatelessWidget {
     return KoraCard(
       variant: KoraCardVariant.mist,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const Icon(Icons.timer_outlined, size: 18, color: AppColors.kora),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              'Places retenues jusqu’à $hhmm',
-              style: AppTextStyles.body(
-                context.koraColors.textPrimary,
-              ).copyWith(fontWeight: FontWeight.w700),
+          Row(
+            children: <Widget>[
+              Icon(Icons.timer_outlined, size: 18, color: accent),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  expired
+                      ? 'Réservation expirée : les places sont relâchées.'
+                      : 'Places retenues jusqu’à $hhmm',
+                  style: AppTextStyles.body(
+                    expired ? AppColors.danger : koraColors.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (!expired)
+                Text(
+                  clock,
+                  style: TextStyle(
+                    color: urgent ? AppColors.danger : AppColors.gold,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: LinearProgressIndicator(
+              value: (left.inMilliseconds / _total.inMilliseconds).clamp(
+                0.0,
+                1.0,
+              ),
+              minHeight: 5,
+              backgroundColor: koraColors.line,
+              color: urgent || expired ? AppColors.danger : AppColors.gold,
             ),
           ),
+          if (urgent) ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              'Encaissez maintenant : la réservation expire bientôt.',
+              style: AppTextStyles.caption(AppColors.danger),
+            ),
+          ],
         ],
       ),
     );

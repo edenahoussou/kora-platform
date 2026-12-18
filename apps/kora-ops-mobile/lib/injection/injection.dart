@@ -284,9 +284,13 @@ Future<void> configureDependencies() async {
   );
   // Même raison que pour authDioClient : un 401 ici doit aussi purger la
   // session (ex. token expiré pendant un scan hors ligne prolongé).
+  // Exception : `session_not_opened` (jeton valide, session OPS du
+  // terminal pas encore ouverte) rouvre la session au lieu de déconnecter.
   opsDioClient.dio.interceptors.add(
     SessionExpiryInterceptor(
       onSessionExpired: () => getIt<AuthCubit>().sessionExpired(),
+      onSessionNotOpened: () => getIt<TerminalCubit>().reopenSession(),
+      retryClient: opsDioClient.dio,
     ),
   );
 

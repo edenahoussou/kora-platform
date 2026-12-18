@@ -212,8 +212,8 @@ class _OpeningFormState extends State<_OpeningForm> {
   String? get _blockedReason {
     final CashOverview overview = widget.overview;
     if (!overview.available) {
-      return 'La vente guichet du terminal n’est pas activée par '
-          'l’exploitation. Contactez votre chef d’agence.';
+      return 'Votre compte n’a pas le droit de vendre au guichet sur ce '
+          'terminal. Contactez votre chef d’agence.';
     }
     if (overview.registers.isEmpty) {
       return 'Aucune caisse guichet ne vous est attribuée. Contactez votre '
@@ -352,9 +352,7 @@ class _OpeningFormState extends State<_OpeningForm> {
             label: 'Ouvrir la caisse',
             icon: Icons.lock_open_rounded,
             isLoading: state.busy == CaisseBusy.opening,
-            onPressed: state.isBusy || _blockedReason != null
-                ? null
-                : _submit,
+            onPressed: state.isBusy || _blockedReason != null ? null : _submit,
           ),
         ),
       ],

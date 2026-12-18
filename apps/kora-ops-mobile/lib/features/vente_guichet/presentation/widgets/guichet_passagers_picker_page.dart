@@ -4,10 +4,15 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 /// Choix du nombre de voyageurs — porté de l'écran passager
 /// (`passengers_picker_page.dart`) : compteur −/+, note, bouton de
 /// confirmation. Écran plein, sans bottom nav ; renvoie le nombre via `pop`.
+///
+/// Plafond et seuil de groupe : ceux d'OPS Web (`group_booking_settings`,
+/// 5 à 53 voyageurs par défaut). L'API OPS ne les publie pas, l'app reprend
+/// donc les valeurs par défaut ; le serveur reste juge et refuse un
+/// nombre hors bornes avec un message clair au devis.
 class GuichetPassagersPickerPage extends StatefulWidget {
   const GuichetPassagersPickerPage({
     required this.selected,
-    this.maxPassengers = 9,
+    this.maxPassengers = kGuichetMaxPassengers,
     super.key,
   });
 
@@ -18,6 +23,12 @@ class GuichetPassagersPickerPage extends StatefulWidget {
   State<GuichetPassagersPickerPage> createState() =>
       _GuichetPassagersPickerPageState();
 }
+
+/// Plafond d'une vente, comme `group_booking_settings.maximum_passengers`.
+const int kGuichetMaxPassengers = 53;
+
+/// À partir de ce nombre, la vente est un achat groupé (OPS Web).
+const int kGuichetGroupMinimumPassengers = 5;
 
 class _GuichetPassagersPickerPageState
     extends State<GuichetPassagersPickerPage> {
@@ -87,6 +98,19 @@ class _GuichetPassagersPickerPageState
                         style: AppTextStyles.body(koraColors.textMuted),
                       ),
                     ),
+                    if (_count >= kGuichetGroupMinimumPassengers) ...<Widget>[
+                      const SizedBox(height: AppSpacing.md),
+                      KoraCard(
+                        variant: KoraCardVariant.mist,
+                        child: Text(
+                          'Vente groupée : la remise groupe réglée par '
+                          'l’exploitation s’applique d’office dès que le '
+                          'seuil est atteint. Son montant apparaît au '
+                          'détail du prix, avant l’encaissement.',
+                          style: AppTextStyles.body(koraColors.textMuted),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.lg),
                   ],
                 ),

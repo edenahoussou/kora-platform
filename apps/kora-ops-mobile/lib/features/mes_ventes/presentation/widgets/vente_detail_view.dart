@@ -11,6 +11,7 @@ import '../../../vente_guichet/presentation/widgets/guichet_billet_view.dart'
 import '../../../vente_guichet/presentation/widgets/guichet_paiement_view.dart'
     show guichetMoney;
 import '../../domain/entities/counter_sale.dart';
+import 'ticket_actions.dart';
 import 'vente_format.dart';
 
 /// Le détail d'une vente : ce qui a été vendu, puis les billets (QR et
@@ -87,6 +88,10 @@ class _VenteDetailViewState extends State<VenteDetailView> {
               ticket: ticket,
               unitAmount: sale.totalAmount ~/ tickets.length,
               currency: sale.currency,
+              actions: TicketActionsBar(
+                onAction: (TicketAction action) =>
+                    unawaited(runTicketAction(context, sale, ticket, action)),
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
           ]

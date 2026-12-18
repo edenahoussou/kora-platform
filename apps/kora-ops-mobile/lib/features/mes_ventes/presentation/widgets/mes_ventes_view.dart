@@ -7,6 +7,7 @@ import '../../../vente_guichet/presentation/widgets/guichet_paiement_view.dart'
     show guichetMoney;
 import '../../domain/entities/counter_sale.dart';
 import '../cubit/mes_ventes_cubit.dart';
+import 'ticket_actions.dart';
 import 'vente_format.dart';
 
 /// Le contenu de « Mes ventes » : en haut ce qui est disponible dans les
@@ -21,6 +22,8 @@ class MesVentesView extends StatelessWidget {
     required this.onOpenSale,
     required this.onOpenCaisse,
     required this.onRefresh,
+    this.onSearch,
+    this.onAction,
   });
 
   final MesVentesState state;
@@ -31,6 +34,12 @@ class MesVentesView extends StatelessWidget {
   final ValueChanged<CounterSale> onOpenSale;
   final VoidCallback onOpenCaisse;
   final Future<void> Function() onRefresh;
+
+  /// Recherche par voyageur, référence ou code billet.
+  final ValueChanged<String>? onSearch;
+
+  /// Partager, télécharger ou imprimer les billets d'une vente payée.
+  final void Function(CounterSale sale, TicketAction action)? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +56,10 @@ class MesVentesView extends StatelessWidget {
             onOpenCaisse: onOpenCaisse,
           ),
           const SizedBox(height: AppSpacing.md),
+          if (onSearch != null) ...<Widget>[
+            _SearchField(query: state.query, onChanged: onSearch!),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -69,11 +82,19 @@ class MesVentesView extends StatelessWidget {
             const _OfflineNote(),
           ],
           const SizedBox(height: 14),
-          if (visible.isEmpty)
+          if (visible.isEmpty && state.query.trim().isNotEmpty)
+            _NoMatch(query: state.query.trim())
+          else if (visible.isEmpty)
             _EmptyTab(filter: state.filter)
           else
             for (final CounterSale sale in visible) ...<Widget>[
-              VenteCard(sale: sale, onTap: () => onOpenSale(sale)),
+              VenteCard(
+                sale: sale,
+                onTap: () => onOpenSale(sale),
+                onAction: onAction == null
+                    ? null
+                    : (TicketAction action) => onAction!(sale, action),
+              ),
               const SizedBox(height: 10),
             ],
         ],
@@ -268,24 +289,40 @@ class _BalanceLine extends StatelessWidget {
   }
 }
 
-/// La carte d'une vente — même dessin que la carte d'un billet dans
-/// « Mes voyages » : statut et référence, trajet, date et sièges, puis
-/// un pied avec l'heure de vente, le moyen de paiement et le montant.
+/// La couleur de statut d'une vente : bleu Kora quand c'est encaissé,
+/// jaune Kora en attente, neutre pour ce qui ne compte plus.
+KoraTagVariant ventesStatusVariant(CounterSaleStatus status) =>
+    switch (status) {
+      CounterSaleStatus.paid ||
+      CounterSaleStatus.boarded => KoraTagVariant.navy,
+      CounterSaleStatus.awaitingPayment => KoraTagVariant.gold,
+      CounterSaleStatus.cancelled ||
+      CounterSaleStatus.expired => KoraTagVariant.outline,
+    };
+
+/// La carte d'une vente : fond blanc et filet fin, statut en couleur
+/// Kora, référence, trajet, date et sièges, voyageurs, puis l'heure de
+/// vente, le paiement et le montant. Une vente payée porte en pied les
+/// actions du guichet : partager, télécharger, imprimer.
 class VenteCard extends StatelessWidget {
-  const VenteCard({super.key, required this.sale, this.onTap});
+  const VenteCard({super.key, required this.sale, this.onTap, this.onAction});
 
   final CounterSale sale;
   final VoidCallback? onTap;
 
+  /// `null` : pas d'actions (vente non payée, ou aperçu).
+  final ValueChanged<TicketAction>? onAction;
+
   @override
   Widget build(BuildContext context) {
+    final KoraColors colors = context.koraColors;
     final String seats = sale.seatCodes.isEmpty
         ? ''
         : ' · ${sale.seatCodes.length > 1 ? 'Sièges' : 'Siège'} '
               '${sale.seatCodes.join(', ')}';
+    final bool withActions = onAction != null && sale.status.isCollected;
 
     return KoraCard(
-      variant: KoraCardVariant.navy,
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -296,28 +333,28 @@ class VenteCard extends StatelessWidget {
             children: <Widget>[
               KoraTag(
                 label: ventesStatusLabel(sale.status),
-                variant: KoraTagVariant.gold,
+                variant: ventesStatusVariant(sale.status),
               ),
+              const SizedBox(width: AppSpacing.sm),
               Flexible(
                 child: Text(
                   sale.reference,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.white.withValues(alpha: 0.65),
-                    fontSize: 11,
-                  ),
+                  style: AppTextStyles.caption(
+                    colors.textMuted,
+                  ).copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           Text(
             sale.lineLabel,
-            style: const TextStyle(
-              color: AppColors.white,
-              fontSize: 19,
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontSize: 18,
               fontWeight: FontWeight.w900,
-              letterSpacing: -0.475,
+              letterSpacing: -0.45,
             ),
           ),
           if (sale.isRoundTrip || sale.travellerCount > 1) ...<Widget>[
@@ -340,7 +377,7 @@ class VenteCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: AppColors.gold,
+                      color: AppColors.kora,
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
                     ),
@@ -353,10 +390,7 @@ class VenteCard extends StatelessWidget {
           Text(
             '${ventesDayMonth(sale.departsAt)} · '
             '${ventesTime(sale.departsAt)}$seats',
-            style: TextStyle(
-              color: AppColors.white.withValues(alpha: 0.65),
-              fontSize: 12,
-            ),
+            style: AppTextStyles.caption(colors.textMuted),
           ),
           if (sale.travellerNames.isNotEmpty) ...<Widget>[
             const SizedBox(height: 2),
@@ -364,16 +398,13 @@ class VenteCard extends StatelessWidget {
               sale.travellerNames.join(', '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: AppColors.white.withValues(alpha: 0.65),
-                fontSize: 12,
-              ),
+              style: AppTextStyles.caption(colors.textMuted),
             ),
           ],
           Container(
             height: 1,
-            margin: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-            color: AppColors.white.withValues(alpha: 0.12),
+            margin: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+            color: colors.line,
           ),
           Row(
             children: <Widget>[
@@ -384,26 +415,62 @@ class VenteCard extends StatelessWidget {
                     if (sale.payment != null) sale.payment!.label,
                   ].join(' · '),
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.white.withValues(alpha: 0.65),
-                    fontSize: 11,
-                  ),
+                  style: AppTextStyles.caption(colors.textMuted),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              // Blanc : le trait doré de la carte passe derrière ce coin.
               Text(
                 guichetMoney(sale.totalAmount, sale.currency),
                 style: const TextStyle(
-                  color: AppColors.white,
-                  fontSize: 14,
+                  color: AppColors.kora,
+                  fontSize: 15,
                   fontWeight: FontWeight.w900,
                 ),
               ),
             ],
           ),
+          if (withActions) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            TicketActionsBar(onAction: onAction!),
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// La recherche de « Mes ventes ».
+class _SearchField extends StatefulWidget {
+  const _SearchField({required this.query, required this.onChanged});
+
+  final String query;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState extends State<_SearchField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.query,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return KoraInput(
+      controller: _controller,
+      hint: 'Nom, prénom, référence ou code billet',
+      prefixIcon: Icons.search_rounded,
+      onChanged: (String value) {
+        widget.onChanged(value);
+        setState(() {});
+      },
     );
   }
 }
@@ -476,6 +543,41 @@ class _EmptyTab extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             message,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.body(colors.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Aucune vente ne répond à la recherche.
+class _NoMatch extends StatelessWidget {
+  const _NoMatch({required this.query});
+
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    final KoraColors colors = context.koraColors;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+      child: Column(
+        children: <Widget>[
+          Icon(Icons.search_off_rounded, size: 40, color: colors.textMuted),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Aucune vente pour « $query »',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.titleMedium(colors.textPrimary),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Cherchez un nom ou un prénom de voyageur, la référence de la '
+            'vente ou le code d’un billet. Le code d’un billet est connu '
+            'une fois ses billets affichés.',
             textAlign: TextAlign.center,
             style: AppTextStyles.body(colors.textMuted),
           ),

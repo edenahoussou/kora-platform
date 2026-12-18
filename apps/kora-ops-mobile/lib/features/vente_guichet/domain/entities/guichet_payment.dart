@@ -16,7 +16,9 @@ class GuichetBooking extends Equatable {
     required this.seatCodes,
     this.expiresAt,
     this.legs = const <GuichetBookingLeg>[],
-  });
+    int? subtotalAmount,
+    this.promotionDiscountAmount = 0,
+  }) : subtotalAmount = subtotalAmount ?? totalAmount;
 
   /// La réservation de l'aller : celle qu'on note et qu'on relit.
   final String reservationUuid;
@@ -29,6 +31,23 @@ class GuichetBooking extends Equatable {
   final String reference;
 
   final int totalAmount;
+
+  /// Prix avant remises (tarif × voyageurs), tel que le serveur l'a
+  /// calculé. Égal à [totalAmount] quand aucune remise ne s'applique.
+  final int subtotalAmount;
+
+  /// Part de la remise due à un code promo (rare au guichet).
+  final int promotionDiscountAmount;
+
+  /// Remise accordée par le serveur hors promotion : au guichet, c'est la
+  /// remise groupe, appliquée d'office dès le seuil de voyageurs atteint
+  /// (réglage d'exploitation, comme sur OPS Web).
+  int get groupDiscountAmount {
+    final int amount = subtotalAmount - totalAmount - promotionDiscountAmount;
+
+    return amount > 0 ? amount : 0;
+  }
+
   final String currency;
   final List<String> seatCodes;
 
@@ -45,6 +64,8 @@ class GuichetBooking extends Equatable {
     seatCodes,
     expiresAt,
     legs,
+    subtotalAmount,
+    promotionDiscountAmount,
   ];
 }
 

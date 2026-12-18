@@ -14,6 +14,7 @@ import '../../../caisse/presentation/cubit/caisse_cubit.dart';
 import '../../domain/entities/counter_sale.dart';
 import '../cubit/mes_ventes_cubit.dart';
 import '../widgets/mes_ventes_view.dart';
+import '../widgets/ticket_actions.dart';
 
 /// « Mes ventes » : les billets vendus au guichet par le convoyeur, leur
 /// statut, et en haut l'argent disponible dans ses caisses.
@@ -76,6 +77,9 @@ class _MesVentesPageState extends State<MesVentesPage> {
                   if (caisse != null) unawaited(caisse.load());
                 },
                 onRefresh: _refresh,
+                onSearch: context.read<MesVentesCubit>().search,
+                onAction: (CounterSale sale, TicketAction action) =>
+                    unawaited(runSaleAction(context, sale, action)),
               );
 
               if (caisse == null) return view(null);

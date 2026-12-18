@@ -233,6 +233,7 @@ class SalePriceCard extends StatelessWidget {
     required this.total,
     this.unitPrice,
     this.reference,
+    this.discounts = const <SalePriceDiscount>[],
     super.key,
   });
 
@@ -247,6 +248,10 @@ class SalePriceCard extends StatelessWidget {
   /// Référence de la réservation, quand le serveur l'a déjà créée.
   final String? reference;
 
+  /// Remises accordées par le serveur (« Remise groupe »), montrées entre
+  /// le sous-total et le total, comme sur OPS Web.
+  final List<SalePriceDiscount> discounts;
+
   @override
   Widget build(BuildContext context) {
     return KoraCard(
@@ -256,6 +261,10 @@ class SalePriceCard extends StatelessWidget {
           if (unitPrice != null) ...<Widget>[
             const Divider(height: 26),
             _PriceRow(label: 'Prix unitaire', value: unitPrice!),
+          ],
+          for (final SalePriceDiscount discount in discounts) ...<Widget>[
+            const Divider(height: 26),
+            _PriceRow(label: discount.label, value: '−${discount.amount}'),
           ],
           if (reference != null) ...<Widget>[
             const Divider(height: 26),
@@ -267,6 +276,14 @@ class SalePriceCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Une remise du détail du prix : son libellé et son montant formaté.
+class SalePriceDiscount {
+  const SalePriceDiscount({required this.label, required this.amount});
+
+  final String label;
+  final String amount;
 }
 
 class _PriceRow extends StatelessWidget {

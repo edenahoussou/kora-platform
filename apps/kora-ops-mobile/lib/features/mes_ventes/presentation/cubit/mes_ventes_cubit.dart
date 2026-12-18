@@ -34,6 +34,7 @@ class MesVentesState extends Equatable {
     this.filter = MesVentesFilter.all,
     this.refreshing = false,
     this.offline = false,
+    this.query = '',
   });
 
   final List<CounterSale> sales;
@@ -49,10 +50,17 @@ class MesVentesState extends Equatable {
   /// affichés sont les derniers connus.
   final bool offline;
 
-  List<CounterSale> get visible =>
-      sales.where(filter.accepts).toList(growable: false);
+  /// Recherche saisie : nom ou prénom d'un voyageur, référence de la
+  /// vente ou code d'un billet.
+  final String query;
 
-  int countFor(MesVentesFilter value) => sales.where(value.accepts).length;
+  List<CounterSale> get visible => sales
+      .where((CounterSale s) => filter.accepts(s) && s.matches(query))
+      .toList(growable: false);
+
+  int countFor(MesVentesFilter value) => sales
+      .where((CounterSale s) => value.accepts(s) && s.matches(query))
+      .length;
 
   MesVentesState copyWith({
     List<CounterSale>? sales,
@@ -60,12 +68,14 @@ class MesVentesState extends Equatable {
     MesVentesFilter? filter,
     bool? refreshing,
     bool? offline,
+    String? query,
   }) => MesVentesState(
     sales: sales ?? this.sales,
     today: today ?? this.today,
     filter: filter ?? this.filter,
     refreshing: refreshing ?? this.refreshing,
     offline: offline ?? this.offline,
+    query: query ?? this.query,
   );
 
   @override
@@ -75,6 +85,7 @@ class MesVentesState extends Equatable {
     filter,
     refreshing,
     offline,
+    query,
   ];
 }
 
@@ -100,6 +111,8 @@ class MesVentesCubit extends Cubit<MesVentesState> {
   }
 
   void select(MesVentesFilter filter) => emit(state.copyWith(filter: filter));
+
+  void search(String query) => emit(state.copyWith(query: query));
 
   void _read() {
     if (isClosed) return;

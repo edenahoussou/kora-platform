@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../../core/errors/failures.dart';
 import '../../../../core/exceptions/app_exceptions.dart';
 import '../../../../core/result/result.dart';
@@ -13,6 +15,16 @@ class PrintTicket {
     try {
       final bool success = await _printer.printTicket(payload);
       return Result<bool>.success(success);
+    } on PrinterException catch (error) {
+      return Result<bool>.failure(HardwareFailure(error.message));
+    }
+  }
+
+  /// Imprime le billet PDF du serveur à l'identique (voir
+  /// [ThermalPrinter.printDocument]).
+  Future<Result<bool>> document(Uint8List pdf) async {
+    try {
+      return Result<bool>.success(await _printer.printDocument(pdf));
     } on PrinterException catch (error) {
       return Result<bool>.failure(HardwareFailure(error.message));
     }

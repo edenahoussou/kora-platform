@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../../../../core/constants/api_constants.dart';
@@ -74,6 +76,9 @@ abstract class GuichetSaleRemoteDataSource {
 
   /// `GET bookings/{uuid}` : le statut de la réservation (`data.status`).
   Future<String?> reservationStatus(String reservationUuid);
+
+  /// `GET tickets/{uuid}/pdf` : le PDF du billet.
+  Future<Uint8List> ticketPdf(String ticketUuid);
 }
 
 class GuichetSaleRemoteDataSourceImpl implements GuichetSaleRemoteDataSource {
@@ -315,6 +320,16 @@ class GuichetSaleRemoteDataSourceImpl implements GuichetSaleRemoteDataSource {
     );
 
     return GuichetSaleDtos.tickets(response.data);
+  }
+
+  @override
+  Future<Uint8List> ticketPdf(String ticketUuid) async {
+    final Response<List<int>> response = await _dio.get<List<int>>(
+      ApiConstants.ticketPdf(ticketUuid),
+      options: Options(responseType: ResponseType.bytes),
+    );
+
+    return Uint8List.fromList(response.data ?? const <int>[]);
   }
 
   static String _isoDay(DateTime date) {

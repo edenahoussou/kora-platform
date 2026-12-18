@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../entities/border_manifest_payload.dart';
 import '../entities/ticket_payload.dart';
 
@@ -13,6 +15,11 @@ abstract interface class ThermalPrinter {
   /// Lève une [PrinterException] (`core/exceptions`) en cas d'erreur
   /// matérielle (papier absent, imprimante déconnectée, SDK en erreur…).
   Future<bool> printTicket(TicketPayload payload);
+
+  /// Imprime un document PDF tel quel (le billet PDF du serveur, celui
+  /// envoyé par WhatsApp), réduit à la largeur du rouleau. `true` si
+  /// l'imprimante confirme la sortie ; [PrinterException] sinon.
+  Future<bool> printDocument(Uint8List pdf);
 
   /// Imprime **un seul exemplaire** ([copyNumber] sur [totalCopies]) du
   /// manifeste frontière (MEZ-94) et retourne `true` uniquement si

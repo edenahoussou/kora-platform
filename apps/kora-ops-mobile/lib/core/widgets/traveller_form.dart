@@ -58,7 +58,8 @@ class TravellerEntry {
 /// utilisé par la vente guichet : un bloc par place, le
 /// formulaire se choisissant tout seul (intérieur ↔ international), indicatif
 /// et nationalité via la liste complète des pays, et une case de
-/// confirmation d'exactitude à la fin.
+/// confirmation d'exactitude dans chaque bloc : chaque voyageur certifie
+/// sa propre identité.
 class TravellerForm extends StatefulWidget {
   const TravellerForm({
     super.key,
@@ -99,8 +100,17 @@ class TravellerForm extends StatefulWidget {
 
 class _TravellerFormState extends State<TravellerForm> {
   late final List<_PassengerFields> _fields;
-  bool _accuracy = false;
   bool _showErrors = false;
+
+  /// Voyageur affiché quand il y en a plusieurs : comme au guichet web,
+  /// un seul formulaire à la fois, avec des onglets pour passer de l'un à
+  /// l'autre.
+  int _activeIndex = 0;
+
+  void _goTo(int index) {
+    if (index < 0 || index >= _fields.length) return;
+    setState(() => _activeIndex = index);
+  }
 
   @override
   void initState() {
@@ -109,8 +119,6 @@ class _TravellerFormState extends State<TravellerForm> {
       for (int i = 0; i < widget.seatLabels.length; i++)
         _PassengerFields(index: i)..fill(_initialFor(widget.seatLabels[i])),
     ];
-    // Une saisie reprise a déjà été confirmée exacte.
-    _accuracy = widget.initialEntries.isNotEmpty;
   }
 
   TravellerEntry? _initialFor(String seatLabel) {
@@ -130,18 +138,25 @@ class _TravellerFormState extends State<TravellerForm> {
   }
 
   void _onChanged() {
-    if (_showErrors) setState(() {});
+    setState(() {});
   }
 
+  bool _isComplete(_PassengerFields f) =>
+      f.errors(widget.international).isEmpty && f.accuracy;
+
   void _submit() {
-    final bool international = widget.international;
-    final bool fieldsValid = _fields.every(
-      (_PassengerFields f) => f.errors(international).isEmpty,
+    final int firstIncomplete = _fields.indexWhere(
+      (_PassengerFields f) => !_isComplete(f),
     );
-    if (!fieldsValid || !_accuracy) {
-      setState(() => _showErrors = true);
+    if (firstIncomplete != -1) {
+      // Comme au guichet web : on ouvre le premier voyageur à compléter.
+      setState(() {
+        _showErrors = true;
+        _activeIndex = firstIncomplete;
+      });
       return;
     }
+    final bool international = widget.international;
 
     final List<TravellerEntry> travellers = <TravellerEntry>[
       for (int i = 0; i < _fields.length; i++)
@@ -154,6 +169,8 @@ class _TravellerFormState extends State<TravellerForm> {
   Widget build(BuildContext context) {
     final KoraColors koraColors = context.koraColors;
     final bool international = widget.international;
+    final bool group = _fields.length > 1;
+    final int active = _activeIndex.clamp(0, _fields.length - 1);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -162,41 +179,60 @@ class _TravellerFormState extends State<TravellerForm> {
           _ErrorNote(message: widget.errorMessage!),
           const SizedBox(height: AppSpacing.sm),
         ],
-        Text(
-          international ? 'Identités internationales' : 'Qui voyage ?',
-          style: AppTextStyles.heading2(koraColors.textPrimary),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          international
-              ? 'Ces informations servent au manifeste de frontière.'
-              : 'Ces informations seront associées uniquement à ce billet.',
-          style: AppTextStyles.caption(koraColors.textMuted),
-        ),
+        if (group)
+          _GroupHeader(
+            international: international,
+            total: _fields.length,
+            complete: _fields.where(_isComplete).length,
+          )
+        else ...<Widget>[
+          Text(
+            international ? 'Identités internationales' : 'Qui voyage ?',
+            style: AppTextStyles.heading2(koraColors.textPrimary),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            international
+                ? 'Ces informations servent au manifeste de frontière.'
+                : 'Ces informations seront associées uniquement à ce billet.',
+            style: AppTextStyles.caption(koraColors.textMuted),
+          ),
+        ],
         const SizedBox(height: AppSpacing.md),
+        if (group) ...<Widget>[
+          _PassengerTabs(
+            seatLabels: widget.seatLabels,
+            activeIndex: active,
+            completed: <bool>[for (final f in _fields) _isComplete(f)],
+            onSelect: _goTo,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         Expanded(
           child: SingleChildScrollView(
+            key: ValueKey<int>(group ? active : -1),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                for (int i = 0; i < _fields.length; i++) ...<Widget>[
-                  _PassengerCard(
-                    fields: _fields[i],
-                    seatLabel: widget.seatLabels[i],
-                    international: international,
-                    showErrors: _showErrors,
-                    onChanged: _onChanged,
+                for (int i = 0; i < _fields.length; i++)
+                  if (!group || i == active) ...<Widget>[
+                    _PassengerCard(
+                      key: ObjectKey(_fields[i]),
+                      fields: _fields[i],
+                      seatLabel: widget.seatLabels[i],
+                      international: international,
+                      showErrors: _showErrors,
+                      onChanged: _onChanged,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                if (group)
+                  _StepNav(
+                    index: active,
+                    total: _fields.length,
+                    onPrevious: () => _goTo(active - 1),
+                    onNext: () => _goTo(active + 1),
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                _CheckRow(
-                  value: _accuracy,
-                  label: 'Je confirme l’exactitude des informations saisies.',
-                  errorText: _showErrors && !_accuracy
-                      ? 'Cochez la case de confirmation pour continuer.'
-                      : null,
-                  onChanged: (bool value) => setState(() => _accuracy = value),
-                ),
               ],
             ),
           ),
@@ -217,7 +253,11 @@ class _TravellerFormState extends State<TravellerForm> {
               child: KoraButton(
                 label: widget.submitLabel,
                 isLoading: widget.isSubmitting,
-                onPressed: widget.isSubmitting ? null : _submit,
+                // Actif seulement quand chaque voyageur est complet
+                // (champs valides et exactitude certifiée).
+                onPressed: widget.isSubmitting || !_fields.every(_isComplete)
+                    ? null
+                    : _submit,
               ),
             ),
           ],
@@ -243,10 +283,16 @@ class _PassengerFields {
   DateTime? birthDate;
   bool yellowFeverVaccinated = false;
 
+  /// Ce voyageur certifie l'exactitude de sa propre saisie : une case par
+  /// bloc, comme dans l'app passager.
+  bool accuracy = false;
+
   /// Reprend une saisie déjà faite ; le numéro est rangé
   /// « +229 0190000000 », on en retrouve le pays par l'indicatif.
   void fill(TravellerEntry? entry) {
     if (entry == null) return;
+    // Une saisie reprise a déjà été certifiée exacte.
+    accuracy = true;
     firstName.text = entry.firstName;
     lastName.text = entry.lastName;
     email.text = entry.email ?? '';
@@ -319,8 +365,267 @@ class _PassengerFields {
   }
 }
 
+/// En-tête d'une saisie de groupe, calqué sur « Renseigner chaque
+/// voyageur » du guichet web : nature du trajet, nombre de voyageurs,
+/// compteur de fiches complètes et barre de progression.
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader({
+    required this.international,
+    required this.total,
+    required this.complete,
+  });
+
+  final bool international;
+  final int total;
+  final int complete;
+
+  @override
+  Widget build(BuildContext context) {
+    final KoraColors koraColors = context.koraColors;
+    final bool done = complete == total;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(
+          '${international ? 'Trajet international' : 'Trajet national'}'
+          ' · $total voyageurs',
+          style: AppTextStyles.eyebrow(koraColors.textMuted),
+        ),
+        const SizedBox(height: 2),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                'Renseigner chaque voyageur',
+                style: AppTextStyles.heading2(koraColors.textPrimary),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: done
+                    ? AppColors.success.withValues(alpha: .12)
+                    : koraColors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(
+                  color: done ? AppColors.success : koraColors.line,
+                ),
+              ),
+              child: Text(
+                done
+                    ? 'Prêt à enregistrer'
+                    : '$complete/$total complété'
+                          '${complete > 1 ? 's' : ''}',
+                style: AppTextStyles.caption(
+                  done ? AppColors.success : koraColors.textPrimary,
+                ).copyWith(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          child: LinearProgressIndicator(
+            value: total == 0 ? 0 : complete / total,
+            minHeight: 6,
+            backgroundColor: koraColors.line,
+            color: done ? AppColors.success : AppColors.gold,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Les onglets « Voyageur n · siège » du guichet web : une coche verte
+/// pour une fiche complète, son numéro sinon.
+class _PassengerTabs extends StatefulWidget {
+  const _PassengerTabs({
+    required this.seatLabels,
+    required this.activeIndex,
+    required this.completed,
+    required this.onSelect,
+  });
+
+  final List<String> seatLabels;
+  final int activeIndex;
+  final List<bool> completed;
+  final ValueChanged<int> onSelect;
+
+  @override
+  State<_PassengerTabs> createState() => _PassengerTabsState();
+}
+
+class _PassengerTabsState extends State<_PassengerTabs> {
+  late List<GlobalKey> _keys = _buildKeys();
+
+  List<GlobalKey> _buildKeys() => <GlobalKey>[
+    for (int i = 0; i < widget.seatLabels.length; i++) GlobalKey(),
+  ];
+
+  @override
+  void didUpdateWidget(_PassengerTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.seatLabels.length != widget.seatLabels.length) {
+      _keys = _buildKeys();
+    }
+    if (oldWidget.activeIndex != widget.activeIndex) {
+      // Le voyageur ouvert par « Suivant » ou par la validation reste
+      // visible dans la rangée d'onglets.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final BuildContext? tab = _keys[widget.activeIndex].currentContext;
+        if (tab != null && tab.mounted) {
+          Scrollable.ensureVisible(
+            tab,
+            alignment: .5,
+            duration: const Duration(milliseconds: 250),
+          );
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final KoraColors koraColors = context.koraColors;
+    final List<String> seatLabels = widget.seatLabels;
+    final List<bool> completed = widget.completed;
+
+    // Une Row défilante plutôt qu'une ListView : chaque onglet existe,
+    // ce qui permet de faire défiler jusqu'à n'importe lequel.
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: <Widget>[
+          for (int index = 0; index < seatLabels.length; index++) ...<Widget>[
+            if (index > 0) const SizedBox(width: AppSpacing.sm),
+            _tab(context, koraColors, seatLabels, completed, index),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _tab(
+    BuildContext context,
+    KoraColors koraColors,
+    List<String> seatLabels,
+    List<bool> completed,
+    int index,
+  ) {
+    final bool active = index == widget.activeIndex;
+    final ValueChanged<int> onSelect = widget.onSelect;
+
+    return SizedBox(
+      key: _keys[index],
+      height: 40,
+      child: Builder(
+        builder: (BuildContext context) {
+          return InkWell(
+            onTap: () => onSelect(index),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: active
+                    ? AppColors.gold.withValues(alpha: .14)
+                    : koraColors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(
+                  color: active ? AppColors.gold : koraColors.line,
+                  width: active ? 2 : 1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (completed[index])
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      size: 16,
+                      color: AppColors.success,
+                    )
+                  else
+                    Text(
+                      '${index + 1}',
+                      style: AppTextStyles.caption(
+                        koraColors.textMuted,
+                      ).copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Voyageur ${index + 1} · ${seatLabels[index]}',
+                    style: AppTextStyles.caption(
+                      koraColors.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// « Précédent · n / N · Suivant », sous la fiche affichée.
+class _StepNav extends StatelessWidget {
+  const _StepNav({
+    required this.index,
+    required this.total,
+    required this.onPrevious,
+    required this.onNext,
+  });
+
+  final int index;
+  final int total;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final KoraColors koraColors = context.koraColors;
+
+    return Row(
+      children: <Widget>[
+        TextButton.icon(
+          onPressed: index == 0 ? null : onPrevious,
+          icon: const Icon(Icons.arrow_back_rounded, size: 18),
+          label: const Text('Précédent'),
+        ),
+        Expanded(
+          child: Text(
+            '${index + 1} / $total',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.caption(
+              koraColors.textMuted,
+            ).copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        TextButton(
+          onPressed: index == total - 1 ? null : onNext,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text('Suivant'),
+              SizedBox(width: 6),
+              Icon(Icons.arrow_forward_rounded, size: 18),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _PassengerCard extends StatelessWidget {
   const _PassengerCard({
+    super.key,
     required this.fields,
     required this.seatLabel,
     required this.international,
@@ -427,6 +732,20 @@ class _PassengerCard extends StatelessWidget {
               },
             ),
           ],
+          const SizedBox(height: AppSpacing.md),
+          _CheckRow(
+            value: fields.accuracy,
+            label:
+                'Je certifie l’exactitude des informations saisies pour '
+                'ce passager.',
+            errorText: showErrors && !fields.accuracy
+                ? 'Cochez la case de certification pour continuer.'
+                : null,
+            onChanged: (bool value) {
+              fields.accuracy = value;
+              onChanged();
+            },
+          ),
         ],
       ),
     );

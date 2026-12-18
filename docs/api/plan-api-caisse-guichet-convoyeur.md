@@ -4,14 +4,10 @@ Statut : **branché**. Le contrat proposé ici a été remplacé par les routes
 livrées avec `feat/onboard-sale-payment` (PR #397). L'app les appelle telles
 quelles. Ce document dit lesquelles, et ce que l'app en fait.
 
-Deux interrupteurs côté serveur, dans les paramètres d'exploitation :
-
-- `terminalCounterEnabled` : vente guichet du terminal pour les comptes
-  d'agence (canal `counter`).
-- `onboardSalesEnabled` : vente du convoyeur (canal `onboard`).
-
-Coupé, le serveur refuse la vente avec un message que l'app affiche tel quel.
-Côté app, `--dart-define=GUICHET_CAISSE=false` coupe la caisse, et
+Aucun interrupteur côté serveur : depuis #407, seules les permissions
+décident (`terminal-counter.create` pour l'agence, `onboard-sales.create` pour
+le convoyeur). Sans elles, le serveur refuse avec un message que l'app affiche
+tel quel. Côté app, `--dart-define=GUICHET_CAISSE=false` coupe la caisse, et
 `VENTE_GUICHET_DEMO=true` remplace le serveur par des dépôts de démonstration
 en mémoire. Ni l'une ni l'autre n'existe en production.
 

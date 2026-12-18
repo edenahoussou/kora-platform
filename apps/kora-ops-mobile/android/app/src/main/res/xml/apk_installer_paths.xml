@@ -4,4 +4,6 @@
      système, via le FileProvider déclaré dans AndroidManifest.xml. -->
 <paths>
     <cache-path name="apk_updates" path="apk_updates/" />
+    <!-- Billet PDF remis à WhatsApp (« Mes ventes », WhatsAppShareChannel). -->
+    <cache-path name="shared_tickets" path="shared_tickets/" />
 </paths>

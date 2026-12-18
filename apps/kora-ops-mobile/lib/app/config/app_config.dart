@@ -44,9 +44,9 @@ class AppConfig {
   ///
   /// Actif par défaut en dev et en staging. Désactivable par
   /// `--dart-define=GUICHET_CAISSE=false`. Avec [venteGuichetDemo], tout
-  /// est en démo. Coupé en production jusqu'à l'ouverture de la vente
-  /// terminal côté serveur (`terminalCounterEnabled`,
-  /// `onboardSalesEnabled`).
+  /// est en démo. Coupé en production pour l'instant ; côté serveur,
+  /// seules les permissions décident (`terminal-counter.create`,
+  /// `onboard-sales.create`).
   final bool guichetCaisse;
 
   /// Profil métier imposé pour la recette (`agent`, `manager`,

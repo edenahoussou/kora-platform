@@ -74,6 +74,10 @@ abstract final class ApiConstants {
       '$_v1/bookings/$reservationUuid';
   static String bookingTickets(String reservationUuid) =>
       '$_v1/bookings/$reservationUuid/tickets';
+
+  /// PDF d'un billet émis, ouvert à l'agent qui a fait la vente (même
+  /// document que « Télécharger le PDF » du guichet web).
+  static String ticketPdf(String ticketUuid) => '$_v1/tickets/$ticketUuid/pdf';
   static const String paymentMethods = '$_v1/payments/methods';
   static const String paymentInitiate = '$_v1/payments/initiate';
   static String paymentVerify(String paymentUuid) =>

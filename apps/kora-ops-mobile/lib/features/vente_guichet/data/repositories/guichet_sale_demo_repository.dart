@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../../core/errors/failures.dart';
 import '../../../../core/result/result.dart';
 import '../../../caisse/data/repositories/caisse_demo_repository.dart';
@@ -361,5 +363,13 @@ class GuichetSaleDemoRepository implements GuichetSaleRepository {
           seatCode: travellers[i].seatCode,
         ),
     ]);
+  }
+
+  @override
+  Future<Result<Uint8List>> ticketPdf(String ticketUuid) async {
+    await _delay;
+    return const Result<Uint8List>.failure(
+      ServerFailure('Démo : pas de PDF de billet sans serveur.'),
+    );
   }
 }

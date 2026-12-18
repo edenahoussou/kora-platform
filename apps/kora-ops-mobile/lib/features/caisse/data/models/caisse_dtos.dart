@@ -26,7 +26,7 @@ abstract final class CaisseDtos {
       value is String ? DateTime.tryParse(value)?.toLocal() : null;
 
   /// `GET ops/cash/context` → `{data: {registers, accounts, enabled,
-  /// canOpen, …}}` et `GET ops/cash/session` → `{data: session|null}`.
+  /// canOpen, …}}` ; `enabled` suit la permission `terminal-counter.create` et `GET ops/cash/session` → `{data: session|null}`.
   static CashOverview overview({Object? context, Object? session}) {
     final Map<String, dynamic> data = _map(_map(context)['data']);
     final Object? current = _map(session)['data'];

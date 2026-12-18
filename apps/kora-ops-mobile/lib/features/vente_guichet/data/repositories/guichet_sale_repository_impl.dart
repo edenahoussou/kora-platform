@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_networking/flutter_networking.dart'
     show
@@ -142,6 +144,11 @@ class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
           0,
           (int sum, GuichetBookingLeg leg) => sum + leg.amount,
         ),
+        subtotalAmount:
+            outbound.subtotalAmount + (inbound?.subtotalAmount ?? 0),
+        promotionDiscountAmount:
+            outbound.promotionDiscountAmount +
+            (inbound?.promotionDiscountAmount ?? 0),
         currency: outbound.currency,
         seatCodes: outbound.seatCodes,
         expiresAt: expiresAt,
@@ -307,6 +314,23 @@ class GuichetSaleRepositoryImpl implements GuichetSaleRepository {
     () => _remote.reservationStatus(reservationUuid),
     fallback: 'Impossible de relire cette vente.',
   );
+
+  @override
+  Future<Result<Uint8List>> ticketPdf(String ticketUuid) async {
+    final Result<Uint8List> result = await _guard(
+      () => _remote.ticketPdf(ticketUuid),
+      fallback: 'Impossible de récupérer le PDF du billet.',
+    );
+
+    return result.when(
+      onSuccess: (Uint8List bytes) => bytes.isEmpty
+          ? const Result<Uint8List>.failure(
+              ServerFailure('Le PDF du billet est vide.'),
+            )
+          : Result<Uint8List>.success(bytes),
+      onFailure: Result<Uint8List>.failure,
+    );
+  }
 
   Future<Result<T>> _guard<T>(
     Future<T> Function() call, {

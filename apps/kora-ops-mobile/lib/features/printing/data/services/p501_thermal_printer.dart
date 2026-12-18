@@ -1,4 +1,9 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart';
+import 'package:printing/printing.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
 import '../../../../core/exceptions/app_exceptions.dart';
 import '../../domain/entities/border_manifest_payload.dart';
 import '../../domain/entities/ticket_payload.dart';
@@ -34,8 +39,12 @@ class P501ThermalPrinter implements ThermalPrinter {
   P501ThermalPrinter({
     MethodChannel? channel,
     Future<Uint8List?> Function()? logoLoader,
+    Future<Uint8List?> Function(String data)? qrRenderer,
+    Future<List<Uint8List>> Function(Uint8List pdf)? pdfRasterizer,
   }) : _channel = channel ?? const MethodChannel(channelName),
-       _logoLoader = logoLoader ?? _loadDefaultLogo;
+       _logoLoader = logoLoader ?? _loadDefaultLogo,
+       _qrRenderer = qrRenderer ?? _renderQr,
+       _pdfRasterizer = pdfRasterizer ?? _rasterizePdf;
 
   static const String channelName = 'kora.ops/p501_printer';
 
@@ -45,21 +54,81 @@ class P501ThermalPrinter implements ThermalPrinter {
   final MethodChannel _channel;
   final Future<Uint8List?> Function() _logoLoader;
 
+  /// Le QR code du billet en PNG : le pilote BLD imprime des images, le
+  /// canal natif le place à l'emplacement `[ QR CODE ]` du ticket.
+  final Future<Uint8List?> Function(String data) _qrRenderer;
+
+  /// Les pages d'un PDF en PNG.
+  final Future<List<Uint8List>> Function(Uint8List pdf) _pdfRasterizer;
+
+  /// Résolution du rendu PDF : celle de la tête d'impression (203 dpi), le
+  /// natif recadre les marges blanches puis réduit à 384 points.
+  static const double _rasterDpi = 203;
+
+  @override
+  Future<bool> printDocument(Uint8List pdf) async {
+    final List<Uint8List> pages;
+    try {
+      pages = await _pdfRasterizer(pdf);
+    } on Object {
+      throw const PrinterException('Le billet PDF est illisible.');
+    }
+    if (pages.isEmpty) {
+      throw const PrinterException('Le billet PDF est vide.');
+    }
+    try {
+      final bool? success = await _channel.invokeMethod<bool>(
+        'printImages',
+        <String, Object?>{'pages': pages},
+      );
+      return success ?? false;
+    } on PlatformException catch (error) {
+      throw PrinterException(
+        error.message ?? 'Erreur de l\'imprimante P501.',
+        _kindOf(error.code),
+      );
+    } on MissingPluginException {
+      throw const PrinterException(
+        'Canal natif P501 non implémenté sur cet appareil (MissingPluginException).',
+        PrinterFailureKind.notConnected,
+      );
+    }
+  }
+
+  static Future<List<Uint8List>> _rasterizePdf(Uint8List pdf) async {
+    final List<Uint8List> pages = <Uint8List>[];
+    await for (final PdfRaster page in Printing.raster(pdf, dpi: _rasterDpi)) {
+      pages.add(await page.toPng());
+    }
+    return pages;
+  }
+
   @override
   Future<bool> printTicket(TicketPayload payload) async {
     final List<String> lines = TicketFormatter.format(payload);
+    final Uint8List? qrPng = payload.qrData.isEmpty
+        ? null
+        : await _qrRenderer(payload.qrData);
 
     try {
       final bool? success = await _channel.invokeMethod<bool>(
         'printTicket',
-        <String, Object>{'lines': lines, 'qrData': payload.qrData},
+        <String, Object?>{
+          'lines': lines,
+          'qrData': payload.qrData,
+          'qrPng': qrPng,
+        },
       );
       return success ?? false;
     } on PlatformException catch (error) {
-      throw PrinterException(error.message ?? 'Erreur de l\'imprimante P501.');
+      throw PrinterException(
+        error.message ?? 'Erreur de l\'imprimante P501.',
+        _kindOf(error.code),
+      );
     } on MissingPluginException {
       throw const PrinterException(
         'Canal natif P501 non implémenté sur cet appareil (MissingPluginException).',
+        PrinterFailureKind.notConnected,
       );
     }
   }
@@ -107,6 +176,29 @@ class P501ThermalPrinter implements ThermalPrinter {
     'OVERHEAT' => PrinterFailureKind.overheated,
     _ => PrinterFailureKind.unknown,
   };
+
+  static Future<Uint8List?> _renderQr(String data) async {
+    try {
+      final ByteData? png = await QrPainter(
+        data: data,
+        version: QrVersions.auto,
+        errorCorrectionLevel: QrErrorCorrectLevel.M,
+        gapless: true,
+        eyeStyle: const QrEyeStyle(
+          eyeShape: QrEyeShape.square,
+          color: Color(0xFF000000),
+        ),
+        dataModuleStyle: const QrDataModuleStyle(
+          dataModuleShape: QrDataModuleShape.square,
+          color: Color(0xFF000000),
+        ),
+      ).toImageData(280, format: ui.ImageByteFormat.png);
+      return png?.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+    } on Object {
+      // QR impossible à dessiner : le billet s'imprime sans, avec son code.
+      return null;
+    }
+  }
 
   static Future<Uint8List?> _loadDefaultLogo() async {
     try {

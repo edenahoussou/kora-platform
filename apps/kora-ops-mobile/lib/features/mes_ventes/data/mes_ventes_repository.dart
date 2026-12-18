@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -146,9 +147,52 @@ class MesVentesRepository {
     return reached;
   }
 
-  /// Les billets d'une vente payée.
-  Future<Result<List<GuichetTicket>>> tickets(String reservationUuid) =>
-      _guichet.tickets(reservationUuid);
+  /// Les billets d'une vente payée. Leurs codes sont notés sur la vente,
+  /// pour que la recherche de « Mes ventes » les retrouve.
+  Future<Result<List<GuichetTicket>>> tickets(String reservationUuid) async {
+    final Result<List<GuichetTicket>> result = await _guichet.tickets(
+      reservationUuid,
+    );
+    final List<GuichetTicket>? tickets = result.when(
+      onSuccess: (List<GuichetTicket> value) => value,
+      onFailure: (Failure _) => null,
+    );
+    if (tickets != null && tickets.isNotEmpty) {
+      await _noteTicketCodes(reservationUuid, <String>[
+        for (final GuichetTicket t in tickets)
+          if (t.shortCode.isNotEmpty) t.shortCode,
+      ]);
+    }
+
+    return result;
+  }
+
+  /// Le PDF d'un billet, pour le partager, l'enregistrer ou l'imprimer.
+  Future<Result<Uint8List>> ticketPdf(String ticketUuid) =>
+      _guichet.ticketPdf(ticketUuid);
+
+  Future<void> _noteTicketCodes(
+    String reservationUuid,
+    List<String> codes,
+  ) async {
+    final String? key = _key;
+    if (key == null || codes.isEmpty) return;
+
+    bool changed = false;
+    final List<CounterSale> updated = <CounterSale>[];
+    for (final CounterSale s in sales()) {
+      if (s.reservationUuid == reservationUuid &&
+          s.ticketCodes.join('|') != codes.join('|')) {
+        changed = true;
+        updated.add(s.copyWith(ticketCodes: codes));
+      } else {
+        updated.add(s);
+      }
+    }
+    if (!changed) return;
+    await _save(key, updated);
+    _changes.add(null);
+  }
 
   Future<void> _save(String key, List<CounterSale> sales) =>
       _preferences.setString(
