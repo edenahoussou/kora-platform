@@ -7,13 +7,13 @@ void main() {
     test('lit la charge utile complète envoyée par SendOpsPushJob', () {
       final OpsPushPayload payload =
           OpsPushPayload.fromData(const <String, dynamic>{
-        'type': 'departure_assigned',
-        'event_id': '42',
-        'notification_uuid': 'notif-uuid',
-        'action': 'open_departure',
-        'severity': 'info',
-        'departure_uuid': 'dep-uuid',
-      });
+            'type': 'departure_assigned',
+            'event_id': '42',
+            'notification_uuid': 'notif-uuid',
+            'action': 'open_departure',
+            'severity': 'info',
+            'departure_uuid': 'dep-uuid',
+          });
 
       expect(payload.type, 'departure_assigned');
       expect(payload.action, OpsNotificationAction.openDeparture);
@@ -25,25 +25,29 @@ void main() {
 
     test('déduit l\'action du type si le back ne l\'envoie pas encore', () {
       expect(
-        OpsPushPayload.fromData(
-            const <String, dynamic>{'type': 'manifest_stale'}).action,
+        OpsPushPayload.fromData(const <String, dynamic>{
+          'type': 'manifest_stale',
+        }).action,
         OpsNotificationAction.refreshManifest,
       );
       expect(
-        OpsPushPayload.fromData(const <String, dynamic>{'type': 'sync_failed'})
-            .action,
+        OpsPushPayload.fromData(const <String, dynamic>{
+          'type': 'sync_failed',
+        }).action,
         OpsNotificationAction.retrySync,
       );
       expect(
-        OpsPushPayload.fromData(
-            const <String, dynamic>{'type': 'terminal_revoked'}).action,
+        OpsPushPayload.fromData(const <String, dynamic>{
+          'type': 'terminal_revoked',
+        }).action,
         OpsNotificationAction.reauthenticate,
       );
     });
 
     test('un payload vide ou inconnu ne lève pas et ne vise rien', () {
       final OpsPushPayload payload = OpsPushPayload.fromData(
-          const <String, dynamic>{'departure_uuid': ''});
+        const <String, dynamic>{'departure_uuid': ''},
+      );
 
       expect(payload.type, 'unknown');
       expect(payload.action, OpsNotificationAction.none);
@@ -52,11 +56,9 @@ void main() {
     });
 
     test('l\'action explicite prime sur le type', () {
-      final OpsPushPayload payload =
-          OpsPushPayload.fromData(const <String, dynamic>{
-        'type': 'departure_assigned',
-        'action': 'none',
-      });
+      final OpsPushPayload payload = OpsPushPayload.fromData(
+        const <String, dynamic>{'type': 'departure_assigned', 'action': 'none'},
+      );
 
       expect(payload.action, OpsNotificationAction.none);
     });
