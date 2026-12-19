@@ -170,6 +170,47 @@ it('skips delivery when no phone number is available', function (): void {
         ->and($delivery->status)->toBe(WhatsAppDeliveryStatus::Skipped);
 });
 
+it('sends each ticket to its passenger when the payer has no phone', function (): void {
+    Http::fake([
+        'wa.genuka.com/*' => Http::response(['id' => 'genuka-passenger-001'], 200),
+    ]);
+
+    $scenario = createWhatsAppScenario(phone: '+22997241806', userPhone: null);
+    $scenario['reservation']->update(['payer_user_id' => null]);
+    $scenario['payment']->update(['payer_phone' => null]);
+
+    $job = new SendReservationWhatsAppNotificationJob($scenario['reservation']->id, $scenario['ticket']->id);
+    $job->handle(app(WhatsAppMessageDispatcher::class), app(GenerateTicketPdfAction::class));
+
+    $delivery = WhatsAppDelivery::query()->where('ticket_id', $scenario['ticket']->id)->firstOrFail();
+
+    expect($delivery->recipient_phone)->toBe('+22997241806')
+        ->and($delivery->status)->toBe(WhatsAppDeliveryStatus::Sent);
+});
+
+it('creates a traceable delivery when a manual override differs from a previous recipient', function (): void {
+    Http::fake([
+        'wa.genuka.com/*' => Http::sequence()
+            ->push(['id' => 'genuka-default-001'], 200)
+            ->push(['id' => 'genuka-override-001'], 200),
+    ]);
+
+    $scenario = createWhatsAppScenario(phone: '+22997241806');
+    $dispatcher = app(WhatsAppMessageDispatcher::class);
+    $pdf = app(GenerateTicketPdfAction::class);
+
+    (new SendReservationWhatsAppNotificationJob($scenario['reservation']->id, $scenario['ticket']->id))
+        ->handle($dispatcher, $pdf);
+    (new SendReservationWhatsAppNotificationJob($scenario['reservation']->id, $scenario['ticket']->id, '+22996000001'))
+        ->handle($dispatcher, $pdf);
+
+    expect(WhatsAppDelivery::query()->where('ticket_id', $scenario['ticket']->id)->count())->toBe(2)
+        ->and(WhatsAppDelivery::query()->where('ticket_id', $scenario['ticket']->id)->where('recipient_phone', '+22997241806')->value('status'))
+        ->toBe(WhatsAppDeliveryStatus::Sent)
+        ->and(WhatsAppDelivery::query()->where('ticket_id', $scenario['ticket']->id)->where('recipient_phone', '+22996000001')->value('status'))
+        ->toBe(WhatsAppDeliveryStatus::Sent);
+});
+
 it('does not create duplicate delivery records on retry', function (): void {
     Http::fake([
         'wa.genuka.com/*' => Http::response(['id' => 'genuka-msg-789'], 200),

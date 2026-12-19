@@ -8,7 +8,6 @@ use App\Modules\Booking\Actions\DescribeReservationDiscountAction;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Booking\Models\ReservationSegment;
 use App\Modules\Fiscalization\Models\FiscalInvoice;
-use App\Modules\Notifications\Models\WhatsAppDelivery;
 use App\Modules\Ticketing\Actions\BuildTicketLegDataAction;
 use App\Modules\Ticketing\Actions\GenerateTicketPdfAction;
 use App\Modules\Ticketing\Actions\GenerateTicketQrCodeAction;
@@ -79,18 +78,13 @@ class TicketViewController extends Controller
             return back()->withErrors(['phone' => 'Le numéro doit être au format international (ex: +2290197421860).'])->withInput();
         }
 
-        $delivery = WhatsAppDelivery::query()->where('ticket_id', $ticket->id)->first();
-        $alreadySent = $delivery !== null && $delivery->getRawOriginal('status') === 'sent';
+        SendReservationWhatsAppNotificationJob::dispatch(
+            $ticket->reservation_id,
+            $ticket->id,
+            $phoneOverride !== '' ? $phoneOverride : null,
+        );
 
-        if (! $alreadySent) {
-            SendReservationWhatsAppNotificationJob::dispatch(
-                $ticket->reservation_id,
-                $ticket->id,
-                $phoneOverride !== '' ? $phoneOverride : null,
-            );
-        }
-
-        return back()->with('whatsapp_status', $alreadySent ? 'already_sent' : 'dispatched');
+        return back()->with('whatsapp_status', 'dispatched');
     }
 
     private function loadRelations(Ticket $ticket): void

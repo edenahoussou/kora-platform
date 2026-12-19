@@ -209,6 +209,19 @@ it('sends the SMS to a company payer without an account', function (): void {
     expect(NotificationLog::query()->where('channel', 'sms')->where('status', 'sent')->exists())->toBeTrue();
 });
 
+it('falls back to the first active passenger when no payer phone is available', function (): void {
+    app()->instance(IntegrationsSettings::class, smsPublisherSettings());
+    fakeConexteoSms();
+
+    $scenario = createSmsReservationScenario(withPayerAccount: false);
+    Payment::query()->where('reservation_id', $scenario['reservation']->id)->update(['payer_phone' => null]);
+    $scenario['reservation']->passengers()->firstOrFail()->update(['phone' => '+22996000001']);
+
+    app(PassengerNotificationPublisher::class)->reservationConfirmed($scenario['reservation']);
+
+    Http::assertSent(fn ($request): bool => $request['recipients'] === ['+22996000001']);
+});
+
 it('skips the SMS when the known payer disabled sms notifications', function (): void {
     app()->instance(IntegrationsSettings::class, smsPublisherSettings());
     fakeConexteoSms();

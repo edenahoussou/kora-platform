@@ -100,6 +100,33 @@ it('routes personal reservations to the payer and company reservations to linked
         ->and($companyTraveller->notifications()->where('audience', 'passenger')->count())->toBe(1);
 });
 
+it('routes an unidentified counter-sale payer to the linked passenger accounts', function (): void {
+    Queue::fake();
+    $agent = User::factory()->create();
+    $passenger = User::factory()->create();
+    $reservation = Reservation::query()->create([
+        'created_by_user_id' => $agent->id,
+        'payer_type' => PayerType::Personal,
+        'status' => ReservationStatus::Ticketed,
+        'total_amount' => 15000,
+        'currency' => 'XOF',
+        'channel' => 'counter',
+    ]);
+    ReservationPassenger::query()->create([
+        'reservation_id' => $reservation->id,
+        'user_id' => $passenger->id,
+        'first_name' => 'Voyageur',
+        'last_name' => 'Guichet',
+        'passenger_index' => 0,
+        'status' => 'active',
+    ]);
+
+    app(PassengerNotificationPublisher::class)->reservationConfirmed($reservation);
+
+    expect($passenger->notifications()->where('audience', 'passenger')->count())->toBe(1)
+        ->and($agent->notifications()->where('audience', 'passenger')->count())->toBe(0);
+});
+
 it('isolates the passenger inbox, filters unread items, and preserves read state', function (): void {
     Queue::fake();
     $passenger = User::factory()->create();

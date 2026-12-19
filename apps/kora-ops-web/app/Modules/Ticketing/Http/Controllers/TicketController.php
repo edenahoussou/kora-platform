@@ -3,6 +3,7 @@
 namespace App\Modules\Ticketing\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Booking\Data\ReservationChannel;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Ticketing\Actions\GenerateTicketPdfAction;
 use App\Modules\Ticketing\Data\TicketStatus;
@@ -10,6 +11,7 @@ use App\Modules\Ticketing\Http\Resources\PassengerTicketResource;
 use App\Modules\Ticketing\Http\Resources\TicketResource;
 use App\Modules\Ticketing\Models\Ticket;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -29,11 +31,8 @@ class TicketController extends Controller
      * their local UTC offsets, and are null when no stop schedule is available.
      * Segments are ordered and retain outbound/inbound direction for connections.
      *
-     * Returns every issued ticket for which the authenticated user is either
-     * the creator (`created_by_user_id`) or the payer (`payer_user_id`) of the
-     * underlying reservation, across all statuses. The response is paginated
-     * and uses the `PassengerTicketResource` contract, which maps backend
-     * statuses to the app-facing vocabulary (confirmed / completed / cancelled).
+     * Returns tickets owned by the payer, linked passenger, or online/mobile
+     * creator. A linked passenger only receives their own ticket.
      *
      * @authenticated
      *
@@ -109,9 +108,9 @@ class TicketController extends Controller
         $userId = $request->user()->getKey();
 
         $tickets = Ticket::query()
-            ->whereHas('reservation', function ($q) use ($userId): void {
-                $q->where('created_by_user_id', $userId)
-                    ->orWhere('payer_user_id', $userId);
+            ->where(function ($query) use ($userId): void {
+                $query->whereHas('reservation', fn (Builder $reservation) => $this->applyReservationOwnership($reservation, $userId))
+                    ->orWhereHas('reservationPassenger', fn ($passenger) => $passenger->where('user_id', $userId));
             })
             ->with([
                 'reservation',
@@ -172,10 +171,19 @@ class TicketController extends Controller
      */
     public function index(Reservation $reservation, Request $request): JsonResponse
     {
-        $this->ensureOwner($reservation, $request);
+        $userId = $request->user()->getKey();
+        $isReservationOwner = $this->reservationBelongsToUser($reservation, $userId);
+
+        if (! $isReservationOwner && ! $reservation->passengers()->where('user_id', $userId)->exists()) {
+            throw new AuthorizationException('Vous n’avez pas accès à ce billet.');
+        }
 
         $tickets = $reservation->tickets()
             ->with(['reservation', 'reservationPassenger.segments.departure', 'reservationPassenger.segments.seat', 'reservationPassenger.segments.originStop', 'reservationPassenger.segments.destinationStop'])
+            ->when(
+                ! $isReservationOwner,
+                fn ($query) => $query->whereHas('reservationPassenger', fn ($passenger) => $passenger->where('user_id', $userId)),
+            )
             ->orderBy('id')
             ->get();
 
@@ -229,8 +237,8 @@ class TicketController extends Controller
      */
     public function show(Ticket $ticket, Request $request): JsonResponse
     {
-        $ticket->loadMissing(['reservation', 'reservationPassenger.segments.departure', 'reservationPassenger.segments.seat', 'reservationPassenger.segments.originStop', 'reservationPassenger.segments.destinationStop']);
-        $this->ensureOwner($ticket->reservation, $request);
+        $ticket->loadMissing(['reservation', 'reservationPassenger', 'reservationPassenger.segments.departure', 'reservationPassenger.segments.seat', 'reservationPassenger.segments.originStop', 'reservationPassenger.segments.destinationStop']);
+        $this->ensureTicketAccess($ticket, $request);
 
         return (new TicketResource($ticket))->response()->setStatusCode(200);
     }
@@ -273,8 +281,8 @@ class TicketController extends Controller
         Request $request,
         GenerateTicketPdfAction $generatePdf,
     ): Response|JsonResponse {
-        $ticket->loadMissing('reservation');
-        $this->ensureOwner($ticket->reservation, $request);
+        $ticket->loadMissing(['reservation', 'reservationPassenger']);
+        $this->ensureTicketAccess($ticket, $request);
 
         if ($ticket->issued_at === null || ! in_array($ticket->status, [TicketStatus::Issued, TicketStatus::Used], true)) {
             return response()->json([
@@ -307,11 +315,48 @@ class TicketController extends Controller
         ]);
     }
 
-    private function ensureOwner(?Reservation $reservation, Request $request): void
+    private function ensureTicketAccess(Ticket $ticket, Request $request): void
     {
-        if ($reservation?->created_by_user_id === null
-            || ($reservation->created_by_user_id !== $request->user()->getKey() && $reservation->payer_user_id !== $request->user()->getKey())) {
+        $userId = $request->user()->getKey();
+        if (! $this->reservationBelongsToUser($ticket->reservation, $userId)
+            && $ticket->reservationPassenger?->user_id !== $userId) {
             throw new AuthorizationException('Vous n’avez pas accès à ce billet.');
         }
+    }
+
+    private function reservationBelongsToUser(Reservation $reservation, int $userId): bool
+    {
+        if ($reservation->payer_user_id === $userId) {
+            return true;
+        }
+
+        if ($reservation->created_by_user_id !== $userId) {
+            return false;
+        }
+
+        return ! in_array($reservation->channel?->value, [
+            ReservationChannel::Counter->value,
+            ReservationChannel::Onboard->value,
+            ReservationChannel::Ops->value,
+        ], true);
+    }
+
+    /** @param Builder<Reservation> $query */
+    private function applyReservationOwnership(Builder $query, int $userId): void
+    {
+        $query->where(function (Builder $reservation) use ($userId): void {
+            $reservation->where('payer_user_id', $userId)
+                ->orWhere(function (Builder $creator) use ($userId): void {
+                    $creator->where('created_by_user_id', $userId)
+                        ->where(function (Builder $channel): void {
+                            $channel->whereNull('channel')
+                                ->orWhereNotIn('channel', [
+                                    ReservationChannel::Counter->value,
+                                    ReservationChannel::Onboard->value,
+                                    ReservationChannel::Ops->value,
+                                ]);
+                        });
+                });
+        });
     }
 }

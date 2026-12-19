@@ -13782,7 +13782,7 @@ paths:
     get:
       summary: 'List all tickets belonging to the authenticated passenger.'
       operationId: listAllTicketsBelongingToTheAuthenticatedPassenger
-      description: "Boarding and arrival timestamps refer to the purchased stops, include\ntheir local UTC offsets, and are null when no stop schedule is available.\nSegments are ordered and retain outbound/inbound direction for connections.\n\nReturns every issued ticket for which the authenticated user is either\nthe creator (`created_by_user_id`) or the payer (`payer_user_id`) of the\nunderlying reservation, across all statuses. The response is paginated\nand uses the `PassengerTicketResource` contract, which maps backend\nstatuses to the app-facing vocabulary (confirmed / completed / cancelled)."
+      description: "Boarding and arrival timestamps refer to the purchased stops, include\ntheir local UTC offsets, and are null when no stop schedule is available.\nSegments are ordered and retain outbound/inbound direction for connections.\n\nReturns tickets owned by the payer, linked passenger, or online/mobile\ncreator. A linked passenger only receives their own ticket."
       parameters:
         -
           in: query

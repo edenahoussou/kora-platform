@@ -195,7 +195,7 @@ class CounterSaleController extends Controller
     {
         $data = $request->holdData();
         $payer = $data['payer'] !== null
-            ? $resolvePayer->handle($request->user(), $data['payer'])
+            ? $resolvePayer->handle($request->user(), $data['payer'], allowActorFallback: false)
             : null;
 
         try {
@@ -244,7 +244,7 @@ class CounterSaleController extends Controller
         $legs = $this->buildItineraryLegs($data['outbound_legs'], $data['inbound_legs']);
 
         $payer = $data['payer'] !== null
-            ? $resolvePayer->handle($request->user(), $data['payer'])
+            ? $resolvePayer->handle($request->user(), $data['payer'], allowActorFallback: false)
             : null;
 
         try {

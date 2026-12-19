@@ -14,15 +14,24 @@ class ResolvePayerContextAction
     public function __construct(private readonly PassengerIdentityResolver $identityResolver) {}
 
     /** @param array{type?: string, phone?: string|null, name?: string|null, company_account_uuid?: string|null} $data */
-    public function handle(?User $actor, array $data): PayerContext
+    public function handle(?User $actor, array $data, bool $allowActorFallback = true): PayerContext
     {
         $type = (string) ($data['type'] ?? 'personal');
         if ($type === 'personal') {
             $normalizedPhone = $this->identityResolver->normalizePhone($data['phone'] ?? null);
-            if ($normalizedPhone === null && $actor?->phone !== null) {
+            if ($allowActorFallback && $normalizedPhone === null && $actor?->phone !== null) {
                 $normalizedPhone = $this->identityResolver->normalizePhone($actor->phone);
             }
             if ($normalizedPhone === null) {
+                if (! $allowActorFallback) {
+                    return PayerContext::personal(null, [
+                        'type' => 'personal',
+                        'display_name' => $data['name'] ?? null,
+                        'phone' => null,
+                        'captured_at' => now()->toISOString(),
+                    ]);
+                }
+
                 throw ValidationException::withMessages([
                     'payer.phone' => 'Ajoutez un numéro de téléphone à votre profil avant de continuer l’achat.',
                 ]);

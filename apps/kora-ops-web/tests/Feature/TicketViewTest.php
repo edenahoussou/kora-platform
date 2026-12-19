@@ -58,6 +58,7 @@ function ticketViewScenario(): array
 
     $reservation = Reservation::create([
         'created_by_user_id' => $user->id,
+        'payer_user_id' => $user->id,
         'selling_agency_id' => $agency->id,
         'status' => 'ticketed',
         'total_amount' => 7000,

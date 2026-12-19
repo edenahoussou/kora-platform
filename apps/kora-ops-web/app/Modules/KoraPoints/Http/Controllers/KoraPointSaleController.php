@@ -253,7 +253,7 @@ class KoraPointSaleController extends CounterSaleController
 
         try {
             $payer = $data['payer'] !== null
-                ? $resolvePayer->handle($user, $data['payer'])
+                ? $resolvePayer->handle($user, $data['payer'], allowActorFallback: false)
                 : null;
 
             $itineraryQuote = ItineraryQuote::query()
@@ -305,7 +305,7 @@ class KoraPointSaleController extends CounterSaleController
         $legs = $this->buildItineraryLegs($data['outbound_legs'], $data['inbound_legs']);
 
         try {
-            $payer = $data['payer'] !== null ? $resolvePayer->handle($user, $data['payer']) : null;
+            $payer = $data['payer'] !== null ? $resolvePayer->handle($user, $data['payer'], allowActorFallback: false) : null;
 
             $quoteResult = $calculateItineraryQuote->handle(
                 $legs,

@@ -120,7 +120,9 @@ class CreateSeatHoldAction
             }
         }
 
-        $payer ??= PayerContext::personal($user?->id);
+        $payer ??= $channel === ReservationChannel::Counter
+            ? PayerContext::personal(null)
+            : PayerContext::personal($user?->id);
         if ($idempotencyKey === null || trim($idempotencyKey) === '') {
             throw ValidationException::withMessages([
                 'idempotency_key' => 'Une clé d’idempotence est obligatoire pour créer un hold.',

@@ -6,7 +6,7 @@ api: GET /api/v1/tickets
 
 Retourne la liste paginée de **tous les billets** du passager authentifié, tous statuts confondus (confirmés, terminés, annulés). L'app passager filtre côté client par statut d'affichage ; le serveur renvoie tout en une seule requête.
 
-Un billet appartient au passager si la réservation parente a `created_by_user_id` **ou** `payer_user_id` égal à l'utilisateur authentifié. Cela couvre les achats en ligne (le passager paie lui-même) et les achats pour autrui (un agent au guichet crée la réservation, le passager est le payeur).
+Un billet appartient à l'utilisateur authentifié si celui-ci est le payeur, le passager rattaché à ce billet, ou le créateur d'une réservation en ligne ou mobile. Pour une vente au guichet, l'agent créateur n'est pas un propriétaire passager par défaut. Un passager rattaché ne voit que son propre billet, tandis que le payeur peut consulter les billets de toute la réservation.
 
 ## Contrat enrichi
 

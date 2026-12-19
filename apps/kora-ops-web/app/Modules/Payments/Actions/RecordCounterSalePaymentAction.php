@@ -137,6 +137,7 @@ class RecordCounterSalePaymentAction
             }
 
             $payment = $this->createPayment->execute($paymentData);
+            $this->syncPersonalPayer($lockedReservation, $method, $attributes);
 
             if ($method === PaymentMethod::Wallet) {
                 $this->debitWalletForSale->handle(
@@ -612,5 +613,64 @@ class RecordCounterSalePaymentAction
             'payer_phone' => trim((string) $attributes['payer_phone']),
             'payer_name' => trim((string) ($attributes['payer_name'] ?? '')) ?: null,
         ];
+    }
+
+    /** @param array<string, mixed> $attributes */
+    private function syncPersonalPayer(Reservation $reservation, PaymentMethod $method, array $attributes): void
+    {
+        if ($reservation->payer_type !== PayerType::Personal) {
+            return;
+        }
+
+        $phone = $method === PaymentMethod::Wallet
+            ? ($attributes['wallet_holder_phone'] ?? null)
+            : ($attributes['payer_phone'] ?? null);
+        $normalizedPhone = $this->identityResolver->normalizePhone($phone);
+
+        if ($normalizedPhone === null) {
+            $this->clearPersonalPayerIdentity($reservation, $attributes);
+
+            return;
+        }
+
+        $payer = $this->identityResolver->resolveByPhone($normalizedPhone);
+        if ($payer === null && blank($attributes['payer_name'] ?? null)) {
+            $this->clearPersonalPayerIdentity($reservation, $attributes);
+
+            return;
+        }
+        $payer ??= $this->identityResolver->resolveOrCreateByPhone(
+            $normalizedPhone,
+            trim((string) ($attributes['payer_name'] ?? '')) ?: null,
+        );
+
+        $reservation->forceFill([
+            'payer_user_id' => $payer->getKey(),
+            'payer_snapshot' => [
+                'type' => 'personal',
+                'display_name' => $payer->name,
+                'phone' => $payer->phone,
+                'account_uuid' => $payer->uuid,
+                'captured_at' => now()->toISOString(),
+            ],
+        ])->save();
+    }
+
+    /** @param array<string, mixed> $attributes */
+    private function clearPersonalPayerIdentity(Reservation $reservation, array $attributes): void
+    {
+        $snapshot = is_array($reservation->payer_snapshot) ? $reservation->payer_snapshot : [];
+        $name = trim((string) ($attributes['payer_name'] ?? ''));
+
+        $reservation->forceFill([
+            'payer_user_id' => null,
+            'payer_snapshot' => [
+                ...$snapshot,
+                'type' => 'personal',
+                'display_name' => $name !== '' ? $name : ($snapshot['display_name'] ?? null),
+                'phone' => null,
+                'captured_at' => now()->toISOString(),
+            ],
+        ])->save();
     }
 }

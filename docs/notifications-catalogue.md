@@ -21,8 +21,8 @@ Inventaire et cible d’implémentation de MEZ-98. Le catalogue sépare l’audi
 | Push Android/iOS FCM | Notification système sur appareils mobiles Passager inscrits après opt-in explicite, accord OS et préférence du compte. | Le code d’inscription et d’envoi est en place; il dépend des App IDs mobiles dans les paramètres, de la configuration native/APNs et de l’inscription effective du terminal. |
 | Temps réel OPS | Événement privé `ops-notifications.{userUuid}` pour accélérer l’affichage Web. | Actif si un driver de broadcast est configuré; l’API reste la source fiable. |
 | E-mail OPS | Canal additionnel pour les événements dont `sendsMail()` est vrai. Directeurs des opérations en destinataires, administrateurs système en copie; préférences e-mail appliquées. | Actif si le courriel OPS est activé, le destinataire a une adresse et le canal est configuré. La règle e-mail est indépendante du push. |
-| WhatsApp transactionnel | OTP et billet PDF envoyé au numéro joignable du payeur. | Actif selon disponibilité Genuka/WAHA et livraison. Ces messages ne sont pas l’inbox. |
-| SMS transactionnel | Confirmation, annulation et retard de départ vers le téléphone du payeur; repli des codes OTP. | Actif via Conexteo lorsque le fournisseur est activé et configuré. Ces messages ne sont pas l’inbox; le suivi vit dans `notification_logs` (`channel='sms'`). |
+| WhatsApp transactionnel | OTP et billet PDF envoyé au payeur joignable ou, à défaut, au passager correspondant au billet. | Actif selon disponibilité Genuka/WAHA et livraison. Ces messages ne sont pas l’inbox. |
+| SMS transactionnel | Confirmation, annulation et retard de départ vers le payeur joignable ou, à défaut, le premier passager actif joignable; repli des codes OTP. | Actif via Conexteo lorsque le fournisseur est activé et configuré. Ces messages ne sont pas l’inbox; le suivi vit dans `notification_logs` (`channel='sms'`). |
 
 ## Notifications OPS
 
@@ -62,7 +62,7 @@ Déclencheurs backend : actions de réservation, jobs de billetterie, observer d
 
 | Type | Déclencheur et contenu | Destinataires | Inbox / push mobile / autre canal |
 | --- | --- | --- | --- |
-| `reservation_confirmed` | Émission réussie du billet après paiement confirmé. Message de confirmation et billet consultable dans l’app. | Payeur si réservation personnelle; sinon utilisateurs rattachés aux passagers. Sans compte correspondant, pas d’inbox. | Oui / Oui si appareil opt-in / le WhatsApp du billet continue d’être envoyé au payeur; SMS au payeur si `sms_notifications` est actif. |
+| `reservation_confirmed` | Émission réussie du billet après paiement confirmé. Message de confirmation et billet consultable dans l’app. | Payeur si identifié; sinon utilisateurs rattachés aux passagers. Sans compte correspondant, pas d’inbox. | Oui / Oui si appareil opt-in / WhatsApp au payeur puis au passager correspondant; SMS au payeur puis au premier passager actif joignable si `sms_notifications` est actif. |
 | `ticket_issuance_failed` | Échec définitif d’émission après les tentatives du job; n’est pas émis pour une erreur qui sera encore réessayée. | Même règle payeur/passagers liés; aucun utilisateur associé signifie pas d’inbox. | Oui / Oui si appareil opt-in / aucun email Passager ajouté. |
 | `departure_modified` | Date, heure, bus ou ligne modifiés pour un départ lié à un billet émis. | Payeur; sinon comptes des passagers associés. | Oui / Oui si opt-in. |
 | `departure_cancelled` | Départ annulé pour un billet émis. | Payeur; sinon comptes des passagers associés. | Oui / Oui si opt-in; SMS au payeur si `sms_notifications` est actif. |
@@ -72,16 +72,16 @@ Déclencheurs backend : actions de réservation, jobs de billetterie, observer d
 
 L’API Passager est authentifiée et ne renvoie que les entrées de son audience. Elle expose liste paginée, compteur non lu, lecture individuelle et lecture totale. Le clic ouvre la section Voyages après marquage comme lu. Le client n’affiche aucune notification de démonstration. L’opt-in push se fait depuis les préférences avec demande de permission OS; la désactivation et la déconnexion retirent le token de l’appareil courant ou désactivent ceux du compte selon l’action.
 
-Le ticket WhatsApp existant et l’inbox sont deux livraisons du même parcours métier, mais ils ne sont pas interchangeables : WhatsApp livre un document au payeur joignable; l’inbox est attachée aux comptes KORA des bénéficiaires. Le présent ticket n’ajoute pas d’email Passager.
+Le ticket WhatsApp existant et l’inbox sont deux livraisons du même parcours métier, mais ils ne sont pas interchangeables : WhatsApp livre un document au payeur joignable ou au passager correspondant au billet; l’inbox est attachée aux comptes KORA des bénéficiaires. L’agent vendeur n’est jamais un destinataire par défaut. Le présent ticket n’ajoute pas d’email Passager.
 
-Le SMS transactionnel suit la préférence `sms_notifications` (active par défaut, exposée dans l’app Passager) lorsque le numéro du payeur correspond à un compte connu. Il ne remplace ni l’inbox ni le push : c’est une troisième livraison, tracée dans `notification_logs` avec l’identifiant Conexteo pour l’idempotence.
+Le SMS transactionnel suit la préférence `sms_notifications` (active par défaut, exposée dans l’app Passager) du compte correspondant au numéro résolu. Le payeur est prioritaire; sans numéro de payeur, le premier passager actif joignable reçoit la confirmation. Le SMS ne remplace ni l’inbox ni le push : c’est une troisième livraison, tracée dans `notification_logs` avec l’identifiant Conexteo pour l’idempotence.
 
 ## Messages transactionnels hors inbox
 
 | Message | Émetteur et destinataire | Canaux actifs |
 | --- | --- | --- |
 | OTP | `IssueOtpChallengeAction`, au compte qui demande l’authentification ou la vérification. | WhatsApp Genuka puis WAHA; repli SMS via Conexteo; repli e-mail lorsque configuré et joignable. La préférence SMS ne s’applique pas à l’OTP. |
-| Billet PDF | `IssueReservationTicketsJob` après émission, un message par ticket, envoyé au payeur joignable; renvoi possible depuis le billet. | WhatsApp Genuka puis WAHA; suivi dans `whatsapp_deliveries`. |
+| Billet PDF | `IssueReservationTicketsJob` après émission, un message par ticket, envoyé au payeur joignable ou au passager correspondant; renvoi possible depuis le billet vers un numéro explicite. | WhatsApp Genuka puis WAHA; suivi dans `whatsapp_deliveries` par billet et destinataire. |
 | Réinitialisation du mot de passe | Notification Laravel `ResetPassword` vers l’adresse du compte. | E-mail. |
 
 ## Hors périmètre
