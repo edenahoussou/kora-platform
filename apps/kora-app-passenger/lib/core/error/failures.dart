@@ -120,6 +120,24 @@ class SeatUnavailableFailure extends Failure {
   List<Object?> get props => [message, seatId, seatLabel];
 }
 
+/// Le compte n'a pas de numéro de téléphone, et le serveur en exige un
+/// pour chiffrer ou retenir la réservation (422 `payer_phone_required`,
+/// erreur de validation sur `payer.phone`).
+///
+/// Distinct d'un [ValidationFailure] parce que la suite n'est pas la même :
+/// il n'y a rien à corriger dans le tunnel de réservation, c'est le profil
+/// qu'il faut compléter. L'écran doit pouvoir y mener — et proposer d'y
+/// aller — sans lire le message du serveur pour deviner le cas. Il arrive
+/// à un compte ouvert par e-mail ou par connexion sociale, qui n'a jamais
+/// donné de numéro ; un compte ouvert par téléphone en a toujours un.
+class PayerPhoneRequiredFailure extends Failure {
+  const PayerPhoneRequiredFailure([
+    super.message =
+        'Ajoutez un numéro de téléphone à votre profil avant de continuer '
+        'l’achat.',
+  ]);
+}
+
 /// Filet de sécurité pour toute erreur non prévue explicitement.
 class UnexpectedFailure extends Failure {
   const UnexpectedFailure([

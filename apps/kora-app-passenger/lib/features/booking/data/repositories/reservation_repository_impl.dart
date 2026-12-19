@@ -93,7 +93,7 @@ class ReservationRepositoryImpl
     required GroupPayer payer,
     required String idempotencyKey,
   }) async {
-    SeatUnavailableFailure? conflict;
+    Failure? captured;
 
     final result = await attempt(() async {
       try {
@@ -108,13 +108,17 @@ class ReservationRepositoryImpl
         // à son statut : lui perdrait le siège que le serveur nomme, et
         // c'est pourtant la seule information qui permette à l'écran de
         // repeindre ce siège en occupé plutôt que de tout recommencer.
-        conflict = _seatConflict(error);
+        //
+        // Le 422 « numéro manquant » l'est aussi : réduit à un
+        // [ValidationFailure] générique, il ne mènerait pas le voyageur au
+        // profil pour compléter son numéro.
+        captured = _seatConflict(error) ?? _payerPhoneRequired(error);
         rethrow;
       }
     });
 
-    final captured = conflict;
-    return captured == null ? result : Left(captured);
+    final failure = captured;
+    return failure == null ? result : Left(failure);
   }
 
   @override
@@ -122,14 +126,26 @@ class ReservationRepositoryImpl
     required Journey journey,
     required int passengers,
     String? promoCode,
-  }) {
-    return attempt(
-      () => _dataSource.groupQuote(
-        journey: journey,
-        passengers: passengers,
-        promoCode: promoCode,
-      ),
-    );
+  }) async {
+    PayerPhoneRequiredFailure? missingPhone;
+
+    final result = await attempt(() async {
+      try {
+        return await _dataSource.groupQuote(
+          journey: journey,
+          passengers: passengers,
+          promoCode: promoCode,
+        );
+      } on DioException catch (error) {
+        // Le devis exige déjà un numéro de payeur : relevé ici, le 422
+        // mène au profil plutôt que de s'afficher en message générique.
+        missingPhone = _payerPhoneRequired(error);
+        rethrow;
+      }
+    });
+
+    final failure = missingPhone;
+    return failure == null ? result : Left(failure);
   }
 
   @override
@@ -161,6 +177,31 @@ ServerFailure? _promoUnavailable(DioException error) {
   return const ServerFailure(
     'Le code n’a pas pu être appliqué à cette réservation.',
   );
+}
+
+/// Lit le 422 « numéro de téléphone manquant », ou rend `null` si c'en est
+/// un autre.
+///
+/// Le serveur estampille ce cas d'un code stable — `payer_phone_required`,
+/// posé par le gestionnaire global pour toute validation qui échoue sur
+/// `payer.phone` — qu'on reconnaît ici plutôt que de se fier au texte du
+/// message, susceptible de changer. La clé de validation `payer.phone`
+/// sert de filet pour un serveur plus ancien qui n'aurait pas encore le
+/// code.
+PayerPhoneRequiredFailure? _payerPhoneRequired(DioException error) {
+  if (error.response?.statusCode != 422) return null;
+
+  final body = ApiJson.map(error.response?.data);
+  final code = ApiJson.stringOrNull(ApiJson.map(body['error'])['code']);
+  final hasPhoneError = ApiJson.map(body['errors']).containsKey('payer.phone');
+  if (code != 'payer_phone_required' && !hasPhoneError) return null;
+
+  // Le message du serveur s'il est là — il porte déjà la bonne phrase —,
+  // le défaut de la classe sinon.
+  final message = ApiJson.stringOrNull(body['message']);
+  return message == null
+      ? const PayerPhoneRequiredFailure()
+      : PayerPhoneRequiredFailure(message);
 }
 
 SeatUnavailableFailure? _seatConflict(DioException error) {

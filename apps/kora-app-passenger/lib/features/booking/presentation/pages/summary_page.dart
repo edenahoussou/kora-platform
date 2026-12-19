@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
@@ -219,6 +221,44 @@ class _CheckoutButtonState extends State<_CheckoutButton> {
     );
   }
 
+  /// Le compte n'a pas de numéro de téléphone, que le serveur exige pour
+  /// chiffrer puis retenir la réservation. On propose d'aller le compléter
+  /// au profil, puis de revenir ici : le devis, les sièges et les voyageurs
+  /// choisis tiennent toujours, il n'y a rien à refaire — le voyageur
+  /// relance « En ligne », qui aboutit une fois le numéro enregistré.
+  ///
+  /// Un compte ouvert par e-mail (ou par connexion sociale) peut ajouter
+  /// son numéro ; un compte ouvert par téléphone en a déjà un, et l'écran
+  /// de profil l'y laisse figé — ce cas ne s'y présente donc pas.
+  Future<void> _promptCompleteProfile(BuildContext context) async {
+    final l10n = context.l10n;
+
+    final goToProfile = await KoraDialogs.confirm(
+      context,
+      title: l10n.summaryPhoneRequiredTitle,
+      description: l10n.summaryPhoneRequiredText,
+      confirmLabel: l10n.summaryPhoneRequiredCta,
+      cancelLabel: l10n.summaryPhoneRequiredLater,
+      // Deux libellés trop longs pour tenir côte à côte sur un petit écran.
+      buttonsAxis: Axis.vertical,
+    );
+    if (!goToProfile || !context.mounted) return;
+
+    await context.push(AppRouter.profileEditPath);
+    if (!context.mounted) return;
+
+    // De retour du profil : on redemande le devis pour que le détail du
+    // prix se réaffiche. Un numéro désormais présent le fait aboutir ;
+    // toujours absent, il retombe en silence sur le tarif de la recherche,
+    // comme à l'ouverture de l'écran.
+    unawaited(
+      context.read<GroupQuoteCubit>().load(
+        journey: journey,
+        passengers: passengers.length,
+      ),
+    );
+  }
+
   /// Confier la réservation à une agence (MEZ-81) plutôt que payer ici.
   void _handOff(BuildContext context) {
     context.push(
@@ -253,6 +293,15 @@ class _CheckoutButtonState extends State<_CheckoutButton> {
             (route) =>
                 route.settings.name == AppRouter.seatsPath || route.isFirst,
           );
+          return;
+        }
+
+        if (failure is PayerPhoneRequiredFailure) {
+          // Le compte n'a pas de numéro : un toast le dirait sans mener
+          // nulle part. On ouvre plutôt le profil, d'où le voyageur revient
+          // au récapitulatif sans rien reperdre. Rien n'attend ce flux —
+          // le listener est synchrone, et la suite se joue à l'écran.
+          unawaited(_promptCompleteProfile(context));
           return;
         }
 
