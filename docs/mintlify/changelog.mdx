@@ -32,7 +32,7 @@ Nouvel endpoint `GET /api/v1/tickets` qui liste tous les billets du passager aut
 
 ### Nouveautés
 
-- **`GET /api/v1/tickets`** : liste paginée (15 par page) des billets où `created_by_user_id` ou `payer_user_id` correspond à l'utilisateur connecté
+- **`GET /api/v1/tickets`** : liste paginée (15 par page) des billets accessibles au payeur, au passager rattaché à son billet, ou au créateur d'une réservation en ligne ou mobile
 - **Contrat enrichi** (`PassengerTicketResource`) : route (ville origine → destination), date/heure de départ, siège, gare de départ, montant payé, QR code, passager, infos ligne
 - **Mappage des statuts** côté API : `issued → confirmed`, `used → completed`, `cancelled/refunded → cancelled`
 - **Séparation des ressources** : `PassengerTicketResource` distincte de `TicketResource` existante pour ne pas casser le contrat de `GET /bookings/{uuid}/tickets`

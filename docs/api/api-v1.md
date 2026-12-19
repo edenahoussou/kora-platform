@@ -52,7 +52,7 @@ La disponibilite siege vaut `available`, `occupied` ou `blocked`. Les statuts de
 
 Endpoints proteges par token Sanctum pour la consultation des billets du passager.
 
-- `GET /api/v1/tickets` : liste paginee de tous les billets du passager authentifie (tous statuts confondus), avec un contrat enrichi pour l'ecran « Mes voyages » de l'app passager (route, date/heure de depart, siege, gare, montant, QR code, statut mappe en `confirmed` / `completed` / `cancelled`). Un billet appartient au passager si `created_by_user_id` ou `payer_user_id` de la reservation parente correspond a l'utilisateur connecte.
+- `GET /api/v1/tickets` : liste paginee des billets accessibles au passager authentifie (tous statuts confondus), avec un contrat enrichi pour l'ecran « Mes voyages » de l'app passager (route, date/heure de depart, siege, gare, montant, QR code, statut mappe en `confirmed` / `completed` / `cancelled`). L'accès est accordé au payeur, au passager rattaché à son billet, ou au créateur d'une réservation en ligne ou mobile. L'agent d'une vente guichet n'est pas propriétaire par défaut.
 - `GET /api/v1/tickets/{ticket_uuid}` : detail d'un billet individuel par UUID public, reserve au proprietaire de la reservation.
 - `GET /api/v1/bookings/{reservation_uuid}/tickets` : billets emis d'une reservation specifique (un par passager), apres confirmation du paiement.
 

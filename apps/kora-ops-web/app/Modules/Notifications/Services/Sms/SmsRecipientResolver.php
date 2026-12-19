@@ -13,7 +13,7 @@ final class SmsRecipientResolver
 
     public function resolve(Reservation $reservation): ?string
     {
-        $reservation->loadMissing(['payments', 'payer.preference', 'companyAccount']);
+        $reservation->loadMissing(['payments', 'payer.preference', 'companyAccount', 'passengers.user']);
 
         $payment = $reservation->payments->firstWhere('status', PaymentStatus::Confirmed)
             ?? $reservation->payments->first();
@@ -23,6 +23,14 @@ final class SmsRecipientResolver
             $phone = $reservation->payer_type === PayerType::Company
                 ? $reservation->companyAccount?->phone
                 : $reservation->payer?->phone;
+        }
+
+        if (blank($phone)) {
+            $passenger = $reservation->passengers
+                ->where('status', 'active')
+                ->sortBy('passenger_index')
+                ->first(fn ($passenger): bool => filled($passenger->phone) || filled($passenger->user?->phone));
+            $phone = $passenger->phone ?? $passenger->user?->phone;
         }
 
         $normalized = $this->identity->normalizePhone($phone);

@@ -48,7 +48,9 @@ class CreateItineraryHoldAction
             throw ValidationException::withMessages(['idempotency_key' => 'Une clé d’idempotence est obligatoire pour créer un hold.']);
         }
 
-        $payer ??= PayerContext::personal($user?->id);
+        $payer ??= $channel === ReservationChannel::Counter
+            ? PayerContext::personal(null)
+            : PayerContext::personal($user?->id);
 
         return DB::transaction(function () use ($user, $itineraryQuote, $seatAssignments, $channel, $idempotencyKey, $payer): Reservation {
             $quote = ItineraryQuote::query()

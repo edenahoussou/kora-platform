@@ -54,25 +54,34 @@ class SendReservationWhatsAppNotificationJob implements ShouldQueue
 
     private function send(WhatsAppMessageDispatcher $whatsapp, GenerateTicketPdfAction $generatePdf): void
     {
-        $reservation = Reservation::query()->with(['tickets.reservationPassenger', 'payments', 'payer', 'companyAccount'])->findOrFail($this->reservationId);
+        $reservation = Reservation::query()->with([
+            'tickets.reservationPassenger.user',
+            'payments',
+            'payer',
+            'companyAccount',
+        ])->findOrFail($this->reservationId);
         $ticket = $reservation->tickets->firstWhere('id', $this->ticketId);
         if ($ticket === null) {
             return;
         }
         $payment = $reservation->payments->firstWhere('status', 'confirmed') ?? $reservation->payments->first();
-        $defaultPhone = $payment->payer_phone ?? ($reservation->payer_type->value === 'company' ? $reservation->companyAccount?->phone : $reservation->payer?->phone);
+        $defaultPhone = $this->firstAvailablePhone([
+            $payment?->payer_phone,
+            $reservation->payer_type->value === 'company' ? $reservation->companyAccount?->phone : $reservation->payer?->phone,
+            $ticket->reservationPassenger?->phone,
+            $ticket->reservationPassenger?->user?->phone,
+        ]);
         $phone = $this->phoneOverride ?? $defaultPhone;
 
-        if ($phone === null || trim((string) $phone) === '') {
+        if (blank($phone)) {
             $delivery = WhatsAppDelivery::query()->firstOrCreate(
-                ['ticket_id' => $ticket->id],
+                ['ticket_id' => $ticket->id, 'recipient_phone' => ''],
                 [
                     'uuid' => (string) Str::uuid(),
                     'reservation_id' => $reservation->id,
                     'provider' => 'genuka',
-                    'recipient_phone' => '',
                     'status' => WhatsAppDeliveryStatus::Skipped,
-                    'last_error' => 'Aucun numéro WhatsApp valide pour le payeur.',
+                    'last_error' => 'Aucun numéro WhatsApp valide pour le payeur ou le passager.',
                 ],
             );
 
@@ -82,18 +91,17 @@ class SendReservationWhatsAppNotificationJob implements ShouldQueue
         $phone = $this->normalizePhone((string) $phone);
 
         $delivery = WhatsAppDelivery::query()->firstOrCreate(
-            ['ticket_id' => $ticket->id],
+            ['ticket_id' => $ticket->id, 'recipient_phone' => $phone],
             [
                 'uuid' => (string) Str::uuid(),
                 'reservation_id' => $reservation->id,
                 'provider' => 'genuka',
-                'recipient_phone' => (string) $phone,
                 'status' => WhatsAppDeliveryStatus::Pending,
             ],
         );
 
-        if ($this->phoneOverride !== null && $delivery->recipient_phone !== $this->phoneOverride) {
-            $delivery->update(['recipient_phone' => $this->phoneOverride, 'status' => WhatsAppDeliveryStatus::Pending, 'last_error' => null]);
+        if ($this->phoneOverride !== null) {
+            $delivery->update(['status' => WhatsAppDeliveryStatus::Pending, 'last_error' => null]);
         }
 
         if ($delivery->getRawOriginal('status') === WhatsAppDeliveryStatus::Sent->value) {
@@ -188,5 +196,17 @@ class SendReservationWhatsAppNotificationJob implements ShouldQueue
         }
 
         return '+'.$digits;
+    }
+
+    /** @param array<int, mixed> $phones */
+    private function firstAvailablePhone(array $phones): ?string
+    {
+        foreach ($phones as $phone) {
+            if (is_string($phone) && trim($phone) !== '') {
+                return $phone;
+            }
+        }
+
+        return null;
     }
 }

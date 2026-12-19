@@ -142,6 +142,35 @@ class PassengerTicketIndexTest extends TestCase
             ->assertJsonPath('data.0.short_code', 'KPAY001');
     }
 
+    public function test_counter_sale_agent_does_not_own_the_ticket_but_linked_passenger_sees_only_their_ticket(): void
+    {
+        $agent = User::factory()->create();
+        $passengerUser = User::factory()->create();
+        $scenario = $this->createTicketScenario(user: $agent, shortCode: 'KCOUNTER1');
+        $scenario['reservation']->update([
+            'channel' => 'counter',
+            'payer_user_id' => null,
+        ]);
+        $scenario['passenger']->update(['user_id' => $passengerUser->id]);
+        $passengerToken = $passengerUser->createToken('test-device', ['*'], now()->addDays(7))->plainTextToken;
+
+        $this->withToken($passengerToken)
+            ->getJson(route('api.v1.tickets.index'))
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.short_code', 'KCOUNTER1');
+
+        $this->withToken($passengerToken)
+            ->getJson(route('api.v1.tickets.show', $scenario['ticket']))
+            ->assertOk()
+            ->assertJsonPath('data.short_code', 'KCOUNTER1');
+
+        $agentResponse = $this->actingAs($agent, 'sanctum')
+            ->getJson(route('api.v1.tickets.index'))
+            ->assertOk();
+        $agentResponse->assertJsonPath('meta.total', 0);
+    }
+
     private function createTicketScenario(
         ?User $user = null,
         ?User $payer = null,

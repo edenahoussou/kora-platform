@@ -135,6 +135,51 @@ it('records an exact cash payment, change, cash movement and one ticket per pass
     );
 });
 
+it('resolves the counter-sale payer from the payment phone, never from the agency seller', function (): void {
+    $scenario = paymentSaleScenario();
+    $reservation = paymentReservation($this, $scenario);
+    createCashSessionWithLedgers($scenario);
+
+    $this->actingAs($scenario['agent'])->post(route('sale.payment', $reservation), [
+        'method' => 'cash',
+        'amount' => 11000,
+        'cash_received_amount' => 11000,
+        'payer_name' => 'Payeur identifié',
+        'payer_phone' => '+22996000001',
+        'idempotency_key' => (string) Str::uuid(),
+        'verified_manually' => true,
+    ])->assertRedirect();
+
+    $payer = User::query()->where('phone', '+22996000001')->firstOrFail();
+    $freshReservation = $reservation->fresh(['payer']);
+
+    expect($freshReservation->payer_user_id)
+        ->toBe($payer->id)
+        ->not->toBe($scenario['agent']->id)
+        ->and($freshReservation->payer?->phone)->toBe('+22996000001');
+});
+
+it('leaves the personal payer unidentified when cash has no payer phone', function (): void {
+    $scenario = paymentSaleScenario();
+    $reservation = paymentReservation($this, $scenario);
+    createCashSessionWithLedgers($scenario);
+
+    $this->actingAs($scenario['agent'])->post(route('sale.payment', $reservation), [
+        'method' => 'cash',
+        'amount' => 11000,
+        'cash_received_amount' => 11000,
+        'payer_name' => 'Payeur sans téléphone',
+        'idempotency_key' => (string) Str::uuid(),
+        'verified_manually' => true,
+    ])->assertRedirect();
+
+    $freshReservation = $reservation->fresh(['payer', 'passengers.user']);
+
+    expect($freshReservation->payer_user_id)->toBeNull()
+        ->and($freshReservation->passengers->first()?->user_id)->not->toBeNull()
+        ->and($freshReservation->passengers->first()?->user_id)->not->toBe($scenario['agent']->id);
+});
+
 it('exposes counter sale business detail for the cash journal drawer', function (): void {
     $scenario = paymentSaleScenario();
     $reservation = paymentReservation($this, $scenario);
