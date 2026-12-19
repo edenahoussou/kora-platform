@@ -35,8 +35,15 @@ class GuichetDepartsView extends StatelessWidget {
 
     final bool loading = state.busy == GuichetSaleBusy.searching;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    // Un seul défilement d'ensemble, comme la liste des départs de l'app
+    // passager : le rappel du trajet défile avec les cartes au lieu de
+    // rester figé au-dessus d'un `Expanded`. Sur un écran court (P501), un
+    // en-tête fixe + une liste bornée écrasait la hauteur utile ; ici tout
+    // s'adapte. `AlwaysScrollableScrollPhysics` garde le geste même quand
+    // le contenu (chargement, « aucun départ ») tient dans l'écran.
+    return ListView(
+      padding: EdgeInsets.zero,
+      physics: const AlwaysScrollableScrollPhysics(),
       children: <Widget>[
         if (state.errorMessage != null)
           GuichetErrorNote(message: state.errorMessage!),
@@ -46,41 +53,60 @@ class GuichetDepartsView extends StatelessWidget {
           onReturn: state.onReturn,
         ),
         const SizedBox(height: AppSpacing.md),
-        Expanded(
-          child: loading
-              ? const Center(child: KoraLoadingIndicator())
-              : state.legDepartures.isEmpty
-              ? _NoDeparture(onReturn: state.onReturn)
-              : ListView.separated(
-                  padding: EdgeInsets.zero,
-                  itemCount: state.legDepartures.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(height: AppSpacing.md),
-                  itemBuilder: (BuildContext context, int i) {
-                    final GuichetDeparture d = state.legDepartures[i];
-                    return DepartureCard(
-                      departureTime: _hhmm(d.departsAt),
-                      arrivalTime: d.arrivesAt != null
-                          ? _hhmm(d.arrivesAt!)
-                          : '—',
-                      origin: d.originName,
-                      destination: d.destinationName,
-                      duration: _duration(d),
-                      price: '${_money(d.priceAmount)} ${d.currency}',
-                      vehicleLabel: d.comfortLabel,
-                      dateLabel: _dateLabel(d.departsAt),
-                      seatsAvailable: d.seatsAvailable,
-                      seatsTotal: d.seatsTotal,
-                      isSoldOut: d.isSoldOut,
-                      onTap: d.isSoldOut
-                          ? null
-                          : () => cubit.chooseDeparture(d),
-                    );
-                  },
-                ),
-        ),
+        if (loading)
+          const Padding(
+            padding: EdgeInsets.only(top: AppSpacing.xxl),
+            child: Center(child: KoraLoadingIndicator()),
+          )
+        else if (state.legDepartures.isEmpty)
+          _NoDeparture(onReturn: state.onReturn)
+        else
+          for (int i = 0; i < state.legDepartures.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(height: AppSpacing.md),
+            Builder(
+              builder: (BuildContext context) {
+                final GuichetDeparture d = state.legDepartures[i];
+                return DepartureCard(
+                  departureTime: _hhmm(d.departsAt),
+                  arrivalTime: d.arrivesAt != null ? _hhmm(d.arrivesAt!) : '—',
+                  // La carte attend un **nom de ville court** sous l'heure
+                  // (comme l'app passager) : lui passer l'adresse complète de
+                  // l'arrêt (`originName` = « Cotonou · Saint Michel, Rue… »)
+                  // gonflait la colonne et écrasait la durée et l'arrivée.
+                  // Les villes propres viennent du trajet composé ; l'arrêt
+                  // précis s'affiche aux étapes suivantes (place, récap).
+                  origin: _cityFor(
+                    state.onReturn ? state.criteria.destination : state.criteria.origin,
+                    d.originName,
+                  ),
+                  destination: _cityFor(
+                    state.onReturn ? state.criteria.origin : state.criteria.destination,
+                    d.destinationName,
+                  ),
+                  duration: _duration(d),
+                  price: '${_money(d.priceAmount)} ${d.currency}',
+                  vehicleLabel: d.comfortLabel,
+                  dateLabel: _dateLabel(d.departsAt),
+                  seatsAvailable: d.seatsAvailable,
+                  seatsTotal: d.seatsTotal,
+                  isSoldOut: d.isSoldOut,
+                  onTap: d.isSoldOut ? null : () => cubit.chooseDeparture(d),
+                );
+              },
+            ),
+          ],
+        const SizedBox(height: AppSpacing.xl),
       ],
     );
+  }
+
+  /// La ville courte à afficher sous l'heure. On prend le nom de la ville
+  /// du trajet composé ; à défaut (cas improbable à cette étape), on retombe
+  /// sur le libellé d'arrêt en ne gardant que la ville avant le « · ».
+  static String _cityFor(GuichetCity? city, String stopName) {
+    final String? name = city?.name;
+    if (name != null && name.isNotEmpty) return name;
+    return stopName.split(' · ').first;
   }
 
   static String _hhmm(DateTime d) =>

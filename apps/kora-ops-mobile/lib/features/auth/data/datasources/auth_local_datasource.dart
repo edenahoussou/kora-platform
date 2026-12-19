@@ -36,14 +36,37 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
 
   @override
   Future<AuthSession?> readSession() async {
+    final String? raw;
     try {
-      final raw = await _storage.read(key: StorageKeys.session);
-      if (raw == null || raw.isEmpty) return null;
+      raw = await _storage.read(key: StorageKeys.session);
+    } on Object {
+      // Blob chiffré illisible — typiquement après une réinstallation : la
+      // clé de `flutter_secure_storage` est régénérée mais l'ancien contenu
+      // chiffré subsiste et ne se déchiffre plus (`BadPaddingException` /
+      // `BAD_DECRYPT`). On purge l'entrée corrompue et on repart « non
+      // connecté » plutôt que de lever : une exception ici figeait le
+      // démarrage (voir `SplashPage._bootstrap`, `Future.wait`).
+      await _deleteQuietly(StorageKeys.session);
+      return null;
+    }
+    if (raw == null || raw.isEmpty) return null;
 
+    try {
       final json = jsonDecode(raw) as Map<String, dynamic>;
       return _sessionFromJson(json);
-    } on Object catch (error) {
-      throw CacheException('Session locale illisible : $error');
+    } on Object {
+      await _deleteQuietly(StorageKeys.session);
+      return null;
+    }
+  }
+
+  /// Supprime une clé sans jamais relancer : purger un blob illisible ne
+  /// doit pas, à son tour, faire échouer la lecture qui l'a déclenchée.
+  Future<void> _deleteQuietly(String key) async {
+    try {
+      await _storage.delete(key: key);
+    } on Object {
+      // Au pire la clé reste et sera repurgée au prochain lancement.
     }
   }
 
@@ -73,14 +96,23 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
 
   @override
   Future<String?> readLastIdentifier() async {
-    final identifier = await _storage.read(key: StorageKeys.lastIdentifier);
-    if (identifier != null) return identifier;
+    try {
+      final identifier = await _storage.read(key: StorageKeys.lastIdentifier);
+      if (identifier != null) return identifier;
 
-    // Compatibilité : appareils mis à jour depuis une version où seul un
-    // email était mémorisé (clé `auth_last_email`), avant l'ajout du
-    // login par téléphone — évite de redemander l'identifiant une fois
-    // pour rien à la mise à jour.
-    return _storage.read(key: StorageKeys.legacyLastEmail);
+      // Compatibilité : appareils mis à jour depuis une version où seul un
+      // email était mémorisé (clé `auth_last_email`), avant l'ajout du
+      // login par téléphone — évite de redemander l'identifiant une fois
+      // pour rien à la mise à jour.
+      return await _storage.read(key: StorageKeys.legacyLastEmail);
+    } on Object {
+      // Blob illisible (voir [readSession]) : on repart sans identifiant
+      // mémorisé plutôt que de figer le démarrage — l'écran de connexion le
+      // redemandera simplement.
+      await _deleteQuietly(StorageKeys.lastIdentifier);
+      await _deleteQuietly(StorageKeys.legacyLastEmail);
+      return null;
+    }
   }
 
   @override

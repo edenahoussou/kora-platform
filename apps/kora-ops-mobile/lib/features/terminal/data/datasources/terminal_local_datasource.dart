@@ -40,21 +40,54 @@ class TerminalLocalDataSourceImpl implements TerminalLocalDataSource {
   final AppDatabase _database;
 
   @override
-  Future<String?> readSerialNumber() =>
-      _storage.read(key: StorageKeys.terminalSerialNumber);
+  Future<String?> readSerialNumber() async {
+    try {
+      return await _storage.read(key: StorageKeys.terminalSerialNumber);
+    } on Object {
+      // Même traitement que [readSnapshot] : un blob illisible se purge et
+      // devient « rien en cache », jamais une exception qui remonte.
+      await _deleteQuietly(StorageKeys.terminalSerialNumber);
+      return null;
+    }
+  }
 
   @override
   Future<Terminal?> readSnapshot() async {
+    final String? raw;
     try {
-      final String? raw = await _storage.read(
-        key: StorageKeys.terminalSnapshot,
-      );
-      if (raw == null || raw.isEmpty) return null;
+      raw = await _storage.read(key: StorageKeys.terminalSnapshot);
+    } on Object {
+      // Blob chiffré illisible — typiquement après une réinstallation : la
+      // clé de `flutter_secure_storage` est régénérée mais l'ancien contenu
+      // chiffré subsiste et ne se déchiffre plus (`BadPaddingException` /
+      // `BAD_DECRYPT`). On purge l'entrée corrompue et on repart « sans
+      // terminal » plutôt que de lever une exception : `TerminalCubit.
+      // bootstrap` ne l'attrape pas, et une exception ici figeait le splash
+      // (voir `SplashPage._bootstrap`, `Future.wait`). L'app retombe alors
+      // proprement sur la liaison terminal.
+      await _deleteQuietly(StorageKeys.terminalSnapshot);
+      return null;
+    }
+    if (raw == null || raw.isEmpty) return null;
 
+    try {
       final Map<String, dynamic> json = jsonDecode(raw) as Map<String, dynamic>;
       return _fromJson(json);
-    } on Object catch (error) {
-      throw CacheException('Terminal local illisible : $error');
+    } on Object {
+      // Contenu présent mais corrompu/incompatible : même traitement.
+      await _deleteQuietly(StorageKeys.terminalSnapshot);
+      return null;
+    }
+  }
+
+  /// Supprime une clé sans jamais relancer : la purge d'un blob illisible
+  /// ne doit pas, à son tour, faire échouer la lecture qui l'a déclenchée.
+  Future<void> _deleteQuietly(String key) async {
+    try {
+      await _storage.delete(key: key);
+    } on Object {
+      // Rien à faire : au pire la clé reste et sera repurgée au prochain
+      // lancement, toujours sans bloquer.
     }
   }
 

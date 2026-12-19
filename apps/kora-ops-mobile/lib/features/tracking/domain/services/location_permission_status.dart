@@ -4,15 +4,16 @@
 /// jamais du package directement (même principe que `BarcodeScanner`/
 /// `ThermalPrinter` pour le matériel P501).
 enum LocationPermissionStatus {
-  /// Localisation précise autorisée, y compris en arrière-plan
-  /// (`ACCESS_BACKGROUND_LOCATION`) — le seul état qui permet de démarrer
-  /// le suivi (voir ticket MEZ-101, service premier plan).
+  /// Localisation précise autorisée « tout le temps ». N'est plus requise
+  /// pour le suivi (voir [allowsTracking]) depuis le passage en service
+  /// premier plan seul (décision 2026-12-19, publication Play Store) ;
+  /// conservée car iOS/certains flux peuvent encore l'accorder.
   grantedAlways,
 
-  /// Autorisée seulement quand l'app est au premier plan — insuffisant
-  /// pour ce ticket (suivi écran verrouillé/app en arrière-plan), mais
-  /// distingué de [denied] pour guider le convoyeur vers le bon réglage
-  /// (« Toujours autoriser » plutôt que « Réessayer »).
+  /// Autorisée « pendant l'utilisation de l'application ». **Suffisant**
+  /// pour démarrer le suivi : le service premier plan `location` continue
+  /// à mesurer la position écran verrouillé / app en arrière-plan tant que
+  /// le trajet est actif, sans `ACCESS_BACKGROUND_LOCATION`.
   grantedWhileInUse,
 
   denied,
@@ -22,6 +23,10 @@ enum LocationPermissionStatus {
   /// peut corriger (voir `TrackingAvailability.correctiveAction`).
   deniedForever;
 
-  bool get allowsBackgroundTracking =>
-      this == LocationPermissionStatus.grantedAlways;
+  /// Le suivi peut démarrer dès que la localisation est accordée au moins
+  /// « pendant l'utilisation » : le reste du trajet est couvert par le
+  /// service premier plan, pas par une permission d'arrière-plan.
+  bool get allowsTracking =>
+      this == LocationPermissionStatus.grantedAlways ||
+      this == LocationPermissionStatus.grantedWhileInUse;
 }

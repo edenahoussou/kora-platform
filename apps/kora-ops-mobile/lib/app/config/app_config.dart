@@ -42,11 +42,15 @@ class AppConfig {
   /// déclaré (`ops/conductor-cash`). Voir
   /// `docs/api/plan-api-caisse-guichet-convoyeur.md`.
   ///
-  /// Actif par défaut en dev et en staging. Désactivable par
-  /// `--dart-define=GUICHET_CAISSE=false`. Avec [venteGuichetDemo], tout
-  /// est en démo. Coupé en production pour l'instant ; côté serveur,
-  /// seules les permissions décident (`terminal-counter.create`,
-  /// `onboard-sales.create`).
+  /// Actif par défaut dans **tous** les environnements, production comprise
+  /// (décision 2026-12-18 : le parcours guichet réel est ouvert en prod).
+  /// Hors démo, il passe par les **vrais** dépôts sur l'API ops
+  /// (`GuichetSaleRepositoryImpl`, `CaisseRepositoryImpl`,
+  /// `ConductorCashRepository(demo: false)` — voir `injection.dart`) ; côté
+  /// serveur, seules les permissions décident (`terminal-counter.create`,
+  /// `onboard-sales.create`). Désactivable par
+  /// `--dart-define=GUICHET_CAISSE=false`. Avec [venteGuichetDemo] (jamais
+  /// en prod), tout est en démo.
   final bool guichetCaisse;
 
   /// Profil métier imposé pour la recette (`agent`, `manager`,
@@ -170,10 +174,13 @@ class AppConfig {
     final bool venteGuichetDemo =
         const String.fromEnvironment('VENTE_GUICHET_DEMO') == 'true' &&
         env != Environment.prod;
+    // Actif partout, production comprise (décision 2026-12-18) : le vrai
+    // parcours guichet est branché sur l'API ops et encadré par les
+    // permissions serveur. `GUICHET_CAISSE=false` reste l'échappatoire ;
+    // `venteGuichetDemo` (jamais en prod) le force à vrai.
     final bool guichetCaisse =
-        env != Environment.prod &&
-        (venteGuichetDemo ||
-            const String.fromEnvironment('GUICHET_CAISSE') != 'false');
+        venteGuichetDemo ||
+        const String.fromEnvironment('GUICHET_CAISSE') != 'false';
 
     const String rawDemoProfile = String.fromEnvironment('OPS_DEMO_PROFILE');
     final String? demoProfile =
