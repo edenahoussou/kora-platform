@@ -1804,6 +1804,14 @@ class AppLocalization {
   String get summaryPayQuestion => translate('summary_pay_question');
 
   String get summaryContinue => translate('summary_continue');
+  String get summaryPhoneRequiredTitle =>
+      translate('summary_phone_required_title');
+  String get summaryPhoneRequiredText =>
+      translate('summary_phone_required_text');
+  String get summaryPhoneRequiredCta =>
+      translate('summary_phone_required_cta');
+  String get summaryPhoneRequiredLater =>
+      translate('summary_phone_required_later');
   String summarySeatOne(String seats) =>
       _withArgs('summary_seat_one', {'seats': seats});
   String summarySeatMany(String seats) =>
