@@ -10,7 +10,9 @@ use App\Modules\DynamicPricing\Models\TaxRule;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Parcels\Data\ParcelPricingZone;
 use App\Modules\Parcels\Models\Parcel;
+use App\Modules\Parcels\Models\ParcelGoodsCategoryRecord;
 use App\Modules\Parcels\Models\ParcelHub;
+use App\Modules\Parcels\Models\ParcelOutOfGaugeItem;
 use App\Modules\Parcels\Services\ParcelZoneResolver;
 use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Str;
@@ -208,4 +210,63 @@ test('the zone resolver follows the grid pairs and never bands a national route'
     expect($resolver->forCountries('CI', 'BJ'))->toBe(ParcelPricingZone::C);
     expect($resolver->forCountries('CI', 'TG'))->toBe(ParcelPricingZone::C);
     expect($resolver->forCountries(null, 'BJ'))->toBeNull();
+});
+
+test('passenger routes expose public pricing inputs once and hide inactive catalogue entries', function (): void {
+    $fixture = tariffFixture('CI');
+    ParcelGoodsCategoryRecord::query()->where('code', 'electronics_valuables')->update(['active' => false]);
+    ParcelOutOfGaugeItem::query()->where('code', 'VELO')->update(['active' => false]);
+
+    $response = $this->getJson('/api/v1/parcels/routes')->assertOk()
+        ->assertJsonPath('data.0.origin.uuid', $fixture['origin']->uuid)
+        ->assertJsonPath('data.0.destination.uuid', $fixture['destination']->uuid)
+        ->assertJsonPath('data.0.international', true)
+        ->assertJsonMissingPath('data.0.uuid');
+
+    $categories = collect($response->json('meta.goods_categories'))->keyBy('code');
+    $items = collect($response->json('meta.out_of_gauge_items'))->keyBy('code');
+    expect($categories->keys()->all())->toContain('personal_goods')->not->toContain('electronics_valuables')
+        ->and(array_keys($categories['personal_goods']))->toEqualCanonicalizing(['code', 'label'])
+        ->and($items->has('VELO'))->toBeFalse()
+        ->and(array_keys($items['MOTO-P']))->toEqualCanonicalizing(['code', 'label', 'requires_registration_number', 'requires_fuel_drained']);
+});
+
+test('both passenger operations reject obsolete or inconsistent pricing inputs', function (string $field): void {
+    $fixture = tariffFixture();
+    ParcelGoodsCategoryRecord::query()->where('code', 'personal_goods')->update(['active' => false]);
+    $payload = tariffPayload([
+        'deposit_hub_uuid' => $fixture['origin']->uuid,
+        'destination_hub_uuid' => $fixture['destination']->uuid,
+        $field => match ($field) {
+            'corridor_uuid' => (string) Str::uuid(),
+            'goods_category' => 'personal_goods',
+            'out_of_gauge_items' => [['code' => 'VELO', 'quantity' => 1]],
+        },
+    ]);
+    $this->postJson('/api/v1/parcels/quote', $payload)->assertUnprocessable()->assertJsonValidationErrors($field);
+    Sanctum::actingAs($fixture['sender']);
+    $this->postJson('/api/v1/parcels', $payload)->assertUnprocessable()->assertJsonValidationErrors($field);
+    expect(Parcel::query()->count())->toBe(0);
+})->with(['corridor_uuid', 'goods_category', 'out_of_gauge_items']);
+
+test('a passenger uses the same cross-border declaration for quote and idempotent intake', function (): void {
+    $fixture = tariffFixture('CI');
+    $route = $this->getJson('/api/v1/parcels/routes')->assertOk()->json('data.0');
+    $inputs = [
+        'deposit_hub_uuid' => $route['origin']['uuid'],
+        'destination_hub_uuid' => $route['destination']['uuid'],
+        'weight_grams' => 3000,
+    ];
+    $this->postJson('/api/v1/parcels/quote', $inputs)->assertUnprocessable()->assertJsonValidationErrors('tariff');
+    $inputs += ['declared_value' => 75000, 'goods_category' => 'personal_goods'];
+    $this->postJson('/api/v1/parcels/quote', $inputs)->assertOk()
+        ->assertJsonPath('data.estimated', true)
+        ->assertJsonStructure(['data' => ['tariff_uuid', 'tariff_version', 'total', 'components' => ['transport', 'value_surcharge', 'customs_provision']]])
+        ->assertJsonMissingPath('data.tariff_version_id');
+    Sanctum::actingAs($fixture['sender']);
+    $payload = tariffPayload($inputs);
+    $uuid = $this->postJson('/api/v1/parcels', $payload)->assertCreated()
+        ->assertJsonPath('data.declared_value', 75000)->assertJsonPath('data.goods_category', 'personal_goods')->json('data.uuid');
+    $this->postJson('/api/v1/parcels', $payload)->assertOk()->assertJsonPath('data.uuid', $uuid);
+    $this->postJson('/api/v1/parcels', ['declared_value' => 76000] + $payload)->assertConflict();
 });
