@@ -40,11 +40,6 @@ it('rejects a closed cancellation window before any financial or seat mutation',
             $other->fill(['scheduled_at' => now()->addHours(2), 'boarding_started_at' => now()])->saveOrFail();
             $s['segment']->replicate(['uuid'])->fill(['leg_order' => 2, 'departure_id' => $other->id])->saveOrFail();
         })(),
-        'local time' => $departure->update([
-            'scheduled_at' => null, 'departure_timezone' => 'Africa/Porto-Novo',
-            'departure_date' => now('Africa/Porto-Novo')->toDateString(),
-            'departure_time' => now('Africa/Porto-Novo')->format('H:i:s'),
-        ]),
     };
 
     $url = $this->url.($partial ? '/passengers/'.$s['passenger']->uuid : '').'/cancel';
@@ -55,7 +50,7 @@ it('rejects a closed cancellation window before any financial or seat mutation',
         ->and($this->ticket->fresh()->status)->toBe($this->ticket->status)
         ->and(PaymentRefund::query()->count())->toBe(0)
         ->and($s['wallet']->fresh()->cash_balance)->toBe(0);
-})->with(['boarding', 'departed', 'arrived', 'boarding_started_at', 'departed_at', 'arrived_at', 'deadline', 'past', 'used', 'boarded', 'second leg', 'local time'])->with([true, false]);
+})->with(['boarding', 'departed', 'arrived', 'boarding_started_at', 'departed_at', 'arrived_at', 'deadline', 'past', 'used', 'boarded', 'second leg'])->with([true, false]);
 
 it('refunds once before boarding and keeps retries idempotent after the deadline', function (bool $partial): void {
     $s = $this->scenario;
@@ -65,6 +60,33 @@ it('refunds once before boarding and keeps retries idempotent after the deadline
     $this->postJson($url)->assertOk();
     expect(PaymentRefund::query()->count())->toBe(1)
         ->and($s['wallet']->fresh()->cash_balance)->toBe(15000);
+})->with([true, false]);
+
+it('keeps a cancelled departure refundable even after boarding opened', function (bool $partial): void {
+    $s = $this->scenario;
+    $s['departure']->update([
+        'status' => 'cancelled',
+        'boarding_started_at' => now()->subHour(),
+        'scheduled_at' => now()->subDay(),
+    ]);
+
+    $url = $this->url.($partial ? '/passengers/'.$s['passenger']->uuid : '').'/cancel';
+    $this->postJson($url)->assertOk();
+    expect(PaymentRefund::query()->count())->toBe(1)
+        ->and($s['wallet']->fresh()->cash_balance)->toBe(15000)
+        ->and($s['passenger']->fresh()->status)->toBe('cancelled');
+})->with([true, false]);
+
+it('still refuses a cancelled departure when the ticket was already used', function (bool $partial): void {
+    $s = $this->scenario;
+    $s['departure']->update(['status' => 'cancelled']);
+    $this->ticket->update(['status' => 'used']);
+
+    $url = $this->url.($partial ? '/passengers/'.$s['passenger']->uuid : '').'/cancel';
+    $this->postJson($url)->assertConflict();
+    expect(PaymentRefund::query()->count())->toBe(0)
+        ->and($s['wallet']->fresh()->cash_balance)->toBe(0)
+        ->and($s['passenger']->fresh()->status)->toBe('active');
 })->with([true, false]);
 
 it('does not grant a passenger the finance exception through the internal refund flag', function (): void {
@@ -82,3 +104,48 @@ it('limits passenger cancellation to bookings created or paid by that account', 
     $this->postJson($url)->assertForbidden();
     expect(PaymentRefund::query()->count())->toBe(0);
 })->with([true, false]);
+
+it('closes cancellation at the local departure second without a scheduled timestamp', function (int $offset, int $status, bool $partial): void {
+    $s = $this->scenario;
+    $departure = now('Africa/Porto-Novo')->setTime(14, 0);
+    $s['departure']->update([
+        'scheduled_at' => null,
+        'departure_timezone' => 'Africa/Porto-Novo',
+        'departure_date' => $departure->toDateString(),
+        'departure_time' => $departure->toTimeString(),
+    ]);
+    $this->travelTo($departure->copy()->addSeconds($offset));
+
+    $url = $this->url.($partial ? '/passengers/'.$s['passenger']->uuid : '').'/cancel';
+    $this->postJson($url)->assertStatus($status);
+    expect(PaymentRefund::query()->count())->toBe($status === 200 ? 1 : 0)
+        ->and($s['wallet']->fresh()->cash_balance)->toBe($status === 200 ? 15000 : 0);
+})->with([
+    'one second before' => [-1, 200],
+    'exact departure' => [0, 409],
+    'one second after' => [1, 409],
+])->with([true, false]);
+
+it('allows either owner or a third party with both global permissions to cancel', function (string $profile, array $permissions, int $status, bool $partial): void {
+    $this->seed(KoraBusRolePermissionSeeder::class);
+    $s = $this->scenario;
+    $creator = User::factory()->create();
+    $s['reservation']->update(['created_by_user_id' => $creator->getKey()]);
+    $actor = match ($profile) {
+        'creator' => $creator,
+        'payer' => $s['user'],
+        'third party' => User::factory()->create()->givePermissionTo($permissions),
+    };
+    Sanctum::actingAs($actor);
+
+    $url = $this->url.($partial ? '/passengers/'.$s['passenger']->uuid : '').'/cancel';
+    $this->postJson($url)->assertStatus($status);
+    expect(PaymentRefund::query()->count())->toBe($status === 200 ? 1 : 0)
+        ->and($s['wallet']->fresh()->cash_balance)->toBe($status === 200 ? 15000 : 0);
+})->with([
+    'creator only' => ['creator', [], 200],
+    'payer only' => ['payer', [], 200],
+    'cancel only' => ['third party', ['bookings.cancel'], 403],
+    'view only' => ['third party', ['bookings.view'], 403],
+    'view and cancel' => ['third party', ['bookings.view', 'bookings.cancel'], 200],
+])->with([true, false]);
