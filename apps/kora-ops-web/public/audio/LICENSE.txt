@@ -1,0 +1,10 @@
+Fichier : notification-bus-horn.mp3
+Titre   : Bus horns (référence s3593)
+Auteur  : Joseph SARDIN
+Source  : https://bigsoundbank.com/bus-horns-s3593.html
+Fichier : https://bigsoundbank.com/UPLOAD/mp3/3593.mp3
+Licence : CC0 1.0 (domaine public) - https://creativecommons.org/publicdomain/zero/1.0/
+Durée   : environ 2,3 s (trois coups de klaxon), MP3 320 kbps mono 48 kHz
+
+Aucune modification du fichier audio. Cette note accompagne l'asset pour
+conserver la traçabilité de la source et de la licence.
