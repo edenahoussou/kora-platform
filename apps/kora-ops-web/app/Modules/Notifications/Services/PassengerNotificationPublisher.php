@@ -11,6 +11,7 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\Notifications\Jobs\SendPassengerDepartureReminderJob;
 use App\Modules\Notifications\Notifications\PassengerInboxNotification;
 use App\Modules\Notifications\Services\Sms\PassengerSmsDispatcher;
+use App\Modules\Payments\Data\PaymentRefundDestination;
 use App\Modules\Payments\Data\PaymentRefundStatus;
 use App\Modules\Payments\Models\PaymentRefund;
 use App\Modules\Settings\Settings\OperationsSettings;
@@ -162,8 +163,13 @@ class PassengerNotificationPublisher
             ],
         };
 
-        if (in_array($refund->destination->value, ['partner_manual', 'kora_manual'], true) && $refund->status === PaymentRefundStatus::Completed) {
-            $message = 'Le remboursement de votre réservation a été effectué par restitution sur votre moyen de paiement initial.';
+        if ($refund->status === PaymentRefundStatus::Completed) {
+            $message = match ($refund->destination) {
+                PaymentRefundDestination::WalletCash => 'Votre remboursement a été crédité sur votre Wallet KORA.',
+                PaymentRefundDestination::AgencyCash => 'Votre remboursement a été remis en espèces à l’agence.',
+                PaymentRefundDestination::CompanyCredit => 'Votre remboursement a été restitué au crédit de votre entreprise.',
+                default => 'Le remboursement de votre réservation a été effectué par restitution sur votre moyen de paiement initial.',
+            };
         }
 
         $this->publishReservation($reservation, 'refund_'.$refund->status->value, $title, $message, 'tickets', $refund->reference);

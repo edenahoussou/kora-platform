@@ -259,7 +259,7 @@ class TicketIndexController extends Controller
             'card' => 'Carte bancaire',
             'wallet' => 'Wallet',
             'company_credit' => 'Crédit entreprise',
-            default => $paymentMethod ? ucfirst(str_replace('_', ' ', $paymentMethod)) : 'Non renseigné',
+            default => 'Non renseigné',
         };
 
         return [
@@ -293,6 +293,7 @@ class TicketIndexController extends Controller
             'mecefNim' => $fiscalInvoice?->emecfInvoice?->nim,
             'fiscalStatus' => $fiscalInvoice?->getRawOriginal('status'),
             'canSendInvoice' => $fiscalInvoice !== null && Gate::allows('view', $fiscalInvoice),
+            'canRefund' => $ticket->status === TicketStatus::Issued && Gate::allows('refund', $ticket),
             'deliveryMessage' => (new TicketDeliveryNotification($ticket))->message(),
             'paymentMethod' => $paymentMethod,
             'paymentMethodLabel' => $paymentMethodLabel,
@@ -304,11 +305,16 @@ class TicketIndexController extends Controller
                 'mtn_momo' => ($payment->provider_payload['manualVerification'] ?? false) ? null : 'MTN MoMo Direct',
                 default => null,
             },
-            'paymentConfirmedAt' => ($payment?->confirmed_at ?? $payment?->verified_at)?->format('d/m/Y H:i'),
+            'paymentConfirmedAt' => $this->confirmedAtLabel($payment),
             'paymentReference' => $payment->provider_reference ?? $payment?->provider_transaction_id,
             'qrCode' => $ticket->qr_code ?? $ticket->uuid,
             'legs' => $legs,
         ];
+    }
+
+    private function confirmedAtLabel(?Payment $payment): ?string
+    {
+        return ($payment->confirmed_at ?? $payment?->verified_at)?->format('d/m/Y H:i');
     }
 
     private function networkLabel(Payment $payment): ?string

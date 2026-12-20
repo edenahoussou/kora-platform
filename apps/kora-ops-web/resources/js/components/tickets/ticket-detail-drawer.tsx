@@ -77,6 +77,7 @@ export type TicketDetailData = {
     mecefNim: string | null;
     fiscalStatus: string | null;
     canSendInvoice: boolean;
+    canRefund: boolean;
     deliveryMessage: string;
     paymentMethod?: string | null;
     paymentMethodLabel?: string | null;
@@ -93,6 +94,7 @@ type TicketDetailDrawerProps = {
     open: boolean;
     onClose: () => void;
     onSend: (ticket: TicketDetailData) => void;
+    onRefund: (ticket: TicketDetailData) => void;
 };
 
 const statusTones: Record<
@@ -110,6 +112,7 @@ export function TicketDetailDrawer({
     open,
     onClose,
     onSend,
+    onRefund,
 }: TicketDetailDrawerProps) {
     const [copiedCode, setCopiedCode] = useState(false);
     const [copiedPhone, setCopiedPhone] = useState(false);
@@ -293,15 +296,11 @@ export function TicketDetailDrawer({
                             </button>
                         )}
 
-                        {ticket.status === 'issued' && (
+                        {ticket.status === 'issued' && ticket.canRefund && (
                             <button
                                 type="button"
                                 className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-bold text-destructive transition-colors hover:bg-destructive/10"
-                                onClick={() =>
-                                    toast.info(
-                                        'Pour annuler et rembourser, utilisez le menu de caisse ou la réservation associée.',
-                                    )
-                                }
+                                onClick={() => onRefund(ticket)}
                             >
                                 <Ban className="size-3.5" />
                                 <span>Annuler / Rembourser</span>

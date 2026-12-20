@@ -18,6 +18,8 @@ import { toast } from 'sonner';
 import { KoraStatusBadge } from '@/components/kora-status-badge';
 import { TicketDetailDrawer } from '@/components/tickets/ticket-detail-drawer';
 import type { TicketDetailData } from '@/components/tickets/ticket-detail-drawer';
+import { TicketRefundDialog } from '@/components/tickets/ticket-refund-dialog';
+import type { TicketRefundResult } from '@/components/tickets/ticket-refund-dialog';
 import { TicketSendDialog } from '@/components/tickets/ticket-send-dialog';
 import {
     DropdownMenu,
@@ -217,7 +219,9 @@ export default function TicketsPage({
 
     const [selectedTicket, setSelectedTicket] =
         useState<TicketDetailData | null>(null);
-    const [panel, setPanel] = useState<'details' | 'send' | null>(null);
+    const [panel, setPanel] = useState<'details' | 'send' | 'refund' | null>(
+        null,
+    );
 
     const searchTimer = useRef<number | null>(null);
 
@@ -418,6 +422,27 @@ export default function TicketsPage({
     const openSendDialog = (ticket: TicketDetailData) => {
         setSelectedTicket(ticket);
         setPanel('send');
+    };
+
+    const openRefundDialog = (ticket: TicketDetailData) => {
+        setSelectedTicket(ticket);
+        setPanel('refund');
+    };
+
+    const markTicketRefunded = (result: TicketRefundResult) => {
+        toast.success(`Billet remboursé. Référence ${result.reference}.`);
+        setSelectedTicket((current) =>
+            current
+                ? {
+                      ...current,
+                      status: 'refunded',
+                      statusLabel: 'Remboursé',
+                      canRefund: false,
+                  }
+                : current,
+        );
+        setPanel('details');
+        router.reload({ only: ['tickets', 'kpis'] });
     };
 
     const boardingRate =
@@ -942,12 +967,21 @@ export default function TicketsPage({
                 open={panel === 'details'}
                 onClose={() => setPanel(null)}
                 onSend={openSendDialog}
+                onRefund={openRefundDialog}
             />
 
             {panel === 'send' && selectedTicket && (
                 <TicketSendDialog
                     ticket={selectedTicket}
                     onClose={() => setPanel(null)}
+                />
+            )}
+
+            {panel === 'refund' && selectedTicket && (
+                <TicketRefundDialog
+                    ticket={selectedTicket}
+                    onClose={() => setPanel('details')}
+                    onRefunded={markTicketRefunded}
                 />
             )}
         </>

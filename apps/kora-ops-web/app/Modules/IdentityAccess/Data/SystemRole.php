@@ -104,6 +104,7 @@ enum SystemRole: string
                 'wallet.debit-counter',
             ],
             self::AgencyManager => [
+                'tickets.refund-wallet', 'tickets.refund-cash', 'tickets.refund-company',
                 'parcels.view', 'parcels.intake', 'parcels.handoff', 'parcels.override', 'parcels.manifest',
                 'incidents.report',
                 'notifications.view',
@@ -215,6 +216,7 @@ enum SystemRole: string
                 'profitability.export',
             ],
             self::Daf => [
+                'tickets.refund-wallet', 'tickets.refund-external', 'tickets.refund-company',
                 'parcels.view', 'parcels.network', 'parcels.finance',
                 'kora-points.view', 'kora-points.finance', 'kora-points.refund-request',
                 'notifications.view',
@@ -356,6 +358,10 @@ enum SystemRole: string
             'tickets.issue',
             'tickets.view',
             'tickets.cancel',
+            'tickets.refund-wallet',
+            'tickets.refund-cash',
+            'tickets.refund-external',
+            'tickets.refund-company',
             'tickets.view-network',
             'group-discounts.view',
             'group-discounts.manage',

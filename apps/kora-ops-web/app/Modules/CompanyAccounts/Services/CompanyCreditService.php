@@ -114,7 +114,7 @@ class CompanyCreditService
         return max(0, (int) $companyAccount->monthly_credit_limit - (int) $debits + (int) $refunds - (int) $holds);
     }
 
-    public function refund(Reservation $reservation, int $amount, ?Payment $payment = null): CompanyCreditTransaction
+    public function refund(Reservation $reservation, int $amount, ?Payment $payment = null, string $source = 'reservation_cancellation'): CompanyCreditTransaction
     {
         if ($amount < 1) {
             throw ValidationException::withMessages(['amount' => 'Le montant du remboursement doit être positif.']);
@@ -130,7 +130,7 @@ class CompanyCreditService
             'amount' => $amount,
             'period_key' => now()->format('Y-m'),
             'reference' => 'REFUND-'.Str::upper(Str::random(24)),
-            'metadata' => ['source' => 'reservation_cancellation'],
+            'metadata' => ['source' => $source],
         ]);
     }
 }

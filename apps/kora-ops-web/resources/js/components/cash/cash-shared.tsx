@@ -160,6 +160,7 @@ const suiviStatusLabels: Record<string, Record<string, string>> = {
 export const movementTypeLabels: Record<string, string> = {
     counter_sale: 'Vente guichet',
     counter_sale_cash: 'Vente guichet espèces',
+    ticket_refund_cash: 'Remboursement billet en espèces',
     counter_sale_mobile_money: 'Vente guichet Mobile Money',
     parcel_sale_cash: 'Envoi colis espèces',
     parcel_sale_mobile_money: 'Envoi colis Mobile Money',

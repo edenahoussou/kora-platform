@@ -108,13 +108,8 @@ class CancelReservationAction
             $allocations = $locked->total_snapshot['passenger_allocations'] ?? [];
             $refund = (int) ($allocations[$lockedPassenger->passenger_index ?? 0] ?? 0);
             $payment = $locked->payments()->where('status', PaymentStatus::Confirmed->value)->latest('id')->first();
-            $lockedPassenger->update(['status' => 'cancelled', 'refunded_amount' => $refund]);
-            $lockedPassenger->segments()->whereIn('status', ReservationSegmentStatus::occupyingValues())->update([
-                'status' => ReservationSegmentStatus::Cancelled,
-                'released_at' => now(),
-            ]);
+            $this->releasePassenger($locked, $lockedPassenger, $refund);
             $lockedPassenger->loadMissing('reservation');
-            $locked->tickets()->where('reservation_passenger_id', $lockedPassenger->getKey())->whereIn('status', [TicketStatus::Issued->value, TicketStatus::Used->value])->update(['status' => TicketStatus::Refunded]);
 
             if ($locked->company_account_id !== null && $payment !== null && $refund > 0) {
                 $refundRecord = $this->recordRefund($locked, $lockedPassenger, $payment, $refund, true);
@@ -128,17 +123,28 @@ class CancelReservationAction
                 }
             }
 
-            $activePassengers = $locked->passengers()->where('status', 'active')->count();
-            if ($activePassengers === 0) {
-                $locked->update(['status' => ReservationStatus::Cancelled]);
-            }
             activity()->performedOn($locked)->causedBy($actor)->withProperties(['amount' => $refund, 'scope' => 'passenger', 'passenger_uuid' => $lockedPassenger->uuid])->log('reservation_passenger_cancelled');
 
             return $locked->fresh(['passengers', 'segments', 'tickets']);
         });
     }
 
-    private function assertCancellationOpen(Reservation $reservation, ?ReservationPassenger $passenger = null): void
+    /** Caller owns the reservation and passenger locks and has authorized the cancellation. */
+    public function releasePassenger(Reservation $reservation, ReservationPassenger $passenger, int $amount): void
+    {
+        $passenger->update(['status' => 'cancelled', 'refunded_amount' => $amount]);
+        $passenger->segments()->whereIn('status', ReservationSegmentStatus::occupyingValues())->update([
+            'status' => ReservationSegmentStatus::Cancelled,
+            'released_at' => now(),
+        ]);
+        $reservation->tickets()->where('reservation_passenger_id', $passenger->getKey())
+            ->whereIn('status', [TicketStatus::Issued->value, TicketStatus::Used->value])->update(['status' => TicketStatus::Refunded]);
+        if (! $reservation->passengers()->where('status', 'active')->exists()) {
+            $reservation->update(['status' => ReservationStatus::Cancelled]);
+        }
+    }
+
+    public function assertCancellationOpen(Reservation $reservation, ?ReservationPassenger $passenger = null): void
     {
         $message = 'L’annulation de ce trajet n’est plus disponible.';
         abort_if($reservation->status === ReservationStatus::Boarded, 409, $message);
