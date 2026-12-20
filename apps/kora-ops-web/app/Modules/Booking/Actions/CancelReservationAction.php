@@ -8,6 +8,8 @@ use App\Modules\Booking\Data\ReservationStatus;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Booking\Models\ReservationPassenger;
 use App\Modules\CompanyAccounts\Services\CompanyCreditService;
+use App\Modules\Departures\Data\DepartureStatus;
+use App\Modules\Departures\Models\Departure;
 use App\Modules\KoraPoints\Models\KoraPointSale;
 use App\Modules\Payments\Data\PaymentRefundDestination;
 use App\Modules\Payments\Data\PaymentRefundStatus;
@@ -19,7 +21,7 @@ use App\Modules\Wallet\Actions\ApplyLoyaltyCorrectionAction;
 use App\Modules\Wallet\Actions\RouteRefundToWalletAction;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Gate;
 
 class CancelReservationAction
 {
@@ -33,9 +35,9 @@ class CancelReservationAction
     {
         return DB::transaction(function () use ($reservation, $actor, $pointRefund): Reservation {
             $locked = Reservation::query()->whereKey($reservation->getKey())->lockForUpdate()->firstOrFail();
-            $this->authorize($locked, $actor, $pointRefund);
+            $isPointRefund = $this->authorizeCancellation($locked, $actor, $pointRefund);
             if ($locked->status === ReservationStatus::Cancelled || $locked->status === ReservationStatus::Expired) {
-                if ($pointRefund && $locked->status === ReservationStatus::Cancelled) {
+                if ($isPointRefund && $locked->status === ReservationStatus::Cancelled) {
                     $paid = $locked->payments()->where('status', PaymentStatus::Confirmed->value)->latest('id')->first();
                     if ($paid !== null) {
                         $owed = max(0, (int) $paid->amount - (int) $paid->refunds()->whereNotIn('status', [PaymentRefundStatus::Failed->value])->sum('amount'));
@@ -49,6 +51,10 @@ class CancelReservationAction
                 }
 
                 return $locked->load(['passengers', 'segments']);
+            }
+
+            if (! $isPointRefund) {
+                $this->assertCancellationOpen($locked);
             }
 
             $payment = $locked->payments()->where('status', PaymentStatus::Confirmed->value)->latest('id')->first();
@@ -89,10 +95,14 @@ class CancelReservationAction
     {
         return DB::transaction(function () use ($reservation, $passenger, $actor, $pointRefund): Reservation {
             $locked = Reservation::query()->whereKey($reservation->getKey())->lockForUpdate()->firstOrFail();
-            $this->authorize($locked, $actor, $pointRefund);
+            $isPointRefund = $this->authorizeCancellation($locked, $actor, $pointRefund);
             $lockedPassenger = $locked->passengers()->whereKey($passenger->getKey())->lockForUpdate()->firstOrFail();
             if ($lockedPassenger->status === 'cancelled') {
                 return $locked->fresh(['passengers', 'segments', 'tickets']);
+            }
+
+            if (! $isPointRefund) {
+                $this->assertCancellationOpen($locked, $lockedPassenger);
             }
 
             $allocations = $locked->total_snapshot['passenger_allocations'] ?? [];
@@ -126,6 +136,41 @@ class CancelReservationAction
 
             return $locked->fresh(['passengers', 'segments', 'tickets']);
         });
+    }
+
+    private function assertCancellationOpen(Reservation $reservation, ?ReservationPassenger $passenger = null): void
+    {
+        $message = 'L’annulation de ce trajet n’est plus disponible.';
+        abort_if($reservation->status === ReservationStatus::Boarded, 409, $message);
+
+        $tickets = $reservation->tickets();
+        $segments = $reservation->segments();
+        if ($passenger !== null) {
+            $tickets->where('reservation_passenger_id', $passenger->getKey());
+            $segments->where('reservation_passenger_id', $passenger->getKey());
+        }
+
+        $lockedTickets = $tickets->orderBy('id')->lockForUpdate()->get();
+        abort_if($lockedTickets->contains(fn ($ticket): bool => $ticket->status === TicketStatus::Used), 409, $message);
+
+        $legs = $segments->orderBy('id')->lockForUpdate()->get();
+        abort_if($legs->isEmpty() || $legs->contains(fn ($segment): bool => $segment->status === ReservationSegmentStatus::Boarded), 409, $message);
+
+        $ids = $legs->pluck('departure_id')->unique()->values();
+        $departures = Departure::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+        abort_if($departures->count() !== $ids->count(), 409, $message);
+
+        $now = now();
+        foreach ($departures as $departure) {
+            abort_if(
+                $departure->status !== DepartureStatus::Scheduled
+                || $departure->boarding_started_at !== null
+                || $departure->departed_at !== null
+                || $departure->arrived_at !== null
+                || $departure->scheduledDepartureAt()->lte($now),
+                409, $message,
+            );
+        }
     }
 
     private function recordRefund(
@@ -181,19 +226,18 @@ class CancelReservationAction
         $this->applyLoyaltyCorrection->handle($reservation, $amount, $passenger, $refund);
     }
 
-    private function authorize(Reservation $reservation, User $actor, bool $pointRefund = false): void
+    /** Returns true only for an authorized KORA Point finance refund. */
+    private function authorizeCancellation(Reservation $reservation, User $actor, bool $pointRefund = false): bool
     {
         $pointSale = KoraPointSale::query()->where('reservation_id', $reservation->getKey())->exists();
         if ($pointSale || $actor->isKoraPointUser()) {
             if ($pointSale && $pointRefund && ! $actor->isKoraPointUser() && $actor->can('kora-points.finance')) {
-                return;
+                return true;
             }
             throw new AuthorizationException;
         }
-        if ($actor->can('bookings.cancel') || $reservation->created_by_user_id === $actor->getKey() || $reservation->payer_user_id === $actor->getKey()) {
-            return;
-        }
+        Gate::forUser($actor)->authorize('cancel', $reservation);
 
-        throw ValidationException::withMessages(['reservation' => 'Vous n’êtes pas autorisé à annuler cette réservation.']);
+        return false;
     }
 }

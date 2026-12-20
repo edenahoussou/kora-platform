@@ -35,7 +35,7 @@ class ReservationPolicy
             return false;
         }
 
-        return $this->allows($user, 'bookings.cancel')
+        return ($this->allows($user, 'bookings.cancel') && $this->allows($user, 'bookings.view'))
             || $reservation->created_by_user_id === $user->id
             || $reservation->payer_user_id === $user->id;
     }
