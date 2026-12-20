@@ -6524,6 +6524,18 @@ paths:
                         hours:
                           weekday: '08:00 - 18:00'
                           weekend: null
+                      international: false
+                  meta:
+                    goods_categories:
+                      -
+                        code: personal_goods
+                        label: 'Effets personnels'
+                    out_of_gauge_items:
+                      -
+                        code: VELO
+                        label: Vélo
+                        requires_registration_number: false
+                        requires_fuel_drained: false
                 properties:
                   data:
                     type: array
@@ -6549,6 +6561,7 @@ paths:
                           hours:
                             weekday: '08:00 - 18:00'
                             weekend: null
+                        international: false
                     items:
                       type: object
                       properties:
@@ -6613,6 +6626,52 @@ paths:
                                   type: string
                                   example: null
                                   nullable: true
+                        international:
+                          type: boolean
+                          example: false
+                  meta:
+                    type: object
+                    properties:
+                      goods_categories:
+                        type: array
+                        example:
+                          -
+                            code: personal_goods
+                            label: 'Effets personnels'
+                        description: 'Active customs categories shared by all routes.'
+                        items:
+                          type: object
+                          properties:
+                            code:
+                              type: string
+                              example: personal_goods
+                            label:
+                              type: string
+                              example: 'Effets personnels'
+                      out_of_gauge_items:
+                        type: array
+                        example:
+                          -
+                            code: VELO
+                            label: Vélo
+                            requires_registration_number: false
+                            requires_fuel_drained: false
+                        description: 'Active items and their declaration requirements. Pricing depends on the selected route.'
+                        items:
+                          type: object
+                          properties:
+                            code:
+                              type: string
+                              example: VELO
+                            label:
+                              type: string
+                              example: Vélo
+                            requires_registration_number:
+                              type: boolean
+                              example: false
+                            requires_fuel_drained:
+                              type: boolean
+                              example: false
               example:
                 data:
                   -
@@ -6636,6 +6695,18 @@ paths:
                       hours:
                         weekday: '08:00 - 18:00'
                         weekend: null
+                    international: false
+                meta:
+                  goods_categories:
+                    -
+                      code: personal_goods
+                      label: 'Effets personnels'
+                  out_of_gauge_items:
+                    -
+                      code: VELO
+                      label: Vélo
+                      requires_registration_number: false
+                      requires_fuel_drained: false
         '429':
           description: 'Quota de requêtes atteint'
           content:
@@ -6667,6 +6738,14 @@ paths:
                 example:
                   data:
                     estimated: true
+                    tariff_uuid: 00000000-0000-4000-8000-000000000004
+                    tariff_version: 2
+                    components:
+                      transport: 1500
+                      value_surcharge: 0
+                      customs_provision: 0
+                    approval_required: false
+                    out_of_gauge_items: []
                     weight_grams: 5000
                     total: 1500
                     net: 1271
@@ -6680,6 +6759,30 @@ paths:
                         type: boolean
                         example: false
                         description: 'Toujours vrai : le montant est une estimation autoritative du serveur, avant pesée.'
+                      tariff_uuid:
+                        type: string
+                        example: 00000000-0000-4000-8000-000000000000
+                      tariff_version:
+                        type: integer
+                        example: 2
+                      components:
+                        type: object
+                        properties:
+                          transport:
+                            type: integer
+                            example: 1500
+                          value_surcharge:
+                            type: integer
+                            example: 0
+                          customs_provision:
+                            type: integer
+                            example: 0
+                      approval_required:
+                        type: boolean
+                        example: false
+                      out_of_gauge_items:
+                        type: array
+                        example: []
                       weight_grams:
                         type: integer
                         example: 5000
@@ -6691,11 +6794,11 @@ paths:
                       net:
                         type: integer
                         example: 1271
-                        description: 'Part hors taxe du montant.'
+                        description: 'Net amount, null while customs allocation is pending.'
                       tax:
                         type: integer
                         example: 229
-                        description: 'Part de taxe appliquée au montant.'
+                        description: 'Tax amount, null while customs allocation is pending.'
                       currency:
                         type: string
                         example: XOF
@@ -6703,6 +6806,14 @@ paths:
               example:
                 data:
                   estimated: true
+                  tariff_uuid: 00000000-0000-4000-8000-000000000004
+                  tariff_version: 2
+                  components:
+                    transport: 1500
+                    value_surcharge: 0
+                    customs_provision: 0
+                  approval_required: false
+                  out_of_gauge_items: []
                   weight_grams: 5000
                   total: 1500
                   net: 1271
@@ -6755,34 +6866,34 @@ paths:
               properties:
                 deposit_hub_uuid:
                   type: string
-                  description: 'UUID du lieu de dépôt. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000000
+                  description: 'Origin UUID from GET /parcels/routes. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000002
                 destination_hub_uuid:
                   type: string
-                  description: 'UUID du lieu de destination. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000000
+                  description: 'Destination UUID from the same route. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000003
                 weight_grams:
                   type: integer
-                  description: 'Poids déclaré en grammes, entre 1 et 1 000 000. Le prix est calculé par le serveur. Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 1000000.'
+                  description: 'Declared weight in grams. The published grid determines the standard weight limit. Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 1000000.'
                   example: 5000
                 declared_value:
                   type: integer
-                  description: 'Le champ value doit être compris entre 0 et 1000000000.'
-                  example: 0
+                  description: 'Declared value in FCFA. Must be positive for international routes. Le champ value doit être compris entre 0 et 1000000000.'
+                  example: 75000
                   nullable: true
                 goods_category:
                   type: string
-                  description: 'Must match an existing stored value.'
-                  example: architecto
+                  description: 'Active code from meta.goods_categories. Required for international routes. Must match an existing stored value.'
+                  example: personal_goods
                   nullable: true
                 is_out_of_gauge:
                   type: boolean
-                  description: ''
+                  description: 'Use the item catalogue instead of the standard weight tariff.'
                   example: false
                   nullable: true
                 out_of_gauge_items:
                   type: array
-                  description: 'This field is required when <code>is_out_of_gauge</code> is <code>1</code> or <code>true</code>. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 20 éléments.'
+                  description: 'Supply catalogue lines only for out-of-gauge shipments. This field is required when <code>is_out_of_gauge</code> is <code>1</code> or <code>true</code>. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 20 éléments.'
                   example: null
                   items:
                     type: object
@@ -6791,15 +6902,15 @@ paths:
                       code:
                         type: string
                         description: 'Must match an existing stored value. Le champ value ne doit pas dépasser 32 caractères.'
-                        example: 'n'
+                        example: b
                       quantity:
                         type: integer
                         description: 'Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 99.'
-                        example: 7
+                        example: 22
                       registration_number:
                         type: string
                         description: 'Le champ value ne doit pas dépasser 80 caractères.'
-                        example: z
+                        example: g
                         nullable: true
                       fuel_drained:
                         type: boolean
@@ -6814,11 +6925,11 @@ paths:
                 - destination_hub_uuid
                 - weight_grams
             example:
-              deposit_hub_uuid: 00000000-0000-4000-8000-000000000000
-              destination_hub_uuid: 00000000-0000-4000-8000-000000000000
+              deposit_hub_uuid: 00000000-0000-4000-8000-000000000002
+              destination_hub_uuid: 00000000-0000-4000-8000-000000000003
               weight_grams: 5000
-              declared_value: 0
-              goods_category: architecto
+              declared_value: 75000
+              goods_category: personal_goods
               is_out_of_gauge: false
       security: []
   '/api/v1/parcels/tracking/{reference}':
@@ -7610,20 +7721,64 @@ paths:
               properties:
                 deposit_hub_uuid:
                   type: string
-                  description: 'UUID du lieu de dépôt retourné par GET /parcels/routes. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000000
+                  description: 'Origin UUID from GET /parcels/routes. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000002
                 destination_hub_uuid:
                   type: string
-                  description: 'UUID du lieu de destination retourné par GET /parcels/routes. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000000
+                  description: 'Destination UUID from the same route. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000003
+                weight_grams:
+                  type: integer
+                  description: 'Declared weight in grams. The published grid determines the standard weight limit. Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 1000000.'
+                  example: 5000
+                declared_value:
+                  type: integer
+                  description: 'Valeur déclarée des biens, en francs CFA entiers (base d’indemnisation).'
+                  example: 75000
+                  nullable: true
+                goods_category:
+                  type: string
+                  description: 'Nature des biens déclarée : staple_food, personal_goods ou electronics_valuables.'
+                  example: personal_goods
+                  nullable: true
+                is_out_of_gauge:
+                  type: boolean
+                  description: 'Vrai pour un envoi hors gabarit, facturé à la pièce.'
+                  example: false
+                  nullable: true
+                out_of_gauge_items:
+                  type: array
+                  description: 'Supply catalogue lines only for out-of-gauge shipments. This field is required when <code>is_out_of_gauge</code> is <code>1</code> or <code>true</code>. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 20 éléments.'
+                  example: null
+                  items:
+                    type: object
+                    nullable: true
+                    properties:
+                      code:
+                        type: string
+                        description: 'Must match an existing stored value. Le champ value ne doit pas dépasser 32 caractères.'
+                        example: z
+                      quantity:
+                        type: integer
+                        description: 'Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 99.'
+                        example: 17
+                      registration_number:
+                        type: string
+                        description: 'Le champ value ne doit pas dépasser 80 caractères.'
+                        example: i
+                        nullable: true
+                      fuel_drained:
+                        type: boolean
+                        description: ''
+                        example: false
+                        nullable: true
+                    required:
+                      - code
+                      - quantity
                 idempotency_key:
                   type: string
                   description: 'Clé d’idempotence UUID générée par le client. Rejouer la même clé avec le même contenu renvoie le même colis sans doublon. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000000
-                weight_grams:
-                  type: integer
-                  description: 'Poids déclaré en grammes, entre 1 et 1 000 000. Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 1000000.'
-                  example: 5000
+                  example: 00000000-0000-4000-8000-000000000099
                 sender_name:
                   type: string
                   description: 'Nom complet de l’expéditeur, 120 caractères maximum. Le champ value ne doit pas dépasser 120 caractères.'
@@ -7645,50 +7800,6 @@ paths:
                   type: string
                   description: 'Description factuelle du contenu, 500 caractères maximum. Ne jamais y mettre de secret. Le champ value ne doit pas dépasser 500 caractères.'
                   example: 'Documents administratifs'
-                declared_value:
-                  type: integer
-                  description: 'Valeur déclarée des biens, en francs CFA entiers (base d’indemnisation).'
-                  example: 75000
-                  nullable: true
-                goods_category:
-                  type: string
-                  description: 'Nature des biens déclarée : staple_food, personal_goods ou electronics_valuables.'
-                  example: personal_goods
-                  nullable: true
-                is_out_of_gauge:
-                  type: boolean
-                  description: 'Vrai pour un envoi hors gabarit, facturé à la pièce.'
-                  example: false
-                  nullable: true
-                out_of_gauge_items:
-                  type: array
-                  description: 'This field is required when <code>is_out_of_gauge</code> is <code>1</code> or <code>true</code>. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 20 éléments.'
-                  example: null
-                  items:
-                    type: object
-                    nullable: true
-                    properties:
-                      code:
-                        type: string
-                        description: 'Must match an existing stored value. Le champ value ne doit pas dépasser 32 caractères.'
-                        example: m
-                      quantity:
-                        type: integer
-                        description: 'Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 99.'
-                        example: 15
-                      registration_number:
-                        type: string
-                        description: 'Le champ value ne doit pas dépasser 80 caractères.'
-                        example: 'y'
-                        nullable: true
-                      fuel_drained:
-                        type: boolean
-                        description: ''
-                        example: false
-                        nullable: true
-                    required:
-                      - code
-                      - quantity
                 out_of_gauge_item:
                   type: string
                   description: 'Désignation de l’objet hors gabarit, obligatoire quand is_out_of_gauge est vrai.'
@@ -7698,35 +7809,31 @@ paths:
                   type: array
                   description: 'Le champ value doit être un UUID valide. Must match an existing stored value.'
                   example:
-                    - 6b72fe4a-5b40-307c-bc24-f79acf9a1bb9
+                    - a4855dc5-0acb-33c3-b921-f4291f719ca0
                   items:
                     type: string
               required:
                 - deposit_hub_uuid
                 - destination_hub_uuid
-                - idempotency_key
                 - weight_grams
+                - idempotency_key
                 - sender_name
                 - recipient_name
                 - recipient_phone
                 - contents
-                - itinerary_departure_uuids
             example:
-              deposit_hub_uuid: 00000000-0000-4000-8000-000000000000
-              destination_hub_uuid: 00000000-0000-4000-8000-000000000000
-              idempotency_key: 00000000-0000-4000-8000-000000000000
+              deposit_hub_uuid: 00000000-0000-4000-8000-000000000002
+              destination_hub_uuid: 00000000-0000-4000-8000-000000000003
               weight_grams: 5000
+              declared_value: 75000
+              goods_category: personal_goods
+              is_out_of_gauge: false
+              idempotency_key: 00000000-0000-4000-8000-000000000099
               sender_name: 'Expéditeur test'
               sender_phone: '+22990000000'
               recipient_name: 'Destinataire test'
               recipient_phone: '+22991111111'
               contents: 'Documents administratifs'
-              declared_value: 75000
-              goods_category: personal_goods
-              is_out_of_gauge: false
-              out_of_gauge_item: Vélo
-              itinerary_departure_uuids:
-                - 6b72fe4a-5b40-307c-bc24-f79acf9a1bb9
   '/api/v1/parcels/{uuid}':
     get:
       summary: 'Détail d’un colis du titulaire ou d’un destinataire vérifié.'

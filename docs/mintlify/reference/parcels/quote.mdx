@@ -9,6 +9,24 @@ Endpoint public de devis. Le client envoie les deux lieux et le poids déclaré.
 
 ## Paramètres
 
+Le plafond technique de saisie ne garantit pas l’admission. Le poids standard maximal dépend de la grille en vigueur.
+
+<ParamField body="declared_value" type="integer">
+  Valeur en FCFA, de 0 à 1 000 000 000. Obligatoire et positive à l’international.
+</ParamField>
+
+<ParamField body="goods_category" type="string">
+  Code actif de `meta.goods_categories`. Obligatoire à l’international.
+</ParamField>
+
+<ParamField body="is_out_of_gauge" type="boolean">
+  Active la tarification par article. Le poids reste obligatoire.
+</ParamField>
+
+<ParamField body="out_of_gauge_items" type="array">
+  Seulement si `is_out_of_gauge` vaut vrai. De 1 à 20 lignes avec un `code` distinct et une `quantity` de 1 à 99. Renseigner `registration_number` et `fuel_drained` selon les exigences du [catalogue](/reference/parcels/routes).
+</ParamField>
+
 <ParamField body="deposit_hub_uuid" type="UUID" required>
   UUID du lieu de dépôt, champ `origin.uuid` dans la liste des trajets.
 </ParamField>
