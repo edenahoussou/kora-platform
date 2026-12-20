@@ -7,6 +7,7 @@ use App\Modules\Booking\Data\ReservationSegmentStatus;
 use App\Modules\Booking\Data\ReservationStatus;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Booking\Models\ReservationPassenger;
+use App\Modules\Booking\Models\ReservationSegment;
 use App\Modules\CompanyAccounts\Services\CompanyCreditService;
 use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
@@ -17,6 +18,7 @@ use App\Modules\Payments\Data\PaymentStatus;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Models\PaymentRefund;
 use App\Modules\Ticketing\Data\TicketStatus;
+use App\Modules\Ticketing\Models\Ticket;
 use App\Modules\Wallet\Actions\ApplyLoyaltyCorrectionAction;
 use App\Modules\Wallet\Actions\RouteRefundToWalletAction;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -144,6 +146,10 @@ class CancelReservationAction
         }
     }
 
+    /**
+     * Un départ annulé par KORA reste remboursable, même après l'ouverture de l'embarquement.
+     * Un billet utilisé ou un tronçon embarqué ferme l'annulation dans tous les cas.
+     */
     public function assertCancellationOpen(Reservation $reservation, ?ReservationPassenger $passenger = null): void
     {
         $message = 'L’annulation de ce trajet n’est plus disponible.';
@@ -157,10 +163,10 @@ class CancelReservationAction
         }
 
         $lockedTickets = $tickets->orderBy('id')->lockForUpdate()->get();
-        abort_if($lockedTickets->contains(fn ($ticket): bool => $ticket->status === TicketStatus::Used), 409, $message);
+        abort_if($lockedTickets->contains(fn (Ticket $ticket): bool => $ticket->status === TicketStatus::Used), 409, $message);
 
         $legs = $segments->orderBy('id')->lockForUpdate()->get();
-        abort_if($legs->isEmpty() || $legs->contains(fn ($segment): bool => $segment->status === ReservationSegmentStatus::Boarded), 409, $message);
+        abort_if($legs->isEmpty() || $legs->contains(fn (ReservationSegment $segment): bool => $segment->status === ReservationSegmentStatus::Boarded), 409, $message);
 
         $ids = $legs->pluck('departure_id')->unique()->values();
         $departures = Departure::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
@@ -168,6 +174,10 @@ class CancelReservationAction
 
         $now = now();
         foreach ($departures as $departure) {
+            if ($departure->status === DepartureStatus::Cancelled) {
+                continue;
+            }
+
             abort_if(
                 $departure->status !== DepartureStatus::Scheduled
                 || $departure->boarding_started_at !== null
@@ -242,7 +252,7 @@ class CancelReservationAction
             }
             throw new AuthorizationException;
         }
-        Gate::forUser($actor)->authorize('cancel', $reservation);
+        Gate::forUser($actor)->authorize('cancel', [$reservation, $pointSale]);
 
         return false;
     }

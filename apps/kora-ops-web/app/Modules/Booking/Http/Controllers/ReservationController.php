@@ -156,6 +156,7 @@ class ReservationController extends Controller
      * Cancel a reservation and release its held seats.
      *
      * Paid and ticketed reservations can be cancelled before boarding and before every scheduled departure.
+     * A departure cancelled by KORA stays refundable; a used ticket still closes the cancellation.
      * The operation is idempotent — cancelling an already-cancelled reservation is a no-op.
      *
      * @authenticated
@@ -192,6 +193,7 @@ class ReservationController extends Controller
      *
      * Releases only the segments associated with the specified passenger, keeping the
      * rest of the reservation intact. All affected legs must still be scheduled and boarding must not have started.
+     * A departure cancelled by KORA stays refundable; a used ticket still closes the cancellation.
      *
      * @authenticated
      *

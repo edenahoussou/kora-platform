@@ -3021,7 +3021,7 @@ paths:
     post:
       summary: 'Cancel a reservation and release its held seats.'
       operationId: cancelAReservationAndReleaseItsHeldSeats
-      description: "Paid and ticketed reservations can be cancelled before boarding and before every scheduled departure.\nThe operation is idempotent — cancelling an already-cancelled reservation is a no-op."
+      description: "Paid and ticketed reservations can be cancelled before boarding and before every scheduled departure.\nA departure cancelled by KORA stays refundable; a used ticket still closes the cancellation.\nThe operation is idempotent — cancelling an already-cancelled reservation is a no-op."
       parameters: []
       responses:
         '200':
@@ -3119,7 +3119,7 @@ paths:
     post:
       summary: 'Cancel a single passenger within a group reservation.'
       operationId: cancelASinglePassengerWithinAGroupReservation
-      description: "Releases only the segments associated with the specified passenger, keeping the\nrest of the reservation intact. All affected legs must still be scheduled and boarding must not have started."
+      description: "Releases only the segments associated with the specified passenger, keeping the\nrest of the reservation intact. All affected legs must still be scheduled and boarding must not have started.\nA departure cancelled by KORA stays refundable; a used ticket still closes the cancellation."
       parameters: []
       responses:
         '200':
