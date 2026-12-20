@@ -6979,6 +6979,7 @@ paths:
         required: true
         schema:
           type: string
+          pattern: '^KC-[0-9]{8}-[0-9]{5}$'
   '/api/v1/parcels/shared/{token}':
     get:
       summary: 'Suivre un colis via un lien partagé révocable.'
@@ -7117,6 +7118,7 @@ paths:
         required: true
         schema:
           type: string
+          pattern: '^[A-Za-z0-9]{48}$'
   /api/v1/parcels:
     get:
       summary: 'Liste paginée (25 par page) des colis où l’utilisateur est expéditeur ou destinataire vérifié.'
@@ -8488,6 +8490,16 @@ paths:
               schema:
                 type: string
                 format: binary
+          headers:
+            Content-Disposition:
+              description: 'Téléchargement en pièce jointe avec le nom du fichier PDF.'
+              schema:
+                type: string
+            Cache-Control:
+              description: 'Document privé à ne pas mettre en cache.'
+              schema:
+                type: string
+                example: 'private, no-store'
         '403':
           description: 'Compte non expéditeur du colis'
           content:
@@ -8589,6 +8601,16 @@ paths:
               schema:
                 type: string
                 format: binary
+          headers:
+            Content-Disposition:
+              description: 'Téléchargement en pièce jointe avec le nom du fichier PDF.'
+              schema:
+                type: string
+            Cache-Control:
+              description: 'Document privé à ne pas mettre en cache.'
+              schema:
+                type: string
+                example: 'private, no-store'
         '403':
           description: 'Compte non expéditeur du colis'
           content:

@@ -387,6 +387,27 @@ if (is_file($schemasPath)) {
     }
 }
 
+foreach ([
+    '/api/v1/parcels/tracking/{reference}' => '^KC-[0-9]{8}-[0-9]{5}$',
+    '/api/v1/parcels/shared/{token}' => '^[A-Za-z0-9]{48}$',
+] as $path => $pattern) {
+    $spec->paths->{$path}->parameters[0]->schema->pattern = $pattern;
+}
+
+foreach (['receipt', 'label'] as $document) {
+    $path = '/api/v1/parcels/{parcel_uuid}/'.$document.'.pdf';
+    $download = $spec->paths->{$path}->get->responses->{'200'};
+    $download->headers ??= new stdClass;
+    $download->headers->{'Content-Disposition'} = [
+        'description' => 'Téléchargement en pièce jointe avec le nom du fichier PDF.',
+        'schema' => ['type' => 'string'],
+    ];
+    $download->headers->{'Cache-Control'} = [
+        'description' => 'Document privé à ne pas mettre en cache.',
+        'schema' => ['type' => 'string', 'example' => 'private, no-store'],
+    ];
+}
+
 $normalizedOpenApi = Yaml::dump($spec, 20, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | Yaml::DUMP_OBJECT_AS_MAP);
 
 if (file_put_contents($openApiPath, $normalizedOpenApi) === false) {
