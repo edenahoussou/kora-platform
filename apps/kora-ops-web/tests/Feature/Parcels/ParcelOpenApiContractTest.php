@@ -34,6 +34,7 @@ it('publishes a complete and non-leaking OpenAPI contract for every parcel clien
     $expected = [
         '/api/v1/parcels',
         '/api/v1/parcels/routes',
+        '/api/v1/parcels/corridors',
         '/api/v1/parcels/quote',
         '/api/v1/parcels/tracking/{reference}',
         '/api/v1/parcels/shared/{token}',
@@ -192,10 +193,15 @@ it('publishes a complete and non-leaking OpenAPI contract for every parcel clien
         ->and($incident['responses'][422]['content']['application/json']['schema']['example']['message'])
         ->toBe('La valeur sélectionnée pour kind est invalide.');
 
+    $quoteSchema = $spec['paths']['/api/v1/parcels/quote']['post']['requestBody']['content']['application/json']['schema'];
+    expect($quoteSchema['properties'])->toHaveKey('corridor_uuid')
+        ->and($quoteSchema['required'])->toBe(['weight_grams'])
+        ->and(array_column($quoteSchema['anyOf'], 'required'))->toEqual([['deposit_hub_uuid', 'destination_hub_uuid'], ['corridor_uuid']]);
+
     $store = $spec['paths']['/api/v1/parcels']['post'];
     $storeSchema = $store['requestBody']['content']['application/json']['schema'];
     expect($storeSchema['required'])->toContain('deposit_hub_uuid', 'destination_hub_uuid')
-        ->and($storeSchema['properties'])->toHaveKeys(['deposit_hub_uuid', 'destination_hub_uuid']);
+        ->and($storeSchema['properties'])->toHaveKeys(['deposit_hub_uuid', 'destination_hub_uuid', 'corridor_uuid']);
 
     foreach (['/api/v1/parcels/tracking/{reference}', '/api/v1/parcels/shared/{token}'] as $publicPath) {
         $operation = $spec['paths'][$publicPath]['get'];
@@ -207,7 +213,7 @@ it('publishes a complete and non-leaking OpenAPI contract for every parcel clien
             ->and($operation['security'])->toBe([]);
     }
 
-    foreach (['/api/v1/parcels/tracking/{reference}', '/api/v1/parcels/shared/{token}', '/api/v1/parcels/routes'] as $publicPath) {
+    foreach (['/api/v1/parcels/tracking/{reference}', '/api/v1/parcels/shared/{token}', '/api/v1/parcels/routes', '/api/v1/parcels/corridors'] as $publicPath) {
         $operation = $spec['paths'][$publicPath]['get'];
         expect($operation['security'])->toBe([]);
     }

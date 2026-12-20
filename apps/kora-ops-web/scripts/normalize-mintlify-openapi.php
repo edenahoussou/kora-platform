@@ -387,6 +387,16 @@ if (is_file($schemasPath)) {
     }
 }
 
+// Scribe cannot infer the alternative input resolved before parcel quote validation.
+$parcelQuote = $spec->paths->{'/api/v1/parcels/quote'}->post->requestBody->content->{'application/json'}->schema ?? null;
+if (is_object($parcelQuote)) {
+    $parcelQuote->required = array_values(array_diff($parcelQuote->required, ['deposit_hub_uuid', 'destination_hub_uuid']));
+    $parcelQuote->anyOf = [
+        ['required' => ['deposit_hub_uuid', 'destination_hub_uuid']],
+        ['required' => ['corridor_uuid']],
+    ];
+}
+
 $normalizedOpenApi = Yaml::dump($spec, 20, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | Yaml::DUMP_OBJECT_AS_MAP);
 
 if (file_put_contents($openApiPath, $normalizedOpenApi) === false) {

@@ -126,6 +126,7 @@
                 "icon": "box",
                 "pages": [
                   "reference/parcels/routes",
+                  "reference/parcels/corridors",
                   "reference/parcels/quote",
                   "reference/parcels/tracking",
                   "reference/parcels/shared",

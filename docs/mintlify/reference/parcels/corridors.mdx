@@ -1,0 +1,16 @@
+---
+title: Compatibilité des anciens clients Colis
+description: "Retrouver les trajets ouverts avec un UUID de corridor."
+api: GET /api/v1/parcels/corridors
+authMethod: none
+---
+
+Pour une nouvelle intégration, utilisez [les trajets](/reference/parcels/routes) et les deux UUID de guichet.
+
+Cette route publique renvoie les mêmes lieux que `GET /api/v1/parcels/routes`. Chaque élément de `data` comporte aussi un `uuid` stable pour la paire de guichets dans le sens indiqué. Il ne réserve aucune place en soute.
+
+1. Relisez la liste avant le devis. Les identifiants de l’ancien référentiel supprimé ne sont pas réutilisables.
+2. Envoyez cet UUID dans `corridor_uuid` avec `weight_grams` à `POST /api/v1/parcels/quote`.
+3. Pour le pré-enregistrement, envoyez toujours `deposit_hub_uuid` et `destination_hub_uuid`. Si vous joignez `corridor_uuid`, il doit correspondre aux deux lieux.
+
+En cas de réponse 422 sur `corridor_uuid`, rechargez la liste et faites confirmer le trajet avant de réessayer.
