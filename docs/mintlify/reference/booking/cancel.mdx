@@ -6,6 +6,8 @@ api: POST /api/v1/bookings/{reservation_uuid}/cancel
 
 Annule l’ensemble de la réservation et libère ses segments. Si le paiement a déjà été confirmé, le backend traite le remboursement selon le mode de financement. Un remboursement personnel est versé au Wallet cash du payeur.
 
+Même après paiement, chaque tronçon concerné doit encore être programmé. L’annulation ferme dès le début de l’embarquement ou à l’heure prévue du départ, selon le premier événement. Un billet utilisé empêche aussi l’annulation.
+
 ## Paramètres
 
 <ParamField path="reservation_uuid" type="UUID" required>
@@ -91,3 +93,4 @@ final data = res.data['data'];
 | `401` | Jeton de session absent ou invalide. |
 | `403` | Le voyageur ne peut pas agir sur cette réservation. |
 | `404` | Réservation introuvable. |
+| `409` | Annulation indisponible. Les places, les billets et le solde restent inchangés. |

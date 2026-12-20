@@ -155,7 +155,7 @@ class ReservationController extends Controller
     /**
      * Cancel a reservation and release its held seats.
      *
-     * Only reservations that are still held (not paid or ticketed) can be cancelled.
+     * Paid and ticketed reservations can be cancelled before boarding and before every scheduled departure.
      * The operation is idempotent — cancelling an already-cancelled reservation is a no-op.
      *
      * @authenticated
@@ -176,6 +176,7 @@ class ReservationController extends Controller
      * @response 403 scenario="Forbidden" {
      *   "message": "This action is unauthorized."
      * }
+     * @response 409 scenario="Cancellation window closed" {"message":"L’annulation de ce trajet n’est plus disponible."}
      */
     public function cancel(Request $request, Reservation $reservation, CancelReservationAction $cancelReservation): JsonResponse
     {
@@ -190,7 +191,7 @@ class ReservationController extends Controller
      * Cancel a single passenger within a group reservation.
      *
      * Releases only the segments associated with the specified passenger, keeping the
-     * rest of the reservation intact. The passenger must belong to the reservation.
+     * rest of the reservation intact. All affected legs must still be scheduled and boarding must not have started.
      *
      * @authenticated
      *
@@ -213,6 +214,7 @@ class ReservationController extends Controller
      * @response 404 scenario="Passenger not found" {
      *   "message": "No query results for model [App\\Modules\\Booking\\Models\\ReservationPassenger]."
      * }
+     * @response 409 scenario="Cancellation window closed" {"message":"L’annulation de ce trajet n’est plus disponible."}
      */
     public function cancelPassenger(
         Request $request,
