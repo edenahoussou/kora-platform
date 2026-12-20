@@ -20,6 +20,10 @@ class SendOpsPushJob implements ShouldQueue
 {
     use Queueable;
 
+    private const string WEB_PUSH_ICON = '/android-chrome-192x192.png';
+
+    private const string WEB_PUSH_BADGE = '/favicon-32x32.png';
+
     public int $tries = 3;
 
     public function __construct(
@@ -59,25 +63,30 @@ class SendOpsPushJob implements ShouldQueue
 
         $body = $this->safeSummary($event->type->value);
         try {
+            // Charge utile minimale pour le deep-link mobile : codes et UUID uniquement.
+            $data = [
+                'type' => $event->type->value,
+                'event_id' => (string) $event->id,
+                'action' => $event->type->action()->value,
+                'severity' => $event->type->severity()->value,
+            ];
+
+            if ($this->notificationUuid !== null) {
+                $data['notification_uuid'] = $this->notificationUuid;
+            }
+
+            if ($event->departure !== null) {
+                $data['departure_uuid'] = $event->departure->uuid;
+            }
+
             $message = [
                 'title' => $event->title,
                 'body' => $body,
-                // Charge utile minimale pour le deep-link mobile : codes et UUID uniquement.
-                'data' => array_filter([
-                    'type' => $event->type->value,
-                    'event_id' => (string) $event->id,
-                    'notification_uuid' => $this->notificationUuid,
-                    'action' => $event->type->action()->value,
-                    'severity' => $event->type->severity()->value,
-                    'departure_uuid' => $event->departure?->uuid,
-                ]),
+                'data' => $data,
             ];
 
             if ($device->platform === DevicePlatform::Web) {
-                $assistedBookingUuid = $event->data['assisted_booking_uuid'] ?? null;
-                $message['link'] = is_string($assistedBookingUuid)
-                    ? route('assisted-bookings.index', ['open' => $assistedBookingUuid])
-                    : route('dashboard');
+                $message = $this->webMessage($message, $event, $device);
             } else {
                 $message['platform'] = $device->platform->value;
             }
@@ -129,9 +138,58 @@ class SendOpsPushJob implements ShouldQueue
             'fiscalization_failed' => 'Une opération de fiscalisation a échoué après ses dernières tentatives.',
             'cash_variance_submitted' => 'Une clôture de caisse avec écart attend votre approbation.',
             OpsNotificationType::AssistedBookingRequested->value => OpsNotificationType::ASSISTED_BOOKING_REQUEST_MESSAGE,
+            OpsNotificationType::TicketSaleCompleted->value => OpsNotificationType::TICKET_SALE_MESSAGE,
             'assisted_booking_reassigned' => 'Une demande d’assistance vous a été réaffectée.',
             'departure_delayed' => 'Un départ de votre périmètre a été retardé.',
             default => 'Une alerte opérationnelle nécessite votre attention.',
         };
+    }
+
+    /**
+     * Charge utile Web : icône, badge et tag déterministe (un retry remplace la
+     * notification au lieu d'en empiler une seconde) et lien interne au clic.
+     *
+     * @param  array{title: string, body: string, data: array<string, string>}  $message
+     * @return array{title: string, body: string, data: array<string, string>, platform: string, link: string, icon: string, badge: string, tag: string}
+     */
+    private function webMessage(array $message, OpsNotificationEvent $event, UserDevice $device): array
+    {
+        $link = $this->webLink($event, $device);
+        $tag = 'ops-'.$event->uuid;
+
+        return [
+            'title' => $message['title'],
+            'body' => $message['body'],
+            'platform' => DevicePlatform::Web->value,
+            'link' => $link,
+            'icon' => self::WEB_PUSH_ICON,
+            'badge' => self::WEB_PUSH_BADGE,
+            'tag' => $tag,
+            'data' => array_merge($message['data'], [
+                'title' => $message['title'],
+                'body' => $message['body'],
+                'icon' => self::WEB_PUSH_ICON,
+                'badge' => self::WEB_PUSH_BADGE,
+                'tag' => $tag,
+                'url' => $link,
+            ]),
+        ];
+    }
+
+    private function webLink(OpsNotificationEvent $event, UserDevice $device): string
+    {
+        if ($event->type === OpsNotificationType::TicketSaleCompleted) {
+            $departureUuid = $event->data['departure_uuid'] ?? null;
+
+            return is_string($departureUuid) && $device->user->can('departures.view')
+                ? route('departures.show', $departureUuid)
+                : route('dashboard');
+        }
+
+        $assistedBookingUuid = $event->data['assisted_booking_uuid'] ?? null;
+
+        return is_string($assistedBookingUuid)
+            ? route('assisted-bookings.index', ['open' => $assistedBookingUuid])
+            : route('dashboard');
     }
 }

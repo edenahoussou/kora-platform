@@ -20,7 +20,7 @@ class FirebaseMessagingClient
             && $this->serviceAccount() !== null;
     }
 
-    /** @param array{title: string, body: string, link?: string, data?: array<string, string>, platform?: string} $message */
+    /** @param array{title: string, body: string, link?: string, icon?: string, badge?: string, tag?: string, data?: array<string, string>, platform?: string} $message */
     public function send(string $token, array $message): bool
     {
         if ($token === '') {
@@ -63,7 +63,7 @@ class FirebaseMessagingClient
         return $messageId;
     }
 
-    /** @param array{title: string, body: string, link?: string, data?: array<string, string>, platform?: string} $message */
+    /** @param array{title: string, body: string, link?: string, icon?: string, badge?: string, tag?: string, data?: array<string, string>, platform?: string} $message */
     private function prepareMessage(CloudMessage $cloudMessage, array $message): CloudMessage
     {
         $cloudMessage = $cloudMessage->withNotification([
@@ -95,15 +95,42 @@ class FirebaseMessagingClient
                 'headers' => ['apns-priority' => '10'],
                 'payload' => ['aps' => ['sound' => 'default']],
             ]);
-        }
-
-        if (isset($message['link'])) {
+        } elseif (($message['platform'] ?? null) === 'web') {
+            $cloudMessage = $cloudMessage->withWebPushConfig($this->webPushConfig($message));
+        } elseif (isset($message['link'])) {
             $cloudMessage = $cloudMessage->withWebPushConfig([
                 'fcm_options' => ['link' => $this->requireNonEmptyLink($message['link'])],
             ]);
         }
 
         return $cloudMessage;
+    }
+
+    /**
+     * Options Web Push : icône, badge et tag d'affichage système, lien interne.
+     * `silent` n'est jamais forcé : le son reste celui du navigateur et de l'OS.
+     *
+     * @param  array{title: string, body: string, link?: string, icon?: string, badge?: string, tag?: string}  $message
+     * @return array<string, mixed>
+     */
+    private function webPushConfig(array $message): array
+    {
+        $config = [
+            'headers' => ['Urgency' => 'high'],
+            'notification' => array_filter([
+                'title' => $message['title'],
+                'body' => $message['body'],
+                'icon' => $message['icon'] ?? null,
+                'badge' => $message['badge'] ?? null,
+                'tag' => $message['tag'] ?? null,
+            ], static fn (?string $value): bool => $value !== null && $value !== ''),
+        ];
+
+        if (isset($message['link'])) {
+            $config['fcm_options'] = ['link' => $this->requireNonEmptyLink($message['link'])];
+        }
+
+        return $config;
     }
 
     private function messaging(): Messaging
