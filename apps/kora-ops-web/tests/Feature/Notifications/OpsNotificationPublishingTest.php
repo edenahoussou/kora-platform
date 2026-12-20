@@ -15,6 +15,7 @@ use App\Modules\Notifications\Actions\PublishOpsNotificationAction;
 use App\Modules\Notifications\Data\OpsNotificationChannel;
 use App\Modules\Notifications\Data\OpsNotificationDeliveryStatus;
 use App\Modules\Notifications\Data\OpsNotificationDraft;
+use App\Modules\Notifications\Data\OpsNotificationSeverity;
 use App\Modules\Notifications\Data\OpsNotificationType;
 use App\Modules\Notifications\Mail\OpsAlertMail;
 use App\Modules\Notifications\Models\OpsNotification;
@@ -472,4 +473,33 @@ it('routes onboard mail to primary recipients only and keeps existing cash mail 
 
     expect($cashMail['to']->pluck('id')->all())->toContain($w['directorA']->id)
         ->and($cashMail['cc']->pluck('id')->all())->toContain($w['admin']->id);
+});
+
+it('respects an operator opt-out on the ticket sale alert without dropping the event', function (): void {
+    $world = pubWorld();
+    OpsNotificationPreference::query()->create([
+        'user_id' => $world['directorA']->id,
+        'type' => OpsNotificationType::TicketSaleCompleted->value,
+        'in_app' => false,
+        'mail' => false,
+    ]);
+
+    $event = app(PublishOpsNotificationAction::class)->execute(new OpsNotificationDraft(
+        OpsNotificationType::TicketSaleCompleted,
+        'ticket_sale_completed:'.Str::uuid(),
+        'Un nouveau billet a été vendu.',
+        ['reservation_uuid' => Str::uuid()],
+        collect([$world['directorA'], $world['admin']]),
+        null,
+        null,
+        null,
+        now(),
+    ));
+
+    expect($event)->not->toBeNull()
+        ->and(OpsNotification::query()->where('event_id', $event->id)->where('user_id', $world['directorA']->id)->count())->toBe(0)
+        ->and(OpsNotification::query()->where('event_id', $event->id)->where('user_id', $world['admin']->id)->count())->toBe(1)
+        ->and($event->type->severity())->toBe(OpsNotificationSeverity::Info)
+        ->and($event->type->sendsMail())->toBeFalse()
+        ->and($event->type->action()->value)->toBe('open_departure');
 });

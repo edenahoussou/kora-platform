@@ -24,6 +24,7 @@ use Database\Seeders\KoraBusRolePermissionSeeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Kreait\Firebase\Messaging\CloudMessage;
 
 it('stores and removes the browser registration token for the current user', function (): void {
     $user = User::factory()->create();
@@ -272,4 +273,80 @@ it('dispatches the push job for android devices through the Firebase channel', f
         ->send($recipient, new OpsPushNotification($event->id));
 
     Queue::assertPushed(SendOpsPushJob::class, 1);
+});
+
+it('builds a web push message with icon, badge, tag and link but no native config', function (): void {
+    $client = app(FirebaseMessagingClient::class);
+    $prepare = new ReflectionMethod($client, 'prepareMessage');
+
+    $cloudMessage = $prepare->invoke($client, CloudMessage::new()->withToken('web-token'), [
+        'title' => 'Nouveau billet vendu',
+        'body' => 'Un nouveau billet a été vendu et émis.',
+        'link' => 'https://ops.kora.test/departures/abc',
+        'icon' => '/android-chrome-192x192.png',
+        'badge' => '/favicon-32x32.png',
+        'tag' => 'ops-event-uuid',
+        'platform' => 'web',
+    ]);
+    $payload = $cloudMessage->jsonSerialize();
+
+    expect($payload['webpush']['notification']['icon'])->toBe('/android-chrome-192x192.png')
+        ->and($payload['webpush']['notification']['badge'])->toBe('/favicon-32x32.png')
+        ->and($payload['webpush']['notification']['tag'])->toBe('ops-event-uuid')
+        ->and($payload['webpush']['notification'])->not->toHaveKey('silent')
+        ->and($payload['webpush']['fcm_options']['link'])->toBe('https://ops.kora.test/departures/abc')
+        ->and($payload['webpush']['headers']['Urgency'])->toBe('high')
+        ->and($payload['android'] ?? null)->toBeNull()
+        ->and($payload['apns'] ?? null)->toBeNull();
+});
+
+it('sends a web sale push with the KORA icon, a deterministic tag and the departure link', function (): void {
+    $this->seed(KoraBusRolePermissionSeeder::class);
+    $recipient = User::factory()->create();
+    $recipient->assignRole(SystemRole::AgencyManager->value);
+    $device = UserDevice::query()->create([
+        'user_id' => $recipient->id,
+        'name' => 'Navigateur Web',
+        'platform' => DevicePlatform::Web,
+        'device_fingerprint_hash' => hash('sha256', Str::uuid()->toString()),
+        'push_token' => 'web-token',
+        'status' => UserDeviceStatus::Active,
+    ]);
+    $departureUuid = (string) Str::uuid();
+    $event = OpsNotificationEvent::query()->create([
+        'dedupe_key' => 'ticket_sale_completed:'.Str::uuid(),
+        'type' => OpsNotificationType::TicketSaleCompleted,
+        'severity' => OpsNotificationSeverity::Info,
+        'title' => OpsNotificationType::TicketSaleCompleted->title(),
+        'message' => 'Détail interne: 11 000 FCFA, +229 00000000',
+        'data' => ['departure_uuid' => $departureUuid, 'reference' => 'KBR-ABCD1234'],
+        'occurred_at' => now(),
+    ]);
+    $link = route('departures.show', $departureUuid);
+
+    $fcm = Mockery::mock(FirebaseMessagingClient::class);
+    $fcm->shouldReceive('isServerConfigured')->once()->andReturn(true);
+    $fcm->shouldReceive('send')
+        ->once()
+        ->with('web-token', Mockery::on(fn (array $message): bool => $message['platform'] === 'web'
+            && $message['link'] === $link
+            && $message['icon'] === '/android-chrome-192x192.png'
+            && $message['badge'] === '/favicon-32x32.png'
+            && $message['tag'] === 'ops-'.$event->uuid
+            && $message['body'] === OpsNotificationType::TICKET_SALE_MESSAGE
+            && $message['data']['url'] === $link
+            && $message['data']['title'] === 'Nouveau billet vendu'
+            && $message['data']['tag'] === 'ops-'.$event->uuid
+            && ! str_contains(json_encode($message), '11 000')
+            && ! str_contains(json_encode($message), '+229')))
+        ->andReturn(true);
+
+    (new SendOpsPushJob($event->id, $device->id, 'device:'.$device->uuid))->handle($fcm);
+
+    expect(OpsNotificationDelivery::query()
+        ->where('event_id', $event->id)
+        ->where('recipient_user_id', $recipient->id)
+        ->where('channel', OpsNotificationChannel::Push->value)
+        ->value('status'))
+        ->toBe(OpsNotificationDeliveryStatus::Sent);
 });
