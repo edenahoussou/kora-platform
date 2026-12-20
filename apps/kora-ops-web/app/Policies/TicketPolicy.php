@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Models\User;
+use App\Modules\Booking\Data\ReservationChannel;
 use App\Modules\Ticketing\Models\Ticket;
 use App\Modules\Ticketing\Services\TicketVisibility;
 use App\Policies\Concerns\AuthorizesPermissions;
@@ -31,5 +32,34 @@ class TicketPolicy
     public function cancel(User $user, Ticket $ticket): bool
     {
         return $this->allows($user, 'tickets.cancel');
+    }
+
+    public function refund(User $user, Ticket $ticket): bool
+    {
+        if ($user->isKoraPointUser() || ! $this->visibility->canBrowse($user)) {
+            return false;
+        }
+
+        $reservation = $ticket->reservation;
+        $companySale = $reservation->company_account_id !== null;
+        if ($user->agency_id !== null) {
+            if ($reservation->selling_agency_id !== $user->agency_id) {
+                return false;
+            }
+
+            return $companySale
+                ? $user->can('tickets.refund-company')
+                : $reservation->channel === ReservationChannel::Counter
+                    && $user->canAny(['tickets.refund-wallet', 'tickets.refund-cash']);
+        }
+
+        return $user->can('tickets.view-network')
+            && $user->canAny(['tickets.refund-wallet', 'tickets.refund-external', 'tickets.refund-company'])
+            && in_array($reservation->channel, [
+                ReservationChannel::Online,
+                ReservationChannel::Mobile,
+                ReservationChannel::Counter,
+                ReservationChannel::CompanyPortal,
+            ], true);
     }
 }

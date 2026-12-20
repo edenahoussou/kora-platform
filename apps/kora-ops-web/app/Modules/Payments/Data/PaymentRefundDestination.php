@@ -8,4 +8,6 @@ enum PaymentRefundDestination: string
     case KoraManual = 'kora_manual';
     case WalletCash = 'wallet_cash';
     case CompanyCredit = 'company_credit';
+    case AgencyCash = 'agency_cash';
+    case ProviderExternal = 'provider_external';
 }

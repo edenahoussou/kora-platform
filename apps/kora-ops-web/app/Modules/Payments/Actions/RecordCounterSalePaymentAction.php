@@ -192,7 +192,7 @@ class RecordCounterSalePaymentAction
                     $cashSession->increment('total_cash', $total);
                     $cashSession->refresh();
                     $cashSession->update([
-                        'expected_balance' => (int) $cashSession->opening_float + (int) $cashSession->total_cash,
+                        'expected_balance' => $ledger->expected_balance,
                     ]);
                 } else {
                     $cashSession->increment('total_mobile_money', $total);

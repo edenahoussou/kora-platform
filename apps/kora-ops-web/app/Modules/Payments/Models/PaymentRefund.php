@@ -5,6 +5,7 @@ namespace App\Modules\Payments\Models;
 use App\Models\Concerns\HasPublicUuid;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Booking\Models\ReservationPassenger;
+use App\Modules\Fiscalization\Models\FiscalInvoice;
 use App\Modules\Payments\Data\PaymentRefundDestination;
 use App\Modules\Payments\Data\PaymentRefundStatus;
 use App\Modules\Support\Models\KoraModel;
@@ -32,9 +33,17 @@ class PaymentRefund extends KoraModel
         'status',
         'reference',
         'idempotency_key',
+        'external_provider',
+        'external_reference',
         'metadata',
         'completed_at',
     ];
+
+    /** @return BelongsTo<FiscalInvoice, $this> */
+    public function creditNote(): BelongsTo
+    {
+        return $this->belongsTo(FiscalInvoice::class, 'uuid', 'credit_note_idempotency_key');
+    }
 
     /** @return BelongsTo<Reservation, $this> */
     public function reservation(): BelongsTo
