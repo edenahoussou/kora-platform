@@ -29,9 +29,10 @@ class ReservationPolicy
             || ($reservation->payer_user_id === $user->id && $this->allows($user, 'bookings.view-own'));
     }
 
-    public function cancel(User $user, Reservation $reservation): bool
+    /** `$hasPointSale` évite une requête quand l'appelant a déjà résolu la vente partenaire. */
+    public function cancel(User $user, Reservation $reservation, ?bool $hasPointSale = null): bool
     {
-        if ($user->isKoraPointUser() || KoraPointSale::query()->where('reservation_id', $reservation->getKey())->exists()) {
+        if ($user->isKoraPointUser() || ($hasPointSale ?? KoraPointSale::query()->where('reservation_id', $reservation->getKey())->exists())) {
             return false;
         }
 
