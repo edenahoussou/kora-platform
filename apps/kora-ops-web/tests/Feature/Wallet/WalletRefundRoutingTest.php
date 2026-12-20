@@ -67,13 +67,16 @@ it('limits an individual passenger loyalty correction to that passenger', functi
         'last_name' => 'Diallo',
         'phone' => $otherUser->phone,
     ]);
+    $scenario['seat']->bus->update(['seat_count' => 2]);
+    $otherSeat = $scenario['seat']->replicate(['uuid']);
+    $otherSeat->fill(['code' => '1B'])->saveOrFail();
     ReservationSegment::query()->create([
         'reservation_id' => $scenario['reservation']->getKey(),
         'reservation_passenger_id' => $otherPassenger->getKey(),
         'leg_order' => 1,
         'passenger_index' => 1,
         'departure_id' => $scenario['departure']->getKey(),
-        'seat_id' => $scenario['seat']->getKey(),
+        'seat_id' => $otherSeat->getKey(),
         'origin_stop_id' => $scenario['segment']->origin_stop_id,
         'destination_stop_id' => $scenario['segment']->destination_stop_id,
         'origin_stop_order' => $scenario['segment']->origin_stop_order,
@@ -96,10 +99,10 @@ it('limits an individual passenger loyalty correction to that passenger', functi
         $scenario['passenger'],
     );
 
-    expect(WalletTransaction::query()
+    expect((string) WalletTransaction::query()
         ->where('wallet_id', $scenario['wallet']->getKey())
         ->where('reason', WalletTransactionReason::PointsCorrection->value)
-        ->sum('amount'))->toBe(200)
+        ->sum('amount'))->toBe('200')
         ->and(WalletTransaction::query()
             ->where('wallet_id', $otherWallet->getKey())
             ->where('reason', WalletTransactionReason::PointsCorrection->value)
