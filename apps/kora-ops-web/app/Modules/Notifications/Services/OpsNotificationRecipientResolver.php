@@ -85,6 +85,25 @@ class OpsNotificationRecipientResolver
     }
 
     /**
+     * Directeurs commerciaux et administrateurs système : destinataires des
+     * alertes de vente. Le push ne part que vers leurs navigateurs inscrits.
+     *
+     * @return Collection<int, User>
+     */
+    public function commercialDirectorsAndSuperAdmins(): Collection
+    {
+        return $this->recipientsQuery()
+            ->where('status', UserStatus::Active->value)
+            ->whereHas('roles', fn (Builder $roles) => $roles->whereIn('name', [
+                SystemRole::CommercialDirector->value,
+                SystemRole::SystemAdmin->value,
+            ]))
+            ->get()
+            ->filter(fn (User $user): bool => $this->canReceive($user))
+            ->values();
+    }
+
+    /**
      * Requête de base des destinataires.
      *
      * Les permissions et les rôles sont chargés avec la collection : sans

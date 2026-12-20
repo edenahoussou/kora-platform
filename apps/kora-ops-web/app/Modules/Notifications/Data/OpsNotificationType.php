@@ -38,6 +38,9 @@ enum OpsNotificationType: string
     case ParcelIncident = 'parcel_incident';
     case ParcelPaymentReconciliation = 'parcel_payment_reconciliation';
 
+    /** Un billet a été vendu et émis : alerte informative pour les OPS connectés. */
+    case TicketSaleCompleted = 'ticket_sale_completed';
+
     case OnboardRemittanceDeclared = 'onboard_remittance_declared';
     case OnboardRemittanceConductorConfirmed = 'onboard_remittance_conductor_confirmed';
     case OnboardRemittanceRejected = 'onboard_remittance_rejected';
@@ -46,12 +49,14 @@ enum OpsNotificationType: string
 
     public const string ASSISTED_BOOKING_REQUEST_MESSAGE = 'Un voyageur souhaite terminer sa réservation avec votre aide. Ouvrez la demande pour consulter le trajet et prendre contact avec lui.';
 
+    public const string TICKET_SALE_MESSAGE = 'Un nouveau billet a été vendu et émis. Ouvrez le départ pour consulter le manifeste.';
+
     public function severity(): OpsNotificationSeverity
     {
         return match ($this) {
             self::TerminalRevoked, self::ScanConflict, self::IncidentCritical, self::FiscalizationFailed, self::ParcelIncident, self::ParcelPaymentReconciliation => OpsNotificationSeverity::Critical,
             self::ManifestStale, self::OperationRejected, self::SyncFailed, self::PrintError, self::IncidentReported, self::CashSessionLeftOpen, self::CashSessionForceClosed, self::OnboardRemittanceRejected, self::OnboardMomoRejected => OpsNotificationSeverity::Warning,
-            self::DepartureAssigned, self::DepartureModified, self::SyncCompleted, self::NoShowClosed, self::DepartureDeparted, self::CashVarianceSubmitted, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::DepartureDelayed, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardMomoPending => OpsNotificationSeverity::Info,
+            self::DepartureAssigned, self::DepartureModified, self::SyncCompleted, self::NoShowClosed, self::DepartureDeparted, self::CashVarianceSubmitted, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::DepartureDelayed, self::TicketSaleCompleted, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardMomoPending => OpsNotificationSeverity::Info,
         };
     }
 
@@ -80,6 +85,7 @@ enum OpsNotificationType: string
             self::DepartureDelayed => 'Départ retardé',
             self::ParcelIncident => 'Incident Colis',
             self::ParcelPaymentReconciliation => 'Paiement Colis à rapprocher',
+            self::TicketSaleCompleted => 'Nouveau billet vendu',
             self::OnboardRemittanceDeclared => 'Reversement convoyeur déclaré',
             self::OnboardRemittanceConductorConfirmed => 'Reversement convoyeur confirmé',
             self::OnboardRemittanceRejected => 'Reversement convoyeur rejeté',
@@ -91,7 +97,7 @@ enum OpsNotificationType: string
     public function action(): OpsNotificationAction
     {
         return match ($this) {
-            self::DepartureAssigned, self::DepartureModified, self::NoShowClosed, self::DepartureDeparted, self::IncidentReported, self::IncidentCritical, self::DepartureDelayed => OpsNotificationAction::OpenDeparture,
+            self::DepartureAssigned, self::DepartureModified, self::NoShowClosed, self::DepartureDeparted, self::IncidentReported, self::IncidentCritical, self::DepartureDelayed, self::TicketSaleCompleted => OpsNotificationAction::OpenDeparture,
             self::ManifestStale => OpsNotificationAction::RefreshManifest,
             self::TerminalRevoked => OpsNotificationAction::Reauthenticate,
             self::ScanConflict => OpsNotificationAction::ReviewScanConflict,
@@ -135,7 +141,7 @@ enum OpsNotificationType: string
     public function notifiesOperationsDirectors(): bool
     {
         return match ($this) {
-            self::ManifestStale, self::SyncCompleted, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardRemittanceRejected, self::OnboardMomoPending, self::OnboardMomoRejected => false,
+            self::ManifestStale, self::SyncCompleted, self::TicketSaleCompleted, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardRemittanceRejected, self::OnboardMomoPending, self::OnboardMomoRejected => false,
             default => true,
         };
     }
