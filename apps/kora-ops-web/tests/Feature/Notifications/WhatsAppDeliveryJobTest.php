@@ -14,6 +14,8 @@ use App\Modules\BusNetwork\Models\PhysicalStop;
 use App\Modules\BusNetwork\Models\Seat;
 use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
+use App\Modules\Fiscalization\Actions\GenerateFiscalInvoicePdfAction;
+use App\Modules\Fiscalization\Models\FiscalInvoice;
 use App\Modules\Notifications\Data\WhatsAppDeliveryStatus;
 use App\Modules\Notifications\Models\WhatsAppDelivery;
 use App\Modules\Notifications\Services\WhatsApp\InvalidWhatsAppNumberException;
@@ -77,6 +79,23 @@ it('sends a WhatsApp message via Genuka and records the delivery', function (): 
         ->and($delivery->provider)->toBe('genuka')
         ->and($delivery->provider_message_id)->toBe('genuka-msg-123')
         ->and($delivery->sent_at)->not->toBeNull();
+});
+
+it('sends the ticket and certified invoice as two WhatsApp documents', function (): void {
+    Http::fake(['wa.genuka.com/*' => Http::response(['id' => 'document'], 200)]);
+    $scenario = createWhatsAppScenario(phone: '+2290197421860');
+    FiscalInvoice::create([
+        'reservation_id' => $scenario['reservation']->id, 'payment_id' => $scenario['payment']->id,
+        'kora_reference' => 'KORA-'.$scenario['reservation']->uuid, 'status' => 'certified',
+        'total_without_tax' => 7000, 'total_tax' => 0, 'total_with_tax' => 7000, 'tax_snapshot' => [],
+    ]);
+    $this->mock(GenerateFiscalInvoicePdfAction::class)->shouldReceive('execute')->once()
+        ->andReturn(['content' => 'invoice', 'filename' => 'invoice.pdf']);
+    $job = new SendReservationWhatsAppNotificationJob($scenario['reservation']->id, $scenario['ticket']->id, includeInvoice: true);
+    $job->handle(app(WhatsAppMessageDispatcher::class), app(GenerateTicketPdfAction::class));
+    Http::assertSentCount(2);
+    Http::assertSent(fn (Request $request) => $request['document']['filename'] === 'billet-test.pdf');
+    Http::assertSent(fn (Request $request) => $request['document']['data'] === base64_encode('invoice'));
 });
 
 it('falls back to Waha when Genuka returns a 5xx error', function (): void {

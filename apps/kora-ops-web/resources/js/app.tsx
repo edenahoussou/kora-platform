@@ -9,11 +9,12 @@ import AuthLayout from '@/layouts/auth-layout';
 import PublicLegalLayout from '@/layouts/public-legal-layout';
 
 const appName =
-    document.querySelector<HTMLMetaElement>('meta[name="kora-brand"]')
-        ?.content || 'Kora Express';
+    globalThis.document?.querySelector<HTMLMetaElement>(
+        'meta[name="kora-brand"]',
+    )?.content || 'Kora Express';
 
 // Keep the retry marker across reloads of the same Vite entry.
-window.addEventListener('vite:preloadError', (event) => {
+globalThis.window?.addEventListener('vite:preloadError', (event) => {
     const storageKey = `kora_vite_preload_reloaded:${import.meta.url}`;
 
     try {
@@ -31,7 +32,7 @@ window.addEventListener('vite:preloadError', (event) => {
     window.location.reload();
 });
 
-if (import.meta.env.VITE_SENTRY_DSN) {
+if (!import.meta.env.SSR && import.meta.env.VITE_SENTRY_DSN) {
     Sentry.init({
         dsn: import.meta.env.VITE_SENTRY_DSN,
         environment: import.meta.env.VITE_APP_ENV,

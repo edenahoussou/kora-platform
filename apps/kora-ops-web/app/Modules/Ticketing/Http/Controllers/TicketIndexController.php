@@ -5,10 +5,15 @@ namespace App\Modules\Ticketing\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Booking\Data\ReservationChannel;
 use App\Modules\Booking\Models\ReservationSegment;
+use App\Modules\IdentityAccess\Models\Agency;
+use App\Modules\Payments\Data\MobileMoneyNetwork;
+use App\Modules\Payments\Models\Payment;
 use App\Modules\Ticketing\Actions\ResolveTicketAmountAction;
 use App\Modules\Ticketing\Data\TicketStatus;
 use App\Modules\Ticketing\Models\Ticket;
 use App\Modules\Ticketing\Services\TicketVisibility;
+use App\Notifications\TicketDeliveryNotification;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -28,7 +33,16 @@ class TicketIndexController extends Controller
         $baseQuery = $this->visibility->query($request->user());
         $query = (clone $baseQuery)
             ->with([
-                'reservationPassenger', 'reservation.creator', 'reservation.sellingAgency', 'reservation.payments' => fn ($q) => $q->where('status', 'confirmed')->latest('id'), 'reservation.payments.cashSession', 'reservation.payments.onboardReceivable.allocations.remittance',
+                'reservationPassenger.segments.departure.line',
+                'reservationPassenger.segments.departure.bus',
+                'reservationPassenger.segments.seat',
+                'reservationPassenger.segments.originStop',
+                'reservationPassenger.segments.destinationStop',
+                'reservation.creator',
+                'reservation.sellingAgency',
+                'reservation.payments' => fn ($q) => $q->where('status', 'confirmed')->latest('id'),
+                'reservation.payments.cashSession',
+                'reservation.payments.onboardReceivable.allocations.remittance',
                 'reservation.segments.originStop',
                 'reservation.segments.destinationStop',
                 'reservation.fiscalInvoice.emecfInvoice',
@@ -70,6 +84,16 @@ class TicketIndexController extends Controller
             });
         }
 
+        $fiscal = $request->string('fiscal')->trim()->value();
+        if ($fiscal === 'certified') {
+            $query->whereHas('reservation.fiscalInvoice', fn ($fi) => $fi->where('status', 'certified'));
+        } elseif ($fiscal === 'unfiscalized') {
+            $query->where(function ($q): void {
+                $q->whereDoesntHave('reservation.fiscalInvoice')
+                    ->orWhereHas('reservation.fiscalInvoice', fn ($fi) => $fi->where('status', '!=', 'certified')->orWhereNull('status'));
+            });
+        }
+
         $filters = $request->validate(['from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d', 'seller' => 'nullable|string|max:100', 'agency' => 'nullable|string|max:100', 'support' => 'nullable|string|max:30', 'method' => 'nullable|string|max:50']);
         foreach (['from' => '>=', 'to' => '<='] as $field => $operator) {
             if ($request->filled($field)) {
@@ -100,12 +124,15 @@ class TicketIndexController extends Controller
         $paginated = $query->paginate(15)->withQueryString();
 
         $routes = $this->buildRoutes(clone $baseQuery);
+        $agencies = Agency::query()->orderBy('name')->pluck('name')->unique()->values()->all();
 
         return inertia('tickets', [
             'tickets' => $paginated->through(fn (Ticket $ticket): array => $this->serializeTicket($ticket)),
             'statuses' => TicketStatus::options(),
-            'canExport' => $request->user()->canAny(['cash.view-agency', 'cash.view-network']), 'channels' => ReservationChannel::options(),
+            'canExport' => $request->user()->canAny(['cash.view-agency', 'cash.view-network']),
+            'channels' => ReservationChannel::options(),
             'routes' => $routes,
+            'agencies' => $agencies,
             'kpis' => $kpis,
         ]);
     }
@@ -148,6 +175,11 @@ class TicketIndexController extends Controller
         $used = (clone $baseQuery)->where('status', TicketStatus::Used)->count();
         $cancelled = (clone $baseQuery)->where('status', TicketStatus::Cancelled)->count();
         $refunded = (clone $baseQuery)->where('status', TicketStatus::Refunded)->count();
+        $unfiscalized = (clone $baseQuery)->where(function ($q): void {
+            $q->whereDoesntHave('reservation.fiscalInvoice')
+                ->orWhereHas('reservation.fiscalInvoice', fn ($fi) => $fi->where('status', '!=', 'certified')->orWhereNull('status'));
+        })->count();
+        $boardingRate = $total > 0 ? (int) round(($used / $total) * 100) : 0;
 
         $totalRevenue = 0;
         foreach ((clone $baseQuery)->whereIn('status', [TicketStatus::Issued, TicketStatus::Used])
@@ -161,6 +193,8 @@ class TicketIndexController extends Controller
             'used' => $used,
             'cancelled' => $cancelled,
             'refunded' => $refunded,
+            'unfiscalized' => $unfiscalized,
+            'boardingRate' => $boardingRate,
             'totalRevenue' => (int) $totalRevenue,
             'totalRevenueLabel' => $this->formatMoney((int) $totalRevenue, 'XOF'),
         ];
@@ -179,7 +213,7 @@ class TicketIndexController extends Controller
 
         $passengerName = $passenger !== null
             ? trim($passenger->first_name.' '.$passenger->last_name)
-            : '—';
+            : 'Non renseigné';
 
         $payment = $reservation?->payments->first();
         $snapshot = $payment?->seller_snapshot;
@@ -190,19 +224,59 @@ class TicketIndexController extends Controller
         $currency = $reservation->currency ?? 'XOF';
         $fiscalInvoice = $reservation?->fiscalInvoice;
 
-        $originCity = $firstSegment?->originStop->city ?? '—';
-        $destinationCity = $lastSegment?->destinationStop->city ?? '—';
+        $originCity = $firstSegment?->originStop->city ?? 'Non renseigné';
+        $destinationCity = $lastSegment?->destinationStop->city ?? 'Non renseigné';
+
+        $passengerSegments = $passenger?->segments?->sortBy('leg_order') ?? collect();
+        $legs = $passengerSegments->map(function (ReservationSegment $segment): array {
+            $departure = $segment->departure;
+            $line = $departure?->line;
+            $bus = $departure?->bus;
+            $seat = $segment->seat;
+            $origin = $segment->originStop->city ?? $segment->originStop->name ?? 'Non renseigné';
+            $destination = $segment->destinationStop->city ?? $segment->destinationStop->name ?? 'Non renseigné';
+
+            return [
+                'direction' => $segment->direction,
+                'directionLabel' => $segment->direction === 'inbound' ? 'Retour' : 'Aller',
+                'originCity' => $origin,
+                'destinationCity' => $destination,
+                'lineCode' => $line->code ?? 'Non renseigné',
+                'lineName' => $line->name ?? 'Non renseigné',
+                'busRegistration' => $bus->registration_number ?? 'Non renseigné',
+                'busModel' => $bus ? trim($bus->brand.' '.$bus->model) : 'Non renseigné',
+                'seatCode' => $seat->code ?? 'Non renseigné',
+                'departureDate' => $departure?->departure_date ? Carbon::parse($departure->departure_date)->format('d/m/Y') : 'Non renseigné',
+                'departureTime' => $departure?->departure_time ? substr((string) $departure->departure_time, 0, 5) : 'Non renseigné',
+                'status' => $segment->status,
+            ];
+        })->values()->all();
+
+        $paymentMethod = $payment?->method->value ?? null;
+        $paymentMethodLabel = match ($paymentMethod) {
+            'cash' => 'Espèces',
+            'mobile_money' => 'Mobile Money',
+            'card' => 'Carte bancaire',
+            'wallet' => 'Wallet',
+            'company_credit' => 'Crédit entreprise',
+            default => $paymentMethod ? ucfirst(str_replace('_', ' ', $paymentMethod)) : 'Non renseigné',
+        };
 
         return [
             'uuid' => $ticket->uuid,
             'shortCode' => $ticket->short_code,
             'passengerName' => $passengerName,
             'passengerPhone' => $passenger?->phone,
+            'passengerEmail' => $passenger?->email,
+            'passengerDocumentType' => $passenger?->document_type?->value,
+            'passengerDocumentTypeLabel' => $passenger?->document_type?->label(),
+            'passengerDocumentNumber' => $passenger?->document_number,
+            'reservationUuid' => $reservation?->uuid,
             'channel' => $channel,
-            'channelLabel' => $reservation?->channel?->label() ?? '—',
+            'channelLabel' => $reservation?->channel?->label() ?? 'Non renseigné',
             'support' => $payment->sale_support ?? $reservation->sale_support ?? 'unknown',
-            'seller' => $snapshot['name'] ?? (in_array($channel, ['online', 'mobile'], true) ? 'Achat autonome' : '—'),
-            'agency' => $snapshot['agency_name'] ?? $reservation->sellingAgency->name ?? '—',
+            'seller' => $snapshot['name'] ?? (in_array($channel, ['online', 'mobile'], true) ? 'Achat autonome' : 'Non renseigné'),
+            'agency' => $snapshot['agency_name'] ?? $reservation->sellingAgency->name ?? 'Non renseigné',
             'origin' => ['Créateur' => $reservation?->creator?->name, 'Rôle' => $snapshot['role'] ?? null, 'Terminal' => $snapshot['terminal'] ?? null, 'Encaissement' => $payment?->verified_at?->format('d/m/Y H:i'), 'Paiement' => $payment?->method?->value] + ($financial ? ['Référence' => $payment->provider_reference ?? $payment?->uuid, 'Session' => $payment?->cashSession?->uuid, 'Créance' => $debt?->uuid, 'État' => $debt->verification_status->value ?? $debt?->status->value, 'Reversements convoyeurs' => $debt?->allocations->pluck('remittance.uuid')->implode(', ')] : []),
             'originCity' => $originCity,
             'destinationCity' => $destinationCity,
@@ -213,12 +287,46 @@ class TicketIndexController extends Controller
             'status' => $ticket->status->value,
             'statusLabel' => $this->statusLabel($ticket->status),
             'issuedAt' => $ticket->issued_at?->toIso8601String(),
-            'issuedAtLabel' => $ticket->issued_at?->format('d/m/Y H:i') ?? '—',
+            'issuedAtLabel' => $ticket->issued_at?->format('d/m/Y H:i') ?? 'Non renseigné',
             'mecefUid' => $fiscalInvoice?->mecef_uid,
             'mecefCode' => $fiscalInvoice?->emecfInvoice?->code_mec_ef_dgi,
             'mecefNim' => $fiscalInvoice?->emecfInvoice?->nim,
             'fiscalStatus' => $fiscalInvoice?->getRawOriginal('status'),
+            'canSendInvoice' => $fiscalInvoice !== null && Gate::allows('view', $fiscalInvoice),
+            'deliveryMessage' => (new TicketDeliveryNotification($ticket))->message(),
+            'paymentMethod' => $paymentMethod,
+            'paymentMethodLabel' => $paymentMethodLabel,
+            'paymentNetworkLabel' => $payment && $paymentMethod === 'mobile_money' ? $this->networkLabel($payment) : null,
+            'paymentProviderLabel' => match ($payment?->provider) {
+                'kkiapay' => 'KKiaPay',
+                'fedapay' => 'FedaPay',
+                'stripe' => 'Stripe',
+                'mtn_momo' => ($payment->provider_payload['manualVerification'] ?? false) ? null : 'MTN MoMo Direct',
+                default => null,
+            },
+            'paymentConfirmedAt' => ($payment?->confirmed_at ?? $payment?->verified_at)?->format('d/m/Y H:i'),
+            'paymentReference' => $payment->provider_reference ?? $payment?->provider_transaction_id,
+            'qrCode' => $ticket->qr_code ?? $ticket->uuid,
+            'legs' => $legs,
         ];
+    }
+
+    private function networkLabel(Payment $payment): ?string
+    {
+        $payload = $payment->provider_payload ?? [];
+        if ($payment->provider === 'kkiapay' && ($payload['source'] ?? null) === 'MOBILE_MONEY') {
+            $source = $payload['source_common_name'] ?? null;
+            if (is_string($source) && preg_match('/^[a-zA-Z][a-zA-Z0-9_-]{1,47}$/D', $source)) {
+                return match (strtolower($source)) {
+                    'mtn-benin' => 'MTN MoMo Bénin',
+                    'moov-benin' => 'Moov Money Bénin',
+                    'celtiis-benin' => 'Celtiis Cash Bénin',
+                    default => ucwords(str_replace(['-', '_'], ' ', $source)),
+                };
+            }
+        }
+
+        return ($payment->mobile_money_network ?? MobileMoneyNetwork::tryFrom((string) $payment->provider))?->label();
     }
 
     private function statusLabel(TicketStatus $status): string

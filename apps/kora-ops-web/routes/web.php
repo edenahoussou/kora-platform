@@ -245,6 +245,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('tickets/{ticket:uuid}', [TicketViewController::class, 'show'])->name('tickets.show');
     Route::get('tickets/{ticket:uuid}/pdf', [TicketViewController::class, 'pdf'])->name('tickets.pdf');
     Route::post('tickets/{ticket:uuid}/whatsapp', [TicketViewController::class, 'sendWhatsApp'])->name('tickets.whatsapp');
+    Route::post('tickets/{ticket:uuid}/resend/{channel}', [TicketViewController::class, 'resend'])
+        ->whereIn('channel', ['whatsapp', 'email'])->middleware('throttle:10,1')->name('tickets.resend');
 
     // V1 MVP — Réseau (Lignes & arrêts)
     Route::get('network', [LineController::class, 'index'])->name('network.index');

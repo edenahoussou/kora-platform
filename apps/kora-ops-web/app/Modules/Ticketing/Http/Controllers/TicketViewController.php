@@ -7,17 +7,21 @@ use App\Jobs\SendReservationWhatsAppNotificationJob;
 use App\Modules\Booking\Actions\DescribeReservationDiscountAction;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Booking\Models\ReservationSegment;
+use App\Modules\Fiscalization\Data\FiscalInvoiceStatus;
 use App\Modules\Fiscalization\Models\FiscalInvoice;
 use App\Modules\Ticketing\Actions\BuildTicketLegDataAction;
 use App\Modules\Ticketing\Actions\GenerateTicketPdfAction;
 use App\Modules\Ticketing\Actions\GenerateTicketQrCodeAction;
 use App\Modules\Ticketing\Actions\ResolveTicketAmountAction;
 use App\Modules\Ticketing\Models\Ticket;
+use App\Notifications\TicketDeliveryNotification;
 use Carbon\CarbonInterface;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Notification;
 
 /**
  * Renders a single ticket as a standalone Blade page (no dashboard layout)
@@ -33,10 +37,14 @@ class TicketViewController extends Controller
         private readonly DescribeReservationDiscountAction $describeDiscount,
     ) {}
 
-    public function show(Ticket $ticket, Request $request): Response
+    public function show(Ticket $ticket, Request $request): Response|JsonResponse
     {
         $this->loadRelations($ticket);
         Gate::authorize('view', $ticket);
+
+        if ($request->wantsJson()) {
+            return response()->json($this->viewData($ticket, isPdf: false));
+        }
 
         return response()->view('tickets.show', $this->viewData($ticket, isPdf: false));
     }
@@ -62,6 +70,60 @@ class TicketViewController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$pdf['filename'].'"',
         ]);
+    }
+
+    public function resend(Ticket $ticket, string $channel, Request $request): RedirectResponse
+    {
+        Gate::authorize('view', $ticket);
+        $request->validate([
+            'include_ticket' => ['sometimes', 'boolean'],
+            'include_invoice' => ['sometimes', 'boolean'],
+            'whatsapp_number' => ['sometimes', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
+            'email' => ['sometimes', 'required', 'string', 'max:254', 'email:filter'],
+        ]);
+        $includeTicket = $request->boolean('include_ticket', true);
+        $includeInvoice = $request->boolean('include_invoice');
+        if (! $includeTicket && ! $includeInvoice) {
+            return back()->withErrors(['documents' => 'Sélectionnez au moins un document.']);
+        }
+        if ($includeInvoice) {
+            $invoice = $ticket->reservation->fiscalInvoice;
+            if ($invoice?->status !== FiscalInvoiceStatus::Certified) {
+                return back()->withErrors(['documents' => 'La facture n’est pas certifiée.']);
+            }
+            Gate::authorize('view', $invoice);
+        }
+
+        $notification = new TicketDeliveryNotification($ticket->withoutRelations(), $includeTicket, $includeInvoice);
+        $passenger = $ticket->reservationPassenger;
+
+        if ($channel === 'email') {
+            $recordedEmail = trim((string) $passenger?->email);
+            $email = $request->input('email', $recordedEmail);
+            if ($recordedEmail === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                return back()->withErrors(['recipient' => 'Aucune adresse e-mail valide sur ce billet.']);
+            }
+            if ($includeInvoice && $email !== $recordedEmail) {
+                return back()->withErrors(['recipient' => 'La facture ne peut être envoyée qu’à l’adresse e-mail enregistrée.']);
+            }
+
+            Notification::route('mail', $email)->notify($notification);
+        } else {
+            $phone = trim((string) $passenger?->phone);
+            if (! preg_match('/^\+?[0-9][0-9 ()-]*$/', $phone) || ! preg_match('/^\d{8,15}$/', preg_replace('/\D/', '', $phone) ?? '')) {
+                return back()->withErrors(['recipient' => 'Aucun numéro WhatsApp valide sur ce billet.']);
+            }
+
+            $number = $request->input('whatsapp_number', $phone);
+            if ($includeInvoice && preg_replace('/\D/', '', $phone) !== preg_replace('/\D/', '', $number)) {
+                return back()->withErrors(['recipient' => 'La facture ne peut être envoyée qu’au numéro enregistré.']);
+            }
+
+            // The WhatsApp channel already dispatches its own tracked queue job.
+            Notification::route('whatsapp', $number)->notifyNow($notification);
+        }
+
+        return back();
     }
 
     public function sendWhatsApp(Ticket $ticket, Request $request): RedirectResponse

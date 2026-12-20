@@ -10,7 +10,7 @@ use App\Modules\Notifications\Services\WhatsApp\WahaReachoutBlockedException;
 use App\Modules\Notifications\Services\WhatsApp\WhatsAppMessageDispatcher;
 use App\Modules\Settings\Settings\IntegrationsSettings;
 use App\Modules\Ticketing\Actions\GenerateTicketPdfAction;
-use App\Modules\Ticketing\Models\Ticket;
+use App\Notifications\TicketDeliveryNotification;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -29,11 +29,21 @@ class SendReservationWhatsAppNotificationJob implements ShouldQueue
     /** @var array<int, int> */
     public array $backoff = [15, 90, 300];
 
+    // Jobs already waiting in the queue predate document selection.
+    public bool $includeTicket = true;
+
+    public bool $includeInvoice = false;
+
     public function __construct(
         public readonly int $reservationId,
         public readonly int $ticketId,
         public readonly ?string $phoneOverride = null,
+        bool $includeTicket = true,
+        bool $includeInvoice = false,
     ) {
+        $this->includeTicket = $includeTicket;
+        $this->includeInvoice = $includeInvoice;
+
         // Slow path (PDF generation, new-contact throttle, WAHA HTTP call):
         // kept off the default queue so it never blocks lighter jobs.
         $this->onQueue('whatsapp');
@@ -108,18 +118,32 @@ class SendReservationWhatsAppNotificationJob implements ShouldQueue
             return;
         }
 
-        $text = $this->buildMessage($reservation, $ticket);
+        $ticket->setRelation('reservation', $reservation);
+        $notification = new TicketDeliveryNotification($ticket, $this->includeTicket, $this->includeInvoice);
 
         $this->throttleIfNewContact((string) $phone);
-
-        $pdf = $generatePdf->execute($ticket);
-        $documentData = base64_encode($pdf['content']);
-        $documentFilename = $pdf['filename'];
 
         $delivery->increment('attempts');
 
         try {
-            $result = $whatsapp->send($phone, $text, $documentData, $documentFilename);
+            $documents = $notification->documents($generatePdf);
+            $result = null;
+            $checkpoint = $this->job?->uuid();
+            foreach ($documents as $index => $pdf) {
+                // A retry after a failed second upload must not resend the boarding pass.
+                if ($checkpoint && $index === 0 && count($documents) > 1 && Cache::has("ticket-pdf-sent:{$checkpoint}")) {
+                    continue;
+                }
+
+                $caption = $index === 0 ? $notification->message() : 'Votre facture certifiée KORA BUS.';
+                $result = $whatsapp->send($phone, $caption, base64_encode($pdf['content']), $pdf['filename']);
+                if ($checkpoint && $index === 0 && count($documents) > 1) {
+                    Cache::put("ticket-pdf-sent:{$checkpoint}", true, now()->addHour());
+                }
+            }
+            if ($result === null) {
+                throw new \LogicException('Aucun document à envoyer.');
+            }
             $delivery->update(['provider' => $result['provider'], 'status' => WhatsAppDeliveryStatus::Sent, 'provider_message_id' => $result['message_id'], 'sent_at' => now(), 'last_error' => $result['fallback_error']]);
         } catch (InvalidWhatsAppNumberException $invalidNumberException) {
             $delivery->update([
@@ -137,35 +161,6 @@ class SendReservationWhatsAppNotificationJob implements ShouldQueue
             $delivery->update(['provider' => 'waha', 'status' => WhatsAppDeliveryStatus::Failed, 'last_error' => $exception->getMessage()]);
             throw $exception;
         }
-    }
-
-    private function buildMessage(Reservation $reservation, Ticket $ticket): string
-    {
-        $firstName = trim((string) $ticket->reservationPassenger?->first_name);
-        $fullName = trim($ticket->reservationPassenger?->first_name.' '.$ticket->reservationPassenger?->last_name);
-        $greeting = $firstName !== '' ? "Bonjour {$firstName}," : 'Bonjour,';
-
-        $lines = [
-            $greeting,
-            "votre billet KORA BUS {$ticket->short_code} est confirmé.",
-            "Passager : {$fullName}",
-            "Réservation : {$reservation->uuid}",
-            "Montant payé : {$reservation->total_amount} XOF",
-            'Merci de voyager avec KORA BUS.',
-        ];
-
-        return collect($lines)
-            ->map(fn (string $line): string => $this->jitterSpaces($line))
-            ->implode("\n");
-    }
-
-    private function jitterSpaces(string $line): string
-    {
-        if (random_int(1, 100) <= 30) {
-            $line = preg_replace('/([,:]) /', '$1  ', $line, 1) ?? $line;
-        }
-
-        return $line;
     }
 
     private function throttleIfNewContact(string $phone): void
