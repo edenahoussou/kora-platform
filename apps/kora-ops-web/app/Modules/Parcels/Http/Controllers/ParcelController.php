@@ -14,6 +14,7 @@ use App\Modules\Parcels\Http\Resources\ParcelQuoteResource;
 use App\Modules\Parcels\Http\Resources\ParcelResource;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelHub;
+use App\Modules\Parcels\Services\LegacyParcelCorridors;
 use App\Modules\Parcels\Services\ParcelAccess;
 use App\Modules\Parcels\Services\ParcelDocuments;
 use App\Modules\Parcels\Services\ParcelIntake;
@@ -40,6 +41,28 @@ use Throwable;
 class ParcelController extends Controller
 {
     public function __construct(private ParcelAccess $access, private ParcelPricing $pricing, private ParcelIntake $intake) {}
+
+    /**
+     * List available routes for clients using corridor_uuid.
+     *
+     * @unauthenticated
+     *
+     * @response 200 scenario="Available corridors" {"data":[{"uuid":"9a7ac7d4-5f66-5390-be40-dc0fc31c177c","origin":{"uuid":"00000000-0000-4000-8000-000000000002","city":"Cotonou","name":"Cotonou"},"destination":{"uuid":"00000000-0000-4000-8000-000000000003","city":"Parakou","name":"Parakou"}}]}
+     * @response 429 scenario="Rate limit reached" {"message":"Too many requests."}
+     */
+    public function corridors(LegacyParcelCorridors $corridors): JsonResponse
+    {
+        $data = [];
+        foreach ($corridors->available() as $uuid => $route) {
+            $data[] = [
+                'uuid' => $uuid,
+                'origin' => $route['origin']->publicProfile(),
+                'destination' => $route['destination']->publicProfile(),
+            ];
+        }
+
+        return response()->json(['data' => $data]);
+    }
 
     /**
      * Liste les trajets ouverts entre deux lieux de dépôt actifs.

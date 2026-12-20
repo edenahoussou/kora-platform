@@ -4,12 +4,42 @@ namespace App\Modules\Parcels\Http\Requests;
 
 use App\Modules\Parcels\Data\ParcelInspectionCategory;
 use App\Modules\Parcels\Http\Requests\Concerns\HasParcelValidationAttributes;
+use App\Modules\Parcels\Services\LegacyParcelCorridors;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ParcelIntakeRequest extends FormRequest
 {
     use HasParcelValidationAttributes;
+
+    protected function prepareForValidation(): void
+    {
+        if (! $this->routeIs('api.v1.parcels.quote', 'api.v1.parcels.store') || ! $this->has('corridor_uuid')) {
+            return;
+        }
+
+        $uuid = $this->input('corridor_uuid');
+        $origin = $this->input('deposit_hub_uuid');
+        $destination = $this->input('destination_hub_uuid');
+        if (Str::isUuid($uuid) && Str::isUuid($origin) && Str::isUuid($destination)
+            && LegacyParcelCorridors::identifier($origin, $destination) === strtolower($uuid)) {
+            return;
+        }
+
+        if (Str::isUuid($uuid) && $this->routeIs('api.v1.parcels.quote')
+            && ! $this->hasAny(['deposit_hub_uuid', 'destination_hub_uuid'])) {
+            $hubs = app(LegacyParcelCorridors::class)->resolve($uuid);
+            if ($hubs !== null) {
+                $this->merge($hubs);
+
+                return;
+            }
+        }
+
+        throw ValidationException::withMessages(['corridor_uuid' => [__('validation.exists', ['attribute' => 'corridor_uuid'])]]);
+    }
 
     public function authorize(): bool
     {
@@ -30,6 +60,7 @@ class ParcelIntakeRequest extends FormRequest
     {
         return match ($this->route()?->getActionMethod()) {
             'quote' => [
+                'corridor_uuid' => ['description' => 'Alternatively, supply the UUID from GET /parcels/corridors instead of both hub UUIDs.', 'required' => false, 'example' => null],
                 'deposit_hub_uuid' => ['description' => 'UUID du lieu de dépôt.', 'required' => true],
                 'destination_hub_uuid' => ['description' => 'UUID du lieu de destination.', 'required' => true],
                 'weight_grams' => [
@@ -39,6 +70,7 @@ class ParcelIntakeRequest extends FormRequest
                 ],
             ],
             'store' => [
+                'corridor_uuid' => ['description' => 'Optional UUID from GET /parcels/corridors. It must match the two hubs in the same direction.', 'required' => false, 'example' => null],
                 'deposit_hub_uuid' => [
                     'description' => 'UUID du lieu de dépôt retourné par GET /parcels/routes.',
                     'example' => '00000000-0000-4000-8000-000000000002',
@@ -94,6 +126,7 @@ class ParcelIntakeRequest extends FormRequest
     {
         return match ($this->route()?->getActionMethod()) {
             'quote' => [
+                'corridor_uuid' => ['sometimes', 'uuid'],
                 'deposit_hub_uuid' => ['required', 'uuid'],
                 'destination_hub_uuid' => ['required', 'uuid', 'different:deposit_hub_uuid'],
                 'weight_grams' => ['required', 'integer', 'min:1', 'max:1000000'],
@@ -103,6 +136,7 @@ class ParcelIntakeRequest extends FormRequest
                 ...$this->outOfGaugeItemRules(true),
             ],
             'store' => [
+                'corridor_uuid' => ['sometimes', 'uuid'],
                 'deposit_hub_uuid' => ['required', 'uuid'],
                 'destination_hub_uuid' => ['required', 'uuid', 'different:deposit_hub_uuid'],
                 'idempotency_key' => ['required', 'uuid'],
