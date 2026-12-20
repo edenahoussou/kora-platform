@@ -15,14 +15,13 @@ import {
 import { useAppearance } from '@/hooks/use-appearance';
 import { useInitials } from '@/hooks/use-initials';
 import type { OpsNavEntry } from '@/hooks/use-ops-navigation';
-import { getOpsMessaging, listenForOpsPush } from '@/lib/firebase-messaging';
-import type { OpsFirebaseConfig } from '@/lib/firebase-messaging';
-import { logout } from '@/routes';
 import {
-    unreadCount as notificationUnreadCount,
-    webPushConfiguration,
-} from '@/routes/api/v1/notifications';
-import { update as updatePushPreference } from '@/routes/settings/notifications/push';
+    listenForOpsPush,
+    unregisterOpsPushDevice,
+} from '@/lib/firebase-messaging';
+import { playOpsAlertHornIfEnabled } from '@/lib/ops-alert-sound';
+import { logout } from '@/routes';
+import { unreadCount as notificationUnreadCount } from '@/routes/api/v1/notifications';
 import type { User } from '@/types';
 
 type Props = {
@@ -82,94 +81,23 @@ export function KoraTopbar({ navigation, user, onMenuClick }: Props) {
         };
     }, [refreshUnreadCount]);
 
-    useEffect(() => {
-        if (
-            !('Notification' in window) ||
-            Notification.permission !== 'granted'
-        ) {
-            return;
-        }
-
-        let unsubscribe: (() => void) | undefined;
-        let cancelled = false;
-        void fetch(webPushConfiguration.url(), {
-            credentials: 'same-origin',
-            headers: { Accept: 'application/json' },
-        })
-            .then((response) =>
-                response.ok
-                    ? (response.json() as Promise<{
-                          configured: boolean;
-                          firebase: OpsFirebaseConfig | null;
-                      }>)
-                    : null,
-            )
-            .then(async (config) => {
-                if (!config?.configured || !config.firebase || cancelled) {
-                    return;
-                }
-
-                const messaging = await getOpsMessaging(config.firebase);
-
-                if (messaging && !cancelled) {
-                    unsubscribe = listenForOpsPush(
-                        messaging,
-                        () => void refreshUnreadCount(),
-                    );
-                }
-            })
-            .catch(() => undefined);
-
-        return () => {
-            cancelled = true;
-            unsubscribe?.();
-        };
-    }, [refreshUnreadCount]);
+    useEffect(
+        () =>
+            listenForOpsPush(() => {
+                void refreshUnreadCount();
+                playOpsAlertHornIfEnabled();
+            }),
+        [refreshUnreadCount],
+    );
 
     const handleLogout = async () => {
-        const fingerprint = window.localStorage.getItem(
-            'kora-ops-web-push-device',
-        );
-
-        if (
-            fingerprint &&
-            window.localStorage.getItem('kora-ops-web-push-enabled') === 'true'
-        ) {
-            const xsrf = document.cookie
-                .split('; ')
-                .find((part) => part.startsWith('XSRF-TOKEN='))
-                ?.slice('XSRF-TOKEN='.length);
-
-            try {
-                await fetch(updatePushPreference.url(), {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        Accept: 'application/json',
-                        'Content-Type': 'application/json',
-                        'X-XSRF-TOKEN': xsrf ? decodeURIComponent(xsrf) : '',
-                    },
-                    body: JSON.stringify({
-                        device_fingerprint: fingerprint,
-                        device_name: 'Navigateur Web',
-                        push_token: null,
-                    }),
-                });
-            } catch {
-                // Logout still proceeds if best-effort token cleanup is offline.
-            }
+        try {
+            await unregisterOpsPushDevice();
+        } catch {
+            // La déconnexion aboutit même si le retrait du token échoue.
         }
 
-        router.post(
-            logout().url,
-            {},
-            {
-                onFinish: () => {
-                    window.localStorage.removeItem('kora-ops-web-push-enabled');
-                    router.flushAll();
-                },
-            },
-        );
+        router.post(logout().url, {}, { onFinish: () => router.flushAll() });
     };
 
     const getInitials = useInitials();

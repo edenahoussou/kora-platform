@@ -6,12 +6,14 @@ import {
     Info,
     Languages,
     Moon,
+    Play,
     Radio,
     Shield,
     ShieldAlert,
     Smartphone,
     Sun,
     SunMoon,
+    Volume2,
 } from 'lucide-react';
 import { useState } from 'react';
 import ProfilePreferenceController from '@/actions/App/Http/Controllers/Settings/ProfilePreferenceController';
@@ -23,6 +25,13 @@ import {
 import { KoraStatusBadge } from '@/components/kora-status-badge';
 import { PanelAlert } from '@/components/panel-alert';
 import { useAppearance } from '@/hooks/use-appearance';
+import { useOpsWebPush } from '@/hooks/use-ops-web-push';
+import type { OpsWebPushStatus } from '@/lib/firebase-messaging';
+import {
+    isOpsAlertSoundEnabled,
+    playOpsAlertHorn,
+    setOpsAlertSoundEnabled,
+} from '@/lib/ops-alert-sound';
 import { cn } from '@/lib/utils';
 import type { UserPreferencesData } from './profile-types';
 
@@ -30,8 +39,26 @@ interface ProfilePreferencesTabProps {
     preferences: UserPreferencesData;
 }
 
+function pushHint(status: OpsWebPushStatus): string {
+    switch (status) {
+        case 'enabled':
+            return 'Activées sur ce navigateur : les alertes arrivent même lorsque l’onglet KORA est en arrière-plan.';
+        case 'registering':
+            return 'Activation en cours, autorisez la demande du navigateur.';
+        case 'permission-denied':
+            return 'Bloquées par le navigateur. Autorisez les notifications pour ce site via l’icône du cadenas, puis rechargez la page.';
+        case 'not-configured':
+            return 'Non configurées sur ce serveur : contactez l’administrateur.';
+        case 'failed':
+            return 'L’activation a échoué. Vérifiez la connexion puis réessayez.';
+        case 'unsupported':
+            return 'Indisponibles ici : le navigateur exige une connexion sécurisée (HTTPS).';
+        default:
+            return 'Activez pour recevoir les ventes et les alertes même lorsque l’onglet KORA n’est pas actif.';
+    }
+}
+
 type PreferenceFlag =
-    | 'push_notifications'
     | 'whatsapp_notifications'
     | 'email_notifications'
     | 'dispatch_alerts'
@@ -46,9 +73,10 @@ export function ProfilePreferencesTab({
 }: ProfilePreferencesTabProps) {
     const { appearance, updateAppearance } = useAppearance();
     const [savingKey, setSavingKey] = useState<string | null>(null);
+    const [soundEnabled, setSoundEnabled] = useState(isOpsAlertSoundEnabled);
+    const push = useOpsWebPush(preferences.pushAlerts);
 
     const flags: Record<PreferenceFlag, boolean> = {
-        push_notifications: preferences.pushAlerts,
         whatsapp_notifications: preferences.whatsappAlerts,
         email_notifications: preferences.emailDigest,
         dispatch_alerts: preferences.dispatchAlerts,
@@ -68,6 +96,31 @@ export function ProfilePreferencesTab({
 
     const toggle = (key: PreferenceFlag) => {
         save({ [key]: !flags[key] });
+    };
+
+    const togglePush = async () => {
+        if (push.status === 'enabled') {
+            await push.disable();
+            save({ push_notifications: false });
+
+            return;
+        }
+
+        const activated = await push.enable();
+
+        if (activated) {
+            save({ push_notifications: true });
+        }
+    };
+
+    const toggleSound = () => {
+        const next = !soundEnabled;
+        setOpsAlertSoundEnabled(next);
+        setSoundEnabled(next);
+
+        if (next) {
+            playOpsAlertHorn();
+        }
     };
 
     const selectTheme = (theme: 'light' | 'dark' | 'system') => {
@@ -167,11 +220,41 @@ export function ProfilePreferencesTab({
                     <SettingsToggle
                         label="Notifications Web Push navigateur"
                         icon={BellRing}
-                        hint="Réception des alertes même lorsque l'onglet KORA n'est pas actif."
-                        checked={flags.push_notifications}
-                        onChange={() => toggle('push_notifications')}
-                        disabled={savingKey === 'push_notifications'}
+                        hint={pushHint(push.status)}
+                        checked={push.status === 'enabled'}
+                        onChange={() => void togglePush()}
+                        disabled={
+                            push.status === 'registering' ||
+                            push.status === 'unsupported' ||
+                            push.status === 'not-configured'
+                        }
                     />
+                    {push.status === 'enabled' && (
+                        <SettingsToggle
+                            label="Son des alertes dans l’application"
+                            icon={Volume2}
+                            hint="Klaxon à chaque vente ou alerte lorsque l’onglet KORA est ouvert. En arrière-plan, le son reste celui du navigateur et du système."
+                            checked={soundEnabled}
+                            onChange={toggleSound}
+                            disabled={false}
+                        />
+                    )}
+                    {push.status === 'enabled' && soundEnabled && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-background/50 px-3.5 py-2.5">
+                            <span className="text-[11px] leading-4 text-muted-foreground">
+                                Vérifiez le volume du navigateur et du système
+                                avant de conclure à un problème d’alerte.
+                            </span>
+                            <button
+                                type="button"
+                                onClick={playOpsAlertHorn}
+                                className="inline-flex items-center gap-1.5 rounded-[0.625rem] border border-border bg-background px-3 py-1.5 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted"
+                            >
+                                <Play className="size-3.5" />
+                                Tester le son
+                            </button>
+                        </div>
+                    )}
                     <SettingsToggle
                         label="Alertes WhatsApp"
                         icon={Smartphone}

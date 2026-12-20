@@ -7,6 +7,7 @@ use App\Jobs\SendReservationWhatsAppNotificationJob;
 use App\Modules\Booking\Data\ReservationSegmentStatus;
 use App\Modules\Booking\Data\ReservationStatus;
 use App\Modules\Booking\Models\Reservation;
+use App\Modules\Notifications\Services\OpsNotifier;
 use App\Modules\Notifications\Services\PassengerNotificationPublisher;
 use App\Modules\Ticketing\Actions\IssueCounterSaleTicketsAction;
 use App\Modules\Ticketing\Data\TicketIssuanceStatus;
@@ -30,7 +31,7 @@ class IssueReservationTicketsJob implements ShouldQueue
 
     public function __construct(public readonly int $reservationId) {}
 
-    public function handle(IssueCounterSaleTicketsAction $issueTickets, PassengerNotificationPublisher $passengerNotifications): void
+    public function handle(IssueCounterSaleTicketsAction $issueTickets, PassengerNotificationPublisher $passengerNotifications, OpsNotifier $opsNotifications): void
     {
         $reservation = Reservation::query()->find($this->reservationId);
 
@@ -109,7 +110,9 @@ class IssueReservationTicketsJob implements ShouldQueue
         }
 
         if ($ticketed) {
-            $passengerNotifications->reservationConfirmed(Reservation::query()->findOrFail($this->reservationId));
+            $ticketedReservation = Reservation::query()->findOrFail($this->reservationId);
+            $passengerNotifications->reservationConfirmed($ticketedReservation);
+            $this->notifyOpsSale($opsNotifications, $ticketedReservation);
             $this->dispatchPostIssuanceJobs();
         }
     }
@@ -119,6 +122,22 @@ class IssueReservationTicketsJob implements ShouldQueue
         $reservation = Reservation::query()->find($this->reservationId);
         if ($reservation !== null && $reservation->ticket_issuance_status === TicketIssuanceStatus::Failed) {
             app(PassengerNotificationPublisher::class)->ticketIssuanceFailed($reservation);
+        }
+    }
+
+    /**
+     * Alerte OPS de vente, après l'émission réussie : un échec de notification
+     * ne remet jamais en cause les billets déjà émis.
+     */
+    private function notifyOpsSale(OpsNotifier $opsNotifications, Reservation $reservation): void
+    {
+        try {
+            $opsNotifications->ticketSaleCompleted($reservation);
+        } catch (Throwable $exception) {
+            Log::warning('Ops ticket sale notification failed.', [
+                'reservation_id' => $this->reservationId,
+                'error' => $exception->getMessage(),
+            ]);
         }
     }
 

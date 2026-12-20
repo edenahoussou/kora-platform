@@ -12,6 +12,7 @@
         "lint": "eslint . --fix",
         "lint:check": "eslint .",
         "storybook": "storybook dev -p 6006",
+        "test:frontend": "node --test tests/Frontend/*.test.mjs",
         "types:check": "tsc --noEmit"
     },
     "devDependencies": {

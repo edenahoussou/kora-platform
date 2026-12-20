@@ -5,6 +5,7 @@ namespace App\Modules\Notifications\Services;
 use App\Models\User;
 use App\Modules\AssistedBooking\Models\AssistedBooking;
 use App\Modules\Boarding\Models\BoardingEvent;
+use App\Modules\Booking\Models\Reservation;
 use App\Modules\Cash\Models\CashSession;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\Departures\Models\OnboardReceivable;
@@ -523,6 +524,38 @@ class OpsNotifier
             ['delay_minutes' => $delayMinutes],
             $this->resolver->crewOf($departure),
             $this->subjectOf($departure),
+            $departure,
+        );
+    }
+
+    /**
+     * Un billet a été vendu et émis (Passager, guichet, portail entreprise,
+     * KORA Point, convoyeur). Destinataires : directeurs commerciaux et
+     * administrateurs système actifs. Aucun montant, contact ni nom de passager.
+     */
+    public function ticketSaleCompleted(Reservation $reservation): void
+    {
+        $departure = $reservation->primaryDeparture();
+        $departure?->loadMissing('line');
+
+        $channel = $reservation->channel?->passengerLabel();
+
+        $this->publish(
+            OpsNotificationType::TicketSaleCompleted,
+            'ticket_sale_completed:'.$reservation->uuid,
+            sprintf(
+                'Un nouveau billet a été vendu%s%s. Consultez le manifeste du départ.',
+                $channel === null ? '' : ' ('.mb_strtolower($channel).')',
+                $departure === null ? '' : ' sur le départ '.$this->describe($departure),
+            ),
+            array_filter([
+                'reservation_uuid' => $reservation->uuid,
+                'reference' => $reservation->reference,
+                'channel' => $reservation->channel?->value,
+                'departure_uuid' => $departure?->uuid,
+            ], static fn (?string $value): bool => $value !== null),
+            $this->resolver->commercialDirectorsAndSuperAdmins(),
+            null,
             $departure,
         );
     }

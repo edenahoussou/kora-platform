@@ -2,6 +2,7 @@
 
 namespace App\Modules\Notifications\Http\Resources;
 
+use App\Modules\Notifications\Data\OpsNotificationType;
 use App\Modules\Notifications\Models\OpsNotification;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -35,6 +36,9 @@ class OpsNotificationResource extends JsonResource
             $actionUrl = $payload['url'] ?? null;
         } elseif ($departure !== null && $user?->can('departures.view')) {
             $actionUrl = route('departures.show', $departure->uuid);
+        } elseif ($type === OpsNotificationType::TicketSaleCompleted->value) {
+            // Sans départ lisible, le tableau de bord reste la seule cible autorisée.
+            $actionUrl = route('dashboard');
         } elseif (str_starts_with($type, 'fiscalization_') && $user?->can('fiscalization.view')) {
             $actionUrl = route('fiscal-invoices.index');
         } elseif ($type === 'fiscal_credit_note' && $user?->can('fiscalization.credit')) {
