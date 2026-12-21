@@ -387,6 +387,15 @@ if (is_file($schemasPath)) {
     }
 }
 
+// Scribe infers non-null types from individual examples. Share the resource contract on private reads only.
+foreach (['/api/v1/parcels', '/api/v1/parcels/{uuid}'] as $path) {
+    $data = $spec->paths->{$path}->get->responses->{'200'}->content->{'application/json'}->schema->properties->data;
+    $fields = ($data->items ?? $data)->properties;
+    foreach (['timeline', 'last_seen_city', 'active_payment'] as $field) {
+        $fields->{$field} = $spec->components->schemas->Parcel->properties->{$field};
+    }
+}
+
 // Keep the standard domestic example independent of optional catalogue and departure data.
 foreach (['/api/v1/parcels/quote', '/api/v1/parcels'] as $path) {
     $media = $spec->paths->{$path}->post->requestBody->content->{'application/json'};

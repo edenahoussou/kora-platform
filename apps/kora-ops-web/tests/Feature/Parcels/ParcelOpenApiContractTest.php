@@ -280,3 +280,28 @@ it('reuses a listed domestic route for the standard quote and intake examples', 
             ->and($response['declared_grams'])->toBe(5000);
     }
 });
+
+it('documents public milestones and resumes a pending payment only from the private detail', function (): void {
+    $spec = Yaml::parseFile(base_path('../../docs/mintlify/api/openapi.yaml'));
+    foreach (['', '/{uuid}'] as $suffix) {
+        $media = $spec['paths']['/api/v1/parcels'.$suffix]['get']['responses'][200]['content']['application/json'];
+        $data = $media['schema']['properties']['data'];
+        $fields = ($data['items'] ?? $data)['properties'];
+        $example = $media['example']['data'];
+        $parcel = $suffix === '' ? $example[0] : $example;
+        expect($fields['timeline']['items']['properties'])->toHaveKeys(['kind', 'observed_at', 'city'])
+            ->and($fields['last_seen_city']['nullable'])->toBeTrue()
+            ->and($fields['active_payment']['nullable'])->toBeTrue()
+            ->and($parcel)->toHaveKeys(['active_payment', 'timeline', 'last_seen_city']);
+        if ($suffix === '') {
+            expect($parcel['active_payment'])->toBeNull();
+        } else {
+            expect($parcel['active_payment']['status'])->toBe('pending')
+                ->and($parcel['active_payment'])->toHaveKeys(['uuid', 'provider', 'method', 'amount', 'currency', 'created_at', 'expires_at']);
+        }
+    }
+    foreach (['tracking/{reference}', 'shared/{token}'] as $path) {
+        $public = $spec['paths']['/api/v1/parcels/'.$path]['get']['responses'][200];
+        expect(json_encode($public, JSON_THROW_ON_ERROR))->not->toContain('active_payment');
+    }
+});

@@ -124,7 +124,7 @@ Réponses attendues :
 | Colis refusé, expiré, incident bloquant ou non pesé | `409` |
 | Rejeu de la même clé | Même paiement, aucun second débit |
 
-Pour un conflit `409`, lisez `error.code` lorsqu’il est présent. Avec `payment_in_progress`, reprenez le suivi du paiement déjà initié. Si son UUID manque, conservez la clé initiale et évitez toute nouvelle tentative de débit. Avec `quote_no_longer_collectible` ou `parcel_no_collectible_quote`, rechargez le colis et attendez un devis encaissable. Avec `payment_key_reused`, vérifiez la requête initiale avant de proposer une nouvelle opération.
+Pour un conflit `409`, lisez `error.code` lorsqu’il est présent. Avec `payment_in_progress` ou après une réponse perdue, rechargez `GET /api/v1/parcels/{uuid}`. Utilisez `data.active_payment.uuid` pour suivre la tentative `pending` sans lancer un autre débit. Le détail renvoie `null` sans tentative en attente sur le devis courant. Dans la liste, `active_payment` vaut toujours `null`, même si un paiement est en cours. Si son UUID manque, conservez la clé initiale et évitez toute nouvelle tentative de débit. Avec `quote_no_longer_collectible` ou `parcel_no_collectible_quote`, rechargez le colis et attendez un devis encaissable. Avec `payment_key_reused`, vérifiez la requête initiale avant de proposer une nouvelle opération.
 
 Pendant `pending`, l'app appelle `GET /api/v1/parcels/{parcel_uuid}/payments/{uuid}` toutes les `polling_interval_seconds`, et peut déclencher `POST /api/v1/parcels/{parcel_uuid}/payments/{payment_uuid}/verify` avec `{}` ou le champ facultatif `transaction_id` (128 caractères maximum) après le retour de l'utilisateur depuis son opérateur. Les états terminaux sont `confirmed`, `failed`, `cancelled`, `refunded` : dès qu'un état terminal est atteint, arrêter le polling.
 
@@ -134,8 +134,8 @@ Après confirmation, le colis passe en `registered` et reçoit sa référence. V
 
 Choisissez la vue selon les droits de la personne qui consulte le colis.
 
-- `GET /api/v1/parcels` : liste paginée de 25 colis accessibles au titulaire ou au destinataire vérifié, sans `timeline`. Pour l'onglet « Mes colis ».
-- `GET /api/v1/parcels/{uuid}` : détail privé, avec `timeline` chargée par le serveur. Pour l'écran de suivi connecté.
+- `GET /api/v1/parcels` : liste paginée de 25 colis accessibles au titulaire ou au destinataire vérifié, avec `timeline` et `last_seen_city`. Affichez « Mes colis » sans requête supplémentaire par colis.
+- `GET /api/v1/parcels/{uuid}` : détail privé, avec les mêmes jalons publics (`kind`, `observed_at`, `city`). Sans jalon public, `timeline` vaut `[]`. Sans observation localisée, `last_seen_city` vaut `null`.
 - `GET /api/v1/parcels/tracking/{reference}` : suivi public par référence `KC-YYYYMMDD-#####`, 15 requêtes par minute, sans donnée personnelle. Pour la page partagée ou le QR.
 
 Le suivi public ne contient ni nom, ni téléphone, ni contenu détaillé, ni code de retrait. Ne jamais tenter de reconstituer ces informations dans l'interface à partir d'autres sources.
