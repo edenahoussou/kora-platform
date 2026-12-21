@@ -76,11 +76,15 @@ class GuichetDepartsView extends StatelessWidget {
                   // Les villes propres viennent du trajet composé ; l'arrêt
                   // précis s'affiche aux étapes suivantes (place, récap).
                   origin: _cityFor(
-                    state.onReturn ? state.criteria.destination : state.criteria.origin,
+                    state.onReturn
+                        ? state.criteria.destination
+                        : state.criteria.origin,
                     d.originName,
                   ),
                   destination: _cityFor(
-                    state.onReturn ? state.criteria.origin : state.criteria.destination,
+                    state.onReturn
+                        ? state.criteria.origin
+                        : state.criteria.destination,
                     d.destinationName,
                   ),
                   duration: _duration(d),

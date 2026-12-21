@@ -21,9 +21,7 @@ void main() {
   setUp(() {
     storage = _MockStorage();
     dataSource = TerminalLocalDataSourceImpl(storage, _MockDatabase());
-    when(
-      () => storage.delete(key: any(named: 'key')),
-    ).thenAnswer((_) async {});
+    when(() => storage.delete(key: any(named: 'key'))).thenAnswer((_) async {});
   });
 
   test(
@@ -36,22 +34,23 @@ void main() {
       final result = await dataSource.readSnapshot();
 
       expect(result, isNull);
-      verify(
-        () => storage.delete(key: StorageKeys.terminalSnapshot),
-      ).called(1);
+      verify(() => storage.delete(key: StorageKeys.terminalSnapshot)).called(1);
     },
   );
 
-  test('readSnapshot : un contenu présent mais corrompu est purgé, pas levé', () async {
-    when(
-      () => storage.read(key: StorageKeys.terminalSnapshot),
-    ).thenAnswer((_) async => 'ceci-n-est-pas-du-json');
+  test(
+    'readSnapshot : un contenu présent mais corrompu est purgé, pas levé',
+    () async {
+      when(
+        () => storage.read(key: StorageKeys.terminalSnapshot),
+      ).thenAnswer((_) async => 'ceci-n-est-pas-du-json');
 
-    final result = await dataSource.readSnapshot();
+      final result = await dataSource.readSnapshot();
 
-    expect(result, isNull);
-    verify(() => storage.delete(key: StorageKeys.terminalSnapshot)).called(1);
-  });
+      expect(result, isNull);
+      verify(() => storage.delete(key: StorageKeys.terminalSnapshot)).called(1);
+    },
+  );
 
   test(
     'readSerialNumber : une lecture qui échoue renvoie null et purge la clé',
@@ -67,12 +66,15 @@ void main() {
     },
   );
 
-  test('readSnapshot : une clé absente renvoie null sans rien purger', () async {
-    when(
-      () => storage.read(key: StorageKeys.terminalSnapshot),
-    ).thenAnswer((_) async => null);
+  test(
+    'readSnapshot : une clé absente renvoie null sans rien purger',
+    () async {
+      when(
+        () => storage.read(key: StorageKeys.terminalSnapshot),
+      ).thenAnswer((_) async => null);
 
-    expect(await dataSource.readSnapshot(), isNull);
-    verifyNever(() => storage.delete(key: any(named: 'key')));
-  });
+      expect(await dataSource.readSnapshot(), isNull);
+      verifyNever(() => storage.delete(key: any(named: 'key')));
+    },
+  );
 }

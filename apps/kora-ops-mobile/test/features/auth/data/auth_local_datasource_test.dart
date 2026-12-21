@@ -17,9 +17,7 @@ void main() {
   setUp(() {
     storage = _MockStorage();
     dataSource = AuthLocalDataSourceImpl(storage);
-    when(
-      () => storage.delete(key: any(named: 'key')),
-    ).thenAnswer((_) async {});
+    when(() => storage.delete(key: any(named: 'key'))).thenAnswer((_) async {});
   });
 
   test(
