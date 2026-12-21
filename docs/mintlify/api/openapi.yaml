@@ -6866,11 +6866,11 @@ paths:
               properties:
                 deposit_hub_uuid:
                   type: string
-                  description: 'Origin UUID from GET /parcels/routes. Le champ value doit être un UUID valide.'
+                  description: 'UUID du lieu de dépôt. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000002
                 destination_hub_uuid:
                   type: string
-                  description: 'Destination UUID from the same route. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
+                  description: 'UUID du lieu de destination. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000003
                 weight_grams:
                   type: integer
@@ -6883,8 +6883,7 @@ paths:
                   nullable: true
                 goods_category:
                   type: string
-                  description: 'Active code from meta.goods_categories. Required for international routes. Must match an existing stored value.'
-                  example: personal_goods
+                  description: 'Code actif du catalogue de biens pour un envoi international. Omettre pour cet exemple national.'
                   nullable: true
                 is_out_of_gauge:
                   type: boolean
@@ -6928,9 +6927,6 @@ paths:
               deposit_hub_uuid: 00000000-0000-4000-8000-000000000002
               destination_hub_uuid: 00000000-0000-4000-8000-000000000003
               weight_grams: 5000
-              declared_value: 75000
-              goods_category: personal_goods
-              is_out_of_gauge: false
       security: []
   '/api/v1/parcels/tracking/{reference}':
     get:
@@ -7465,7 +7461,7 @@ paths:
                     reference: null
                     status: preregistered
                     origin: Cotonou
-                    destination: Parakou
+                    destination: Porto-Novo
                     declared_grams: 5000
                     inspection_state: pending_inspection
                     can_pay: false
@@ -7492,7 +7488,7 @@ paths:
                         description: 'Ville du hub de départ.'
                       destination:
                         type: string
-                        example: Parakou
+                        example: Porto-Novo
                         description: 'Ville du hub d’arrivée.'
                       declared_grams:
                         type: integer
@@ -7515,7 +7511,7 @@ paths:
                   reference: null
                   status: preregistered
                   origin: Cotonou
-                  destination: Parakou
+                  destination: Porto-Novo
                   declared_grams: 5000
                   inspection_state: pending_inspection
                   can_pay: false
@@ -7534,12 +7530,12 @@ paths:
                     qr_payload: null
                     status: preregistered
                     origin: Cotonou
-                    destination: Parakou
-                    recipient_name: 'Destinataire privé'
+                    destination: Porto-Novo
+                    recipient_name: 'Destinataire Exemple'
                     weight_grams: null
                     declared_grams: 5000
-                    declared_value: 75000
-                    goods_category: personal_goods
+                    declared_value: null
+                    goods_category: null
                     pricing_zone: null
                     out_of_gauge:
                       is_out_of_gauge: false
@@ -7578,11 +7574,11 @@ paths:
                         description: 'Ville du hub de départ.'
                       destination:
                         type: string
-                        example: Parakou
+                        example: Porto-Novo
                         description: 'Ville du hub d’arrivée.'
                       recipient_name:
                         type: string
-                        example: 'Destinataire privé'
+                        example: 'Destinataire Exemple'
                         description: 'Nom du destinataire, tel que saisi au guichet.'
                       weight_grams:
                         type: string
@@ -7593,12 +7589,12 @@ paths:
                         example: 5000
                         description: 'Poids déclaré par l’expéditeur, en grammes.'
                       declared_value:
-                        type: integer
-                        example: 75000
+                        type: string
+                        example: null
                         description: 'Valeur déclarée des biens en francs CFA. Null si non renseignée ; sert de plafond d’indemnisation.'
                       goods_category:
                         type: string
-                        example: personal_goods
+                        example: null
                         description: 'Nature déclarée des biens (staple_food, personal_goods, electronics_valuables). Null si non renseignée.'
                       pricing_zone:
                         type: string
@@ -7638,12 +7634,12 @@ paths:
                   qr_payload: null
                   status: preregistered
                   origin: Cotonou
-                  destination: Parakou
-                  recipient_name: 'Destinataire privé'
+                  destination: Porto-Novo
+                  recipient_name: 'Destinataire Exemple'
                   weight_grams: null
                   declared_grams: 5000
-                  declared_value: 75000
-                  goods_category: personal_goods
+                  declared_value: null
+                  goods_category: null
                   pricing_zone: null
                   out_of_gauge:
                     is_out_of_gauge: false
@@ -7723,16 +7719,41 @@ paths:
               properties:
                 deposit_hub_uuid:
                   type: string
-                  description: 'Origin UUID from GET /parcels/routes. Le champ value doit être un UUID valide.'
+                  description: 'UUID du lieu de dépôt retourné par GET /parcels/routes. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000002
                 destination_hub_uuid:
                   type: string
-                  description: 'Destination UUID from the same route. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
+                  description: 'UUID du lieu de destination retourné par GET /parcels/routes. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000003
+                idempotency_key:
+                  type: string
+                  description: 'Clé d’idempotence UUID générée par le client. Rejouer la même clé avec le même contenu renvoie le même colis sans doublon. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000099
                 weight_grams:
                   type: integer
-                  description: 'Declared weight in grams. The published grid determines the standard weight limit. Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 1000000.'
+                  description: 'Poids déclaré en grammes, entre 1 et 1 000 000. Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 1000000.'
                   example: 5000
+                sender_name:
+                  type: string
+                  description: 'Nom complet de l’expéditeur, 120 caractères maximum. Le champ value ne doit pas dépasser 120 caractères.'
+                  example: 'Expéditeur Exemple'
+                sender_phone:
+                  type: string
+                  description: 'Téléphone de l’expéditeur, 32 caractères maximum. Facultatif. Le champ value ne doit pas dépasser 32 caractères.'
+                  example: '+22990000000'
+                  nullable: true
+                recipient_name:
+                  type: string
+                  description: 'Nom complet du destinataire, 120 caractères maximum. Le champ value ne doit pas dépasser 120 caractères.'
+                  example: 'Destinataire Exemple'
+                recipient_phone:
+                  type: string
+                  description: 'Téléphone du destinataire, requis pour la notification d’arrivée. Le champ value ne doit pas dépasser 32 caractères.'
+                  example: '+22900000001'
+                contents:
+                  type: string
+                  description: 'Description factuelle du contenu, 500 caractères maximum. Ne jamais y mettre de secret. Le champ value ne doit pas dépasser 500 caractères.'
+                  example: Documents
                 declared_value:
                   type: integer
                   description: 'Valeur déclarée des biens, en francs CFA entiers (base d’indemnisation).'
@@ -7740,8 +7761,7 @@ paths:
                   nullable: true
                 goods_category:
                   type: string
-                  description: 'Nature des biens déclarée : staple_food, personal_goods ou electronics_valuables.'
-                  example: personal_goods
+                  description: 'Code actif du catalogue de biens pour un envoi international. Omettre pour cet exemple national.'
                   nullable: true
                 is_out_of_gauge:
                   type: boolean
@@ -7750,7 +7770,7 @@ paths:
                   nullable: true
                 out_of_gauge_items:
                   type: array
-                  description: 'Supply catalogue lines only for out-of-gauge shipments. This field is required when <code>is_out_of_gauge</code> is <code>1</code> or <code>true</code>. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 20 éléments.'
+                  description: 'This field is required when <code>is_out_of_gauge</code> is <code>1</code> or <code>true</code>. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 20 éléments.'
                   example: null
                   items:
                     type: object
@@ -7759,15 +7779,15 @@ paths:
                       code:
                         type: string
                         description: 'Must match an existing stored value. Le champ value ne doit pas dépasser 32 caractères.'
-                        example: z
+                        example: m
                       quantity:
                         type: integer
                         description: 'Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 99.'
-                        example: 17
+                        example: 15
                       registration_number:
                         type: string
                         description: 'Le champ value ne doit pas dépasser 80 caractères.'
-                        example: i
+                        example: 'y'
                         nullable: true
                       fuel_drained:
                         type: boolean
@@ -7777,31 +7797,6 @@ paths:
                     required:
                       - code
                       - quantity
-                idempotency_key:
-                  type: string
-                  description: 'Clé d’idempotence UUID générée par le client. Rejouer la même clé avec le même contenu renvoie le même colis sans doublon. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000099
-                sender_name:
-                  type: string
-                  description: 'Nom complet de l’expéditeur, 120 caractères maximum. Le champ value ne doit pas dépasser 120 caractères.'
-                  example: 'Expéditeur test'
-                sender_phone:
-                  type: string
-                  description: 'Téléphone de l’expéditeur, 32 caractères maximum. Facultatif. Le champ value ne doit pas dépasser 32 caractères.'
-                  example: '+22990000000'
-                  nullable: true
-                recipient_name:
-                  type: string
-                  description: 'Nom complet du destinataire, 120 caractères maximum. Le champ value ne doit pas dépasser 120 caractères.'
-                  example: 'Destinataire test'
-                recipient_phone:
-                  type: string
-                  description: 'Téléphone du destinataire, requis pour la notification d’arrivée. Le champ value ne doit pas dépasser 32 caractères.'
-                  example: '+22991111111'
-                contents:
-                  type: string
-                  description: 'Description factuelle du contenu, 500 caractères maximum. Ne jamais y mettre de secret. Le champ value ne doit pas dépasser 500 caractères.'
-                  example: 'Documents administratifs'
                 out_of_gauge_item:
                   type: string
                   description: 'Désignation de l’objet hors gabarit, obligatoire quand is_out_of_gauge est vrai.'
@@ -7827,15 +7822,11 @@ paths:
               deposit_hub_uuid: 00000000-0000-4000-8000-000000000002
               destination_hub_uuid: 00000000-0000-4000-8000-000000000003
               weight_grams: 5000
-              declared_value: 75000
-              goods_category: personal_goods
-              is_out_of_gauge: false
               idempotency_key: 00000000-0000-4000-8000-000000000099
-              sender_name: 'Expéditeur test'
-              sender_phone: '+22990000000'
-              recipient_name: 'Destinataire test'
-              recipient_phone: '+22991111111'
-              contents: 'Documents administratifs'
+              sender_name: 'Expéditeur Exemple'
+              recipient_name: 'Destinataire Exemple'
+              recipient_phone: '+22900000001'
+              contents: Documents
   '/api/v1/parcels/{uuid}':
     get:
       summary: 'Détail d’un colis du titulaire ou d’un destinataire vérifié.'
