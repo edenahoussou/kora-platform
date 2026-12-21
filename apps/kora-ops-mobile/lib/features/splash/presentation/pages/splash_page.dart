@@ -89,13 +89,24 @@ class _SplashPageState extends State<SplashPage>
     // via AppUpdateGate.
     unawaited(context.read<AppUpdateCubit>().bootstrap());
 
-    await Future.wait<void>(<Future<void>>[
-      context.read<AuthCubit>().checkAuthStatus(),
-      context.read<TerminalCubit>().bootstrap(),
-      context.read<SyncCubit>().bootstrap(),
-      context.read<SelectedDepartCubit>().bootstrap(),
-      context.read<TrackingCubit>().bootstrap(),
-    ]);
+    // Garde-fou : aucun de ces bootstraps ne doit pouvoir figer le
+    // démarrage. S'il échoue (ex. stockage local corrompu/illisible) ou
+    // traîne (appel plateforme qui ne répond pas — permission, capteur), on
+    // trace et on navigue quand même après le délai minimum. Les cubits non
+    // résolus gardent leur état initial, et `resolveAuthDestination` retombe
+    // alors sur la connexion : jamais un écran de lancement sans issue.
+    try {
+      await Future.wait<void>(<Future<void>>[
+        context.read<AuthCubit>().checkAuthStatus(),
+        context.read<TerminalCubit>().bootstrap(),
+        context.read<SyncCubit>().bootstrap(),
+        context.read<SelectedDepartCubit>().bootstrap(),
+        context.read<TrackingCubit>().bootstrap(),
+      ]).timeout(const Duration(seconds: 10));
+    } on Object {
+      // Volontairement avalé : voir au-dessus. Le détail reste visible dans
+      // les logs de chaque cubit ; ici, seule compte la navigation garantie.
+    }
 
     final Duration elapsed = stopwatch.elapsed;
     if (elapsed < _minimumDisplayDuration) {

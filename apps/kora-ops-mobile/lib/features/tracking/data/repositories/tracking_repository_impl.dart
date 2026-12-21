@@ -55,7 +55,7 @@ class TrackingRepositoryImpl implements TrackingRepository {
   Future<TrackingAvailability> _availabilityOf(
     LocationPermissionStatus permission,
   ) async {
-    if (!permission.allowsBackgroundTracking) {
+    if (!permission.allowsTracking) {
       return TrackingAvailability.permissionDenied;
     }
 
@@ -204,7 +204,15 @@ class TrackingRepositoryImpl implements TrackingRepository {
       ),
       foregroundTaskOptions: ForegroundTaskOptions(
         eventAction: ForegroundTaskEventAction.repeat(30000),
-        autoRunOnBoot: true,
+        // Reprise au boot coupée : sans `ACCESS_BACKGROUND_LOCATION`
+        // (retiré pour le Play Store, voir AndroidManifest), un service
+        // démarré depuis le démarrage du terminal — hors premier plan — ne
+        // pourrait pas accéder à la position. Le convoyeur rouvre l'app, qui
+        // relance le suivi du départ en cours (voir `bootstrap`).
+        autoRunOnBoot: false,
+        // Après une mise à jour sur place de l'APK (hors store), l'app est
+        // relancée par l'utilisateur : la reprise du suivi s'y fait au
+        // premier plan, donc la position reste accessible.
         autoRunOnMyPackageReplaced: true,
         allowWakeLock: true,
         allowWifiLock: true,

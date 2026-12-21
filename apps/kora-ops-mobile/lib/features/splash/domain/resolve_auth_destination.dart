@@ -33,10 +33,18 @@ String resolveAuthDestination(
           ? AppRoutes.loginEmail
           : AppRoutes.loginPin;
     case AuthInitial() || AuthLoading():
-      // Ne devrait pas arriver : on attend toujours checkAuthStatus() avant
-      // d'appeler cette fonction.
+      // Ne devrait pas arriver quand checkAuthStatus() a été attendu — mais
+      // peut survenir si le garde-fou du splash a coupé court sur un
+      // bootstrap qui traînait (voir `SplashPage._bootstrap`). On envoie
+      // alors vers la connexion plutôt que de lever.
       return AppRoutes.loginEmail;
-    case AuthCheckFailed():
-      throw UnimplementedError();
+    case AuthCheckFailed(savedIdentifier: final String? savedIdentifier):
+      // La lecture locale a échoué : on ne peut pas affirmer l'état de
+      // session. Comme `AuthGuard`, on retombe sur la connexion (PIN si
+      // l'appareil garde un identifiant, email sinon) plutôt que de lever —
+      // le splash ne doit jamais rester bloqué.
+      return savedIdentifier == null
+          ? AppRoutes.loginEmail
+          : AppRoutes.loginPin;
   }
 }

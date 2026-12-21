@@ -11,5 +11,11 @@ import '../../auth/domain/entities/ops_profile.dart';
 bool peutVendreAuGuichet(AuthUser? user) {
   if (AppConfig.instance.venteGuichetDemo) return true;
 
+  // `GUICHET_CAISSE=false` coupe **tout** le module guichet d'un build (pas
+  // seulement l'encaissement) : sans lui, pas de carte compositeur à
+  // l'accueil, donc aucune navigation vers un parcours dont la caisse serait
+  // désactivée. Sert aux livraisons qui n'embarquent pas la vente guichet.
+  if (!AppConfig.instance.guichetCaisse) return false;
+
   return OpsProfile.of(user, demo: AppConfig.instance.demoProfile).sellsTickets;
 }
