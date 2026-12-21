@@ -205,4 +205,5 @@ it('does not serve the retired administrative overview or its export', function 
 
     $this->actingAs($ops, 'web')->getJson('/parcels/data/supervision')->assertNotFound();
     $this->getJson('/parcels/data/supervision/export')->assertNotFound();
+    $this->getJson('/parcels/data/not-a-uuid/tracking')->assertNotFound();
 });

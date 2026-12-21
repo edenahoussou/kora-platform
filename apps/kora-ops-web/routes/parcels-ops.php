@@ -26,7 +26,7 @@ Route::controller(ParcelConfigurationController::class)->group(function (): void
     Route::put('departures/{departure:uuid}/capacity', 'capacity')->middleware('can:parcels.configure')->name('capacity.update');
 });
 
-Route::controller(OpsParcelController::class)->group(function (): void {
+Route::controller(OpsParcelController::class)->whereUuid('parcel')->group(function (): void {
     Route::get('/', 'list')->middleware('can:parcels.view')->name('index');
     Route::get('indicators', 'indicators')->middleware('can:parcels.view')->name('indicators');
     Route::post('/', 'store')->middleware('can:parcels.intake')->name('store');

@@ -71,7 +71,9 @@ test('the counter resumes a scoped preregistration from its URL and refuses repl
     $parcel->update(['expires_at' => now()->subMinute()]);
     $this->get($url)->assertConflict();
     $this->getJson($queueUrl)->assertOk()->assertJsonPath('meta.total', 0);
-    $parcel->update(['expires_at' => now()->addHour()]);
+    $expiresAt = now()->addHour()->startOfSecond();
+    $parcel->update(['expires_at' => $expiresAt]);
+    expect($parcel->refresh()->expires_at->equalTo($expiresAt))->toBeTrue();
 
     $sale = [
         'idempotency_key' => (string) Str::uuid(),
