@@ -387,6 +387,33 @@ if (is_file($schemasPath)) {
     }
 }
 
+// Keep the standard domestic example independent of optional catalogue and departure data.
+foreach (['/api/v1/parcels/quote', '/api/v1/parcels'] as $path) {
+    $media = $spec->paths->{$path}->post->requestBody->content->{'application/json'};
+    $schema = $media->schema;
+    $schema->required = array_values(array_diff($schema->required, ['itinerary_departure_uuids']));
+    $example = [
+        'deposit_hub_uuid' => '00000000-0000-4000-8000-000000000002',
+        'destination_hub_uuid' => '00000000-0000-4000-8000-000000000003',
+        'weight_grams' => 5000,
+    ];
+    if ($path === '/api/v1/parcels') {
+        $example += [
+            'idempotency_key' => '00000000-0000-4000-8000-000000000099',
+            'sender_name' => 'Expéditeur Exemple',
+            'recipient_name' => 'Destinataire Exemple',
+            'recipient_phone' => '+22900000001',
+            'contents' => 'Documents',
+        ];
+    }
+    foreach ($example as $field => $value) {
+        $schema->properties->{$field}->example = $value;
+    }
+    $schema->properties->goods_category->description = 'Code actif du catalogue de biens pour un envoi international. Omettre pour cet exemple national.';
+    unset($schema->properties->goods_category->example);
+    $media->example = (object) $example;
+}
+
 foreach ([
     '/api/v1/parcels/tracking/{reference}' => '^KC-[0-9]{8}-[0-9]{5}$',
     '/api/v1/parcels/shared/{token}' => '^[A-Za-z0-9]{48}$',

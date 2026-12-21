@@ -256,3 +256,27 @@ it('publishes the route constraint for each public tracking example', function (
     expect($parameter['schema']['pattern'] ?? null)->toBe('^'.$constraint.'$')
         ->and($parameter['example'])->toMatch('/^'.$constraint.'$/');
 })->with([['tracking', 'reference'], ['shared', 'token']]);
+
+it('reuses a listed domestic route for the standard quote and intake examples', function (): void {
+    $paths = Yaml::parseFile(base_path('../../docs/mintlify/api/openapi.yaml'))['paths'];
+    $route = parcelOpenApiExample($paths['/api/v1/parcels/routes']['get']['responses'][200]['content']['application/json'])['data'][0];
+    foreach (['/quote', ''] as $suffix) {
+        $media = $paths['/api/v1/parcels'.$suffix]['post']['requestBody']['content']['application/json'];
+        $body = $media['example'];
+        expect($body['deposit_hub_uuid'])->toBe($route['origin']['uuid'])
+            ->and($body['destination_hub_uuid'])->toBe($route['destination']['uuid'])
+            ->and($body['weight_grams'])->toBe(5000)
+            ->and($media['schema']['required'])->not->toContain('itinerary_departure_uuids')
+            ->and($body)->toHaveKeys($media['schema']['required']);
+        foreach (['itinerary_departure_uuids', 'goods_category', 'out_of_gauge_items', 'out_of_gauge_item'] as $optional) {
+            expect($body)->not->toHaveKey($optional);
+        }
+    }
+
+    foreach ([200, 201] as $status) {
+        $response = parcelOpenApiExample($paths['/api/v1/parcels']['post']['responses'][$status]['content']['application/json'])['data'];
+        expect($response['origin'])->toBe($route['origin']['city'])
+            ->and($response['destination'])->toBe($route['destination']['city'])
+            ->and($response['declared_grams'])->toBe(5000);
+    }
+});
