@@ -1808,8 +1808,7 @@ class AppLocalization {
       translate('summary_phone_required_title');
   String get summaryPhoneRequiredText =>
       translate('summary_phone_required_text');
-  String get summaryPhoneRequiredCta =>
-      translate('summary_phone_required_cta');
+  String get summaryPhoneRequiredCta => translate('summary_phone_required_cta');
   String get summaryPhoneRequiredLater =>
       translate('summary_phone_required_later');
   String summarySeatOne(String seats) =>

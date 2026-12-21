@@ -97,20 +97,23 @@ void main() {
   Failure? failureOf(Either<Failure, Object?> result) =>
       result.fold((failure) => failure, (_) => null);
 
-  test('le devis sans numéro mène au profil, pas à un message générique', () async {
-    when(
-      () => dio.post<dynamic>(any(), data: any(named: 'data')),
-    ).thenThrow(phoneRequired());
+  test(
+    'le devis sans numéro mène au profil, pas à un message générique',
+    () async {
+      when(
+        () => dio.post<dynamic>(any(), data: any(named: 'data')),
+      ).thenThrow(phoneRequired());
 
-    final result = await repository.groupQuote(
-      journey: Journey(outbound: Itinerary.direct(departure)),
-      passengers: 1,
-    );
+      final result = await repository.groupQuote(
+        journey: Journey(outbound: Itinerary.direct(departure)),
+        passengers: 1,
+      );
 
-    expect(result.isLeft(), isTrue);
-    expect(failureOf(result), isA<PayerPhoneRequiredFailure>());
-    expect(failureOf(result)!.message, contains('numéro de téléphone'));
-  });
+      expect(result.isLeft(), isTrue);
+      expect(failureOf(result), isA<PayerPhoneRequiredFailure>());
+      expect(failureOf(result)!.message, contains('numéro de téléphone'));
+    },
+  );
 
   test('le blocage sans numéro remonte le même cas', () async {
     when(
