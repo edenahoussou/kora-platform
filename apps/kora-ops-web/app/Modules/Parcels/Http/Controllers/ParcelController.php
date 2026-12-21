@@ -112,8 +112,8 @@ class ParcelController extends Controller
      * @bodyParam is_out_of_gauge boolean Vrai pour un envoi hors gabarit, facturé à la pièce. Example: false
      * @bodyParam out_of_gauge_item string Désignation de l’objet hors gabarit, obligatoire quand is_out_of_gauge est vrai. Example: Vélo
      *
-     * @response 201 scenario="Pré-enregistrement créé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":null,"tracking_url":null,"qr_payload":null,"status":"preregistered","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":null,"declared_grams":5000,"declared_value":75000,"goods_category":"personal_goods","pricing_zone":null,"out_of_gauge":{"is_out_of_gauge":false,"item":null},"inspection_state":"pending_inspection","can_pay":false,"expires_at":"2026-11-22T10:00:00+01:00","timeline":[]}}
-     * @response 200 scenario="Rejeu idempotent : colis existant renvoyé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":null,"status":"preregistered","origin":"Cotonou","destination":"Parakou","declared_grams":5000,"inspection_state":"pending_inspection","can_pay":false,"timeline":[]}}
+     * @response 201 scenario="Pré-enregistrement créé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":null,"tracking_url":null,"qr_payload":null,"status":"preregistered","origin":"Cotonou","destination":"Porto-Novo","recipient_name":"Destinataire Exemple","weight_grams":null,"declared_grams":5000,"declared_value":null,"goods_category":null,"pricing_zone":null,"out_of_gauge":{"is_out_of_gauge":false,"item":null},"inspection_state":"pending_inspection","can_pay":false,"expires_at":"2026-11-22T10:00:00+01:00","timeline":[]}}
+     * @response 200 scenario="Rejeu idempotent : colis existant renvoyé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":null,"status":"preregistered","origin":"Cotonou","destination":"Porto-Novo","declared_grams":5000,"inspection_state":"pending_inspection","can_pay":false,"timeline":[]}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
      * @response 409 scenario="Trajet ou état de colis incompatible" {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      * @response 422 scenario="Données de pré-enregistrement invalides" {"message":"Les données de cette opération sont invalides."}
@@ -154,7 +154,7 @@ class ParcelController extends Controller
      *
      * @authenticated
      *
-     * @response 200 scenario="Page des colis accessibles au titulaire ou destinataire vérifié" {"data":[{"uuid":"00000000-0000-4000-8000-000000000010","reference":"KC-20261119-95262","tracking_url":"https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262","status":"registered","direction":"outgoing","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":5000,"can_pay":false,"can_receipt":true,"line_name":null,"last_seen_city":"Parakou","timeline":[{"kind":"available","observed_at":"2026-12-07T11:20:00+01:00","city":"Parakou"}]}],"links":{"first":"https://staging.koraexpress.app/api/v1/parcels?page=1","last":null,"prev":null,"next":null},"meta":{"current_page":1,"per_page":25,"total":1}}
+     * @response 200 scenario="Page des colis accessibles au titulaire ou destinataire vérifié" {"data":[{"uuid":"00000000-0000-4000-8000-000000000010","reference":"KC-20261119-95262","tracking_url":"https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262","status":"weighed","direction":"outgoing","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":5000,"can_pay":false,"can_receipt":false,"line_name":null,"last_seen_city":"Cotonou","timeline":[{"kind":"weighed","observed_at":"2026-11-20T09:15:00+01:00","city":"Cotonou"}],"active_payment":null}],"links":{"first":"https://staging.koraexpress.app/api/v1/parcels?page=1","last":null,"prev":null,"next":null},"meta":{"current_page":1,"per_page":25,"total":1}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
      *
      * @responseField data.*.uuid string UUID public du colis.
@@ -170,7 +170,7 @@ class ParcelController extends Controller
      * @responseField data.*.can_receipt boolean Vrai si le reçu peut être téléchargé.
      * @responseField data.*.line_name string|null Libellé de la ligne de transport du départ affecté. Null avant affectation.
      * @responseField data.*.last_seen_city string|null Dernière ville où un jalon public a été observé, lue sur les jalons chargés pour la liste. Null tant qu’aucun jalon localisé n’existe.
-     * @responseField data.*.timeline array Jalons de suivi publics (kind, observed_at), identiques à ceux du détail.
+     * @responseField data.*.timeline array Jalons de suivi publics (kind, observed_at, city), identiques à ceux du détail.
      * @responseField meta.current_page integer Page courante (pagination de 25 colis).
      * @responseField meta.per_page integer Taille de page fixe : 25.
      * @responseField meta.total integer Nombre total de colis accessibles.
@@ -188,7 +188,7 @@ class ParcelController extends Controller
      *
      * @urlParam uuid string required UUID public du colis. Example: 00000000-0000-4000-8000-000000000010
      *
-     * @response 200 scenario="Détail du colis renvoyé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":"KC-20261119-95262","status":"registered","direction":"outgoing","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":5000,"can_pay":false,"can_receipt":true,"withdraw_by":null,"line_name":"Cotonou — Parakou","last_seen_city":"Cotonou","eta":"2026-11-20T18:30:00+01:00","timeline":[{"kind":"registered","observed_at":"2026-11-20T09:15:00+01:00","city":"Cotonou"}]}}
+     * @response 200 scenario="Détail du colis renvoyé" {"data":{"uuid":"00000000-0000-4000-8000-000000000010","reference":"KC-20261119-95262","status":"weighed","direction":"outgoing","origin":"Cotonou","destination":"Parakou","recipient_name":"Destinataire privé","weight_grams":5000,"can_pay":false,"can_receipt":false,"withdraw_by":null,"line_name":null,"last_seen_city":"Cotonou","eta":null,"timeline":[{"kind":"weighed","observed_at":"2026-11-20T09:15:00+01:00","city":"Cotonou"}],"active_payment":{"uuid":"00000000-0000-4000-8000-000000000021","status":"pending","provider":"fedapay","method":"mobile_money","amount":1500,"currency":"XOF","created_at":"2026-11-20T09:20:00+01:00","expires_at":"2026-11-20T09:35:00+01:00"}}}
      * @response 403 scenario="Permission Colis client manquante" {"message":"Droits insuffisants pour ce périmètre Colis."}
      * @response 404 scenario="Colis introuvable pour cet utilisateur" {"message":"Ressource introuvable."}
      *

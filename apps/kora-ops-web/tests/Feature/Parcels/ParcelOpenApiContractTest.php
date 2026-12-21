@@ -212,3 +212,96 @@ it('publishes a complete and non-leaking OpenAPI contract for every parcel clien
         expect($operation['security'])->toBe([]);
     }
 });
+
+it('matches every registered parcel operation and its authentication requirement', function (): void {
+    $spec = Yaml::parseFile(base_path('../../docs/mintlify/api/openapi.yaml'));
+    $paths = $spec['paths'];
+    $published = [];
+    foreach ($paths as $path => $item) {
+        if (! preg_match('~^/api/v1/parcels(?:/|$)~', $path)) {
+            continue;
+        }
+        foreach (array_intersect_key($item, array_flip(['get', 'post', 'put', 'patch', 'delete'])) as $method => $operation) {
+            $published[strtoupper($method).' '.preg_replace('/\\{[^}]+\\}/', '{}', $path)] = ($operation['security'] ?? $spec['security'] ?? []) !== [];
+        }
+    }
+    $registered = [];
+    foreach (app('router')->getRoutes() as $route) {
+        if ($route->named('api.v1.parcels.*')) {
+            foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+                $registered[$method.' /'.preg_replace('/\\{[^}]+\\}/', '{}', $route->uri())] = in_array('auth:sanctum', $route->middleware(), true);
+            }
+        }
+    }
+    ksort($registered);
+    ksort($published);
+    expect($published)->toBe($registered);
+});
+
+it('documents private PDF downloads and typed JSON failures', function (string $kind): void {
+    $paths = Yaml::parseFile(base_path('../../docs/mintlify/api/openapi.yaml'))['paths'];
+    $responses = $paths['/api/v1/parcels/{parcel_uuid}/'.$kind.'.pdf']['get']['responses'];
+    expect($responses[200]['content']['application/pdf']['schema']['format'])->toBe('binary')
+        ->and($responses[200]['headers'] ?? [])->toHaveKeys(['Content-Disposition', 'Cache-Control']);
+    foreach ([422 => 'unavailable', 500 => 'generation_failed'] as $status => $reason) {
+        $example = parcelOpenApiExample($responses[$status]['content']['application/json']);
+        expect($example['error']['code'])->toBe("parcel_{$kind}_{$reason}");
+    }
+})->with(['receipt', 'label']);
+
+it('publishes the route constraint for each public tracking example', function (string $route, string $key): void {
+    $paths = Yaml::parseFile(base_path('../../docs/mintlify/api/openapi.yaml'))['paths'];
+    $parameter = $paths["/api/v1/parcels/$route/{{$key}}"]['parameters'][0];
+    $constraint = app('router')->getRoutes()->getByName('api.v1.parcels.'.$route)->wheres[$key];
+    expect($parameter['schema']['pattern'] ?? null)->toBe('^'.$constraint.'$')
+        ->and($parameter['example'])->toMatch('/^'.$constraint.'$/');
+})->with([['tracking', 'reference'], ['shared', 'token']]);
+
+it('reuses a listed domestic route for the standard quote and intake examples', function (): void {
+    $paths = Yaml::parseFile(base_path('../../docs/mintlify/api/openapi.yaml'))['paths'];
+    $route = parcelOpenApiExample($paths['/api/v1/parcels/routes']['get']['responses'][200]['content']['application/json'])['data'][0];
+    foreach (['/quote', ''] as $suffix) {
+        $media = $paths['/api/v1/parcels'.$suffix]['post']['requestBody']['content']['application/json'];
+        $body = $media['example'];
+        expect($body['deposit_hub_uuid'])->toBe($route['origin']['uuid'])
+            ->and($body['destination_hub_uuid'])->toBe($route['destination']['uuid'])
+            ->and($body['weight_grams'])->toBe(5000)
+            ->and($media['schema']['required'])->not->toContain('itinerary_departure_uuids')
+            ->and($body)->toHaveKeys($media['schema']['required']);
+        foreach (['itinerary_departure_uuids', 'goods_category', 'out_of_gauge_items', 'out_of_gauge_item'] as $optional) {
+            expect($body)->not->toHaveKey($optional);
+        }
+    }
+
+    foreach ([200, 201] as $status) {
+        $response = parcelOpenApiExample($paths['/api/v1/parcels']['post']['responses'][$status]['content']['application/json'])['data'];
+        expect($response['origin'])->toBe($route['origin']['city'])
+            ->and($response['destination'])->toBe($route['destination']['city'])
+            ->and($response['declared_grams'])->toBe(5000);
+    }
+});
+
+it('documents public milestones and resumes a pending payment only from the private detail', function (): void {
+    $spec = Yaml::parseFile(base_path('../../docs/mintlify/api/openapi.yaml'));
+    foreach (['', '/{uuid}'] as $suffix) {
+        $media = $spec['paths']['/api/v1/parcels'.$suffix]['get']['responses'][200]['content']['application/json'];
+        $data = $media['schema']['properties']['data'];
+        $fields = ($data['items'] ?? $data)['properties'];
+        $example = $media['example']['data'];
+        $parcel = $suffix === '' ? $example[0] : $example;
+        expect($fields['timeline']['items']['properties'])->toHaveKeys(['kind', 'observed_at', 'city'])
+            ->and($fields['last_seen_city']['nullable'])->toBeTrue()
+            ->and($fields['active_payment']['nullable'])->toBeTrue()
+            ->and($parcel)->toHaveKeys(['active_payment', 'timeline', 'last_seen_city']);
+        if ($suffix === '') {
+            expect($parcel['active_payment'])->toBeNull();
+        } else {
+            expect($parcel['active_payment']['status'])->toBe('pending')
+                ->and($parcel['active_payment'])->toHaveKeys(['uuid', 'provider', 'method', 'amount', 'currency', 'created_at', 'expires_at']);
+        }
+    }
+    foreach (['tracking/{reference}', 'shared/{token}'] as $path) {
+        $public = $spec['paths']['/api/v1/parcels/'.$path]['get']['responses'][200];
+        expect(json_encode($public, JSON_THROW_ON_ERROR))->not->toContain('active_payment');
+    }
+});

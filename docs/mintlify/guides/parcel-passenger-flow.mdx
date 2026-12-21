@@ -41,6 +41,8 @@ Si la liste est vide, l'onglet Colis doit afficher un état « service indisponi
 
 ## 2. Estimer le prix avant dépôt
 
+Pour reproduire cet exemple national de 5 kg, remplacez les deux UUID fictifs dans le devis et la création par `origin.uuid` et `destination.uuid` d’une même ligne de `GET /api/v1/parcels/routes`. Générez un UUID neuf pour `idempotency_key` à chaque nouvel envoi. En cas de délai réseau, rejouez la même requête avec la même clé. Le champ `itinerary_departure_uuids` est facultatif. Si vous le fournissez, indiquez de 1 à 10 UUID de départs distincts dans l’ordre du trajet.
+
 `POST /api/v1/parcels/quote` — public, 30 requêtes par minute.
 
 L’app envoie les deux lieux et le poids déclaré. Le serveur retourne le détail de la tarification et le total estimé.
@@ -49,7 +51,7 @@ L’app envoie les deux lieux et le poids déclaré. Le serveur retourne le dét
 curl -X POST 'https://staging.koraexpress.app/api/v1/parcels/quote' \
   -H 'Accept: application/json' \
   -H 'Content-Type: application/json' \
-  --data '{"deposit_hub_uuid":"00000000-0000-4000-8000-000000000001","destination_hub_uuid":"00000000-0000-4000-8000-000000000002","weight_grams":5000}'
+  --data '{"deposit_hub_uuid":"00000000-0000-4000-8000-000000000002","destination_hub_uuid":"00000000-0000-4000-8000-000000000003","weight_grams":5000}'
 ```
 
 Ce total est **indicatif** : il sera recalculé sur le poids réel après pesée. Affichez-le comme une estimation, avec la mention que le tarif final dépend de la pesée au hub. Voir [Estimer le prix](/reference/parcels/quote).
@@ -62,10 +64,10 @@ Fournir `deposit_hub_uuid` et `destination_hub_uuid`. `idempotency_key` est **ob
 
 ```bash cURL
 curl -X POST 'https://staging.koraexpress.app/api/v1/parcels' \
-  -H 'Authorization: Bearer $KORA_TOKEN' \
+  -H "Authorization: Bearer $KORA_TOKEN" \
   -H 'Accept: application/json' \
   -H 'Content-Type: application/json' \
-  --data '{"deposit_hub_uuid":"00000000-0000-4000-8000-000000000001","destination_hub_uuid":"00000000-0000-4000-8000-000000000002","idempotency_key":"00000000-0000-4000-8000-000000000099","weight_grams":5000,"sender_name":"Expéditeur Exemple","sender_phone":"+22900000000","recipient_name":"Destinataire Exemple","recipient_phone":"+22900000001","contents":"Documents"}'
+  --data '{"deposit_hub_uuid":"00000000-0000-4000-8000-000000000002","destination_hub_uuid":"00000000-0000-4000-8000-000000000003","idempotency_key":"00000000-0000-4000-8000-000000000099","weight_grams":5000,"sender_name":"Expéditeur Exemple","recipient_name":"Destinataire Exemple","recipient_phone":"+22900000001","contents":"Documents"}'
 ```
 
 Règles de rejeu :
@@ -105,7 +107,7 @@ Deux appels précèdent le paiement :
 
 ```bash cURL
 curl -X POST 'https://staging.koraexpress.app/api/v1/parcels/00000000-0000-4000-8000-000000000010/payments' \
-  -H 'Authorization: Bearer $KORA_TOKEN' \
+  -H "Authorization: Bearer $KORA_TOKEN" \
   -H 'Accept: application/json' \
   -H 'Content-Type: application/json' \
   --data '{"idempotency_key":"00000000-0000-4000-8000-000000000021","method":"mobile_money","amount":1500,"provider":"fedapay","mobile_money_network":"mtn"}'
@@ -122,29 +124,32 @@ Réponses attendues :
 | Colis refusé, expiré, incident bloquant ou non pesé | `409` |
 | Rejeu de la même clé | Même paiement, aucun second débit |
 
-Pendant `pending`, l'app appelle `GET /api/v1/parcels/{parcel_uuid}/payments/{uuid}` toutes les `polling_interval_seconds`, et peut déclencher `POST .../verify` après le retour de l'utilisateur depuis son opérateur. Les états terminaux sont `confirmed`, `failed`, `cancelled`, `refunded` : dès qu'un état terminal est atteint, arrêter le polling.
+Pour un conflit `409`, lisez `error.code` lorsqu’il est présent. Avec `payment_in_progress` ou après une réponse perdue, rechargez `GET /api/v1/parcels/{uuid}`. Utilisez `data.active_payment.uuid` pour suivre la tentative `pending` sans lancer un autre débit. Le détail renvoie `null` sans tentative en attente sur le devis courant. Dans la liste, `active_payment` vaut toujours `null`, même si un paiement est en cours. Si son UUID manque, conservez la clé initiale et évitez toute nouvelle tentative de débit. Avec `quote_no_longer_collectible` ou `parcel_no_collectible_quote`, rechargez le colis et attendez un devis encaissable. Avec `payment_key_reused`, vérifiez la requête initiale avant de proposer une nouvelle opération.
+
+Pendant `pending`, l'app appelle `GET /api/v1/parcels/{parcel_uuid}/payments/{uuid}` toutes les `polling_interval_seconds`, et peut déclencher `POST /api/v1/parcels/{parcel_uuid}/payments/{payment_uuid}/verify` avec `{}` ou le champ facultatif `transaction_id` (128 caractères maximum) après le retour de l'utilisateur depuis son opérateur. Les états terminaux sont `confirmed`, `failed`, `cancelled`, `refunded` : dès qu'un état terminal est atteint, arrêter le polling.
 
 Après confirmation, le colis passe en `registered` et reçoit sa référence. Voir [Payer un colis](/reference/parcels/pay), [Consulter un paiement](/reference/parcels/payment) et [Vérifier un paiement](/reference/parcels/verify).
 
 ## 6. Suivre l'envoi
 
-Deux contrats distincts, à ne pas mélanger :
+Choisissez la vue selon les droits de la personne qui consulte le colis.
 
-- `GET /api/v1/parcels` : liste paginée de 25 colis du titulaire, sans `timeline`. Pour l'onglet « Mes colis ».
-- `GET /api/v1/parcels/{uuid}` : détail privé, avec `timeline` si la relation `events` est demandée. Pour l'écran de suivi connecté.
+- `GET /api/v1/parcels` : liste paginée de 25 colis accessibles au titulaire ou au destinataire vérifié, avec `timeline` et `last_seen_city`. Affichez « Mes colis » sans requête supplémentaire par colis.
+- `GET /api/v1/parcels/{uuid}` : détail privé, avec les mêmes jalons publics (`kind`, `observed_at`, `city`). Sans jalon public, `timeline` vaut `[]`. Sans observation localisée, `last_seen_city` vaut `null`.
 - `GET /api/v1/parcels/tracking/{reference}` : suivi public par référence `KC-YYYYMMDD-#####`, 15 requêtes par minute, sans donnée personnelle. Pour la page partagée ou le QR.
 
 Le suivi public ne contient ni nom, ni téléphone, ni contenu détaillé, ni code de retrait. Ne jamais tenter de reconstituer ces informations dans l'interface à partir d'autres sources.
 
-Un lien de partage peut être créé (`POST /{parcel_uuid}/share`) puis révoqué (`DELETE /{parcel_uuid}/share`). Le jeton fait 48 caractères, n'est stocké que haché, et un nouveau partage invalide l'ancien. Après révocation, l'ancien lien renvoie `404` : l'écran doit l'afficher comme « lien expiré », sans indiquer si le colis existe encore.
+`POST /api/v1/parcels/{parcel_uuid}/share` renvoie dans `data.path` le chemin public `/api/v1/parcels/shared/{token}`. Ouvrez-le en GET sans jeton Sanctum. `DELETE /api/v1/parcels/{parcel_uuid}/share` révoque le lien et répond `204` sans corps. Le jeton fait 48 caractères, n'est stocké que haché, et un nouveau partage invalide l'ancien. Après révocation, l'ancien lien renvoie `404` : l'écran doit l'afficher comme « lien expiré », sans indiquer si le colis existe encore.
 
 Les statuts publics à mapper à l'écran : `preregistered`, `weighed`, `refused`, `registered`, `ready`, `assigned`, `loaded`, `in_transit`, `return_transit`, `unloaded`, `arrived`, `available`, `withdrawn`, `expired`, `return_pending`, `return_arrived`, `returned`, `return_handed_over`, `cancelled`.
 
 ## 7. Reçu, étiquette et incident
 
-- `GET /api/v1/parcels/{parcel_uuid}/documents?type=label` : accessible au titulaire et au destinataire autorisé, sans nom ni téléphone.
-- `type=receipt` : réservé à l'expéditeur propriétaire, et uniquement si la charge est réglée. Sinon `403`.
-- `type=handoff_proof` : opération OPS uniquement, renvoie `404` côté application.
+Pour les documents JSON, utilisez `GET /api/v1/parcels/{parcel_uuid}/documents?kind=label`. Le paramètre `kind` vaut `label` par défaut. Les valeurs `receipt` et `return_receipt` sont réservées à l’expéditeur. Un autre compte reçoit `404`, tout comme une demande de `handoff_proof`. Un colis sans référence renvoie `409`.
+
+Pour télécharger le fichier en tant qu’expéditeur, utilisez `GET /api/v1/parcels/{parcel_uuid}/receipt.pdf` ou `GET /api/v1/parcels/{parcel_uuid}/label.pdf`. Seul le succès `200` contient un PDF. Ne le mettez pas en cache. Pour un refus `422` ou une erreur de génération `500`, lisez `error.code` et `error.message` dans le JSON. Attendez que le document soit disponible après un `422`. Proposez de réessayer après un `500` sans relancer le paiement.
+
 - `POST /api/v1/parcels/{parcel_uuid}/incidents` — 5 requêtes par minute : incident non bloquant, accessible au titulaire ou au destinataire vérifié. La réponse ne contient que l'UUID de l'incident et `blocking`.
 
 Voir [Obtenir l'étiquette ou le reçu](/reference/parcels/documents) et [Signaler un incident](/reference/parcels/incident).
@@ -185,7 +190,7 @@ Base publique : `https://staging.koraexpress.app`. Les endpoints publics sont te
 curl -s 'https://staging.koraexpress.app/api/v1/parcels/routes' -H 'Accept: application/json'
 curl -s -X POST 'https://staging.koraexpress.app/api/v1/parcels/quote' \
   -H 'Accept: application/json' -H 'Content-Type: application/json' \
-  --data '{"deposit_hub_uuid":"00000000-0000-4000-8000-000000000001","destination_hub_uuid":"00000000-0000-4000-8000-000000000002","weight_grams":5000}'
+  --data '{"deposit_hub_uuid":"00000000-0000-4000-8000-000000000002","destination_hub_uuid":"00000000-0000-4000-8000-000000000003","weight_grams":5000}'
 ```
 
 Les réponses réelles de staging font foi. Si un exemple de cette page diverge d'une réponse observée, ouvrez un ticket : c'est le contrat qui doit être corrigé, pas l'application.

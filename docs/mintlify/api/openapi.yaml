@@ -402,15 +402,51 @@ components:
             tariff_version:
               type: integer
               example: 2
+        last_seen_city:
+          type: string
+          nullable: true
+          description: 'Dernière ville observée, ou null sans jalon localisé.'
+        active_payment:
+          type: object
+          nullable: true
+          description: 'Tentative en attente sur le devis courant du détail. Toujours null dans la liste.'
+          properties:
+            uuid:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum:
+                - pending
+            provider:
+              type: string
+            method:
+              type: string
+              nullable: true
+            amount:
+              type: integer
+            currency:
+              type: string
+            created_at:
+              type: string
+              format: date-time
+              nullable: true
+            expires_at:
+              type: string
+              format: date-time
+              nullable: true
         timeline:
           type: array
-          description: 'Présent uniquement lorsque la relation events est chargée.'
+          description: 'Jalons publics de la liste et du détail. Tableau vide en l’absence de jalon public.'
           items:
             type: object
             properties:
               kind:
                 type: string
-                example: registered
+                example: weighed
+              city:
+                type: string
+                nullable: true
               observed_at:
                 type: string
                 format: date-time
@@ -6756,11 +6792,11 @@ paths:
                 deposit_hub_uuid:
                   type: string
                   description: 'UUID du lieu de dépôt. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000000
+                  example: 00000000-0000-4000-8000-000000000002
                 destination_hub_uuid:
                   type: string
                   description: 'UUID du lieu de destination. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000000
+                  example: 00000000-0000-4000-8000-000000000003
                 weight_grams:
                   type: integer
                   description: 'Poids déclaré en grammes, entre 1 et 1 000 000. Le prix est calculé par le serveur. Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 1000000.'
@@ -6772,8 +6808,7 @@ paths:
                   nullable: true
                 goods_category:
                   type: string
-                  description: 'Must match an existing stored value.'
-                  example: architecto
+                  description: 'Code actif du catalogue de biens pour un envoi international. Omettre pour cet exemple national.'
                   nullable: true
                 is_out_of_gauge:
                   type: boolean
@@ -6814,12 +6849,9 @@ paths:
                 - destination_hub_uuid
                 - weight_grams
             example:
-              deposit_hub_uuid: 00000000-0000-4000-8000-000000000000
-              destination_hub_uuid: 00000000-0000-4000-8000-000000000000
+              deposit_hub_uuid: 00000000-0000-4000-8000-000000000002
+              destination_hub_uuid: 00000000-0000-4000-8000-000000000003
               weight_grams: 5000
-              declared_value: 0
-              goods_category: architecto
-              is_out_of_gauge: false
       security: []
   '/api/v1/parcels/tracking/{reference}':
     get:
@@ -6979,6 +7011,7 @@ paths:
         required: true
         schema:
           type: string
+          pattern: '^KC-[0-9]{8}-[0-9]{5}$'
   '/api/v1/parcels/shared/{token}':
     get:
       summary: 'Suivre un colis via un lien partagé révocable.'
@@ -7117,6 +7150,7 @@ paths:
         required: true
         schema:
           type: string
+          pattern: '^[A-Za-z0-9]{48}$'
   /api/v1/parcels:
     get:
       summary: 'Liste paginée (25 par page) des colis où l’utilisateur est expéditeur ou destinataire vérifié.'
@@ -7136,21 +7170,22 @@ paths:
                       uuid: 00000000-0000-4000-8000-000000000010
                       reference: KC-20261119-95262
                       tracking_url: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262'
-                      status: registered
+                      status: weighed
                       direction: outgoing
                       origin: Cotonou
                       destination: Parakou
                       recipient_name: 'Destinataire privé'
                       weight_grams: 5000
                       can_pay: false
-                      can_receipt: true
+                      can_receipt: false
                       line_name: null
-                      last_seen_city: Parakou
+                      last_seen_city: Cotonou
                       timeline:
                         -
-                          kind: available
-                          observed_at: '2026-12-07T11:20:00+01:00'
-                          city: Parakou
+                          kind: weighed
+                          observed_at: '2026-11-20T09:15:00+01:00'
+                          city: Cotonou
+                      active_payment: null
                   links:
                     first: 'https://staging.koraexpress.app/api/v1/parcels?page=1'
                     last: null
@@ -7168,21 +7203,22 @@ paths:
                         uuid: 00000000-0000-4000-8000-000000000010
                         reference: KC-20261119-95262
                         tracking_url: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262'
-                        status: registered
+                        status: weighed
                         direction: outgoing
                         origin: Cotonou
                         destination: Parakou
                         recipient_name: 'Destinataire privé'
                         weight_grams: 5000
                         can_pay: false
-                        can_receipt: true
+                        can_receipt: false
                         line_name: null
-                        last_seen_city: Parakou
+                        last_seen_city: Cotonou
                         timeline:
                           -
-                            kind: available
-                            observed_at: '2026-12-07T11:20:00+01:00'
-                            city: Parakou
+                            kind: weighed
+                            observed_at: '2026-11-20T09:15:00+01:00'
+                            city: Cotonou
+                        active_payment: null
                     items:
                       type: object
                       properties:
@@ -7197,7 +7233,7 @@ paths:
                           example: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262'
                         status:
                           type: string
-                          example: registered
+                          example: weighed
                         direction:
                           type: string
                           example: outgoing
@@ -7225,26 +7261,53 @@ paths:
                           nullable: true
                         last_seen_city:
                           type: string
-                          example: Parakou
+                          nullable: true
+                          description: 'Dernière ville observée, ou null sans jalon localisé.'
                         timeline:
                           type: array
-                          example:
-                            -
-                              kind: available
-                              observed_at: '2026-12-07T11:20:00+01:00'
-                              city: Parakou
+                          description: 'Jalons publics de la liste et du détail. Tableau vide en l’absence de jalon public.'
                           items:
                             type: object
                             properties:
                               kind:
                                 type: string
-                                example: available
-                              observed_at:
-                                type: string
-                                example: '2026-01-01T00:00:00+00:00'
+                                example: weighed
                               city:
                                 type: string
-                                example: Parakou
+                                nullable: true
+                              observed_at:
+                                type: string
+                                format: date-time
+                                example: '2026-11-20T09:15:00+00:00'
+                        active_payment:
+                          type: object
+                          nullable: true
+                          description: 'Tentative en attente sur le devis courant du détail. Toujours null dans la liste.'
+                          properties:
+                            uuid:
+                              type: string
+                              format: uuid
+                            status:
+                              type: string
+                              enum:
+                                - pending
+                            provider:
+                              type: string
+                            method:
+                              type: string
+                              nullable: true
+                            amount:
+                              type: integer
+                            currency:
+                              type: string
+                            created_at:
+                              type: string
+                              format: date-time
+                              nullable: true
+                            expires_at:
+                              type: string
+                              format: date-time
+                              nullable: true
                   links:
                     type: object
                     properties:
@@ -7284,21 +7347,22 @@ paths:
                     uuid: 00000000-0000-4000-8000-000000000010
                     reference: KC-20261119-95262
                     tracking_url: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262'
-                    status: registered
+                    status: weighed
                     direction: outgoing
                     origin: Cotonou
                     destination: Parakou
                     recipient_name: 'Destinataire privé'
                     weight_grams: 5000
                     can_pay: false
-                    can_receipt: true
+                    can_receipt: false
                     line_name: null
-                    last_seen_city: Parakou
+                    last_seen_city: Cotonou
                     timeline:
                       -
-                        kind: available
-                        observed_at: '2026-12-07T11:20:00+01:00'
-                        city: Parakou
+                        kind: weighed
+                        observed_at: '2026-11-20T09:15:00+01:00'
+                        city: Cotonou
+                    active_payment: null
                 links:
                   first: 'https://staging.koraexpress.app/api/v1/parcels?page=1'
                   last: null
@@ -7352,7 +7416,7 @@ paths:
                     reference: null
                     status: preregistered
                     origin: Cotonou
-                    destination: Parakou
+                    destination: Porto-Novo
                     declared_grams: 5000
                     inspection_state: pending_inspection
                     can_pay: false
@@ -7379,7 +7443,7 @@ paths:
                         description: 'Ville du hub de départ.'
                       destination:
                         type: string
-                        example: Parakou
+                        example: Porto-Novo
                         description: 'Ville du hub d’arrivée.'
                       declared_grams:
                         type: integer
@@ -7402,7 +7466,7 @@ paths:
                   reference: null
                   status: preregistered
                   origin: Cotonou
-                  destination: Parakou
+                  destination: Porto-Novo
                   declared_grams: 5000
                   inspection_state: pending_inspection
                   can_pay: false
@@ -7421,12 +7485,12 @@ paths:
                     qr_payload: null
                     status: preregistered
                     origin: Cotonou
-                    destination: Parakou
-                    recipient_name: 'Destinataire privé'
+                    destination: Porto-Novo
+                    recipient_name: 'Destinataire Exemple'
                     weight_grams: null
                     declared_grams: 5000
-                    declared_value: 75000
-                    goods_category: personal_goods
+                    declared_value: null
+                    goods_category: null
                     pricing_zone: null
                     out_of_gauge:
                       is_out_of_gauge: false
@@ -7465,11 +7529,11 @@ paths:
                         description: 'Ville du hub de départ.'
                       destination:
                         type: string
-                        example: Parakou
+                        example: Porto-Novo
                         description: 'Ville du hub d’arrivée.'
                       recipient_name:
                         type: string
-                        example: 'Destinataire privé'
+                        example: 'Destinataire Exemple'
                         description: 'Nom du destinataire, tel que saisi au guichet.'
                       weight_grams:
                         type: string
@@ -7480,12 +7544,12 @@ paths:
                         example: 5000
                         description: 'Poids déclaré par l’expéditeur, en grammes.'
                       declared_value:
-                        type: integer
-                        example: 75000
+                        type: string
+                        example: null
                         description: 'Valeur déclarée des biens en francs CFA. Null si non renseignée ; sert de plafond d’indemnisation.'
                       goods_category:
                         type: string
-                        example: personal_goods
+                        example: null
                         description: 'Nature déclarée des biens (staple_food, personal_goods, electronics_valuables). Null si non renseignée.'
                       pricing_zone:
                         type: string
@@ -7525,12 +7589,12 @@ paths:
                   qr_payload: null
                   status: preregistered
                   origin: Cotonou
-                  destination: Parakou
-                  recipient_name: 'Destinataire privé'
+                  destination: Porto-Novo
+                  recipient_name: 'Destinataire Exemple'
                   weight_grams: null
                   declared_grams: 5000
-                  declared_value: 75000
-                  goods_category: personal_goods
+                  declared_value: null
+                  goods_category: null
                   pricing_zone: null
                   out_of_gauge:
                     is_out_of_gauge: false
@@ -7611,15 +7675,15 @@ paths:
                 deposit_hub_uuid:
                   type: string
                   description: 'UUID du lieu de dépôt retourné par GET /parcels/routes. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000000
+                  example: 00000000-0000-4000-8000-000000000002
                 destination_hub_uuid:
                   type: string
                   description: 'UUID du lieu de destination retourné par GET /parcels/routes. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000000
+                  example: 00000000-0000-4000-8000-000000000003
                 idempotency_key:
                   type: string
                   description: 'Clé d’idempotence UUID générée par le client. Rejouer la même clé avec le même contenu renvoie le même colis sans doublon. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000000
+                  example: 00000000-0000-4000-8000-000000000099
                 weight_grams:
                   type: integer
                   description: 'Poids déclaré en grammes, entre 1 et 1 000 000. Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 1000000.'
@@ -7627,7 +7691,7 @@ paths:
                 sender_name:
                   type: string
                   description: 'Nom complet de l’expéditeur, 120 caractères maximum. Le champ value ne doit pas dépasser 120 caractères.'
-                  example: 'Expéditeur test'
+                  example: 'Expéditeur Exemple'
                 sender_phone:
                   type: string
                   description: 'Téléphone de l’expéditeur, 32 caractères maximum. Facultatif. Le champ value ne doit pas dépasser 32 caractères.'
@@ -7636,15 +7700,15 @@ paths:
                 recipient_name:
                   type: string
                   description: 'Nom complet du destinataire, 120 caractères maximum. Le champ value ne doit pas dépasser 120 caractères.'
-                  example: 'Destinataire test'
+                  example: 'Destinataire Exemple'
                 recipient_phone:
                   type: string
                   description: 'Téléphone du destinataire, requis pour la notification d’arrivée. Le champ value ne doit pas dépasser 32 caractères.'
-                  example: '+22991111111'
+                  example: '+22900000001'
                 contents:
                   type: string
                   description: 'Description factuelle du contenu, 500 caractères maximum. Ne jamais y mettre de secret. Le champ value ne doit pas dépasser 500 caractères.'
-                  example: 'Documents administratifs'
+                  example: Documents
                 declared_value:
                   type: integer
                   description: 'Valeur déclarée des biens, en francs CFA entiers (base d’indemnisation).'
@@ -7652,8 +7716,7 @@ paths:
                   nullable: true
                 goods_category:
                   type: string
-                  description: 'Nature des biens déclarée : staple_food, personal_goods ou electronics_valuables.'
-                  example: personal_goods
+                  description: 'Code actif du catalogue de biens pour un envoi international. Omettre pour cet exemple national.'
                   nullable: true
                 is_out_of_gauge:
                   type: boolean
@@ -7710,23 +7773,15 @@ paths:
                 - recipient_name
                 - recipient_phone
                 - contents
-                - itinerary_departure_uuids
             example:
-              deposit_hub_uuid: 00000000-0000-4000-8000-000000000000
-              destination_hub_uuid: 00000000-0000-4000-8000-000000000000
-              idempotency_key: 00000000-0000-4000-8000-000000000000
+              deposit_hub_uuid: 00000000-0000-4000-8000-000000000002
+              destination_hub_uuid: 00000000-0000-4000-8000-000000000003
               weight_grams: 5000
-              sender_name: 'Expéditeur test'
-              sender_phone: '+22990000000'
-              recipient_name: 'Destinataire test'
-              recipient_phone: '+22991111111'
-              contents: 'Documents administratifs'
-              declared_value: 75000
-              goods_category: personal_goods
-              is_out_of_gauge: false
-              out_of_gauge_item: Vélo
-              itinerary_departure_uuids:
-                - 6b72fe4a-5b40-307c-bc24-f79acf9a1bb9
+              idempotency_key: 00000000-0000-4000-8000-000000000099
+              sender_name: 'Expéditeur Exemple'
+              recipient_name: 'Destinataire Exemple'
+              recipient_phone: '+22900000001'
+              contents: Documents
   '/api/v1/parcels/{uuid}':
     get:
       summary: 'Détail d’un colis du titulaire ou d’un destinataire vérifié.'
@@ -7744,23 +7799,32 @@ paths:
                   data:
                     uuid: 00000000-0000-4000-8000-000000000010
                     reference: KC-20261119-95262
-                    status: registered
+                    status: weighed
                     direction: outgoing
                     origin: Cotonou
                     destination: Parakou
                     recipient_name: 'Destinataire privé'
                     weight_grams: 5000
                     can_pay: false
-                    can_receipt: true
+                    can_receipt: false
                     withdraw_by: null
-                    line_name: 'Cotonou — Parakou'
+                    line_name: null
                     last_seen_city: Cotonou
-                    eta: '2026-11-20T18:30:00+01:00'
+                    eta: null
                     timeline:
                       -
-                        kind: registered
+                        kind: weighed
                         observed_at: '2026-11-20T09:15:00+01:00'
                         city: Cotonou
+                    active_payment:
+                      uuid: 00000000-0000-4000-8000-000000000021
+                      status: pending
+                      provider: fedapay
+                      method: mobile_money
+                      amount: 1500
+                      currency: XOF
+                      created_at: '2026-11-20T09:20:00+01:00'
+                      expires_at: '2026-11-20T09:35:00+01:00'
                 properties:
                   data:
                     type: object
@@ -7775,7 +7839,7 @@ paths:
                         description: 'Référence logistique publique.'
                       status:
                         type: string
-                        example: registered
+                        example: weighed
                         description: 'Statut métier courant du colis.'
                       direction:
                         type: string
@@ -7811,56 +7875,91 @@ paths:
                         description: 'Date limite de retrait. Null si non encore calculée.'
                       line_name:
                         type: string
-                        example: 'Cotonou — Parakou'
+                        example: null
                         description: 'Libellé de la ligne de transport du départ affecté. Null avant affectation.'
                       last_seen_city:
                         type: string
-                        example: Cotonou
-                        description: 'Dernière ville observée sur un jalon. Null sans jalon localisé.'
+                        nullable: true
+                        description: 'Dernière ville observée, ou null sans jalon localisé.'
                       eta:
                         type: string
-                        example: '2026-01-01T00:00:00+00:00'
+                        example: null
                         description: 'Arrivée estimée au hub d’arrivée.'
                       timeline:
                         type: array
-                        example:
-                          -
-                            kind: registered
-                            observed_at: '2026-11-20T09:15:00+01:00'
-                            city: Cotonou
+                        description: 'Jalons publics de la liste et du détail. Tableau vide en l’absence de jalon public.'
                         items:
                           type: object
                           properties:
                             kind:
                               type: string
-                              example: registered
-                            observed_at:
-                              type: string
-                              example: '2026-01-01T00:00:00+00:00'
+                              example: weighed
                             city:
                               type: string
-                              example: Cotonou
+                              nullable: true
+                            observed_at:
+                              type: string
+                              format: date-time
+                              example: '2026-11-20T09:15:00+00:00'
+                      active_payment:
+                        type: object
+                        nullable: true
+                        description: 'Tentative en attente sur le devis courant du détail. Toujours null dans la liste.'
+                        properties:
+                          uuid:
+                            type: string
+                            format: uuid
+                          status:
+                            type: string
+                            enum:
+                              - pending
+                          provider:
+                            type: string
+                          method:
+                            type: string
+                            nullable: true
+                          amount:
+                            type: integer
+                          currency:
+                            type: string
+                          created_at:
+                            type: string
+                            format: date-time
+                            nullable: true
+                          expires_at:
+                            type: string
+                            format: date-time
+                            nullable: true
               example:
                 data:
                   uuid: 00000000-0000-4000-8000-000000000010
                   reference: KC-20261119-95262
-                  status: registered
+                  status: weighed
                   direction: outgoing
                   origin: Cotonou
                   destination: Parakou
                   recipient_name: 'Destinataire privé'
                   weight_grams: 5000
                   can_pay: false
-                  can_receipt: true
+                  can_receipt: false
                   withdraw_by: null
-                  line_name: 'Cotonou — Parakou'
+                  line_name: null
                   last_seen_city: Cotonou
-                  eta: '2026-11-20T18:30:00+01:00'
+                  eta: null
                   timeline:
                     -
-                      kind: registered
+                      kind: weighed
                       observed_at: '2026-11-20T09:15:00+01:00'
                       city: Cotonou
+                  active_payment:
+                    uuid: 00000000-0000-4000-8000-000000000021
+                    status: pending
+                    provider: fedapay
+                    method: mobile_money
+                    amount: 1500
+                    currency: XOF
+                    created_at: '2026-11-20T09:20:00+01:00'
+                    expires_at: '2026-11-20T09:35:00+01:00'
         '403':
           description: 'Permission Colis client manquante'
           content:
@@ -8488,6 +8587,16 @@ paths:
               schema:
                 type: string
                 format: binary
+          headers:
+            Content-Disposition:
+              description: 'Téléchargement en pièce jointe avec le nom du fichier PDF.'
+              schema:
+                type: string
+            Cache-Control:
+              description: 'Document privé à ne pas mettre en cache.'
+              schema:
+                type: string
+                example: 'private, no-store'
         '403':
           description: 'Compte non expéditeur du colis'
           content:
@@ -8589,6 +8698,16 @@ paths:
               schema:
                 type: string
                 format: binary
+          headers:
+            Content-Disposition:
+              description: 'Téléchargement en pièce jointe avec le nom du fichier PDF.'
+              schema:
+                type: string
+            Cache-Control:
+              description: 'Document privé à ne pas mettre en cache.'
+              schema:
+                type: string
+                example: 'private, no-store'
         '403':
           description: 'Compte non expéditeur du colis'
           content:
