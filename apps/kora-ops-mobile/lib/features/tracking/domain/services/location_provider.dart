@@ -18,10 +18,10 @@ import 'location_permission_status.dart';
 abstract class LocationProvider {
   Future<LocationPermissionStatus> checkPermission();
 
-  /// Demande la permission foreground puis, seulement si elle est
-  /// accordée, la permission background (`ACCESS_BACKGROUND_LOCATION`) —
-  /// flux en deux temps recommandé par Android 10+ : présenter les deux
-  /// demandes d'un coup fait souvent échouer la seconde silencieusement.
+  /// Demande la permission de localisation « pendant l'utilisation »
+  /// (`ACCESS_FINE/COARSE_LOCATION`). Pas de permission d'arrière-plan : le
+  /// suivi tourne dans un service premier plan `location`, suffisant sans
+  /// `ACCESS_BACKGROUND_LOCATION` (retiré pour le Play Store).
   Future<LocationPermissionStatus> requestPermission();
 
   Future<bool> isLocationServiceEnabled();

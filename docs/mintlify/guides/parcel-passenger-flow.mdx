@@ -26,6 +26,20 @@ Trois points structurants à ne pas confondre dans l'interface :
 - Le poids déclaré (`declared_grams`) n'est qu'une estimation pour le devis indicatif. Le devis qui fait foi est celui du poids vérifié (`weight_grams`) après pesée au hub.
 - Aucun montant n'est calculé côté application. L'app affiche ce que le serveur retourne, et envoie ce montant tel quel au paiement.
 
+## Migration du parcours passager
+
+Supprimez l’appel à `/parcels/corridors` et la propriété `corridor_uuid` des deux requêtes. Un trajet ne porte pas d’UUID propre. Videz les anciennes sélections en cache et faites confirmer la paire de lieux dans le bon sens.
+
+| Champ à lire sur `GET /parcels/routes` | Utilisation dans le devis et le pré-enregistrement |
+| --- | --- |
+| `data[i].origin.uuid` | `deposit_hub_uuid` |
+| `data[i].destination.uuid` | `destination_hub_uuid` |
+| `data[i].international` | Si vrai, demander une valeur déclarée positive en FCFA et une catégorie |
+| `meta.goods_categories[]` | Afficher `label` et envoyer `code` dans `goods_category` |
+| `meta.out_of_gauge_items[]` | Afficher les articles actifs. Suivre les indicateurs de justificatif et de vidange |
+
+Conservez la réponse complète du catalogue pour lire `meta`. Identifiez le trajet par la paire ordonnée de lieux. Deux guichets d’une même ville peuvent avoir des UUID différents.
+
 ## 1. Choisir le trajet
 
 `GET /api/v1/parcels/routes` — public, 30 requêtes par minute.
@@ -54,7 +68,28 @@ curl -X POST 'https://staging.koraexpress.app/api/v1/parcels/quote' \
 
 Ce total est **indicatif** : il sera recalculé sur le poids réel après pesée. Affichez-le comme une estimation, avec la mention que le tarif final dépend de la pesée au hub. Voir [Estimer le prix](/reference/parcels/quote).
 
+### Déclaration internationale et hors gabarit
+
+À l’international, ajoutez par exemple `"declared_value": 75000` et `"goods_category": "personal_goods"` si cette catégorie est active. Les tranches, coefficients et provisions sont calculés sur le serveur. Pour un article hors gabarit, ajoutez les champs ci-dessous aux deux requêtes, en utilisant un code du catalogue.
+
+```json
+{
+  "is_out_of_gauge": true,
+  "out_of_gauge_items": [
+    {"code": "VELO", "quantity": 1}
+  ]
+}
+```
+
+Si l’article exige une immatriculation, ajoutez `registration_number` à la ligne. Si `requires_fuel_drained` vaut vrai, demandez la confirmation de vidange avant d’envoyer `fuel_drained: true`. Le catalogue indique les articles actifs. Seul le devis confirme la couverture tarifaire sur le trajet choisi.
+
+- **200** — affichez `total`, `currency` et les composantes. Si `approval_required` vaut vrai, prévenez le client que le responsable d’agence doit valider le tarif. Conservez les valeurs nulles de `net` et `tax` sans les convertir en zéro.
+- **422** — affichez les erreurs du champ concerné ou `errors.tariff`. Vérifiez le poids, la valeur, la catégorie et les articles. Si une règle manque, orientez le client vers le guichet.
+- **409** — rechargez les trajets. Si le trajet reste visible et que la grille ou la configuration fiscale bloque le devis, suspendez la création et signalez le problème à OPS.
+
 ## 3. Pré-enregistrer le colis
+
+Reprenez exactement les champs tarifaires du dernier devis, y compris la déclaration internationale ou les articles. Ajoutez les coordonnées, le contenu et la clé d’idempotence. Laissez le serveur proposer les départs. En cas de modification de la déclaration, refaites le devis avant une nouvelle création.
 
 `POST /api/v1/parcels` — 20 requêtes par minute.
 

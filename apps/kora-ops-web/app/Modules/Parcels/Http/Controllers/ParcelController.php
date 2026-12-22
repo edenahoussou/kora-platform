@@ -13,7 +13,9 @@ use App\Modules\Parcels\Http\Resources\ParcelPublicTrackingResource;
 use App\Modules\Parcels\Http\Resources\ParcelQuoteResource;
 use App\Modules\Parcels\Http\Resources\ParcelResource;
 use App\Modules\Parcels\Models\Parcel;
+use App\Modules\Parcels\Models\ParcelGoodsCategoryRecord;
 use App\Modules\Parcels\Models\ParcelHub;
+use App\Modules\Parcels\Models\ParcelOutOfGaugeItem;
 use App\Modules\Parcels\Services\ParcelAccess;
 use App\Modules\Parcels\Services\ParcelDocuments;
 use App\Modules\Parcels\Services\ParcelIntake;
@@ -47,9 +49,12 @@ class ParcelController extends Controller
      *
      * @unauthenticated
      *
-     * @response 200 scenario="Trajets desservis par un départ programmé" {"data":[{"origin":{"uuid":"00000000-0000-4000-8000-000000000002","city":"Cotonou","name":"Cotonou · Dantokpa","counter_label":"Guichet Dantokpa","address":"Marché Dantokpa, Cotonou","phone":"+22901000000","hours":{"weekday":"08:00 - 18:00","weekend":"09:00 - 14:00"}},"destination":{"uuid":"00000000-0000-4000-8000-000000000003","city":"Porto-Novo","name":"Porto-Novo · Gare centrale","counter_label":"Guichet Gare centrale","address":"Gare centrale, Porto-Novo","phone":"+22901000001","hours":{"weekday":"08:00 - 18:00","weekend":null}}}]}
+     * @response 200 scenario="Trajets desservis par un départ programmé" {"data":[{"origin":{"uuid":"00000000-0000-4000-8000-000000000002","city":"Cotonou","name":"Cotonou · Dantokpa","counter_label":"Guichet Dantokpa","address":"Marché Dantokpa, Cotonou","phone":"+22901000000","hours":{"weekday":"08:00 - 18:00","weekend":"09:00 - 14:00"}},"destination":{"uuid":"00000000-0000-4000-8000-000000000003","city":"Porto-Novo","name":"Porto-Novo · Gare centrale","counter_label":"Guichet Gare centrale","address":"Gare centrale, Porto-Novo","phone":"+22901000001","hours":{"weekday":"08:00 - 18:00","weekend":null}},"international":false}],"meta":{"goods_categories":[{"code":"personal_goods","label":"Effets personnels"}],"out_of_gauge_items":[{"code":"VELO","label":"Vélo","requires_registration_number":false,"requires_fuel_drained":false}]}}
      * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      *
+     * @responseField data[].international boolean International routes require a positive declared value and a goods category.
+     * @responseField meta.goods_categories array Active customs categories shared by all routes.
+     * @responseField meta.out_of_gauge_items array Active items and their declaration requirements. Pricing depends on the selected route.
      * @responseField data[].origin.uuid string UUID public du lieu de dépôt, à renvoyer dans deposit_hub_uuid.
      * @responseField data[].origin.city string Ville du lieu de dépôt.
      * @responseField data[].origin.name string Nom affiché du lieu de dépôt.
@@ -64,10 +69,20 @@ class ParcelController extends Controller
     {
         $routes = $routing->activeRoutes(ParcelHub::query()->active()->with(['stop', 'koraPoint'])->get());
 
-        return response()->json(['data' => $routes->map(fn (array $route): array => [
-            'origin' => $route['origin']->publicProfile(),
-            'destination' => $route['destination']->publicProfile(),
-        ])]);
+        return response()->json([
+            'data' => $routes->map(fn (array $route): array => [
+                'origin' => $route['origin']->publicProfile(),
+                'destination' => $route['destination']->publicProfile(),
+                'international' => strtoupper(trim((string) $route['origin']->stop?->country)) !== strtoupper(trim((string) $route['destination']->stop?->country)),
+            ]),
+            'meta' => [
+                'goods_categories' => ParcelGoodsCategoryRecord::query()->where('active', true)->orderBy('label')
+                    ->get(['code', 'label'])->map(fn (ParcelGoodsCategoryRecord $category): array => $category->only(['code', 'label'])),
+                'out_of_gauge_items' => ParcelOutOfGaugeItem::query()->where('active', true)->orderBy('sort_order')->orderBy('code')
+                    ->get(['code', 'label', 'requires_registration_number', 'requires_fuel_drained'])
+                    ->map(fn (ParcelOutOfGaugeItem $item): array => $item->only(['code', 'label', 'requires_registration_number', 'requires_fuel_drained'])),
+            ],
+        ]);
     }
 
     /**
@@ -76,7 +91,7 @@ class ParcelController extends Controller
      *
      * @unauthenticated
      *
-     * @response 200 scenario="Devis TTC calculé côté serveur" {"data":{"estimated":true,"weight_grams":5000,"total":1500,"net":1271,"tax":229,"currency":"XOF"}}
+     * @response 200 scenario="Devis TTC calculé côté serveur" {"data":{"estimated":true,"tariff_uuid":"00000000-0000-4000-8000-000000000004","tariff_version":2,"components":{"transport":1500,"value_surcharge":0,"customs_provision":0},"approval_required":false,"out_of_gauge_items":[],"weight_grams":5000,"total":1500,"net":1271,"tax":229,"currency":"XOF"}}
      * @response 409 scenario="Aucune grille tarifaire publiée ou trajet fermé" {"message":"Opération incompatible avec l’état du colis ou du trajet."}
      * @response 422 scenario="Trajet ou poids invalide" {"message":"Les données de cette opération sont invalides."}
      * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
@@ -84,8 +99,8 @@ class ParcelController extends Controller
      * @responseField data.estimated boolean Toujours vrai : le montant est une estimation autoritative du serveur, avant pesée.
      * @responseField data.weight_grams integer Poids déclaré retenu pour le calcul, en grammes.
      * @responseField data.total integer Montant total TTC à régler, en devise du trajet.
-     * @responseField data.net integer Part hors taxe du montant.
-     * @responseField data.tax integer Part de taxe appliquée au montant.
+     * @responseField data.net integer|null Net amount, null while customs allocation is pending.
+     * @responseField data.tax integer|null Tax amount, null while customs allocation is pending.
      * @responseField data.currency string Code devise ISO du trajet (ex. XOF).
      */
     public function quote(ParcelIntakeRequest $request): JsonResponse

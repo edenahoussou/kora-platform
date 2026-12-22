@@ -1,7 +1,4 @@
-import 'dart:io';
-
 import 'package:geolocator/geolocator.dart';
-import 'package:permission_handler/permission_handler.dart' as ph;
 
 import '../../domain/entities/tracking_position_source.dart';
 import '../../domain/services/location_fix.dart';
@@ -10,10 +7,11 @@ import '../../domain/services/location_provider.dart';
 
 /// Implémentation réelle — GPS de l'OS (`FusedLocationProviderClient` sur
 /// Android), identique que le terminal soit un P501 ou un téléphone (voir
-/// docstring `LocationProvider`). `geolocator` couvre les positions et la
-/// permission de premier niveau ; `permission_handler` complète pour la
-/// permission arrière-plan (`ACCESS_BACKGROUND_LOCATION`), que geolocator
-/// ne redemande jamais séparément sur Android — voir [requestPermission].
+/// docstring `LocationProvider`). On ne demande que la permission « pendant
+/// l'utilisation » (`ACCESS_FINE/COARSE_LOCATION`) : le suivi tourne ensuite
+/// dans un service premier plan `location`, sans `ACCESS_BACKGROUND_LOCATION`
+/// (retiré pour la publication Play Store, voir AndroidManifest). On ne
+/// sollicite donc jamais « Toujours autoriser ».
 class GeolocatorLocationProvider implements LocationProvider {
   /// En dessous de ce seuil de précision (mètres), la mesure est
   /// considérée comme un fix GPS direct plutôt qu'une position dégradée
@@ -25,8 +23,7 @@ class GeolocatorLocationProvider implements LocationProvider {
 
   @override
   Future<LocationPermissionStatus> checkPermission() async {
-    final LocationPermission permission = await Geolocator.checkPermission();
-    return _statusOf(permission, requestBackgroundIfWhileInUse: false);
+    return _statusOf(await Geolocator.checkPermission());
   }
 
   @override
@@ -35,41 +32,25 @@ class GeolocatorLocationProvider implements LocationProvider {
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
-    return _statusOf(permission, requestBackgroundIfWhileInUse: true);
+    return _statusOf(permission);
   }
 
-  /// [requestBackgroundIfWhileInUse] : `true` seulement depuis
-  /// [requestPermission] — [checkPermission] ne doit jamais déclencher de
-  /// boîte de dialogue système, juste lire l'état courant.
-  Future<LocationPermissionStatus> _statusOf(
-    LocationPermission permission, {
-    required bool requestBackgroundIfWhileInUse,
-  }) async {
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.unableToDetermine) {
-      return LocationPermissionStatus.denied;
+  /// On ne distingue plus l'arrière-plan : « pendant l'utilisation »
+  /// (`whileInUse`) suffit au suivi (service premier plan). On ne demande
+  /// donc jamais `locationAlways`, et [checkPermission] reste une simple
+  /// lecture sans boîte de dialogue système.
+  LocationPermissionStatus _statusOf(LocationPermission permission) {
+    switch (permission) {
+      case LocationPermission.denied:
+      case LocationPermission.unableToDetermine:
+        return LocationPermissionStatus.denied;
+      case LocationPermission.deniedForever:
+        return LocationPermissionStatus.deniedForever;
+      case LocationPermission.always:
+        return LocationPermissionStatus.grantedAlways;
+      case LocationPermission.whileInUse:
+        return LocationPermissionStatus.grantedWhileInUse;
     }
-    if (permission == LocationPermission.deniedForever) {
-      return LocationPermissionStatus.deniedForever;
-    }
-    if (permission == LocationPermission.always) {
-      return LocationPermissionStatus.grantedAlways;
-    }
-
-    // whileInUse : la permission premier plan est accordée, reste
-    // l'arrière-plan — non couvert par geolocator sur Android (voir
-    // docstring de la classe).
-    if (!Platform.isAndroid) {
-      return LocationPermissionStatus.grantedWhileInUse;
-    }
-
-    final ph.PermissionStatus background = requestBackgroundIfWhileInUse
-        ? await ph.Permission.locationAlways.request()
-        : await ph.Permission.locationAlways.status;
-
-    return background.isGranted
-        ? LocationPermissionStatus.grantedAlways
-        : LocationPermissionStatus.grantedWhileInUse;
   }
 
   @override

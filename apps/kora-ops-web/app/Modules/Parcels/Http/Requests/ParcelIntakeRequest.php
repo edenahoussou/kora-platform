@@ -6,6 +6,9 @@ use App\Modules\Parcels\Data\ParcelInspectionCategory;
 use App\Modules\Parcels\Http\Requests\Concerns\HasParcelValidationAttributes;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Enum;
+use Illuminate\Validation\Rules\Exists;
+use Illuminate\Validation\Rules\RequiredIf;
 
 class ParcelIntakeRequest extends FormRequest
 {
@@ -28,35 +31,23 @@ class ParcelIntakeRequest extends FormRequest
     /** @return array<string, array<string, mixed>> */
     public function bodyParameters(): array
     {
+        $pricing = [
+            'deposit_hub_uuid' => ['description' => 'Origin UUID from GET /parcels/routes.', 'example' => '00000000-0000-4000-8000-000000000002', 'required' => true],
+            'destination_hub_uuid' => ['description' => 'Destination UUID from the same route.', 'example' => '00000000-0000-4000-8000-000000000003', 'required' => true],
+            'weight_grams' => ['description' => 'Declared weight in grams. The published grid determines the standard weight limit.', 'example' => 5000, 'required' => true],
+            'declared_value' => ['description' => 'Declared value in FCFA. Must be positive for international routes.', 'example' => 75000, 'required' => false],
+            'goods_category' => ['description' => 'Active code from meta.goods_categories. Required for international routes.', 'example' => 'personal_goods', 'required' => false],
+            'is_out_of_gauge' => ['description' => 'Use the item catalogue instead of the standard weight tariff.', 'example' => false, 'required' => false],
+            'out_of_gauge_items' => ['description' => 'Supply catalogue lines only for out-of-gauge shipments.', 'example' => null, 'required' => false],
+        ];
+
         return match ($this->route()?->getActionMethod()) {
-            'quote' => [
-                'deposit_hub_uuid' => ['description' => 'UUID du lieu de dépôt.', 'required' => true],
-                'destination_hub_uuid' => ['description' => 'UUID du lieu de destination.', 'required' => true],
-                'weight_grams' => [
-                    'description' => 'Poids déclaré en grammes, entre 1 et 1 000 000. Le prix est calculé par le serveur.',
-                    'example' => 5000,
-                    'required' => true,
-                ],
-            ],
+            'quote' => $pricing,
             'store' => [
-                'deposit_hub_uuid' => [
-                    'description' => 'UUID du lieu de dépôt retourné par GET /parcels/routes.',
-                    'example' => '00000000-0000-4000-8000-000000000002',
-                    'required' => true,
-                ],
-                'destination_hub_uuid' => [
-                    'description' => 'UUID du lieu de destination retourné par GET /parcels/routes.',
-                    'example' => '00000000-0000-4000-8000-000000000003',
-                    'required' => true,
-                ],
+                ...$pricing,
                 'idempotency_key' => [
                     'description' => 'Clé d’idempotence UUID générée par le client. Rejouer la même clé avec le même contenu renvoie le même colis sans doublon.',
                     'example' => '00000000-0000-4000-8000-000000000099',
-                    'required' => true,
-                ],
-                'weight_grams' => [
-                    'description' => 'Poids déclaré en grammes, entre 1 et 1 000 000.',
-                    'example' => 5000,
                     'required' => true,
                 ],
                 'sender_name' => [
@@ -89,33 +80,35 @@ class ParcelIntakeRequest extends FormRequest
         };
     }
 
-    /** @return array<string, list<string>> */
+    /** @return array<string, list<string|Exists|Enum|RequiredIf>> */
     public function rules(): array
     {
+        $pricing = [
+            'deposit_hub_uuid' => ['required', 'uuid'],
+            'destination_hub_uuid' => ['required', 'uuid', 'different:deposit_hub_uuid'],
+            'weight_grams' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'declared_value' => ['nullable', 'integer', 'between:0,1000000000'],
+            'goods_category' => ['nullable', 'string', Rule::exists('parcel_goods_categories', 'code')->where('active', true)],
+            'is_out_of_gauge' => ['nullable', 'boolean'],
+            ...$this->outOfGaugeItemRules(true),
+        ];
+        if ($this->routeIs('api.v1.parcels.*')) {
+            if ($this->has('corridor_uuid')) {
+                $pricing['corridor_uuid'] = ['missing'];
+            }
+            $pricing['out_of_gauge_items'][] = 'prohibited_unless:is_out_of_gauge,1,true';
+        }
+
         return match ($this->route()?->getActionMethod()) {
-            'quote' => [
-                'deposit_hub_uuid' => ['required', 'uuid'],
-                'destination_hub_uuid' => ['required', 'uuid', 'different:deposit_hub_uuid'],
-                'weight_grams' => ['required', 'integer', 'min:1', 'max:1000000'],
-                'declared_value' => ['nullable', 'integer', 'between:0,1000000000'],
-                'goods_category' => ['nullable', 'string', 'exists:parcel_goods_categories,code'],
-                'is_out_of_gauge' => ['nullable', 'boolean'],
-                ...$this->outOfGaugeItemRules(true),
-            ],
+            'quote' => $pricing,
             'store' => [
-                'deposit_hub_uuid' => ['required', 'uuid'],
-                'destination_hub_uuid' => ['required', 'uuid', 'different:deposit_hub_uuid'],
+                ...$pricing,
                 'idempotency_key' => ['required', 'uuid'],
-                'weight_grams' => ['required', 'integer', 'min:1', 'max:1000000'],
                 'sender_name' => ['required', 'string', 'max:120'],
                 'sender_phone' => ['nullable', 'string', 'max:32'],
                 'recipient_name' => ['required', 'string', 'max:120'],
                 'recipient_phone' => ['required', 'string', 'max:32'],
                 'contents' => ['required', 'string', 'max:500'],
-                'declared_value' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
-                'goods_category' => ['nullable', 'string', Rule::exists('parcel_goods_categories', 'code')->where('active', true)],
-                'is_out_of_gauge' => ['nullable', 'boolean'],
-                ...$this->outOfGaugeItemRules(true),
                 'out_of_gauge_item' => ['nullable', 'string', 'min:2', 'max:80'],
                 'itinerary_departure_uuids' => ['sometimes', 'array', 'min:1', 'max:10'],
                 'itinerary_departure_uuids.*' => ['required', 'uuid', 'distinct', 'exists:departures,uuid'],

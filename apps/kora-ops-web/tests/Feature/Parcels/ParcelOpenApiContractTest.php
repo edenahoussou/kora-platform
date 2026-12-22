@@ -192,6 +192,20 @@ it('publishes a complete and non-leaking OpenAPI contract for every parcel clien
         ->and($incident['responses'][422]['content']['application/json']['schema']['example']['message'])
         ->toBe('La valeur sélectionnée pour kind est invalide.');
 
+    $routes = $spec['paths']['/api/v1/parcels/routes']['get'];
+    $catalogue = parcelOpenApiExample($routes['responses'][200]['content']['application/json']);
+    expect($catalogue['data'][0])->toHaveKeys(['origin', 'destination', 'international'])
+        ->and($catalogue['meta'])->toHaveKeys(['goods_categories', 'out_of_gauge_items']);
+    foreach (['/api/v1/parcels/quote', '/api/v1/parcels'] as $path) {
+        $media = $spec['paths'][$path]['post']['requestBody']['content']['application/json'];
+        $schema = $media['schema'];
+        expect($schema['required'])->not->toContain('itinerary_departure_uuids')
+            ->and($media['example']['deposit_hub_uuid'])->not->toBe($media['example']['destination_hub_uuid'])
+            ->and($media['example'])->not->toHaveKey('itinerary_departure_uuids');
+        expect($schema['properties'])->toHaveKeys(['declared_value', 'goods_category', 'is_out_of_gauge', 'out_of_gauge_items'])
+            ->not->toHaveKey('corridor_uuid');
+    }
+
     $store = $spec['paths']['/api/v1/parcels']['post'];
     $storeSchema = $store['requestBody']['content']['application/json']['schema'];
     expect($storeSchema['required'])->toContain('deposit_hub_uuid', 'destination_hub_uuid')

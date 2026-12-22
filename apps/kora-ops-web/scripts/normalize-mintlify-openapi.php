@@ -387,6 +387,25 @@ if (is_file($schemasPath)) {
     }
 }
 
+// Preserve distinct hub examples after global UUID normalization. Scribe also
+// promotes the nested itinerary rule to a required field on passenger intake.
+foreach (['/api/v1/parcels/quote', '/api/v1/parcels'] as $path) {
+    $media = $spec->paths->{$path}->post->requestBody->content->{'application/json'} ?? null;
+    if (! is_object($media)) {
+        continue;
+    }
+
+    $schema = $media->schema;
+    $schema->required = array_values(array_diff($schema->required, ['itinerary_departure_uuids']));
+    foreach (['deposit_hub_uuid' => '002', 'destination_hub_uuid' => '003', 'idempotency_key' => '099'] as $key => $suffix) {
+        if (isset($schema->properties->{$key})) {
+            $schema->properties->{$key}->example = '00000000-0000-4000-8000-000000000'.$suffix;
+            $media->example->{$key} = $schema->properties->{$key}->example;
+        }
+    }
+    unset($media->example->itinerary_departure_uuids, $media->example->out_of_gauge_item);
+}
+
 $normalizedOpenApi = Yaml::dump($spec, 20, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | Yaml::DUMP_OBJECT_AS_MAP);
 
 if (file_put_contents($openApiPath, $normalizedOpenApi) === false) {

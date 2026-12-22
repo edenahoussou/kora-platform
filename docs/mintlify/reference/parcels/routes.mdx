@@ -31,6 +31,7 @@ final trajets = response.data['data'] as List;
 {
   "data": [
     {
+      "international": false,
       "origin": {
         "uuid": "00000000-0000-4000-8000-000000000002",
         "city": "Cotonou",
@@ -42,13 +43,21 @@ final trajets = response.data['data'] as List;
         "name": "Porto-Novo · Gare centrale"
       }
     }
-  ]
+  ],
+  "meta": {
+    "goods_categories": [{"code":"personal_goods","label":"Effets personnels"}],
+    "out_of_gauge_items": [
+      {"code":"VELO","label":"Vélo","requires_registration_number":false,"requires_fuel_drained":false}
+    ]
+  }
 }
 ```
 
 </ResponseExample>
 
 ## Règles
+
+Le champ `international` indique si la valeur déclarée et la catégorie sont obligatoires. Lisez les codes dans `meta` à la racine de la réponse. Le [guide de migration](/guides/parcel-passenger-flow) décrit les deux requêtes à construire.
 
 - Un trajet disparaît de la liste si aucun départ ne le dessert ou si un de ses lieux est archivé.
 - Les UUID exposés sont publics et peuvent être réutilisés pour `POST /quote` et `POST /parcels`.

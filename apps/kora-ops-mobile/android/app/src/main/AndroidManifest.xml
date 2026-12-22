@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Caméra : scan des billets QR sur l'écran Scan boarding
          (mobile_scanner) — voir document.md § Scan boarding. -->
     <uses-permission android:name="android.permission.CAMERA"/>
@@ -10,32 +11,43 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 
-    <!-- Suivi de position du convoyeur (MEZ-101) — service premier plan,
-         écran verrouillé et app en arrière-plan compris. FINE/COARSE :
-         requises par geolocator. BACKGROUND_LOCATION : Android 10+, sans
-         quoi le flux de position s'arrête dès que l'app quitte le premier
-         plan — demandée séparément, après FINE (voir
-         TrackingRepositoryImpl.checkAvailability, flux Android recommandé
-         par Google). FOREGROUND_SERVICE(_LOCATION) : requis Android 9+/14+
-         pour démarrer et déclarer le type du service (voir <service>
-         ci-dessous). POST_NOTIFICATIONS : Android 13+, notification
+    <!-- Suivi de position du convoyeur (MEZ-101) — via un SERVICE PREMIER
+         PLAN uniquement (notification persistante), qui continue écran
+         verrouillé et app en arrière-plan TANT QUE LE TRAJET EST ACTIF.
+         Pas de ACCESS_BACKGROUND_LOCATION : le type de service premier plan
+         `location` (FOREGROUND_SERVICE_LOCATION, Android 14+) suffit à
+         accéder à la position en arrière-plan dès lors que le service est
+         démarré alors que l'app est au premier plan — c'est le flux retenu
+         pour la publication Play Store (décision 2026-12-19), qui évite la
+         revue « localisation en arrière-plan » de Google et sa divulgation
+         dédiée. On force même son retrait (`tools:node="remove"` plus bas)
+         pour qu'aucune dépendance ne la réintroduise à la fusion.
+         Conséquence assumée : le suivi ne reprend pas tout seul après un
+         redémarrage du terminal — la reprise au boot est coupée côté code
+         (`autoRunOnBoot: false` dans TrackingRepositoryImpl) ; le convoyeur
+         rouvre l'app, qui relance le suivi du départ en cours.
+         (`flutter_foreground_task` déclare encore RECEIVE_BOOT_COMPLETED et
+         son receiver, inertes tant que `autoRunOnBoot` est faux.)
+         FINE/COARSE : requises par geolocator (permission « pendant
+         l'utilisation »). POST_NOTIFICATIONS : Android 13+, notification
          persistante obligatoire pendant le suivi. WAKE_LOCK : le CPU doit
          rester actif pour mesurer la position écran éteint (voir
          allowWakeLock dans TrackingRepositoryImpl.init). REQUEST_IGNORE_
          BATTERY_OPTIMIZATIONS : proposer au convoyeur de désactiver
          l'optimisation batterie pour KORA OPS, sans quoi certains
-         constructeurs (Xiaomi, Huawei...) tuent le service en arrière-plan
-         malgré le premier plan. RECEIVE_BOOT_COMPLETED : reprise
-         automatique du suivi si le terminal redémarre en cours de route. -->
+         constructeurs (Xiaomi, Huawei...) tuent le service premier plan. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
+    <!-- Garantit l'absence de localisation en arrière-plan quelle que soit
+         la fusion de manifestes (voir commentaire ci-dessus) : si une
+         dépendance la déclarait, ce nœud la retire du manifeste final. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"
+        tools:node="remove"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
 
     <!-- Mise à jour hors store (MEZ-150) : l'app n'est pas distribuée sur le
