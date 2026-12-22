@@ -4,7 +4,7 @@ use App\Modules\Parcels\Http\Controllers\OpsParcelController;
 use App\Modules\Parcels\Http\Controllers\ParcelConfigurationController;
 use Illuminate\Support\Facades\Route;
 
-Route::controller(ParcelConfigurationController::class)->group(function (): void {
+Route::controller(ParcelConfigurationController::class)->whereUuid(['hub', 'departure', 'versionUuid'])->group(function (): void {
     Route::get('configuration', 'index')->middleware('can:parcels.view')->name('configuration');
     Route::get('settings', 'settings')->middleware('can:parcels.network')->name('settings.show');
     Route::put('settings', 'saveSettings')->middleware(['can:parcels.network', 'can:parcels.configure'])->name('settings.update');
@@ -26,7 +26,7 @@ Route::controller(ParcelConfigurationController::class)->group(function (): void
     Route::put('departures/{departure:uuid}/capacity', 'capacity')->middleware('can:parcels.configure')->name('capacity.update');
 });
 
-Route::controller(OpsParcelController::class)->whereUuid('parcel')->group(function (): void {
+Route::controller(OpsParcelController::class)->whereUuid(['parcel', 'incident', 'refund', 'departure'])->group(function (): void {
     Route::get('/', 'list')->middleware('can:parcels.view')->name('index');
     Route::get('indicators', 'indicators')->middleware('can:parcels.view')->name('indicators');
     Route::post('/', 'store')->middleware('can:parcels.intake')->name('store');
