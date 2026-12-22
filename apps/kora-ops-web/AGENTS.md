@@ -41,7 +41,7 @@ Pest is the backend test framework. Name feature tests after user-visible behavi
 KORA_TEST_DB_PASSWORD='local-password' composer test:pgsql
 ```
 
-The PostgreSQL workflow creates a temporary `kora_test_*` database, runs migrations and seeders, executes `tests/Feature/KoraBus`, and drops the temporary database on exit. The `kora` PostgreSQL role needs the `CREATEDB` attribute. When running inside Docker, set `KORA_TEST_DB_HOST=postgres`.
+The PostgreSQL workflow creates a temporary `kora_test_*` database, runs migrations and seeders, executes `tests/Feature/KoraBus` and `tests/Feature/Parcels`, and drops the temporary database on exit. The `kora` PostgreSQL role needs the `CREATEDB` attribute. When running inside Docker, set `KORA_TEST_DB_HOST=postgres`.
 
 ## Configuration & Security
 

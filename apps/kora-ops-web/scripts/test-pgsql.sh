@@ -8,7 +8,10 @@ DB_PASSWORD="${KORA_TEST_DB_PASSWORD:-${DB_PASSWORD:-}}"
 DB_ADMIN_DATABASE="${KORA_TEST_DB_ADMIN_DATABASE:-postgres}"
 DB_PREFIX="${KORA_TEST_DB_PREFIX:-kora_test}"
 if (( $# == 0 )); then
-    set -- tests/Feature/KoraBus tests/Unit/OnboardRemittancePostgresConcurrencyTest.php
+    set -- \
+        tests/Feature/KoraBus \
+        tests/Feature/Parcels \
+        tests/Unit/OnboardRemittancePostgresConcurrencyTest.php
 fi
 
 if [[ -z "$DB_PASSWORD" ]]; then
