@@ -65,6 +65,15 @@ abstract final class AppRoutes {
   /// Accueil et Manifeste.
   static const String incidentReport = '/tournee/manifeste/incident';
 
+  /// Colis en soute du départ géré (MEZ-234) — inventaire des colis affectés
+  /// au départ (à charger / en soute / déchargés), ouvert depuis l'Accueil
+  /// par un compte ayant `parcels.scan`.
+  static const String colisSoute = '/tournee/colis';
+
+  /// Scan d'un colis au chargement/déchargement (MEZ-234) ; `extra` :
+  /// `ParcelScanArgs` (départ, arrêts, sens initial).
+  static const String colisScan = '/tournee/colis/scan';
+
   /// Carnet de bord du départ géré (chauffeur et convoyeur) : kilométrage
   /// départ/arrivée, carburant, péages et taxes frontières — accessible
   /// depuis la tuile « Carnet » de l'Accueil et le speed dial du Manifeste.

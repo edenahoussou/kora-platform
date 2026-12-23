@@ -8,9 +8,11 @@ class ScanBarcode {
 
   final BarcodeScanner _scanner;
 
-  Future<Result<String>> call() async {
+  Future<Result<String>> call({
+    String caption = BarcodeScanner.defaultCaption,
+  }) async {
     try {
-      final String code = await _scanner.scan();
+      final String code = await _scanner.scan(caption: caption);
       return Result<String>.success(code);
     } on ScannerException catch (error) {
       return Result<String>.failure(HardwareFailure(error.message));

@@ -7,6 +7,9 @@ import 'package:kora_ops_mobile/features/boarding/domain/entities/boarding_outco
 import 'package:kora_ops_mobile/features/boarding/domain/entities/boarding_outcome_status.dart';
 import 'package:kora_ops_mobile/features/boarding/domain/entities/pending_boarding_operation.dart';
 import 'package:kora_ops_mobile/features/boarding/domain/repositories/boarding_repository.dart';
+import 'package:kora_ops_mobile/features/parcels/domain/entities/parcel_scan_direction.dart';
+import 'package:kora_ops_mobile/features/parcels/domain/entities/pending_parcel_scan.dart';
+import 'package:kora_ops_mobile/features/parcels/domain/repositories/parcel_repository.dart';
 import 'package:kora_ops_mobile/features/seat_release/domain/entities/pending_seat_release_operation.dart';
 import 'package:kora_ops_mobile/features/seat_release/domain/entities/seat_release_outcome.dart';
 import 'package:kora_ops_mobile/features/seat_release/domain/entities/seat_release_outcome_status.dart';
@@ -20,6 +23,8 @@ class MockSyncRemoteDataSource extends Mock implements SyncRemoteDataSource {}
 class MockBoardingRepository extends Mock implements BoardingRepository {}
 
 class MockSeatReleaseRepository extends Mock implements SeatReleaseRepository {}
+
+class MockParcelRepository extends Mock implements ParcelRepository {}
 
 DioException _networkError() => DioException(
   requestOptions: RequestOptions(path: '/api/v1/ops/sync/batches'),
@@ -41,11 +46,13 @@ void main() {
         message: 'fallback',
       ),
     );
+    registerFallbackValue(ParcelScanSyncStatus.pending);
   });
 
   late MockSyncRemoteDataSource remote;
   late MockBoardingRepository boardingRepository;
   late MockSeatReleaseRepository seatReleaseRepository;
+  late MockParcelRepository parcelRepository;
   late SyncRepositoryImpl repository;
 
   final DateTime recordedAt = DateTime(2026, 9, 15, 8);
@@ -54,10 +61,12 @@ void main() {
     remote = MockSyncRemoteDataSource();
     boardingRepository = MockBoardingRepository();
     seatReleaseRepository = MockSeatReleaseRepository();
+    parcelRepository = MockParcelRepository();
     repository = SyncRepositoryImpl(
       remote,
       boardingRepository,
       seatReleaseRepository,
+      parcelRepository,
     );
     when(
       () => boardingRepository.applySyncResult(
@@ -71,6 +80,20 @@ void main() {
         operationUuid: any(named: 'operationUuid'),
         outcome: any(named: 'outcome'),
         serverRecordedAt: any(named: 'serverRecordedAt'),
+      ),
+    ).thenAnswer((_) async {});
+    // Par défaut la file colis est vide : les scénarios boarding/seat_release
+    // existants ne déclenchent aucune opération colis.
+    when(
+      () => parcelRepository.listPending(),
+    ).thenAnswer((_) async => const <PendingParcelScan>[]);
+    when(
+      () => parcelRepository.applySyncResult(
+        operationUuid: any(named: 'operationUuid'),
+        syncStatus: any(named: 'syncStatus'),
+        resultStatus: any(named: 'resultStatus'),
+        reasonCode: any(named: 'reasonCode'),
+        message: any(named: 'message'),
       ),
     ).thenAnswer((_) async {});
   });
@@ -325,5 +348,259 @@ void main() {
       onSuccess: (_) => fail('devait échouer'),
       onFailure: (failure) => expect(failure, isA<ServerFailure>()),
     );
+  });
+
+  group('scans colis en attente (MEZ-234)', () {
+    // Scan colis en file, observed_at figé en UTC (comme à la création).
+    final DateTime observedAt = DateTime.utc(2026, 12, 22, 9);
+
+    PendingParcelScan parcelScan({
+      required String operationUuid,
+      required String reference,
+      required ParcelScanDirection direction,
+    }) => PendingParcelScan(
+      operationUuid: operationUuid,
+      departureUuid: 'dep-colis',
+      reference: reference,
+      stopUuid: 'stop-cotonou',
+      direction: direction,
+      observedAt: observedAt,
+      syncStatus: ParcelScanSyncStatus.pending,
+    );
+
+    void emptyBoardingAndSeatRelease() {
+      when(
+        () => boardingRepository.listPending(),
+      ).thenAnswer((_) async => const <PendingBoardingOperation>[]);
+      when(
+        () => seatReleaseRepository.listPending(),
+      ).thenAnswer((_) async => const <PendingSeatReleaseOperation>[]);
+    }
+
+    test('lot ne contenant que des colis : bons types et payload, '
+        'observed_at renvoyé à l\'identique en UTC, scans marqués synced', () async {
+      emptyBoardingAndSeatRelease();
+      when(() => parcelRepository.listPending()).thenAnswer(
+        (_) async => <PendingParcelScan>[
+          parcelScan(
+            operationUuid: 'op-parcel-load',
+            reference: 'KC-20261220-39498',
+            direction: ParcelScanDirection.load,
+          ),
+          parcelScan(
+            operationUuid: 'op-parcel-unload',
+            reference: 'KC-20261220-39498',
+            direction: ParcelScanDirection.unload,
+          ),
+        ],
+      );
+      when(
+        () => remote.submitBatch(
+          batchUuid: any(named: 'batchUuid'),
+          operations: any(named: 'operations'),
+        ),
+      ).thenAnswer(
+        (_) async => SyncBatchFetchResult(recordedAt, <SyncOperationRawResult>[
+          const SyncOperationRawResult(
+            operationUuid: 'op-parcel-load',
+            status: 'accepted',
+            code: 'parcel_scan_accepted',
+          ),
+          const SyncOperationRawResult(
+            operationUuid: 'op-parcel-unload',
+            status: 'accepted',
+            code: 'parcel_scan_accepted',
+          ),
+        ]),
+      );
+
+      final result = await repository.syncPending();
+
+      result.when(
+        onSuccess: (summary) => expect(summary.accepted, 2),
+        onFailure: (_) => fail('devait réussir'),
+      );
+
+      final captured =
+          verify(
+                () => remote.submitBatch(
+                  batchUuid: any(named: 'batchUuid'),
+                  operations: captureAny(named: 'operations'),
+                ),
+              ).captured.single
+              as List<SyncWireOperation>;
+      expect(
+        captured.map((o) => o.operationType),
+        containsAll(<String>['parcel.load', 'parcel.unload']),
+      );
+      final SyncWireOperation loadOp = captured.firstWhere(
+        (o) => o.operationType == 'parcel.load',
+      );
+      expect(loadOp.payload, <String, dynamic>{
+        'departure_uuid': 'dep-colis',
+        'reference': 'KC-20261220-39498',
+        'stop_uuid': 'stop-cotonou',
+      });
+      // observed_at renvoyé à l'identique, en UTC (fenêtre de scan serveur).
+      expect(loadOp.localRecordedAt, observedAt);
+      expect(loadOp.localRecordedAt.isUtc, isTrue);
+
+      verify(
+        () => parcelRepository.applySyncResult(
+          operationUuid: 'op-parcel-load',
+          syncStatus: ParcelScanSyncStatus.synced,
+          resultStatus: any(named: 'resultStatus'),
+          reasonCode: any(named: 'reasonCode'),
+          message: any(named: 'message'),
+        ),
+      ).called(1);
+    });
+
+    test('refus métier (conflict) : la cause détaillée reasonCode est '
+        'appliquée, pas le code générique du lot', () async {
+      emptyBoardingAndSeatRelease();
+      when(() => parcelRepository.listPending()).thenAnswer(
+        (_) async => <PendingParcelScan>[
+          parcelScan(
+            operationUuid: 'op-parcel-1',
+            reference: 'KC-20261220-39498',
+            direction: ParcelScanDirection.load,
+          ),
+        ],
+      );
+      when(
+        () => remote.submitBatch(
+          batchUuid: any(named: 'batchUuid'),
+          operations: any(named: 'operations'),
+        ),
+      ).thenAnswer(
+        (_) async => SyncBatchFetchResult(recordedAt, <SyncOperationRawResult>[
+          const SyncOperationRawResult(
+            operationUuid: 'op-parcel-1',
+            status: 'conflict',
+            code: 'parcel_scan_conflict',
+            reasonCode: 'wrong_stop',
+            message: 'Vérifiez l’arrêt choisi.',
+          ),
+        ]),
+      );
+
+      final result = await repository.syncPending();
+
+      result.when(
+        onSuccess: (summary) => expect(summary.conflict, 1),
+        onFailure: (_) => fail('devait réussir'),
+      );
+      verify(
+        () => parcelRepository.applySyncResult(
+          operationUuid: 'op-parcel-1',
+          syncStatus: ParcelScanSyncStatus.conflict,
+          resultStatus: any(named: 'resultStatus'),
+          reasonCode: 'wrong_stop',
+          message: 'Vérifiez l’arrêt choisi.',
+        ),
+      ).called(1);
+    });
+
+    test('refus définitif (rejected) : marqué rejected, non rejoué', () async {
+      emptyBoardingAndSeatRelease();
+      when(() => parcelRepository.listPending()).thenAnswer(
+        (_) async => <PendingParcelScan>[
+          parcelScan(
+            operationUuid: 'op-parcel-2',
+            reference: 'KC-20261220-00000',
+            direction: ParcelScanDirection.load,
+          ),
+        ],
+      );
+      when(
+        () => remote.submitBatch(
+          batchUuid: any(named: 'batchUuid'),
+          operations: any(named: 'operations'),
+        ),
+      ).thenAnswer(
+        (_) async => SyncBatchFetchResult(recordedAt, <SyncOperationRawResult>[
+          const SyncOperationRawResult(
+            operationUuid: 'op-parcel-2',
+            status: 'rejected',
+            code: 'parcel_unknown',
+            message: 'Colis introuvable.',
+          ),
+        ]),
+      );
+
+      final result = await repository.syncPending();
+
+      result.when(
+        onSuccess: (summary) => expect(summary.rejected, 1),
+        onFailure: (_) => fail('devait réussir'),
+      );
+      verify(
+        () => parcelRepository.applySyncResult(
+          operationUuid: 'op-parcel-2',
+          syncStatus: ParcelScanSyncStatus.rejected,
+          resultStatus: any(named: 'resultStatus'),
+          reasonCode: 'parcel_unknown',
+          message: 'Colis introuvable.',
+        ),
+      ).called(1);
+    });
+
+    test('file colis seule non vide : un lot est bien envoyé '
+        '(ne s\'arrête pas quand boarding/seat_release sont vides)', () async {
+      emptyBoardingAndSeatRelease();
+      when(() => parcelRepository.listPending()).thenAnswer(
+        (_) async => <PendingParcelScan>[
+          parcelScan(
+            operationUuid: 'op-parcel-3',
+            reference: 'KC-20261220-39498',
+            direction: ParcelScanDirection.load,
+          ),
+        ],
+      );
+      when(
+        () => remote.submitBatch(
+          batchUuid: any(named: 'batchUuid'),
+          operations: any(named: 'operations'),
+        ),
+      ).thenAnswer(
+        (_) async => SyncBatchFetchResult(recordedAt, <SyncOperationRawResult>[
+          const SyncOperationRawResult(
+            operationUuid: 'op-parcel-3',
+            status: 'accepted',
+            code: 'parcel_scan_accepted',
+          ),
+        ]),
+      );
+
+      await repository.syncPending();
+
+      verify(
+        () => remote.submitBatch(
+          batchUuid: any(named: 'batchUuid'),
+          operations: any(named: 'operations'),
+        ),
+      ).called(1);
+    });
+
+    test('toutes les files vides (colis compris) : aucun appel réseau', () async {
+      emptyBoardingAndSeatRelease();
+      when(
+        () => parcelRepository.listPending(),
+      ).thenAnswer((_) async => const <PendingParcelScan>[]);
+
+      final result = await repository.syncPending();
+
+      result.when(
+        onSuccess: (summary) => expect(summary.total, 0),
+        onFailure: (_) => fail('devait réussir'),
+      );
+      verifyNever(
+        () => remote.submitBatch(
+          batchUuid: any(named: 'batchUuid'),
+          operations: any(named: 'operations'),
+        ),
+      );
+    });
   });
 }

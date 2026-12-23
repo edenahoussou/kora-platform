@@ -24,21 +24,31 @@ class SyncWireOperation {
 
 /// Résultat brut d'une opération individuelle, tel que renvoyé par le
 /// lot — miroir de `SyncBatchResource.operations[].result`, non encore
-/// traduit en `BoardingOutcome`/`SeatReleaseOutcome` (voir
-/// `SyncRepositoryImpl`, qui sait lequel des deux appliquer selon la
+/// traduit en `BoardingOutcome`/`SeatReleaseOutcome`/`PendingParcelScan`
+/// (voir `SyncRepositoryImpl`, qui sait lequel des trois appliquer selon la
 /// provenance de `operationUuid`).
 class SyncOperationRawResult {
   const SyncOperationRawResult({
     required this.operationUuid,
     this.status,
     this.code,
+    this.reasonCode,
     this.message,
     this.recommendedAction,
   });
 
   final String operationUuid;
   final String? status;
+
+  /// Code générique de l'issue (`parcel_scan_accepted`, `parcel_scan_conflict`,
+  /// `seat_release_conflict`…).
   final String? code;
+
+  /// Cause métier détaillée d'un refus colis (`wrong_stop`,
+  /// `parcel_already_loaded`, `departure_already_departed`…), à part du [code]
+  /// générique — voir le tableau des refus de MEZ-234. Absent pour les autres
+  /// origines ; retombe alors sur [code].
+  final String? reasonCode;
   final String? message;
   final String? recommendedAction;
 }
@@ -114,6 +124,7 @@ class SyncRemoteDataSourceImpl implements SyncRemoteDataSource {
       operationUuid: '${op['operationUuid']}',
       status: result['status'] as String?,
       code: result['code'] as String?,
+      reasonCode: result['reasonCode'] as String?,
       message: result['message'] as String?,
       recommendedAction: result['recommendedAction'] as String?,
     );

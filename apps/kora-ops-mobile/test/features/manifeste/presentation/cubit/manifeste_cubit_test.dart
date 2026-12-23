@@ -12,6 +12,7 @@ import 'package:kora_ops_mobile/features/ops/data/datasources/selected_departure
 import 'package:kora_ops_mobile/features/ops/domain/entities/depart.dart';
 import 'package:kora_ops_mobile/features/ops/domain/entities/passenger.dart';
 import 'package:kora_ops_mobile/features/ops/presentation/cubit/selected_depart_cubit.dart';
+import 'package:kora_ops_mobile/features/parcels/domain/repositories/parcel_repository.dart';
 import 'package:kora_ops_mobile/features/seat_release/domain/repositories/seat_release_repository.dart';
 import 'package:kora_ops_mobile/features/synchro/domain/repositories/sync_repository.dart';
 import 'package:kora_ops_mobile/features/synchro/presentation/cubit/sync_cubit.dart';
@@ -26,6 +27,8 @@ class MockSeatReleaseRepository extends Mock implements SeatReleaseRepository {}
 class MockBoardingRepository extends Mock implements BoardingRepository {}
 
 class MockIncidentRepository extends Mock implements IncidentRepository {}
+
+class MockParcelRepository extends Mock implements ParcelRepository {}
 
 class MockSelectedDepartureLocalDataSource extends Mock
     implements SelectedDepartureLocalDataSource {}
@@ -119,6 +122,7 @@ void main() {
       MockBoardingRepository(),
       MockSeatReleaseRepository(),
       MockIncidentRepository(),
+      MockParcelRepository(),
     );
     repository = MockManifesteRepository();
     when(
