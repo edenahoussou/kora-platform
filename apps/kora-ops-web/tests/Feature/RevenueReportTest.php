@@ -4,6 +4,7 @@ use App\Models\User;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\CompanyAccounts\Models\CompanyAccount;
 use App\Modules\Finance\Data\RevenuePeriod;
+use App\Modules\Finance\Services\ConsolidatedRevenueReport;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Models\PaymentRefund;
@@ -55,6 +56,57 @@ it('builds inclusive Porto-Novo periods and selects adaptive timeline buckets', 
         ->and(RevenuePeriod::fromFilters(['period' => 'custom', 'from' => '2026-01-01', 'to' => '2026-07-01'])->bucket())->toBe('month')
         ->and(RevenuePeriod::fromFilters(['period' => 'last_year'])->localStart->toDateString())->toBe('2025-01-01')
         ->and(RevenuePeriod::fromFilters(['period' => 'last_year'])->localEnd->toDateString())->toBe('2025-12-31');
+});
+
+it('consolidates settled parcels and bus sales and deducts parcel refunds only on completion', function (): void {
+    $route = apiParcelScenario();
+    $parcel = apiCreatePaidParcel($this, $route, $route['agent'], $route['sender']);
+    $payment = $parcel->charges()->firstOrFail()->settledPayment;
+    $report = app(ConsolidatedRevenueReport::class);
+    $period = RevenuePeriod::fromFilters(['period' => 'today']);
+    expect($report->build($period)['summary']['net'])->toBe(1500);
+
+    revenuePayment(revenueReservation(['total_amount' => 6000, 'channel' => 'counter', 'selling_agency_id' => $route['origin']->agency_id]));
+    $refund = revenueRefund($payment, 500, 'pending', '2026-09-19 12:00:00');
+    expect($report->build($period)['summary']['net'])->toBe(7500);
+
+    $refund->update(['status' => 'completed', 'completed_at' => now()->utc()]);
+    $data = $report->build($period);
+    expect($data['summary']['gross'])->toBe(7500)
+        ->and($data['summary']['net'])->toBe(7000)
+        ->and($data['busRevenue']['net'])->toBe(6000)
+        ->and($data['refunds']['deducted'])->toBe(500)
+        ->and(array_sum(array_column($data['timeline'], 'net')))->toBe(7000)
+        ->and($data['byAgency'][0]['net'])->toBe(7000)
+        ->and($data['byChannel'][0]['net'])->toBe(7000)
+        ->and(array_sum(array_column($data['paymentSources'], 'net')))->toBe(7000)
+        ->and($report->exportSheets($period, $data)[0]['rows'][7][1])->toBe(7000);
+
+    $payment->update(['confirmed_at' => now()->subDay()->utc()]);
+    $data = $report->build($period);
+    expect($data['comparison']['net'])->toBe(1500)
+        ->and($data['summary']['net'])->toBe(5500);
+});
+
+it('excludes standalone payments but keeps bus fares paid by wallet', function (): void {
+    foreach (['2026-09-10', '2026-08-10'] as $date) {
+        revenuePayment(revenueReservation(), [
+            'reservation_id' => null,
+            'method' => 'mobile_money',
+            'amount' => 10000,
+            'confirmed_at' => CarbonImmutable::parse($date, 'UTC'),
+        ]);
+    }
+
+    $period = RevenuePeriod::fromFilters(['period' => 'this_month']);
+    $report = app(ConsolidatedRevenueReport::class);
+    expect($report->build($period)['summary']['gross'])->toBe(0);
+
+    revenuePayment(revenueReservation(['total_amount' => 6000]), ['method' => 'wallet']);
+    $data = $report->build($period);
+    expect($data['summary']['gross'])->toBe(6000)
+        ->and($data['comparison']['net'])->toBe(0)
+        ->and(iterator_count($report->entryRows($period)))->toBe(1);
 });
 
 it('consolidates confirmed payments once and caps cancellation deductions by payment', function (): void {
