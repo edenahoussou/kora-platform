@@ -21,7 +21,9 @@ final class RevenueClassifier
     public function channel(Payment $payment): array
     {
         return $this->channelFromValues(
-            $payment->reservation?->channel?->value,
+            $payment->parcel_charge_id !== null
+                ? ($payment->cash_session_id !== null ? ReservationChannel::Counter->value : ReservationChannel::Mobile->value)
+                : $payment->reservation?->channel?->value,
             $this->rawValue($payment, 'provider'),
             $this->rawValue($payment, 'provider_reference'),
             $this->rawValue($payment, 'provider_transaction_id'),
