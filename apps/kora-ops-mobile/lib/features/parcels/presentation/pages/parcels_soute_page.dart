@@ -166,8 +166,7 @@ class _ManifestViewState extends State<_ManifestView> {
         AppColors.digital,
         Icons.info_outline,
       ),
-      ParcelScanOutcomeKind.conflict ||
-      ParcelScanOutcomeKind.rejected => (
+      ParcelScanOutcomeKind.conflict || ParcelScanOutcomeKind.rejected => (
         AppColors.danger,
         Icons.report_problem_outlined,
       ),
@@ -249,10 +248,12 @@ class _ManifestViewState extends State<_ManifestView> {
                 parcel: parcel,
                 onOpen: () => _showParcelDetail(context, parcel),
                 onScan: switch (parcel.loadState) {
-                  ParcelLoadState.toLoad => () =>
-                      _openScan(ParcelScanDirection.load),
-                  ParcelLoadState.inHold => () =>
-                      _openScan(ParcelScanDirection.unload),
+                  ParcelLoadState.toLoad => () => _openScan(
+                    ParcelScanDirection.load,
+                  ),
+                  ParcelLoadState.inHold => () => _openScan(
+                    ParcelScanDirection.unload,
+                  ),
                   ParcelLoadState.unloaded => null,
                 },
               ),
@@ -345,7 +346,10 @@ class _DepartureCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Text(departure.lineCode, style: AppTextStyles.eyebrow(AppColors.gold)),
+          Text(
+            departure.lineCode,
+            style: AppTextStyles.eyebrow(AppColors.gold),
+          ),
           const SizedBox(height: 2),
           Text(
             route.isNotEmpty ? route : departure.lineName,
@@ -423,7 +427,9 @@ class _HeaderStat extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: AppTextStyles.eyebrow(AppColors.white.withValues(alpha: 0.6)),
+            style: AppTextStyles.eyebrow(
+              AppColors.white.withValues(alpha: 0.6),
+            ),
           ),
         ],
       ),
@@ -648,9 +654,10 @@ class _ParcelCard extends StatelessWidget {
                 child: Text(
                   parcel.reference,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.caption(
-                    colors.textMuted,
-                  ).copyWith(fontWeight: FontWeight.w700, fontFamily: 'monospace'),
+                  style: AppTextStyles.caption(colors.textMuted).copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontFamily: 'monospace',
+                  ),
                 ),
               ),
             ],
@@ -879,9 +886,10 @@ class _ParcelDetailSheet extends StatelessWidget {
                     parcel.reference,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.right,
-                    style: AppTextStyles.caption(
-                      colors.textMuted,
-                    ).copyWith(fontWeight: FontWeight.w700, fontFamily: 'monospace'),
+                    style: AppTextStyles.caption(colors.textMuted).copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontFamily: 'monospace',
+                    ),
                   ),
                 ),
               ],
@@ -900,7 +908,10 @@ class _ParcelDetailSheet extends StatelessWidget {
             KoraCard(
               child: Column(
                 children: <Widget>[
-                  _DetailRow(label: 'Poids', value: formatWeight(parcel.weightGrams)),
+                  _DetailRow(
+                    label: 'Poids',
+                    value: formatWeight(parcel.weightGrams),
+                  ),
                   _DetailRow(
                     label: 'Chargement (ce départ)',
                     value: parcel.displayLoadStop,

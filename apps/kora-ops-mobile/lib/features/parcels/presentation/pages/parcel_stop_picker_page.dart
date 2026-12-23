@@ -38,8 +38,7 @@ class _ParcelStopPickerPageState extends State<ParcelStopPickerPage> {
 
   /// Libellé complet d'un arrêt (nom, et la ville quand elle précise le nom)
   /// — c'est sur lui que porte la recherche.
-  String _label(ParcelStop stop) =>
-      stop.city != null && stop.city != stop.name
+  String _label(ParcelStop stop) => stop.city != null && stop.city != stop.name
       ? '${stop.name} · ${stop.city}'
       : stop.name;
 
@@ -94,8 +93,7 @@ class _ParcelStopPickerPageState extends State<ParcelStopPickerPage> {
                                   stop: stop,
                                   isSelected: stop.uuid == widget.selectedUuid,
                                   showDivider: stop != results.last,
-                                  onTap: () =>
-                                      Navigator.of(context).pop(stop),
+                                  onTap: () => Navigator.of(context).pop(stop),
                                 ),
                             ],
                           ),
@@ -224,7 +222,11 @@ class _StopTile extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded, size: 20, color: colors.textMuted),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: colors.textMuted,
+            ),
           ],
         ),
       ),

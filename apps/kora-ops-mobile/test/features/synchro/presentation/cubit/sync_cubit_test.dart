@@ -62,9 +62,7 @@ void main() {
       () => incidentRepository.totalPendingCount(),
     ).thenAnswer((_) async => 0);
     when(() => incidentRepository.retryPending()).thenAnswer((_) async {});
-    when(
-      () => parcelRepository.totalPendingCount(),
-    ).thenAnswer((_) async => 0);
+    when(() => parcelRepository.totalPendingCount()).thenAnswer((_) async => 0);
   });
 
   tearDown(() => connectivityController.close());

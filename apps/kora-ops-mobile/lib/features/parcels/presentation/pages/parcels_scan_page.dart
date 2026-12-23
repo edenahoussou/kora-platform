@@ -57,9 +57,7 @@ class _ParcelsScanPageState extends State<ParcelsScanPage> {
     final int originSequence = stops
         .map((ParcelStop s) => s.sequence)
         .reduce((int a, int b) => a < b ? a : b);
-    return stops
-        .where((ParcelStop s) => s.sequence != originSequence)
-        .toList();
+    return stops.where((ParcelStop s) => s.sequence != originSequence).toList();
   }
 
   /// L'arrêt choisi, résolu depuis son identifiant (ou `null`).
@@ -111,8 +109,7 @@ class _ParcelsScanPageState extends State<ParcelsScanPage> {
       ParcelScanOutcomeKind.accepted ||
       ParcelScanOutcomeKind.pendingSync ||
       ParcelScanOutcomeKind.duplicate => true,
-      ParcelScanOutcomeKind.conflict ||
-      ParcelScanOutcomeKind.rejected => false,
+      ParcelScanOutcomeKind.conflict || ParcelScanOutcomeKind.rejected => false,
     };
     if (conclusive && context.canPop()) {
       context.pop(outcome);
@@ -353,7 +350,9 @@ class _StopField extends StatelessWidget {
                               s.city!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.caption(koraColors.textMuted),
+                              style: AppTextStyles.caption(
+                                koraColors.textMuted,
+                              ),
                             ),
                           ],
                         ],
