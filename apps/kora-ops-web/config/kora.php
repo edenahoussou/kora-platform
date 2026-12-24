@@ -32,6 +32,7 @@ return [
     */
 
     'christmas_greeting_year' => env('KORA_CHRISTMAS_GREETING_YEAR'),
+    'christmas_greeting_sms_per_minute' => max(1, (int) env('KORA_CHRISTMAS_GREETING_SMS_PER_MINUTE', 30)),
 
     'bookings' => [
         'quote_ttl_minutes' => env('KORA_QUOTE_TTL_MINUTES', 10),

@@ -6,11 +6,13 @@ use App\Models\User;
 use App\Modules\Booking\Data\PayerType;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Booking\Models\ReservationPassenger;
+use App\Modules\IdentityAccess\Contracts\PassengerIdentityResolver;
 use App\Modules\IdentityAccess\Data\DevicePlatform;
 use App\Modules\IdentityAccess\Data\UserDeviceStatus;
 use App\Modules\IdentityAccess\Data\UserStatus;
 use App\Modules\IdentityAccess\Models\UserDevice;
 use App\Modules\Notifications\Services\Sms\SmsRecipientResolver;
+use App\Modules\Passengers\Models\PassengerErasureRequest;
 use App\Modules\Ticketing\Data\TicketStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,13 +26,22 @@ use Illuminate\Database\Eloquent\Collection;
  * does not mean the app is installed. Only a known Android or iOS device does:
  * those travellers get the in-app message, everyone else gets the SMS.
  *
- * @phpstan-type Audience array{app: array<int, User>, sms: list<string>, unreachable: int}
+ * Anyone who asked for their account to be erased is left out everywhere, done
+ * or pending: past payments may still hold their phone number.
+ *
+ * @phpstan-type Audience array{app: array<int, User>, sms: list<string>, unreachable: int, erased: int}
  */
 final class SeasonGreetingAudience
 {
     public const TIMEZONE = 'Africa/Porto-Novo';
 
-    public function __construct(private readonly SmsRecipientResolver $smsRecipients) {}
+    /** @var array<string, true>|null */
+    private ?array $erasureHashes = null;
+
+    public function __construct(
+        private readonly SmsRecipientResolver $smsRecipients,
+        private readonly PassengerIdentityResolver $identity,
+    ) {}
 
     /** @return Audience */
     public function resolve(int $year): array
@@ -38,6 +49,8 @@ final class SeasonGreetingAudience
         $app = [];
         $sms = [];
         $unreachable = 0;
+        $erased = 0;
+        $this->erasureHashes = null;
         $start = CarbonImmutable::create($year, 1, 1, 0, 0, 0, self::TIMEZONE);
         $period = [$start->utc(), $start->addYear()->subSecond()->utc()];
 
@@ -48,8 +61,14 @@ final class SeasonGreetingAudience
                 ->whereIn('status', [TicketStatus::Issued->value, TicketStatus::Used->value])
                 ->whereBetween('issued_at', $period))
             ->with(['payer.preference', 'payer.devices', 'passengers.user.preference', 'passengers.user.devices', 'payments', 'companyAccount'])
-            ->chunkById(200, function (Collection $reservations) use (&$app, &$sms, &$unreachable): void {
+            ->chunkById(200, function (Collection $reservations) use (&$app, &$sms, &$unreachable, &$erased): void {
                 foreach ($reservations as $reservation) {
+                    if ($this->isErased($reservation)) {
+                        $erased++;
+
+                        continue;
+                    }
+
                     $appUsers = $this->appUsers($reservation);
 
                     foreach ($appUsers as $user) {
@@ -74,20 +93,76 @@ final class SeasonGreetingAudience
         // The same person may have booked once in the app and once at a counter.
         foreach (array_chunk(array_keys($sms), 500) as $phones) {
             foreach (User::query()->whereIn('phone', $phones)->with(['devices', 'preference'])->get() as $user) {
-                if ($this->hasApp($user)) {
+                if ($this->hasErasureRequest([$user->phone, 'email:'.$user->email])) {
+                    unset($sms[$user->phone], $app[$user->id]);
+                    $erased++;
+                } elseif ($this->hasApp($user)) {
                     unset($sms[$user->phone]);
                     $app[$user->id] = $user;
                 }
             }
         }
 
-        return ['app' => $app, 'sms' => array_map(strval(...), array_keys($sms)), 'unreachable' => $unreachable];
+        return ['app' => $app, 'sms' => array_map(strval(...), array_keys($sms)), 'unreachable' => $unreachable, 'erased' => $erased];
+    }
+
+    /** @param iterable<string|null> $contacts Phone numbers, or `email:…` as stored for accounts without a phone. */
+    public function hasErasureRequest(iterable $contacts): bool
+    {
+        $this->erasureHashes ??= array_fill_keys(PassengerErasureRequest::query()->pluck('phone_hash')->all(), true);
+
+        if ($this->erasureHashes === []) {
+            return false;
+        }
+
+        foreach ($contacts as $contact) {
+            foreach ($this->spellings((string) $contact) as $spelling) {
+                if (isset($this->erasureHashes[hash_hmac('sha256', $spelling, (string) config('app.key'))])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public function acceptsPush(User $user): bool
     {
         return (bool) $user->preference?->push_notifications
             && $user->devices->contains(fn (UserDevice $device): bool => $this->isPhone($device) && filled($device->push_token));
+    }
+
+    private function isErased(Reservation $reservation): bool
+    {
+        if ($reservation->passengers->contains(fn (ReservationPassenger $passenger): bool => $passenger->anonymized_at !== null)) {
+            return true;
+        }
+
+        $users = $reservation->passengers->pluck('user')->push($reservation->payer)->filter();
+
+        return $this->hasErasureRequest([
+            ...$reservation->payments->pluck('payer_phone'),
+            ...$reservation->passengers->pluck('phone'),
+            ...$users->pluck('phone'),
+            ...$users->map(fn (User $user): string => 'email:'.$user->email),
+        ]);
+    }
+
+    /**
+     * Requests are hashed from the number as typed or as stored, so the local
+     * and international forms both have to be tried.
+     *
+     * @return list<string>
+     */
+    private function spellings(string $contact): array
+    {
+        $phone = str_starts_with($contact, 'email:') ? null : $this->identity->normalizePhone($contact);
+
+        if ($phone === null) {
+            return [$contact];
+        }
+
+        return [$contact, $phone, substr($phone, 1), preg_replace('/^\+229/', '', $phone) ?? $phone];
     }
 
     /** @return list<User> */

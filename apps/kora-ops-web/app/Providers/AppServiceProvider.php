@@ -41,6 +41,7 @@ use App\Modules\Notifications\Channels\OpsMailChannel;
 use App\Modules\Notifications\Channels\PassengerDatabaseChannel;
 use App\Modules\Notifications\Channels\PassengerFcmChannel;
 use App\Modules\Notifications\Channels\SmsChannel;
+use App\Modules\Notifications\Jobs\SendSeasonGreetingSmsJob;
 use App\Modules\Notifications\Mail\TransactionalMailFooter;
 use App\Modules\Notifications\Observers\PaymentRefundNotificationObserver;
 use App\Modules\Notifications\Services\Sms\SmsClientContract;
@@ -369,6 +370,10 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('payment-verify', fn (Request $request): Limit => Limit::perMinute(6)
             ->by($request->user()?->getAuthIdentifier().'|'.$request->route('payment')));
+
+        RateLimiter::for(SendSeasonGreetingSmsJob::RATE_LIMITER, fn (): Limit => Limit::perMinute(
+            (int) config('kora.christmas_greeting_sms_per_minute'),
+        ));
 
         DB::prohibitDestructiveCommands(
             app()->isProduction(),

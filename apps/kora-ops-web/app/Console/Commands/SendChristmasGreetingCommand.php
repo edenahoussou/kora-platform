@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Modules\Notifications\Jobs\SendSmsJob;
+use App\Modules\Notifications\Jobs\SendSeasonGreetingSmsJob;
 use App\Modules\Notifications\Notifications\PassengerInboxNotification;
 use App\Modules\Notifications\Services\FirebaseMessagingClient;
 use App\Modules\Notifications\Services\SeasonGreetingAudience;
@@ -24,8 +24,6 @@ class SendChristmasGreetingCommand extends Command
 {
     private const TYPE = 'christmas_greeting';
 
-    private const SMS_PER_SECOND = 5;
-
     protected $signature = 'passengers:christmas-greeting {--send : Envoie réellement les messages}';
 
     protected $description = 'Vœux de Noël aux voyageurs de l’année (app ou SMS). Simulation par défaut.';
@@ -39,6 +37,7 @@ class SendChristmasGreetingCommand extends Command
         $today = CarbonImmutable::now(SeasonGreetingAudience::TIMEZONE);
         $year = $today->year;
         $recipients = $audience->resolve($year);
+        $smsPerMinute = (int) config('kora.christmas_greeting_sms_per_minute');
         $smsText = $this->smsText($year, trim((string) $settings->supportCallPhone));
 
         $blockers = array_keys(array_filter([
@@ -54,7 +53,9 @@ class SendChristmasGreetingCommand extends Command
             ['SMS', count($recipients['sms'])],
             ['  dont numéros hors Bénin', count(array_filter($recipients['sms'], fn (string $phone): bool => ! str_starts_with($phone, '+229')))],
             ['Réservations sans contact ou SMS refusé', $recipients['unreachable']],
+            ['Réservations écartées (suppression de compte)', $recipients['erased']],
         ]);
+        $this->line(sprintf('Rythme : %d SMS par minute, soit environ %d min.', $smsPerMinute, ceil(count($recipients['sms']) / $smsPerMinute)));
         $this->line('SMS : '.($smsText ?? '(indisponible)'));
 
         foreach ($blockers as $blocker) {
@@ -91,15 +92,15 @@ class SendChristmasGreetingCommand extends Command
         }
 
         foreach ($recipients['sms'] as $index => $phone) {
-            // Spread out so ticket confirmations sharing the queue keep flowing.
-            SendSmsJob::dispatch(
+            // Evenly spread; the job's rate limiter then enforces the cap.
+            SendSeasonGreetingSmsJob::dispatch(
                 recipient: $phone,
                 content: $smsText,
                 dedupeKey: self::TYPE.":{$year}:{$phone}",
                 type: self::TYPE,
                 referenceType: self::TYPE,
                 referenceId: $year,
-            )->delay(now()->addSeconds(intdiv($index, self::SMS_PER_SECOND)));
+            )->delay(now()->addSeconds(intdiv($index * 60, $smsPerMinute)));
         }
 
         $this->info(sprintf('%d message(s) dans l’app et %d SMS mis en file.', count($recipients['app']), count($recipients['sms'])));
