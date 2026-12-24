@@ -1,4 +1,3 @@
-import type { HttpExceptionResponse } from '@inertiajs/core';
 import { useHttp } from '@inertiajs/react';
 import {
     AlertTriangle,
@@ -25,6 +24,7 @@ import {
     DialogPortal,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { firstError, responseMessage } from '@/lib/inertia-errors';
 import { cn } from '@/lib/utils';
 import { refund, refundPreview } from '@/routes/tickets';
 
@@ -122,39 +122,6 @@ function money(amount: number, currency: string) {
     return `${new Intl.NumberFormat('fr-FR', {
         maximumFractionDigits: 0,
     }).format(amount)} ${currency}`;
-}
-
-function responseMessage(
-    response: HttpExceptionResponse,
-    fallback: string,
-): string {
-    const data = response.data;
-
-    if (typeof data === 'object' && data !== null && 'message' in data) {
-        const message = data.message;
-
-        return typeof message === 'string' ? message : fallback;
-    }
-
-    if (typeof data === 'string' && data !== '') {
-        try {
-            const parsed = JSON.parse(data) as { message?: unknown };
-
-            return typeof parsed.message === 'string'
-                ? parsed.message
-                : fallback;
-        } catch {
-            return fallback;
-        }
-    }
-
-    return fallback;
-}
-
-function firstError(errors: Record<string, string | string[]>): string | null {
-    const first = Object.values(errors)[0];
-
-    return Array.isArray(first) ? first[0] : (first ?? null);
 }
 
 export function TicketRefundDialog({

@@ -62,4 +62,27 @@ class TicketPolicy
                 ReservationChannel::CompanyPortal,
             ], true);
     }
+
+    public function regularize(User $user, Ticket $ticket): bool
+    {
+        if ($user->isKoraPointUser()
+            || ! $this->visibility->canBrowse($user)
+            || ! $user->can('tickets.regularize')) {
+            return false;
+        }
+
+        $reservation = $ticket->reservation;
+        if ($user->agency_id !== null) {
+            return $reservation->selling_agency_id === $user->agency_id
+                && $reservation->channel === ReservationChannel::Counter;
+        }
+
+        return $user->can('tickets.view-network')
+            && in_array($reservation->channel, [
+                ReservationChannel::Online,
+                ReservationChannel::Mobile,
+                ReservationChannel::Counter,
+                ReservationChannel::CompanyPortal,
+            ], true);
+    }
 }

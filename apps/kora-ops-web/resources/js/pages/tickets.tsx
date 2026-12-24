@@ -2,9 +2,11 @@ import { Head, router } from '@inertiajs/react';
 import {
     Banknote,
     ChevronRight,
+    Clock,
     Copy,
     Download,
     Eye,
+    History,
     MoreHorizontal,
     Printer,
     Receipt,
@@ -20,6 +22,8 @@ import { TicketDetailDrawer } from '@/components/tickets/ticket-detail-drawer';
 import type { TicketDetailData } from '@/components/tickets/ticket-detail-drawer';
 import { TicketRefundDialog } from '@/components/tickets/ticket-refund-dialog';
 import type { TicketRefundResult } from '@/components/tickets/ticket-refund-dialog';
+import { TicketRegularizationDialog } from '@/components/tickets/ticket-regularization-dialog';
+import type { RegularizationSummary } from '@/components/tickets/ticket-regularization-dialog';
 import { TicketSendDialog } from '@/components/tickets/ticket-send-dialog';
 import {
     DropdownMenu,
@@ -59,6 +63,9 @@ type PageProps = {
     routes: string[];
     agencies?: string[];
     kpis: Kpis;
+    canRegularizeAny: boolean;
+    regularizableCount: number;
+    regularizationReasons: Record<string, string>;
 };
 
 const statusLabels: Record<string, string> = {
@@ -191,6 +198,9 @@ export default function TicketsPage({
     routes,
     agencies = [],
     kpis,
+    canRegularizeAny,
+    regularizableCount,
+    regularizationReasons,
 }: PageProps) {
     const getInitialParam = (key: string, fallback = '') => {
         if (typeof window === 'undefined') {
@@ -219,9 +229,16 @@ export default function TicketsPage({
 
     const [selectedTicket, setSelectedTicket] =
         useState<TicketDetailData | null>(null);
-    const [panel, setPanel] = useState<'details' | 'send' | 'refund' | null>(
-        null,
+    const [panel, setPanel] = useState<
+        'details' | 'send' | 'refund' | 'regularize' | null
+    >(null);
+    const [regularizationMode, setRegularizationMode] = useState(
+        () => getInitialParam('past') === '1',
     );
+    const [selected, setSelected] = useState<string[]>([]);
+    const [regularizeTickets, setRegularizeTickets] = useState<
+        TicketDetailData[]
+    >([]);
 
     const searchTimer = useRef<number | null>(null);
 
@@ -281,6 +298,7 @@ export default function TicketsPage({
             agency,
             from,
             to,
+            past: regularizationMode ? '1' : '',
             ...overrides,
         };
 
@@ -318,6 +336,11 @@ export default function TicketsPage({
             params.to = next.to;
         }
 
+        if (next.past === '1') {
+            params.past = '1';
+        }
+
+        setSelected([]);
         router.get('/tickets', params, {
             preserveScroll: true,
             preserveState: true,
@@ -339,7 +362,31 @@ export default function TicketsPage({
 
     const handleStatusChange = (val: string) => {
         setStatus(val);
+
+        if (regularizationMode && val !== 'issued') {
+            setRegularizationMode(false);
+            updateFilters({ status: val, past: '' });
+
+            return;
+        }
+
         updateFilters({ status: val });
+    };
+
+    const toggleRegularizationMode = () => {
+        const next = !regularizationMode;
+        setRegularizationMode(next);
+        setSelected([]);
+
+        if (next) {
+            setStatus('issued');
+            updateFilters({ past: '1', status: 'issued' });
+
+            return;
+        }
+
+        setStatus('all');
+        updateFilters({ past: '', status: 'all' });
     };
 
     const handleChannelChange = (val: string) => {
@@ -407,6 +454,11 @@ export default function TicketsPage({
             params.to = to;
         }
 
+        if (regularizationMode) {
+            params.past = '1';
+        }
+
+        setSelected([]);
         router.get('/tickets', params, {
             preserveScroll: true,
             preserveState: true,
@@ -442,8 +494,87 @@ export default function TicketsPage({
                 : current,
         );
         setPanel('details');
-        router.reload({ only: ['tickets', 'kpis'] });
+        router.reload({ only: ['tickets', 'kpis', 'regularizableCount'] });
     };
+
+    const openRegularizeDialog = (ticket: TicketDetailData) => {
+        setRegularizeTickets([ticket]);
+        setPanel('regularize');
+    };
+
+    const openBatchRegularizeDialog = () => {
+        const targets = tickets.data.filter((ticket) =>
+            selected.includes(ticket.uuid),
+        );
+
+        if (targets.length === 0) {
+            return;
+        }
+
+        setRegularizeTickets(targets);
+        setPanel('regularize');
+    };
+
+    const handleRegularizationCompleted = (summary: RegularizationSummary) => {
+        const message =
+            summary.ok === 1
+                ? 'Billet régularisé. Aucun mouvement de caisse.'
+                : `${summary.ok} billet(s) régularisé(s), ${summary.failed} refusé(s).`;
+
+        if (summary.ok === 0) {
+            toast.error(message);
+        } else {
+            toast.success(message);
+        }
+
+        if (regularizeTickets.length === 1) {
+            const uuid = regularizeTickets[0].uuid;
+            setSelectedTicket((current) =>
+                current?.uuid === uuid
+                    ? {
+                          ...current,
+                          status: 'cancelled',
+                          statusLabel: 'Annulé',
+                          canRefund: false,
+                          canRegularize: false,
+                      }
+                    : current,
+            );
+        }
+
+        setSelected([]);
+        setRegularizeTickets([]);
+        setPanel('details');
+        router.reload({ only: ['tickets', 'kpis', 'regularizableCount'] });
+    };
+
+    const toggleSelected = (uuid: string) => {
+        setSelected((current) =>
+            current.includes(uuid)
+                ? current.filter((id) => id !== uuid)
+                : [...current, uuid],
+        );
+    };
+
+    const clearSelection = () => setSelected([]);
+
+    const eligibleOnPage = tickets.data.filter(
+        (ticket) => ticket.canRegularize,
+    );
+    const allSelected =
+        eligibleOnPage.length > 0 &&
+        eligibleOnPage.every((ticket) => selected.includes(ticket.uuid));
+    const selectedTickets = tickets.data.filter((ticket) =>
+        selected.includes(ticket.uuid),
+    );
+    const selectedTotal = selectedTickets.reduce(
+        (sum, ticket) => sum + ticket.amount,
+        0,
+    );
+    const toggleAll = () =>
+        setSelected(
+            allSelected ? [] : eligibleOnPage.map((ticket) => ticket.uuid),
+        );
 
     const boardingRate =
         kpis.boardingRate ??
@@ -521,6 +652,42 @@ export default function TicketsPage({
                 </section>
 
                 <section className="mb-6 rounded-2xl border border-border bg-card p-4 shadow-2xs">
+                    {canRegularizeAny && (
+                        <div className="mb-3 flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                aria-pressed={regularizationMode}
+                                onClick={toggleRegularizationMode}
+                                className={cn(
+                                    'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors',
+                                    regularizationMode
+                                        ? 'border-gold bg-gold text-kora'
+                                        : 'border-border bg-muted/40 text-foreground hover:bg-muted',
+                                )}
+                            >
+                                <History className="size-3.5" />
+                                Rattrapage : départs passés, billets émis
+                                {regularizableCount > 0 && (
+                                    <span
+                                        className={cn(
+                                            'rounded-full px-1.5 py-0.5 text-[0.625rem] font-black',
+                                            regularizationMode
+                                                ? 'bg-kora text-gold'
+                                                : 'bg-gold/20 text-kora dark:text-gold',
+                                        )}
+                                    >
+                                        {regularizableCount}
+                                    </span>
+                                )}
+                            </button>
+                            {regularizationMode && (
+                                <span className="text-xs text-muted-foreground">
+                                    Sélectionnez les billets à régulariser.
+                                </span>
+                            )}
+                        </div>
+                    )}
+
                     <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-12">
                         {/* Quick Search (col-span-4) */}
                         <div className="lg:col-span-4">
@@ -685,6 +852,24 @@ export default function TicketsPage({
                             <table className="w-full min-w-[960px] border-collapse text-left">
                                 <thead>
                                     <tr className="border-b border-border bg-muted/40 text-[0.625rem] font-black tracking-wider text-muted-foreground uppercase">
+                                        {regularizationMode &&
+                                            canRegularizeAny && (
+                                                <th className="w-10 px-3 py-3">
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label="Tout sélectionner"
+                                                        checked={allSelected}
+                                                        disabled={
+                                                            eligibleOnPage.length ===
+                                                            0
+                                                        }
+                                                        onChange={toggleAll}
+                                                        onClick={(event) =>
+                                                            event.stopPropagation()
+                                                        }
+                                                    />
+                                                </th>
+                                            )}
                                         <th className="px-4 py-3">
                                             Code court
                                         </th>
@@ -720,6 +905,31 @@ export default function TicketsPage({
                                                     openDetailDrawer(ticket)
                                                 }
                                             >
+                                                {regularizationMode &&
+                                                    canRegularizeAny && (
+                                                        <td
+                                                            className="px-3 py-3.5"
+                                                            onClick={(event) =>
+                                                                event.stopPropagation()
+                                                            }
+                                                        >
+                                                            <input
+                                                                type="checkbox"
+                                                                aria-label={`Sélectionner ${ticket.shortCode}`}
+                                                                checked={selected.includes(
+                                                                    ticket.uuid,
+                                                                )}
+                                                                disabled={
+                                                                    !ticket.canRegularize
+                                                                }
+                                                                onChange={() =>
+                                                                    toggleSelected(
+                                                                        ticket.uuid,
+                                                                    )
+                                                                }
+                                                            />
+                                                        </td>
+                                                    )}
                                                 {/* Code court + Badge fiscal */}
                                                 <td className="px-4 py-3.5">
                                                     <div className="flex flex-col items-start gap-1">
@@ -807,6 +1017,11 @@ export default function TicketsPage({
                                                         <span className="text-[0.6875rem] text-muted-foreground">
                                                             {ticket.agency}
                                                         </span>
+                                                        <span className="inline-flex items-center gap-1 text-[0.625rem] text-muted-foreground">
+                                                            <Clock className="size-3" />
+                                                            Vendu le{' '}
+                                                            {ticket.soldAtLabel}
+                                                        </span>
                                                     </div>
                                                 </td>
 
@@ -817,20 +1032,31 @@ export default function TicketsPage({
 
                                                 {/* Statut */}
                                                 <td className="px-4 py-3.5">
-                                                    <KoraStatusBadge
-                                                        label={
-                                                            statusLabels[
-                                                                ticket.status
-                                                            ] ??
-                                                            ticket.statusLabel
-                                                        }
-                                                        tone={
-                                                            statusTones[
-                                                                ticket.status
-                                                            ] ?? 'blue'
-                                                        }
-                                                        variant="solid"
-                                                    />
+                                                    <div className="flex flex-col items-start gap-1">
+                                                        <KoraStatusBadge
+                                                            label={
+                                                                statusLabels[
+                                                                    ticket
+                                                                        .status
+                                                                ] ??
+                                                                ticket.statusLabel
+                                                            }
+                                                            tone={
+                                                                statusTones[
+                                                                    ticket
+                                                                        .status
+                                                                ] ?? 'blue'
+                                                            }
+                                                            variant="solid"
+                                                        />
+                                                        {ticket.regularization && (
+                                                            <KoraStatusBadge
+                                                                label="Hors plateforme"
+                                                                tone="gold"
+                                                                variant="solid"
+                                                            />
+                                                        )}
+                                                    </div>
                                                 </td>
 
                                                 <td className="py-3.5 pr-4 pl-3 text-right">
@@ -896,6 +1122,21 @@ export default function TicketsPage({
                                                                         complets
                                                                     </span>
                                                                 </DropdownMenuItem>
+                                                                {ticket.canRegularize && (
+                                                                    <DropdownMenuItem
+                                                                        onClick={() =>
+                                                                            openRegularizeDialog(
+                                                                                ticket,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <History className="size-4" />
+                                                                        <span>
+                                                                            Régulariser
+                                                                            l'annulation
+                                                                        </span>
+                                                                    </DropdownMenuItem>
+                                                                )}
                                                                 <DropdownMenuItem
                                                                     onClick={() =>
                                                                         window.open(
@@ -962,12 +1203,42 @@ export default function TicketsPage({
                 </section>
             </div>
 
+            {regularizationMode && selected.length > 0 && (
+                <div className="fixed bottom-5 left-1/2 z-40 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xl">
+                    <span className="text-xs font-bold">
+                        {selected.length} billet(s) sélectionné(s)
+                    </span>
+                    <span className="font-mono text-xs font-black text-[var(--kora)] dark:text-gold">
+                        {new Intl.NumberFormat('fr-FR', {
+                            maximumFractionDigits: 0,
+                        }).format(selectedTotal)}{' '}
+                        XOF
+                    </span>
+                    <button
+                        type="button"
+                        className="btn btn-primary h-9 px-3 text-xs"
+                        onClick={openBatchRegularizeDialog}
+                    >
+                        <History className="size-3.5" />
+                        Régulariser
+                    </button>
+                    <button
+                        type="button"
+                        className="btn btn-ghost h-9 px-3 text-xs"
+                        onClick={clearSelection}
+                    >
+                        Effacer
+                    </button>
+                </div>
+            )}
+
             <TicketDetailDrawer
                 ticket={panel === 'send' ? null : selectedTicket}
                 open={panel === 'details'}
                 onClose={() => setPanel(null)}
                 onSend={openSendDialog}
                 onRefund={openRefundDialog}
+                onRegularize={openRegularizeDialog}
             />
 
             {panel === 'send' && selectedTicket && (
@@ -982,6 +1253,15 @@ export default function TicketsPage({
                     ticket={selectedTicket}
                     onClose={() => setPanel('details')}
                     onRefunded={markTicketRefunded}
+                />
+            )}
+
+            {panel === 'regularize' && regularizeTickets.length > 0 && (
+                <TicketRegularizationDialog
+                    tickets={regularizeTickets}
+                    reasons={regularizationReasons}
+                    onClose={() => setPanel('details')}
+                    onCompleted={handleRegularizationCompleted}
                 />
             )}
         </>

@@ -4,12 +4,18 @@ namespace App\Modules\Ticketing\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Booking\Data\ReservationChannel;
+use App\Modules\Booking\Models\ReservationPassenger;
 use App\Modules\Booking\Models\ReservationSegment;
+use App\Modules\Booking\Services\CancellationWindow;
+use App\Modules\Departures\Data\DepartureStatus;
+use App\Modules\Departures\Models\Departure;
 use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Payments\Data\MobileMoneyNetwork;
+use App\Modules\Payments\Data\PaymentRefundDestination;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Ticketing\Actions\ResolveTicketAmountAction;
 use App\Modules\Ticketing\Data\TicketStatus;
+use App\Modules\Ticketing\Http\Requests\RefundTicketRequest;
 use App\Modules\Ticketing\Models\Ticket;
 use App\Modules\Ticketing\Services\TicketVisibility;
 use App\Notifications\TicketDeliveryNotification;
@@ -25,6 +31,7 @@ class TicketIndexController extends Controller
     public function __construct(
         private readonly TicketVisibility $visibility,
         private readonly ResolveTicketAmountAction $resolveAmount,
+        private readonly CancellationWindow $window,
     ) {}
 
     public function index(Request $request): Response|StreamedResponse
@@ -41,8 +48,10 @@ class TicketIndexController extends Controller
                 'reservation.creator',
                 'reservation.sellingAgency',
                 'reservation.payments' => fn ($q) => $q->where('status', 'confirmed')->latest('id'),
+                'reservation.payments.refunds',
                 'reservation.payments.cashSession',
                 'reservation.payments.onboardReceivable.allocations.remittance',
+                'reservation.tickets',
                 'reservation.segments.originStop',
                 'reservation.segments.destinationStop',
                 'reservation.fiscalInvoice.emecfInvoice',
@@ -94,6 +103,11 @@ class TicketIndexController extends Controller
             });
         }
 
+        if ($request->boolean('past')) {
+            $query->where('status', TicketStatus::Issued)
+                ->whereHas('reservationPassenger.segments.departure', fn (Builder $departure) => $this->scopePastDeparture($departure));
+        }
+
         $filters = $request->validate(['from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d', 'seller' => 'nullable|string|max:100', 'agency' => 'nullable|string|max:100', 'support' => 'nullable|string|max:30', 'method' => 'nullable|string|max:50']);
         foreach (['from' => '>=', 'to' => '<='] as $field => $operator) {
             if ($request->filled($field)) {
@@ -121,6 +135,12 @@ class TicketIndexController extends Controller
             }, 'billets.csv');
         }
         $kpis = $this->buildKpis((clone $query)->reorder());
+        $regularizableCount = $request->user()->can('tickets.regularize')
+            ? (clone $baseQuery)
+                ->where('status', TicketStatus::Issued)
+                ->whereHas('reservationPassenger.segments.departure', fn (Builder $departure) => $this->scopePastDeparture($departure))
+                ->count()
+            : 0;
         $paginated = $query->paginate(15)->withQueryString();
 
         $routes = $this->buildRoutes(clone $baseQuery);
@@ -134,7 +154,23 @@ class TicketIndexController extends Controller
             'routes' => $routes,
             'agencies' => $agencies,
             'kpis' => $kpis,
+            'canRegularizeAny' => $request->user()->can('tickets.regularize'),
+            'regularizableCount' => $regularizableCount,
+            'regularizationReasons' => RefundTicketRequest::REASONS,
         ]);
+    }
+
+    /** @param Builder<Departure> $query */
+    private function scopePastDeparture(Builder $query): void
+    {
+        $query->where(function (Builder $departure): void {
+            $departure->whereIn('status', [DepartureStatus::Departed->value, DepartureStatus::Arrived->value])
+                ->orWhereNotNull('boarding_started_at')
+                ->orWhereNotNull('departed_at')
+                ->orWhereNotNull('arrived_at')
+                ->orWhere('scheduled_at', '<=', now())
+                ->orWhere('departure_date', '<', now()->toDateString());
+        });
     }
 
     /**
@@ -223,11 +259,22 @@ class TicketIndexController extends Controller
         $amount = $this->resolveAmount->execute($ticket);
         $currency = $reservation->currency ?? 'XOF';
         $fiscalInvoice = $reservation?->fiscalInvoice;
+        $soldAt = $ticket->issued_at
+            ?? ($payment !== null ? ($payment->confirmed_at ?? $payment->verified_at) : null)
+            ?? $reservation?->created_at;
 
         $originCity = $firstSegment?->originStop->city ?? 'Non renseigné';
         $destinationCity = $lastSegment?->destinationStop->city ?? 'Non renseigné';
 
         $passengerSegments = $passenger?->segments?->sortBy('leg_order') ?? collect();
+        $passengerTickets = ($reservation !== null && $passenger !== null)
+            ? $reservation->tickets->where('reservation_passenger_id', $passenger->getKey())->values()
+            : collect();
+        $windowOpen = $reservation !== null && $passenger !== null
+            && $this->window->isOpen($reservation, $passengerTickets, $passengerSegments);
+        $lastDeparture = $passengerSegments->last()?->departure;
+        $daysSinceDeparture = $lastDeparture === null ? 0 : max(0, (int) $lastDeparture->scheduledDepartureAt()->diffInDays(now()));
+        $regularization = $this->regularizationFor($payment, $passenger);
         $legs = $passengerSegments->map(function (ReservationSegment $segment): array {
             $departure = $segment->departure;
             $line = $departure?->line;
@@ -288,12 +335,18 @@ class TicketIndexController extends Controller
             'statusLabel' => $this->statusLabel($ticket->status),
             'issuedAt' => $ticket->issued_at?->toIso8601String(),
             'issuedAtLabel' => $ticket->issued_at?->format('d/m/Y H:i') ?? 'Non renseigné',
+            'soldAt' => $soldAt?->toIso8601String(),
+            'soldAtLabel' => $soldAt?->format('d/m/Y H:i') ?? 'Non renseigné',
             'mecefUid' => $fiscalInvoice?->mecef_uid,
             'mecefCode' => $fiscalInvoice?->emecfInvoice?->code_mec_ef_dgi,
             'mecefNim' => $fiscalInvoice?->emecfInvoice?->nim,
             'fiscalStatus' => $fiscalInvoice?->getRawOriginal('status'),
             'canSendInvoice' => $fiscalInvoice !== null && Gate::allows('view', $fiscalInvoice),
-            'canRefund' => $ticket->status === TicketStatus::Issued && Gate::allows('refund', $ticket),
+            'canRefund' => $ticket->status === TicketStatus::Issued && $windowOpen && Gate::allows('refund', $ticket),
+            'canRegularize' => $ticket->status === TicketStatus::Issued && ! $windowOpen && Gate::allows('regularize', $ticket),
+            'daysSinceDeparture' => $daysSinceDeparture,
+            'commentRequired' => $daysSinceDeparture > 30,
+            'regularization' => $regularization,
             'deliveryMessage' => (new TicketDeliveryNotification($ticket))->message(),
             'paymentMethod' => $paymentMethod,
             'paymentMethodLabel' => $paymentMethodLabel,
@@ -309,6 +362,36 @@ class TicketIndexController extends Controller
             'paymentReference' => $payment->provider_reference ?? $payment?->provider_transaction_id,
             'qrCode' => $ticket->qr_code ?? $ticket->uuid,
             'legs' => $legs,
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function regularizationFor(?Payment $payment, ?ReservationPassenger $passenger): ?array
+    {
+        if ($payment === null || $passenger === null) {
+            return null;
+        }
+
+        $refund = $payment->refunds
+            ->where('reservation_passenger_id', $passenger->getKey())
+            ->where('destination', PaymentRefundDestination::OutOfBand)
+            ->sortByDesc('id')
+            ->first();
+
+        if ($refund === null) {
+            return null;
+        }
+
+        $reason = $refund->metadata['reason'] ?? null;
+        $realCancelledAt = $refund->metadata['real_cancelled_at'] ?? null;
+
+        return [
+            'reference' => $refund->reference,
+            'amountLabel' => $this->formatMoney((int) $refund->amount, $refund->currency),
+            'realCancelledAt' => is_string($realCancelledAt) ? Carbon::parse($realCancelledAt)->format('d/m/Y') : null,
+            'recordedAt' => $refund->created_at?->format('d/m/Y H:i'),
+            'actor' => $refund->metadata['actor_name'] ?? 'Non renseigné',
+            'reasonLabel' => $reason !== null ? (RefundTicketRequest::REASONS[$reason] ?? 'Non renseigné') : 'Non renseigné',
         ];
     }
 
