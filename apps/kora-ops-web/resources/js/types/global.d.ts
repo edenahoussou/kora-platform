@@ -1,4 +1,5 @@
 import type { Auth } from '@/types/auth';
+import type { FestiveSeason } from '@/types/festive';
 
 declare module 'react' {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -18,6 +19,7 @@ declare module '@inertiajs/core' {
                 reference: string;
             } | null;
             portalOnly: boolean;
+            festiveSeason: FestiveSeason | null;
             sidebarOpen: boolean;
             mapConfig: {
                 provider: 'openstreetmap' | 'google';
