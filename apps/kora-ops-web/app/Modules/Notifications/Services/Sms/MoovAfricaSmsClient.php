@@ -15,6 +15,7 @@ final class MoovAfricaSmsClient implements SmsClientContract
     {
         return (bool) $this->settings->moovEnabled
             && filled($this->settings->moovUsername)
+            && filled($this->settings->moovPassword)
             && filled($this->settings->moovApiKey)
             && filled($this->settings->moovSenderId);
     }
@@ -44,6 +45,16 @@ final class MoovAfricaSmsClient implements SmsClientContract
         ];
     }
 
+    /**
+     * Moov attend le numéro sans « + », au format béninois à dix chiffres : 22901XXXXXXXX.
+     */
+    private function formatRecipient(string $recipient): string
+    {
+        $digits = (string) preg_replace('/\D+/', '', $recipient);
+
+        return (string) preg_replace('/^229(\d{8})$/', '22901$1', $digits);
+    }
+
     private function get(string $recipient, string $content, string $refnumber): \SimpleXMLElement
     {
         try {
@@ -55,7 +66,7 @@ final class MoovAfricaSmsClient implements SmsClientContract
                     'password' => (string) $this->settings->moovPassword,
                     'apikey' => (string) $this->settings->moovApiKey,
                     'src' => (string) $this->settings->moovSenderId,
-                    'dst' => $recipient,
+                    'dst' => $this->formatRecipient($recipient),
                     'text' => $content,
                     'refnumber' => $refnumber,
                     'type' => 'web',

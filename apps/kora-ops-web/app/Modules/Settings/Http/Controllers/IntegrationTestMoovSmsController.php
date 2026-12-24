@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\IdentityAccess\Data\UserStatus;
 use App\Modules\Notifications\Services\NotificationLogRecorder;
 use App\Modules\Notifications\Services\Sms\MoovAfricaSmsClient;
+use App\Modules\Notifications\Services\Sms\MoovAfricaSmsException;
 use App\Modules\Settings\Data\SettingsGroup;
 use App\Modules\Settings\Http\Requests\SendTestSmsRequest;
 use Illuminate\Http\RedirectResponse;
@@ -34,6 +35,7 @@ final class IntegrationTestMoovSmsController
         }
 
         $phone = $request->phone();
+        $failureMessage = "L'envoi du SMS Moov Africa de test a échoué.";
 
         try {
             $result = $client->send($phone, 'KORA BUS : ceci est un SMS de test. Aucune action requise.');
@@ -46,6 +48,10 @@ final class IntegrationTestMoovSmsController
         } catch (Throwable $exception) {
             $recorder->recordSms($phone, 'test_sms_moov', 'failed', payload: ['error' => $exception->getMessage()]);
             $status = 'failed';
+
+            if ($exception instanceof MoovAfricaSmsException) {
+                $failureMessage = $exception->getMessage();
+            }
         }
 
         activity('settings')
@@ -56,7 +62,7 @@ final class IntegrationTestMoovSmsController
 
         return $status === 'sent'
             ? $this->flash('success', 'SMS Moov Africa de test envoyé à '.$phone.'.')
-            : $this->flash('error', "L'envoi du SMS Moov Africa de test a échoué.");
+            : $this->flash('error', $failureMessage);
     }
 
     private function flash(string $type, string $message): RedirectResponse

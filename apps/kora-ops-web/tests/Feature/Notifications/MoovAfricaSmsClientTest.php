@@ -84,19 +84,25 @@ it('uses a generated uuid as refnumber when no externalId is provided', function
     });
 });
 
-it('does not normalize the phone number', function (): void {
+it('sends the recipient without the plus sign, in the ten-digit Benin format', function (string $recipient, string $expected): void {
     app()->instance(IntegrationsSettings::class, moovTestSettings());
     Http::preventStrayRequests();
     Http::fake(['*' => Http::response(moovXmlSuccess(), 200)]);
 
-    app(MoovAfricaSmsClient::class)->send('2290166877345', 'Test');
+    app(MoovAfricaSmsClient::class)->send($recipient, 'Test');
 
-    Http::assertSent(function (Request $request): bool {
+    Http::assertSent(function (Request $request) use ($expected): bool {
         parse_str(parse_url($request->url(), PHP_URL_QUERY), $params);
 
-        return $params['dst'] === '2290166877345';
+        return $params['dst'] === $expected;
     });
-});
+})->with([
+    'international' => ['+2290164656548', '2290164656548'],
+    'already without plus' => ['2290164656548', '2290164656548'],
+    'spaced' => ['+229 01 64 65 65 48', '2290164656548'],
+    'former eight-digit number' => ['+22964656548', '2290164656548'],
+    'foreign number' => ['+22890123456', '22890123456'],
+]);
 
 it('throws MoovAfricaSmsException on a non-zero error code', function (int $code, string $message): void {
     app()->instance(IntegrationsSettings::class, moovTestSettings());
