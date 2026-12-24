@@ -38,6 +38,9 @@ enum OpsNotificationType: string
     case ParcelIncident = 'parcel_incident';
     case ParcelPaymentReconciliation = 'parcel_payment_reconciliation';
 
+    /** Un paiement a été encaissé sans billet émis, ou ne correspond pas au prix attendu. */
+    case PaymentNeedsSettlement = 'payment_needs_settlement';
+
     /** Un billet a été vendu et émis : alerte informative pour les OPS connectés. */
     case TicketSaleCompleted = 'ticket_sale_completed';
 
@@ -54,7 +57,7 @@ enum OpsNotificationType: string
     public function severity(): OpsNotificationSeverity
     {
         return match ($this) {
-            self::TerminalRevoked, self::ScanConflict, self::IncidentCritical, self::FiscalizationFailed, self::ParcelIncident, self::ParcelPaymentReconciliation => OpsNotificationSeverity::Critical,
+            self::TerminalRevoked, self::ScanConflict, self::IncidentCritical, self::FiscalizationFailed, self::ParcelIncident, self::ParcelPaymentReconciliation, self::PaymentNeedsSettlement => OpsNotificationSeverity::Critical,
             self::ManifestStale, self::OperationRejected, self::SyncFailed, self::PrintError, self::IncidentReported, self::CashSessionLeftOpen, self::CashSessionForceClosed, self::OnboardRemittanceRejected, self::OnboardMomoRejected => OpsNotificationSeverity::Warning,
             self::DepartureAssigned, self::DepartureModified, self::SyncCompleted, self::NoShowClosed, self::DepartureDeparted, self::CashVarianceSubmitted, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::DepartureDelayed, self::TicketSaleCompleted, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardMomoPending => OpsNotificationSeverity::Info,
         };
@@ -85,6 +88,7 @@ enum OpsNotificationType: string
             self::DepartureDelayed => 'Départ retardé',
             self::ParcelIncident => 'Incident Colis',
             self::ParcelPaymentReconciliation => 'Paiement Colis à rapprocher',
+            self::PaymentNeedsSettlement => 'Paiement à régulariser',
             self::TicketSaleCompleted => 'Nouveau billet vendu',
             self::OnboardRemittanceDeclared => 'Reversement convoyeur déclaré',
             self::OnboardRemittanceConductorConfirmed => 'Reversement convoyeur confirmé',
@@ -105,7 +109,7 @@ enum OpsNotificationType: string
             self::SyncFailed => OpsNotificationAction::RetrySync,
             self::PrintError => OpsNotificationAction::CheckPrinter,
             self::SyncCompleted => OpsNotificationAction::None,
-            self::FiscalizationFailed, self::CashVarianceSubmitted, self::CashSessionLeftOpen, self::CashSessionForceClosed, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::ParcelIncident, self::ParcelPaymentReconciliation, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardRemittanceRejected, self::OnboardMomoPending, self::OnboardMomoRejected => OpsNotificationAction::None,
+            self::FiscalizationFailed, self::CashVarianceSubmitted, self::CashSessionLeftOpen, self::CashSessionForceClosed, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::ParcelIncident, self::ParcelPaymentReconciliation, self::PaymentNeedsSettlement, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardRemittanceRejected, self::OnboardMomoPending, self::OnboardMomoRejected => OpsNotificationAction::None,
         };
     }
 
@@ -118,7 +122,7 @@ enum OpsNotificationType: string
     public function sendsMail(): bool
     {
         return match ($this) {
-            self::TerminalRevoked, self::ScanConflict, self::OperationRejected, self::SyncFailed, self::PrintError, self::IncidentReported, self::IncidentCritical, self::FiscalizationFailed, self::CashVarianceSubmitted, self::CashSessionLeftOpen, self::CashSessionForceClosed, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::DepartureDelayed, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardRemittanceRejected, self::OnboardMomoPending, self::OnboardMomoRejected => true,
+            self::TerminalRevoked, self::ScanConflict, self::OperationRejected, self::SyncFailed, self::PrintError, self::IncidentReported, self::IncidentCritical, self::FiscalizationFailed, self::PaymentNeedsSettlement, self::CashVarianceSubmitted, self::CashSessionLeftOpen, self::CashSessionForceClosed, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::DepartureDelayed, self::OnboardRemittanceDeclared, self::OnboardRemittanceConductorConfirmed, self::OnboardRemittanceRejected, self::OnboardMomoPending, self::OnboardMomoRejected => true,
             default => false,
         };
     }
@@ -126,7 +130,7 @@ enum OpsNotificationType: string
     public function notifiesSystemAdministrators(): bool
     {
         return match ($this) {
-            self::TerminalRevoked, self::ScanConflict, self::OperationRejected, self::SyncFailed, self::PrintError, self::IncidentReported, self::IncidentCritical, self::FiscalizationFailed, self::CashVarianceSubmitted, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::DepartureDelayed => true,
+            self::TerminalRevoked, self::ScanConflict, self::OperationRejected, self::SyncFailed, self::PrintError, self::IncidentReported, self::IncidentCritical, self::FiscalizationFailed, self::PaymentNeedsSettlement, self::CashVarianceSubmitted, self::AssistedBookingRequested, self::AssistedBookingReassigned, self::DepartureDelayed => true,
             default => false,
         };
     }

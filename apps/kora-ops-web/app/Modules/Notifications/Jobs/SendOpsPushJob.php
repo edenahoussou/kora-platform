@@ -138,6 +138,7 @@ class SendOpsPushJob implements ShouldQueue
             'fiscalization_failed' => 'Une opération de fiscalisation a échoué après ses dernières tentatives.',
             'cash_variance_submitted' => 'Une clôture de caisse avec écart attend votre approbation.',
             OpsNotificationType::AssistedBookingRequested->value => OpsNotificationType::ASSISTED_BOOKING_REQUEST_MESSAGE,
+            OpsNotificationType::PaymentNeedsSettlement->value => 'Un paiement encaissé attend une régularisation. Consultez vos notifications.',
             OpsNotificationType::TicketSaleCompleted->value => OpsNotificationType::TICKET_SALE_MESSAGE,
             'assisted_booking_reassigned' => 'Une demande d’assistance vous a été réaffectée.',
             'departure_delayed' => 'Un départ de votre périmètre a été retardé.',

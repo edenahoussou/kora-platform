@@ -112,6 +112,22 @@ final class KKiaPayAdapter implements PaymentProvider
 
             $status = (string) ($data['status'] ?? 'PENDING');
 
+            $issue = $this->verificationIssue($payment, $data, $this->mapStatus($status));
+            if ($issue !== null) {
+                Log::critical('KKiaPay transaction does not match the reservation payment', [
+                    'payment_uuid' => $payment->uuid,
+                    'transaction_id' => $transactionId,
+                    'verification_issue' => $issue,
+                ]);
+
+                return new ProviderResponse(
+                    status: PaymentStatus::Pending,
+                    providerReference: $transactionId,
+                    payload: $data + ['verification_issue' => $issue],
+                    message: 'La transaction ne correspond pas à ce paiement.',
+                );
+            }
+
             return new ProviderResponse(
                 status: $this->mapStatus($status),
                 providerReference: $transactionId,
@@ -131,6 +147,33 @@ final class KKiaPayAdapter implements PaymentProvider
                 message: 'Failed to query KKiaPay transaction.',
             );
         }
+    }
+
+    /**
+     * A successful transaction settles a reservation only when it names this
+     * payment and carries its exact amount. Wallet top-ups and parcels run the
+     * same checks in their own reconciliation flow.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function verificationIssue(Payment $payment, array $data, PaymentStatus $status): ?string
+    {
+        if ($payment->reservation_id === null || $status !== PaymentStatus::Confirmed) {
+            return null;
+        }
+
+        if (blank($data['partnerId'] ?? null)) {
+            return 'partner_missing';
+        }
+
+        $amount = $data['amount'] ?? null;
+        if (! is_numeric($amount)) {
+            return 'amount_missing';
+        }
+
+        $expected = (float) ($payment->provider_amount ?? $payment->amount);
+
+        return abs((float) $amount - $expected) > 0.0001 ? 'amount_mismatch' : null;
     }
 
     public function verifyWebhook(Request $request): ?array

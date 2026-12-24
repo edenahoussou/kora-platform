@@ -114,21 +114,21 @@ it('stays pending while the widget transactionId is unknown', function (): void 
 });
 
 it('confirms the payment when KKiaPay reports SUCCESS', function (): void {
-    $this->instance(Kkiapay::class, Mockery::mock(Kkiapay::class, function (MockInterface $mock): void {
+    $scenario = kkiapayScenario();
+    Sanctum::actingAs($scenario['user']);
+
+    $payment = kkiapayPayment($scenario['reservation']);
+
+    $this->instance(Kkiapay::class, Mockery::mock(Kkiapay::class, function (MockInterface $mock) use ($payment): void {
         $mock->shouldReceive('verifyTransaction')->once()->with('kkp-tx-1')->andReturn((object) [
             'status' => 'SUCCESS',
             'source' => 'MOBILE_MONEY',
             'source_common_name' => 'mtn-benin',
             'amount' => 15000,
             'transactionId' => 'kkp-tx-1',
-            'partnerId' => null,
+            'partnerId' => $payment->uuid,
         ]);
     }));
-
-    $scenario = kkiapayScenario();
-    Sanctum::actingAs($scenario['user']);
-
-    $payment = kkiapayPayment($scenario['reservation']);
 
     $this->postJson("/api/v1/payments/{$payment->uuid}/verify", [
         'transaction_id' => 'kkp-tx-1',

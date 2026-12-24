@@ -19,6 +19,7 @@ use App\Modules\Notifications\Actions\PublishOpsNotificationAction;
 use App\Modules\Notifications\Data\OpsNotificationDraft;
 use App\Modules\Notifications\Data\OpsNotificationType;
 use App\Modules\Parcels\Models\Parcel;
+use App\Modules\Payments\Models\Payment;
 use App\Modules\Sync\Models\SyncBatch;
 use App\Modules\Sync\Models\SyncOperation;
 use Illuminate\Support\Collection;
@@ -49,6 +50,19 @@ class OpsNotifier
         'not_connected' => 'imprimante déconnectée',
         'overheated' => 'imprimante en surchauffe',
         'unknown' => 'erreur matérielle',
+    ];
+
+    private const array PAYMENT_SETTLEMENT_LABELS = [
+        'amount_mismatch' => 'le montant reçu ne correspond pas au prix attendu. Aucun billet n’a été émis pour cette transaction.',
+        'amount_missing' => 'l’opérateur confirme un paiement sans en donner le montant. Aucun billet n’a été émis pour cette transaction.',
+        'partner_missing' => 'l’opérateur confirme un paiement sans référence KORA. Aucun billet n’a été émis pour cette transaction.',
+        'already_paid' => 'un second paiement a été encaissé alors que le voyage est déjà payé.',
+        'duplicate_transaction' => 'une seconde transaction a été encaissée pour un paiement déjà traité.',
+        'reservation_cancelled' => 'un paiement a été encaissé après l’annulation. Aucun billet n’a été émis.',
+        'price_changed' => 'un paiement a été encaissé après un changement de prix. Aucun billet n’a été émis.',
+        'departure_closed' => 'un paiement a été encaissé après la fermeture des ventes du départ. Aucun billet n’a été émis.',
+        'no_seat' => 'un paiement a été encaissé mais il n’y a plus assez de sièges libres. Aucun billet n’a été émis.',
+        'issuance_failed' => 'le paiement est confirmé mais l’émission des billets a échoué.',
     ];
 
     private const array DEPARTURE_CHANGE_LABELS = [
@@ -553,6 +567,53 @@ class OpsNotifier
                 'reference' => $reservation->reference,
                 'channel' => $reservation->channel?->value,
                 'departure_uuid' => $departure?->uuid,
+            ], static fn (?string $value): bool => $value !== null),
+            $this->resolver->commercialDirectorsAndSuperAdmins(),
+            null,
+            $departure,
+        );
+    }
+
+    /**
+     * Un encaissement n'a pas donné de billet, ou ne correspond pas au paiement
+     * attendu : quelqu'un doit régulariser. Une alerte par motif et transaction.
+     */
+    public function paymentNeedsSettlement(Payment $payment, string $reason, ?string $transactionReference = null): void
+    {
+        $reservation = $payment->reservation;
+        if ($reservation === null) {
+            return;
+        }
+
+        $this->publishSettlementAlert($reservation, $reason, $payment->uuid.':'.sha1((string) $transactionReference), $payment);
+    }
+
+    /** Réservation payée dont l'émission des billets a échoué après toutes les tentatives. */
+    public function paidTicketIssuanceFailed(Reservation $reservation): void
+    {
+        $this->publishSettlementAlert($reservation, 'issuance_failed', $reservation->uuid);
+    }
+
+    private function publishSettlementAlert(Reservation $reservation, string $reason, string $key, ?Payment $payment = null): void
+    {
+        $departure = $reservation->primaryDeparture();
+        $departure?->loadMissing('line');
+
+        $this->publish(
+            OpsNotificationType::PaymentNeedsSettlement,
+            OpsNotificationType::PaymentNeedsSettlement->value.':'.$reason.':'.$key,
+            sprintf(
+                'Réservation %s%s : %s',
+                $reservation->reference,
+                $departure === null ? '' : ' (départ '.$this->describe($departure).')',
+                self::PAYMENT_SETTLEMENT_LABELS[$reason] ?? 'le paiement reçu doit être vérifié.',
+            ),
+            array_filter([
+                'reservation_uuid' => $reservation->uuid,
+                'reference' => $reservation->reference,
+                'payment_uuid' => $payment?->uuid,
+                'departure_uuid' => $departure?->uuid,
+                'reason' => $reason,
             ], static fn (?string $value): bool => $value !== null),
             $this->resolver->commercialDirectorsAndSuperAdmins(),
             null,
