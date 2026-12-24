@@ -14,6 +14,8 @@ import '../../../boarding/domain/entities/boarding_outcome.dart';
 import '../../../boarding/domain/entities/boarding_outcome_status.dart';
 import '../../../boarding/domain/entities/pending_boarding_operation.dart';
 import '../../../boarding/domain/repositories/boarding_repository.dart';
+import '../../../parcels/domain/entities/pending_parcel_scan.dart';
+import '../../../parcels/domain/repositories/parcel_repository.dart';
 import '../../../seat_release/domain/entities/pending_seat_release_operation.dart';
 import '../../../seat_release/domain/entities/seat_release_outcome.dart';
 import '../../../seat_release/domain/entities/seat_release_outcome_status.dart';
@@ -24,19 +26,21 @@ import '../datasources/sync_remote_datasource.dart';
 
 /// Provenance d'une opération dans le lot — décide quel repository local
 /// applique le résultat une fois le lot traité (voir `_dispatchResult`).
-enum _Origin { boarding, seatRelease }
+enum _Origin { boarding, seatRelease, parcel }
 
 class SyncRepositoryImpl implements SyncRepository {
   SyncRepositoryImpl(
     this._remote,
     this._boardingRepository,
-    this._seatReleaseRepository, {
+    this._seatReleaseRepository,
+    this._parcelRepository, {
     Uuid? uuid,
   }) : _uuid = uuid ?? const Uuid();
 
   final SyncRemoteDataSource _remote;
   final BoardingRepository _boardingRepository;
   final SeatReleaseRepository _seatReleaseRepository;
+  final ParcelRepository _parcelRepository;
   final Uuid _uuid;
 
   @override
@@ -45,8 +49,12 @@ class SyncRepositoryImpl implements SyncRepository {
         await _boardingRepository.listPending();
     final List<PendingSeatReleaseOperation> pendingSeatReleases =
         await _seatReleaseRepository.listPending();
+    final List<PendingParcelScan> pendingParcels = await _parcelRepository
+        .listPending();
 
-    if (pendingBoarding.isEmpty && pendingSeatReleases.isEmpty) {
+    if (pendingBoarding.isEmpty &&
+        pendingSeatReleases.isEmpty &&
+        pendingParcels.isEmpty) {
       return const Result<SyncSummary>.success(SyncSummary());
     }
 
@@ -54,6 +62,7 @@ class SyncRepositoryImpl implements SyncRepository {
       for (final op in pendingBoarding) op.operationUuid: _Origin.boarding,
       for (final op in pendingSeatReleases)
         op.operationUuid: _Origin.seatRelease,
+      for (final op in pendingParcels) op.operationUuid: _Origin.parcel,
     };
 
     final List<SyncWireOperation> operations = <SyncWireOperation>[
@@ -79,6 +88,24 @@ class SyncRepositoryImpl implements SyncRepository {
             'ticket_uuid': op.ticketUuid,
             if (op.actualStopUuid != null)
               'actual_stop_uuid': op.actualStopUuid,
+          },
+        ),
+      ),
+      // Scans colis (MEZ-234) : type `parcel.load`/`parcel.unload`, même
+      // `operation_uuid` et même `observed_at` (en UTC, figés à la création)
+      // qu'en ligne — un rejeu après coupure ne crée ni doublon ni conflit.
+      // `observed_at` voyage ici dans le champ générique `local_recorded_at`
+      // du lot (le serveur le parse en `localRecordedAt` pour la fenêtre de
+      // scan — voir ProcessSyncBatchAction::dispatchParcelScan).
+      ...pendingParcels.map(
+        (op) => SyncWireOperation(
+          operationUuid: op.operationUuid,
+          operationType: 'parcel.${op.direction.name}',
+          localRecordedAt: op.observedAt,
+          payload: <String, dynamic>{
+            'departure_uuid': op.departureUuid,
+            'reference': op.reference,
+            'stop_uuid': op.stopUuid,
           },
         ),
       ),
@@ -157,6 +184,22 @@ class SyncRepositoryImpl implements SyncRepository {
       return _tallyOfBoarding(status);
     }
 
+    if (origin == _Origin.parcel) {
+      final ParcelScanSyncStatus status = _parcelStatusOf(result);
+      final bool isAccepted = status == ParcelScanSyncStatus.synced;
+      await _parcelRepository.applySyncResult(
+        operationUuid: result.operationUuid,
+        syncStatus: status,
+        // Le lot ne renvoie pas le statut colis (loaded/in_transit…) ; la
+        // liste « Colis en soute » le relit depuis le manifeste après la
+        // synchro. Pour un refus, on garde la cause détaillée (`reasonCode`)
+        // de préférence au code générique du lot.
+        reasonCode: isAccepted ? null : (result.reasonCode ?? result.code),
+        message: isAccepted ? null : result.message,
+      );
+      return _tallyOfParcel(status);
+    }
+
     final SeatReleaseOutcomeStatus status = _seatReleaseStatusOf(result);
     await _seatReleaseRepository.applySyncResult(
       operationUuid: result.operationUuid,
@@ -183,6 +226,18 @@ class SyncRepositoryImpl implements SyncRepository {
     };
   }
 
+  /// Traduit le `status` d'un résultat de lot colis en état de file locale.
+  /// Le serveur ne renvoie qu'`accepted`/`conflict`/`rejected` pour ce type
+  /// (voir ProcessSyncBatchAction::dispatchParcelScan) ; tout autre cas reste
+  /// `pending` par prudence — l'opération repartira au prochain lot.
+  ParcelScanSyncStatus _parcelStatusOf(SyncOperationRawResult result) =>
+      switch (result.status) {
+        'accepted' => ParcelScanSyncStatus.synced,
+        'conflict' => ParcelScanSyncStatus.conflict,
+        'rejected' => ParcelScanSyncStatus.rejected,
+        _ => ParcelScanSyncStatus.pending,
+      };
+
   SeatReleaseOutcomeStatus _seatReleaseStatusOf(
     SyncOperationRawResult result,
   ) => switch (result.status) {
@@ -207,6 +262,13 @@ class SyncRepositoryImpl implements SyncRepository {
         SeatReleaseOutcomeStatus.conflict => _Tally.conflict,
         _ => _Tally.rejected,
       };
+
+  _Tally _tallyOfParcel(ParcelScanSyncStatus status) => switch (status) {
+    ParcelScanSyncStatus.synced => _Tally.accepted,
+    ParcelScanSyncStatus.pending => _Tally.pending,
+    ParcelScanSyncStatus.conflict => _Tally.conflict,
+    ParcelScanSyncStatus.rejected => _Tally.rejected,
+  };
 
   bool _isNetworkUnreachable(DioException error) {
     final apiError = error.error;

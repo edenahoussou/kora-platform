@@ -25,7 +25,7 @@ class MockBarcodeScanner implements BarcodeScanner {
   int _callCount = 0;
 
   @override
-  Future<String> scan() async {
+  Future<String> scan({String caption = BarcodeScanner.defaultCaption}) async {
     await Future<void>.delayed(simulatedDelay);
     if (shouldFail) {
       throw const ScannerException('Scan simulé en échec (mock).');

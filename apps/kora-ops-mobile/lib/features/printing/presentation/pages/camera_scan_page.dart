@@ -14,7 +14,14 @@ import '../../../../app/theme/app_spacing.dart';
 /// [BarcodeScanner.scan] — même contrat que l'adaptateur P501, voir sa
 /// docstring.
 class CameraScanPage extends StatefulWidget {
-  const CameraScanPage({super.key});
+  const CameraScanPage({
+    super.key,
+    this.caption = 'Cadrez le QR code du billet',
+  });
+
+  /// Légende affichée sous le viseur (ex. « Cadrez le QR code du bordereau »
+  /// pour le scan colis). Par défaut, le libellé du scan d'embarquement.
+  final String caption;
 
   @override
   State<CameraScanPage> createState() => _CameraScanPageState();
@@ -85,14 +92,14 @@ class _CameraScanPageState extends State<CameraScanPage> {
               ),
             ),
           ),
-          const Positioned(
+          Positioned(
             bottom: AppSpacing.xl,
             left: AppSpacing.lg,
             right: AppSpacing.lg,
             child: Text(
-              'Cadrez le QR code du billet',
+              widget.caption,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white, fontSize: 15),
+              style: const TextStyle(color: Colors.white, fontSize: 15),
             ),
           ),
         ],

@@ -26,14 +26,16 @@ class PhoneCameraBarcodeScanner implements BarcodeScanner {
   final GlobalKey<NavigatorState> _navigatorKey;
 
   @override
-  Future<String> scan() async {
+  Future<String> scan({String caption = BarcodeScanner.defaultCaption}) async {
     final NavigatorState? navigator = _navigatorKey.currentState;
     if (navigator == null) {
       throw const ScannerException('Caméra indisponible : aucun écran actif.');
     }
 
     final String? code = await navigator.push<String>(
-      MaterialPageRoute<String>(builder: (_) => const CameraScanPage()),
+      MaterialPageRoute<String>(
+        builder: (_) => CameraScanPage(caption: caption),
+      ),
     );
 
     if (code == null || code.isEmpty) {

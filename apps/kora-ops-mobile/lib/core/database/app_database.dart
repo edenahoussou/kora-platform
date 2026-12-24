@@ -56,6 +56,11 @@ import 'package:sqflite/sqflite.dart';
 ///   chauffeur et du convoyeur (kilométrage, carburant, péages, taxes
 ///   frontières) — file des saisies hors ligne en attente d'envoi et
 ///   dernier carnet connu par départ, voir `TripLogLocalDataSource`.
+/// - `parcel_manifest_cache` / `parcel_scan_operations` (v11, MEZ-234) :
+///   dernier manifeste colis connu par départ (payload JSON brut, reparsé
+///   comme la réponse réseau) et file des scans de colis en soute
+///   (chargement/déchargement) en attente de synchronisation — voir
+///   `ParcelLocalDataSource`.
 ///
 /// Singleton : une seule connexion ouverte pour toute l'app (voir
 /// `injection.dart`), comme `SharedPreferences`/`FlutterSecureStorage` —
@@ -67,7 +72,7 @@ class AppDatabase {
   AppDatabase();
 
   static const String _fileName = 'kora_ops.db';
-  static const int _schemaVersion = 10;
+  static const int _schemaVersion = 11;
 
   Database? _database;
 
@@ -98,6 +103,7 @@ class AppDatabase {
         await _createTrackingTables(db);
         await _createPassengerCorrectionOperations(db);
         await _createTripLogTables(db);
+        await _createParcelTables(db);
       },
       onUpgrade: (Database db, int oldVersion, int newVersion) async {
         if (oldVersion < 2) {
@@ -130,6 +136,9 @@ class AppDatabase {
         if (oldVersion < 10) {
           await _createTripLogTables(db);
         }
+        if (oldVersion < 11) {
+          await _createParcelTables(db);
+        }
       },
     );
   }
@@ -161,6 +170,52 @@ class AppDatabase {
         fetched_at TEXT NOT NULL
       )
     ''');
+  }
+
+  /// Colis convoyeur (v11, MEZ-234). `parcel_manifest_cache` : dernier
+  /// manifeste colis connu par départ, conservé en `payload` JSON brut
+  /// (reparsé comme la réponse réseau), pour afficher la liste et scanner
+  /// hors ligne après un redémarrage à froid. `parcel_scan_operations` :
+  /// file des scans de colis en soute en attente de synchronisation —
+  /// `operation_uuid` est la clé d'idempotence (générée côté mobile,
+  /// renvoyée à l'identique à chaque tentative), `observed_at` est figé en
+  /// UTC à la création. `sync_status` : `pending` (à envoyer), `synced`
+  /// (accepté), `conflict` (refus métier, `reason_code` renseigné) ou
+  /// `rejected` (donnée invalide/référence inconnue) — un résultat n'est
+  /// jamais rejoué en boucle. Aucune donnée destinataire (nom, téléphone,
+  /// code de retrait) n'est stockée ici.
+  Future<void> _createParcelTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS parcel_manifest_cache (
+        departure_uuid TEXT PRIMARY KEY,
+        payload TEXT NOT NULL,
+        manifest_version TEXT,
+        fetched_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS parcel_scan_operations (
+        operation_uuid TEXT PRIMARY KEY,
+        departure_uuid TEXT NOT NULL,
+        reference TEXT NOT NULL,
+        stop_uuid TEXT NOT NULL,
+        direction TEXT NOT NULL,
+        observed_at TEXT NOT NULL,
+        sync_status TEXT NOT NULL,
+        result_status TEXT,
+        reason_code TEXT,
+        result_message TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_parcel_scan_sync_status '
+      'ON parcel_scan_operations(sync_status, departure_uuid)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_parcel_scan_reference '
+      'ON parcel_scan_operations(departure_uuid, reference, direction)',
+    );
   }
 
   Future<void> _createTerminalActivityLog(Database db) async {

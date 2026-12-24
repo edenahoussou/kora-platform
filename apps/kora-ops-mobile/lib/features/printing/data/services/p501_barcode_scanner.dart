@@ -20,7 +20,9 @@ class P501BarcodeScanner implements BarcodeScanner {
   final MethodChannel _channel;
 
   @override
-  Future<String> scan() async {
+  Future<String> scan({String caption = BarcodeScanner.defaultCaption}) async {
+    // [caption] ne concerne que le viseur caméra : le P501 a son propre
+    // retour matériel, on l'ignore volontairement ici.
     try {
       final String? result = await _channel.invokeMethod<String>('scan');
       if (result == null || result.trim().isEmpty) {

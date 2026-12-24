@@ -78,6 +78,13 @@ class AccueilPage extends StatelessWidget {
     // péages et taxes frontières.
     final bool canTripLog =
         authState is AuthAuthenticated && authState.user.canRecordTripLog;
+    // Colis en soute (MEZ-234) : inventaire des colis du départ géré, réservé
+    // aux comptes autorisés à scanner les colis (`parcels.scan`). Carte
+    // d'accès affichée seulement quand un départ est sélectionné.
+    final bool canScanParcels =
+        depart != null &&
+        authState is AuthAuthenticated &&
+        authState.user.can('parcels.scan');
     // Vente guichet : pour un convoyeur (ou en démo), la card d'accueil
     // devient le compositeur de vente (villes/date/voyageurs) et
     // l'embarquement passe par les accès rapides / le manifeste. Sinon,
@@ -294,6 +301,15 @@ class AccueilPage extends StatelessWidget {
                   ],
                 ),
               ),
+              // Colis en soute (MEZ-234) : carte d'accès à l'inventaire des
+              // colis du départ géré, pour les comptes autorisés à scanner.
+              if (canScanParcels) ...<Widget>[
+                const SizedBox(height: AppSpacing.lg),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                  child: _ColisAccessCard(),
+                ),
+              ],
               // De l'air avant la carte de suivi, pour qu'elle ne colle pas
               // aux accès rapides.
               const SizedBox(height: AppSpacing.lg),
@@ -586,6 +602,78 @@ class _MiniStat extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Carte d'accès « Colis en soute » (MEZ-234) — même dessin que les cartes
+/// d'accueil (icône dorée, titre, sous-titre, chevron). Ouvre l'inventaire
+/// des colis du départ géré.
+class _ColisAccessCard extends StatelessWidget {
+  const _ColisAccessCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.koraColors.surface,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        onTap: () => context.push(AppRoutes.colisSoute),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: const BoxDecoration(
+                  color: AppColors.gold,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.inventory_2_rounded,
+                  color: AppColors.onGold,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'COLIS',
+                      style: AppTextStyles.eyebrow(
+                        context.koraColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Colis en soute',
+                      style: TextStyle(
+                        color: context.koraColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                    Text(
+                      'Voir et scanner les colis du départ.',
+                      style: TextStyle(
+                        color: context.koraColors.textMuted,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: context.koraColors.textMuted,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
