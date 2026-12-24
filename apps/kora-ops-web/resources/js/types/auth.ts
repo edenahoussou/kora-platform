@@ -5,6 +5,7 @@ export type User = {
     avatar?: string | null;
     email_verified_at: string | null;
     two_factor_enabled?: boolean;
+    pushNotifications?: boolean;
     canViewCash?: boolean;
     canViewTickets?: boolean;
     reversementsPending?: number | null;

@@ -4,8 +4,9 @@ namespace App\Modules\Notifications\Jobs;
 
 use App\Modules\Notifications\Models\NotificationLog;
 use App\Modules\Notifications\Services\NotificationLogRecorder;
-use App\Modules\Notifications\Services\Sms\ConexteoSmsClient;
 use App\Modules\Notifications\Services\Sms\ConexteoSmsException;
+use App\Modules\Notifications\Services\Sms\MoovAfricaSmsException;
+use App\Modules\Notifications\Services\Sms\SmsClientContract;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -32,7 +33,7 @@ class SendSmsJob implements ShouldQueue
         public readonly ?int $referenceId = null,
     ) {}
 
-    public function handle(ConexteoSmsClient $client, NotificationLogRecorder $recorder): void
+    public function handle(SmsClientContract $client, NotificationLogRecorder $recorder): void
     {
         if (! $client->isConfigured() || $this->alreadySent()) {
             return;
@@ -45,7 +46,7 @@ class SendSmsJob implements ShouldQueue
                 'credits_used' => $result['credits_used'],
                 'duplicate' => $result['duplicate'],
             ]);
-        } catch (ConexteoSmsException $exception) {
+        } catch (ConexteoSmsException|MoovAfricaSmsException $exception) {
             $recorder->recordSms($this->recipient, $this->type, 'failed', $this->referenceType, $this->referenceId, [
                 'error' => $exception->getMessage(),
             ]);

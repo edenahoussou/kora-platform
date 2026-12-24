@@ -27,6 +27,8 @@ export const OPS_WEB_PUSH_SW_PATH = '/firebase-messaging-sw.js';
 export const OPS_WEB_PUSH_SW_SCOPE = '/';
 export const OPS_WEB_PUSH_CLIENT_MESSAGE = 'kora-ops-push';
 
+export const OPS_WEB_PUSH_RESUMED_KEY = 'kora-ops-web-push-resumed';
+
 const DEVICE_KEY = 'kora-ops-web-push-device';
 
 let messagingPromise: Promise<Messaging | null> | null = null;
@@ -176,6 +178,8 @@ export async function registerOpsPushDevice(
 
 /** Retrait best-effort au logout : n'appelle le serveur que si ce navigateur s'est inscrit. */
 export async function unregisterOpsPushDevice(): Promise<void> {
+    window.sessionStorage.removeItem(OPS_WEB_PUSH_RESUMED_KEY);
+
     if (!window.localStorage.getItem(DEVICE_KEY)) {
         return;
     }

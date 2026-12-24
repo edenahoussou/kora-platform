@@ -11,8 +11,12 @@ import type {
     HeroAction,
     NetworkReadings,
 } from '@/components/dashboard/dashboard-data';
+import { FestiveDust } from '@/components/festive/festive-dust';
+import { FestiveGift } from '@/components/festive/festive-gift';
+import { festiveMessages } from '@/components/festive/festive-messages';
+import { FestiveScene } from '@/components/festive/festive-scene';
+import { cn } from '@/lib/utils';
 import { reports } from '@/routes';
-import type { Auth } from '@/types/auth';
 
 const LONG_DATE_FORMATTER = new Intl.DateTimeFormat('fr-FR', {
     weekday: 'long',
@@ -40,15 +44,25 @@ const readings = [
 ] as const;
 
 export function DashboardHero({ heroAction, network }: DashboardHeroProps) {
-    const { auth } = usePage().props as { auth: Auth };
+    const { auth, festiveSeason } = usePage().props;
     const user = auth?.user ?? null;
     const now = new Date();
     const longDate = LONG_DATE_FORMATTER.format(now);
     const greeting = greetingFor(now.getHours());
     const firstName = user?.name?.split(' ')[0] ?? '';
 
+    const festive = festiveSeason ? festiveMessages(festiveSeason) : null;
+
     return (
-        <section className="kora-dashboard-hero relative isolate min-h-[20rem] overflow-hidden rounded-[1.75rem] bg-[var(--kora)] px-6 py-7 text-white shadow-[0_28px_65px_rgba(0,29,78,0.22)] ring-1 ring-black/10 sm:px-8 sm:py-8 lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(23rem,0.7fr)] lg:items-center lg:gap-8 lg:px-10 dark:ring-white/10">
+        <section
+            className={cn(
+                'kora-dashboard-hero relative isolate min-h-[20rem] overflow-hidden rounded-[1.75rem] bg-[var(--kora)] px-6 py-7 text-white shadow-[0_28px_65px_rgba(0,29,78,0.22)] ring-1 ring-black/10 sm:px-8 sm:py-8 lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(23rem,0.7fr)] lg:items-center lg:gap-8 lg:px-10 dark:ring-white/10',
+                festiveSeason?.key === 'christmas' && 'pt-16 sm:pt-16',
+            )}
+        >
+            {festiveSeason && (
+                <FestiveScene season={festiveSeason.key} surface="banner" />
+            )}
             <div className="pointer-events-none absolute -right-28 -bottom-48 -z-10 size-[34rem] rounded-full border border-gold/20 sm:-right-20" />
             <div className="pointer-events-none absolute top-8 -right-8 -z-10 size-56 rounded-full border border-white/10" />
 
@@ -58,10 +72,11 @@ export function DashboardHero({ heroAction, network }: DashboardHeroProps) {
                         Réseau KORA · {longDate}
                     </span>
                     <h1 className="max-w-6xl text-[clamp(2.125rem,3.5vw,3.3125rem)] leading-[1.02] font-extrabold tracking-[-0.045em] text-balance">
-                        {greeting} {firstName},
+                        {festive?.greeting ?? greeting} {firstName},
                         <br />
                         <em className="font-normal text-gold not-italic">
-                            le réseau est sous contrôle.
+                            {festive?.dashboardAccent ??
+                                'le réseau est sous contrôle.'}
                         </em>
                     </h1>
                     <p className="mt-4 max-w-[37.5rem] text-sm leading-[1.6] text-white/65">
@@ -109,6 +124,10 @@ export function DashboardHero({ heroAction, network }: DashboardHeroProps) {
                     <span className="absolute right-[4%] bottom-[-0.375rem] size-[0.6875rem] rounded-full border-[3px] border-[var(--kora)] bg-white" />
                     <span className="absolute bottom-2 left-[58%] grid size-[1.625rem] place-items-center rounded-[0.5rem] bg-gold text-[var(--kora)] shadow-[0_9px_20px_rgba(246,176,0,0.24)] motion-safe:animate-[kora-bus-float_2.8s_ease-in-out_infinite]">
                         <BusFront className="size-4" />
+                        {festiveSeason && <FestiveDust />}
+                        {festiveSeason?.key === 'christmas' && (
+                            <FestiveGift className="absolute -top-3.5 left-1/2 size-4 -translate-x-1/2" />
+                        )}
                     </span>
                 </div>
 

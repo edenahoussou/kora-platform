@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
     isOpsWebPushSupported,
+    OPS_WEB_PUSH_RESUMED_KEY,
     readOpsNotificationPermission,
     registerOpsPushDevice,
     registerOpsServiceWorker,
@@ -68,6 +69,24 @@ async function synchronizeRegistration(): Promise<SyncOutcome> {
     );
 
     return (await registerOpsPushDevice(token)) ? 'enabled' : 'failed';
+}
+
+export async function isOpsWebPushConfigured(): Promise<boolean> {
+    return (await fetchConfiguration())?.configured === true;
+}
+
+/**
+ * La déconnexion retire le token de ce navigateur : on le réinscrit une fois
+ * par session pour un compte qui a gardé les notifications actives.
+ */
+export async function resumeOpsWebPush(): Promise<void> {
+    if (window.sessionStorage.getItem(OPS_WEB_PUSH_RESUMED_KEY)) {
+        return;
+    }
+
+    if ((await synchronizeRegistration()) === 'enabled') {
+        window.sessionStorage.setItem(OPS_WEB_PUSH_RESUMED_KEY, 'true');
+    }
 }
 
 /** Statut affiché : dérivé de l'environnement, de la préférence et du dernier essai. */

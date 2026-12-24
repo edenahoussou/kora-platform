@@ -19,6 +19,20 @@ return [
 
     'api_version' => env('KORA_API_VERSION', 'v1'),
 
+    /*
+    | Year-end decorations: `auto` (calendar), `off`, or a forced season for
+    | previews (`christmas`, `holidays`, `new_year`).
+    */
+
+    'festive_theme' => env('KORA_FESTIVE_THEME', 'auto'),
+
+    /*
+    | Year whose Christmas greeting to passengers is approved. The scheduler
+    | sends it on 25 December at 09:00 (Benin) only when it matches.
+    */
+
+    'christmas_greeting_year' => env('KORA_CHRISTMAS_GREETING_YEAR'),
+
     'bookings' => [
         'quote_ttl_minutes' => env('KORA_QUOTE_TTL_MINUTES', 10),
     ],

@@ -6,6 +6,8 @@ use App\Modules\BusNetwork\Models\MapSetting;
 use App\Modules\Cash\Models\CashSession;
 use App\Modules\Cash\Services\CashSupervision;
 use App\Modules\CompanyAccounts\Actions\ResolveReferentCompanyAccountAction;
+use App\Modules\Dashboard\Data\FestiveSeason;
+use App\Modules\IdentityAccess\Models\UserPreference;
 use App\Modules\Notifications\Actions\BuildSupportChatVisitorAction;
 use App\Modules\Settings\Settings\IntegrationsSettings;
 use App\Modules\Settings\Settings\WalletSettings;
@@ -69,6 +71,7 @@ class HandleInertiaRequests extends Middleware
                     'name' => $user->name,
                     'email' => $user->email,
                     'avatar' => $user->getFirstMediaUrl('avatar', 'thumb') ?: null,
+                    'pushNotifications' => $user->preference->push_notifications ?? UserPreference::defaultPushNotificationsFor($user),
                     'canViewCash' => $user->can('viewAny', CashSession::class),
                     'canViewTickets' => $user->can('viewAny', Ticket::class),
                     'email_verified_at' => $user->email_verified_at?->toISOString(),
@@ -84,6 +87,7 @@ class HandleInertiaRequests extends Middleware
                 'reference' => $referentAccount->reference,
             ],
             'portalOnly' => $referentResolver->isPortalOnlyUser($user),
+            'festiveSeason' => FestiveSeason::current(),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'mapConfig' => [
                 'provider' => MapSetting::resolvedProvider()->value,

@@ -3,7 +3,7 @@
 namespace App\Modules\Parcels\Services;
 
 use App\Modules\Notifications\Services\OpsNotifier;
-use App\Modules\Notifications\Services\Sms\ConexteoSmsClient;
+use App\Modules\Notifications\Services\Sms\SmsClientContract;
 use App\Modules\Notifications\Services\WhatsApp\WhatsAppMessageDispatcher;
 use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\Parcel;
@@ -87,7 +87,7 @@ class ParcelNotifications
         DB::afterCommit(fn () => app(OpsNotifier::class)->parcelAlert($parcel, $incidentUuid, false, ['blocking' => $blocking]));
     }
 
-    public function sendPending(WhatsAppMessageDispatcher $whatsApp, ConexteoSmsClient $sms): void
+    public function sendPending(WhatsAppMessageDispatcher $whatsApp, SmsClientContract $sms): void
     {
         $staleBefore = now()->subMinutes(self::CLAIM_TTL_MINUTES);
 
@@ -147,7 +147,7 @@ class ParcelNotifications
         return $expectedStatus !== null && $message->parcel?->status !== $expectedStatus;
     }
 
-    private function deliver(ParcelOutbox $message, WhatsAppMessageDispatcher $whatsApp, ConexteoSmsClient $sms): void
+    private function deliver(ParcelOutbox $message, WhatsAppMessageDispatcher $whatsApp, SmsClientContract $sms): void
     {
         $payload = $message->payload;
 

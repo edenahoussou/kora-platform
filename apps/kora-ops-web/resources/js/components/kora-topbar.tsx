@@ -1,11 +1,13 @@
 import { router } from '@inertiajs/react';
 import { Menu, Moon, Sun } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { ChristmasMelodyToggle } from '@/components/festive/christmas-melody-toggle';
 import { HelpMenu } from '@/components/help-menu';
 import { KoraCorridorFlagPicker } from '@/components/kora-corridor-flag-picker';
 import { KoraUserMenuContent } from '@/components/kora-user-menu';
 import { OpsMenuSearch } from '@/components/ops-menu-search';
 import { OpsNotificationDrawer } from '@/components/ops-notification-drawer';
+import { PushActivationPrompt } from '@/components/push-activation-prompt';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
     DropdownMenu,
@@ -32,6 +34,8 @@ type Props = {
 
 export function KoraTopbar({ navigation, user, onMenuClick }: Props) {
     const [unreadCount, setUnreadCount] = useState(0);
+    const [pushPromptSettled, setPushPromptSettled] = useState(false);
+    const settlePushPrompt = useCallback(() => setPushPromptSettled(true), []);
     const { resolvedAppearance, updateAppearance } = useAppearance();
 
     const refreshUnreadCount = useCallback(async () => {
@@ -130,6 +134,9 @@ export function KoraTopbar({ navigation, user, onMenuClick }: Props) {
                 unreadCount={unreadCount}
                 onUnreadCountChange={setUnreadCount}
             />
+
+            <ChristmasMelodyToggle introReady={pushPromptSettled} />
+            <PushActivationPrompt onSettled={settlePushPrompt} />
 
             <HelpMenu />
 

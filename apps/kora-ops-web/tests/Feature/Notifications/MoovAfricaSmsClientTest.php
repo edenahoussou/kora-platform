@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Notifications\Jobs\SendSmsJob;
+use App\Modules\Notifications\Models\NotificationLog;
 use App\Modules\Notifications\Services\Sms\MoovAfricaSmsClient;
 use App\Modules\Notifications\Services\Sms\MoovAfricaSmsException;
 use App\Modules\Notifications\Services\Sms\SmsClientRouter;
@@ -191,4 +193,25 @@ it('routes to Conexteo by default when moovEnabled is false', function (): void 
 
     expect($result['message_id'])->toBe('c1');
     Http::assertSentCount(1);
+});
+
+it('delivers queued SMS through Moov when it is the active provider', function (): void {
+    app()->instance(IntegrationsSettings::class, moovTestSettings());
+    Http::preventStrayRequests();
+    Http::fake(['*smsapi.moov.bj*' => Http::response(moovXmlSuccess(), 200)]);
+
+    SendSmsJob::dispatchSync('+2290164656548', 'Votre trajet est confirmé.', 'key-1', 'reservation_confirmed');
+
+    Http::assertSentCount(1);
+    expect(NotificationLog::query()->where('channel', 'sms')->sole()->status)->toBe('sent');
+});
+
+it('logs a definitive Moov rejection without retrying the queued SMS', function (): void {
+    app()->instance(IntegrationsSettings::class, moovTestSettings());
+    Http::preventStrayRequests();
+    Http::fake(['*' => Http::response(moovXmlError(33, 'EXPEDITEUR INTERDIT'), 200)]);
+
+    SendSmsJob::dispatchSync('+2290164656548', 'Votre trajet est confirmé.', 'key-1', 'reservation_confirmed');
+
+    expect(NotificationLog::query()->where('channel', 'sms')->sole()->status)->toBe('failed');
 });

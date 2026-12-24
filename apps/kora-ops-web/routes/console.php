@@ -1,7 +1,7 @@
 <?php
 
 use App\Modules\Fiscalization\Actions\InitiateCreditNoteAction;
-use App\Modules\Notifications\Services\Sms\ConexteoSmsClient;
+use App\Modules\Notifications\Services\Sms\SmsClientContract;
 use App\Modules\Notifications\Services\WhatsApp\WhatsAppMessageDispatcher;
 use App\Modules\Parcels\Services\ParcelFinance;
 use App\Modules\Parcels\Services\ParcelHandoff;
@@ -26,6 +26,12 @@ Schedule::command('health:check')->everyMinute()->withoutOverlapping();
 Schedule::command('health:schedule-check-heartbeat')->everyMinute()->withoutOverlapping();
 Schedule::command('health:queue-check-heartbeat')->everyMinute()->withoutOverlapping();
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
+Schedule::command('passengers:christmas-greeting --send')
+    ->timezone('Africa/Porto-Novo')
+    ->yearlyOn(12, 25, '09:00')
+    ->when(fn (): bool => filled(config('kora.christmas_greeting_year')))
+    ->withoutOverlapping()
+    ->onOneServer();
 
 Schedule::command('kora-points:check-settlements')->hourly()->withoutOverlapping()->onOneServer();
 
@@ -45,7 +51,7 @@ Schedule::call(function (): void {
 Schedule::call(function (): void {
     app(ParcelNotifications::class)->sendPending(
         app(WhatsAppMessageDispatcher::class),
-        app(ConexteoSmsClient::class),
+        app(SmsClientContract::class),
     );
 })->name('parcels:notify')->everyMinute()->withoutOverlapping()->onOneServer();
 
