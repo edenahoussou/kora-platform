@@ -799,7 +799,7 @@ const integrationFields: Record<string, IntegrationFieldDefinition[]> = {
         {
             key: 'moovBaseUrl',
             label: 'URL de l’API Moov',
-            hint: 'URL de base de l’API Moov Africa MMG, TLS auto-signé accepté.',
+            hint: 'Domaine ou adresse IP avec le port, sans chemin, ex. https://192.0.2.10:8443. Certificat auto-signé accepté.',
             type: 'url',
             icon: Link2,
             required: true,
@@ -1002,6 +1002,15 @@ function initialFormValues(
             ]),
     );
 }
+
+// Champs voisins : libellé, saisie et aide partagent les mêmes lignes, quelle
+// que soit la hauteur de chaque libellé.
+const alignedFieldsClass =
+    'grid gap-x-5 gap-y-1.5 [&>*]:row-span-3 [&>*]:grid [&>*]:grid-rows-subgrid [&>*]:pb-3 [&>*>*]:row-span-3 [&>*>*]:grid-rows-subgrid';
+
+// Le bouton occupe la ligne de la saisie, l’aide reste en dessous.
+const testSmsRowClass =
+    'mt-4 grid gap-x-3 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:[&>*:first-child]:row-span-3 sm:[&>*:first-child]:grid-rows-subgrid';
 
 export default function SettingsPage({
     group,
@@ -2749,7 +2758,7 @@ export default function SettingsPage({
                         </div>
                     )}
                     <div
-                        className={`grid gap-5 ${options?.fieldColumns ?? 'md:grid-cols-2'}`}
+                        className={`${alignedFieldsClass} ${options?.fieldColumns ?? 'md:grid-cols-2'}`}
                     >
                         {(integrationFields[key] ?? []).map(field)}
                     </div>
@@ -2825,7 +2834,7 @@ export default function SettingsPage({
                                             </p>
                                         </div>
                                     </div>
-                                    <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                                    <div className={testSmsRowClass}>
                                         <SettingsPhoneField
                                             label="Numéro de test"
                                             hint="Format international, ex. +22997000000."
@@ -2846,6 +2855,7 @@ export default function SettingsPage({
                                             type="button"
                                             variant="kora-secondary"
                                             size="kora"
+                                            className="h-10 sm:col-start-2 sm:row-start-2"
                                             disabled={
                                                 !permissions.canManage ||
                                                 testSmsForm.processing
@@ -2886,10 +2896,10 @@ export default function SettingsPage({
                                             </p>
                                         </div>
                                     </div>
-                                    <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                                    <div className={testSmsRowClass}>
                                         <SettingsPhoneField
                                             label="Numéro de test"
-                                            hint="Format international sans espace, ex. 2290164656548."
+                                            hint="Format international, ex. +2290164656548. Le « + » est retiré à l’envoi."
                                             icon={Phone}
                                             value={
                                                 testSmsFormMoov.data.phone ||
@@ -2908,6 +2918,7 @@ export default function SettingsPage({
                                             type="button"
                                             variant="kora-secondary"
                                             size="kora"
+                                            className="h-10 sm:col-start-2 sm:row-start-2"
                                             disabled={
                                                 !permissions.canManage ||
                                                 testSmsFormMoov.processing

@@ -308,22 +308,24 @@ export function SettingsField({
                     </span>
                 )}
             </span>
-            {source && (
-                <span className="text-[10px] leading-4 text-muted-foreground/80">
-                    Où le trouver : {source}
-                </span>
-            )}
-            {error ? (
-                <span className="text-[11px] font-semibold text-destructive">
-                    {error}
-                </span>
-            ) : (
-                hint && (
-                    <span className="text-[11px] leading-4 text-muted-foreground">
-                        {hint}
+            <span className="grid content-start gap-1.5">
+                {source && (
+                    <span className="text-[10px] leading-4 text-muted-foreground/80">
+                        Où le trouver : {source}
                     </span>
-                )
-            )}
+                )}
+                {error ? (
+                    <span className="text-[11px] font-semibold text-destructive">
+                        {error}
+                    </span>
+                ) : (
+                    hint && (
+                        <span className="text-[11px] leading-4 text-muted-foreground">
+                            {hint}
+                        </span>
+                    )
+                )}
+            </span>
         </label>
     );
 }
@@ -616,34 +618,37 @@ export function SettingsSecretField({
                     className="h-10 rounded-[10px] border-border bg-background text-[13px] shadow-none transition-[border-color,box-shadow] focus-visible:border-gold focus-visible:ring-[3px] focus-visible:ring-gold/15"
                 />
             )}
-            {source && (
-                <span className="text-[10px] leading-4 text-muted-foreground/80">
-                    Où le trouver : {source}
-                </span>
-            )}
-            <span className="flex flex-wrap items-center justify-between gap-2">
-                {hint ? (
-                    <span className="text-[11px] leading-4 text-muted-foreground">
-                        {hint}
+            <div className="grid content-start gap-1.5">
+                {source && (
+                    <span className="text-[10px] leading-4 text-muted-foreground/80">
+                        Où le trouver : {source}
                     </span>
-                ) : (
-                    <span />
                 )}
-                {!disabled && configured && !cleared && (
-                    <button
-                        type="button"
-                        onClick={onClear}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-destructive underline-offset-4 transition hover:underline"
-                    >
-                        <EyeOff className="size-3" /> Demander la suppression
-                    </button>
-                )}
-            </span>
-            {error && (
-                <span className="text-[11px] font-semibold text-destructive">
-                    {error}
+                <span className="flex flex-wrap items-center justify-between gap-2">
+                    {hint ? (
+                        <span className="text-[11px] leading-4 text-muted-foreground">
+                            {hint}
+                        </span>
+                    ) : (
+                        <span />
+                    )}
+                    {!disabled && configured && !cleared && (
+                        <button
+                            type="button"
+                            onClick={onClear}
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-destructive underline-offset-4 transition hover:underline"
+                        >
+                            <EyeOff className="size-3" /> Demander la
+                            suppression
+                        </button>
+                    )}
                 </span>
-            )}
+                {error && (
+                    <span className="text-[11px] font-semibold text-destructive">
+                        {error}
+                    </span>
+                )}
+            </div>
         </div>
     );
 }

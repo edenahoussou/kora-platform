@@ -432,6 +432,12 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
             'conexteoAppId' => ['nullable', 'string', 'max:200'],
             'conexteoApiKey' => ['nullable', 'string', 'max:500'],
             'conexteoSender' => ['required', 'string', 'max:11', 'regex:/^[A-Za-z0-9 .-]+$/'],
+            'moovEnabled' => ['required', 'boolean'],
+            'moovUsername' => ['nullable', 'string', 'max:200'],
+            'moovPassword' => ['nullable', 'string', 'max:500'],
+            'moovApiKey' => ['nullable', 'string', 'max:500'],
+            'moovSenderId' => ['required', 'string', 'max:11', 'regex:/^[A-Za-z0-9 .-]+$/'],
+            'moovBaseUrl' => ['required', 'url:http,https', 'max:500'],
             'googleOauthClientId' => ['nullable', 'string', 'max:500'],
             'googleOauthClientSecret' => ['nullable', 'string', 'max:500'],
             'googleOauthRedirect' => ['required', 'string', 'max:500'],
@@ -568,6 +574,18 @@ final class DatabaseSettingsCoordinator implements SettingsCoordinator
 
         if ((bool) $values['conexteoEnabled'] && (blank($values['conexteoAppId']) || blank($values['conexteoApiKey']) || blank($values['conexteoSender']))) {
             $errors['conexteoAppId'] = 'L’App ID, la clé API et l’expéditeur Conexteo sont requis pour activer les SMS.';
+        }
+
+        if ((bool) $values['moovEnabled']) {
+            foreach ([
+                'moovUsername' => 'Le nom d’utilisateur Moov est requis pour activer les SMS Moov Africa.',
+                'moovPassword' => 'Le mot de passe Moov est requis pour activer les SMS Moov Africa.',
+                'moovApiKey' => 'La clé API Moov est requise pour activer les SMS Moov Africa.',
+            ] as $property => $message) {
+                if (blank($values[$property])) {
+                    $errors[$property] = $message;
+                }
+            }
         }
 
         if ((bool) $values['mtnMomoEnabled'] && (blank($values['mtnMomoSubscriptionKey']) || blank($values['mtnMomoUserId']) || blank($values['mtnMomoApiKey']))) {
