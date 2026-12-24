@@ -2,7 +2,7 @@
 
 use App\Models\User;
 use App\Modules\IdentityAccess\Models\Agency;
-use App\Modules\Notifications\Services\Sms\ConexteoSmsClient;
+use App\Modules\Notifications\Services\Sms\SmsClientContract;
 use App\Modules\Notifications\Services\WhatsApp\WhatsAppMessageDispatcher;
 use App\Modules\Parcels\Data\ParcelEventKind;
 use App\Modules\Parcels\Data\ParcelStatus;
@@ -101,8 +101,8 @@ it('deduplicates outbox entries and sends a notification only once across replay
     });
     Http::fake();
 
-    $notifications->sendPending(app(WhatsAppMessageDispatcher::class), app(ConexteoSmsClient::class));
-    $notifications->sendPending(app(WhatsAppMessageDispatcher::class), app(ConexteoSmsClient::class));
+    $notifications->sendPending(app(WhatsAppMessageDispatcher::class), app(SmsClientContract::class));
+    $notifications->sendPending(app(WhatsAppMessageDispatcher::class), app(SmsClientContract::class));
     Http::assertNothingSent();
 
     $outbox->refresh();
@@ -125,7 +125,7 @@ it('does not resend a message already claimed by another worker', function (): v
     $this->mock(WhatsAppMessageDispatcher::class)->shouldNotReceive('send');
     Http::fake();
 
-    $notifications->sendPending(app(WhatsAppMessageDispatcher::class), app(ConexteoSmsClient::class));
+    $notifications->sendPending(app(WhatsAppMessageDispatcher::class), app(SmsClientContract::class));
 
     Http::assertNothingSent();
     expect($outbox->refresh()->completed_at)->toBeNull()
@@ -148,7 +148,7 @@ it('retries a failed notification without storing provider error text', function
     });
     Http::fake(['api.conexteo.com/*' => Http::response([], 500)]);
 
-    $notifications->sendPending(app(WhatsAppMessageDispatcher::class), app(ConexteoSmsClient::class));
+    $notifications->sendPending(app(WhatsAppMessageDispatcher::class), app(SmsClientContract::class));
     $outbox = ParcelOutbox::query()->firstOrFail();
     expect($outbox->attempts)->toBe(1)
         ->and($outbox->completed_at)->toBeNull()
@@ -156,7 +156,7 @@ it('retries a failed notification without storing provider error text', function
         ->and(DB::table('parcel_outboxes')->value('payload'))->not->toContain($phone);
 
     $outbox->update(['due_at' => now()]);
-    $notifications->sendPending(app(WhatsAppMessageDispatcher::class), app(ConexteoSmsClient::class));
+    $notifications->sendPending(app(WhatsAppMessageDispatcher::class), app(SmsClientContract::class));
 
     $outbox->refresh();
     expect($outbox->completed_at)->not->toBeNull()

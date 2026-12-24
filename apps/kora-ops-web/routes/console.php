@@ -1,7 +1,7 @@
 <?php
 
 use App\Modules\Fiscalization\Actions\InitiateCreditNoteAction;
-use App\Modules\Notifications\Services\Sms\ConexteoSmsClient;
+use App\Modules\Notifications\Services\Sms\SmsClientContract;
 use App\Modules\Notifications\Services\WhatsApp\WhatsAppMessageDispatcher;
 use App\Modules\Parcels\Services\ParcelFinance;
 use App\Modules\Parcels\Services\ParcelHandoff;
@@ -45,7 +45,7 @@ Schedule::call(function (): void {
 Schedule::call(function (): void {
     app(ParcelNotifications::class)->sendPending(
         app(WhatsAppMessageDispatcher::class),
-        app(ConexteoSmsClient::class),
+        app(SmsClientContract::class),
     );
 })->name('parcels:notify')->everyMinute()->withoutOverlapping()->onOneServer();
 
