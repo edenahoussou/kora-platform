@@ -3,11 +3,14 @@
 namespace App\Modules\Payments\Actions;
 
 use App\Models\User;
+use App\Modules\Booking\Actions\ReclaimReservationSeatsAction;
 use App\Modules\Booking\Data\ReservationSegmentStatus;
 use App\Modules\Booking\Data\ReservationStatus;
+use App\Modules\Booking\Models\Reservation;
 use App\Modules\CompanyAccounts\Data\CompanyCreditHoldStatus;
 use App\Modules\CompanyAccounts\Services\CompanyCreditService;
 use App\Modules\DynamicPricing\Actions\RecordPromotionRedemptionAction;
+use App\Modules\Notifications\Services\OpsNotifier;
 use App\Modules\Payments\Data\PaymentMethod;
 use App\Modules\Payments\Data\PaymentStatus;
 use App\Modules\Payments\Models\Payment;
@@ -30,6 +33,15 @@ use Illuminate\Validation\ValidationException;
 
 class ConfirmPaymentAction
 {
+    /** Money was collected but no ticket can be issued: OPS must settle it. */
+    public const string REQUIRES_OPS = 'encashment_requires_ops';
+
+    /** @var list<string> */
+    private const array EXTERNAL_PROVIDERS = ['kkiapay', 'fedapay', 'mtn_momo', 'stripe'];
+
+    /** @var list<ReservationStatus> */
+    private const array SETTLED_STATUSES = [ReservationStatus::Paid, ReservationStatus::Ticketed, ReservationStatus::Boarded];
+
     public function __construct(
         private readonly CompanyCreditService $companyCredit,
         private readonly RecordPromotionRedemptionAction $recordPromotionRedemption,
@@ -40,6 +52,8 @@ class ConfirmPaymentAction
         private readonly WalletLedgerService $walletLedger,
         private readonly FindOrCreateWalletAction $findOrCreateWallet,
         private readonly WalletNotificationPublisher $walletNotifications,
+        private readonly ReclaimReservationSeatsAction $reclaimSeats,
+        private readonly OpsNotifier $opsNotifier,
     ) {}
 
     /**
@@ -52,8 +66,15 @@ class ConfirmPaymentAction
         array $providerPayload = [],
     ): Payment {
         $reservationId = null;
+        $opsReason = null;
 
-        $payment = DB::transaction(function () use ($payment, $status, $providerReference, $providerPayload, &$reservationId): Payment {
+        $payment = DB::transaction(function () use ($payment, $status, $providerReference, $providerPayload, &$reservationId, &$opsReason): Payment {
+            // Same lock order as the hold expiry (reservation, then payment), so
+            // two payments of one reservation are never settled concurrently.
+            if ($payment->reservation_id !== null) {
+                Reservation::query()->whereKey($payment->reservation_id)->lockForUpdate()->first();
+            }
+
             $lockedPayment = Payment::query()
                 ->whereKey($payment->getKey())
                 ->lockForUpdate()
@@ -64,20 +85,54 @@ class ConfirmPaymentAction
             $isPending = strtolower($status) === 'pending';
             $isCancelled = strtolower($status) === 'cancelled';
 
+            $isKkiapayReservation = $lockedPayment->provider === 'kkiapay' && $lockedPayment->reservation_id !== null;
+            $isLateSettlement = false;
+
+            if ($isKkiapayReservation && $isPending && filled($providerPayload['verification_issue'] ?? null)) {
+                $opsReason = (string) $providerPayload['verification_issue'];
+            }
+
             if ($lockedPayment->status->isTerminal()) {
                 // Si le paiement avait été marqué 'failed' uniquement suite à l'expiration de la réservation,
                 // mais que l'opérateur confirme finalement un encaissement réussi,
                 // on ne retourne pas immédiatement : on doit régulariser cet encaissement tardif vers le Wallet.
-                $isLateExpiredSettlement = $isSuccess
-                    && $lockedPayment->status === PaymentStatus::Failed
-                    && $lockedPayment->failure_code === 'reservation_expired';
+                // Le widget KKiaPay permet aussi de réessayer après un échec ou une annulation :
+                // le succès qui suit est un vrai encaissement, il doit être honoré.
+                $isLateSettlement = $isSuccess && (
+                    ($lockedPayment->status === PaymentStatus::Failed && $lockedPayment->failure_code === 'reservation_expired')
+                    || ($isKkiapayReservation
+                        && in_array($lockedPayment->status, [PaymentStatus::Failed, PaymentStatus::Cancelled], true)
+                        && $lockedPayment->failure_code !== self::REQUIRES_OPS)
+                );
 
-                if (! $isLateExpiredSettlement) {
+                if (! $isLateSettlement) {
+                    if ($isSuccess && $isKkiapayReservation && $providerReference !== null
+                        && $lockedPayment->provider_transaction_id !== null
+                        && $lockedPayment->provider_transaction_id !== $providerReference) {
+                        $opsReason = 'duplicate_transaction';
+                    }
+
                     return $lockedPayment->fresh(['reservation.segments.departure']);
                 }
             }
 
             $mergedPayload = array_merge($lockedPayment->provider_payload ?? [], $providerPayload);
+            if ($isSuccess) {
+                unset($mergedPayload['verification_issue']);
+            }
+
+            // KKiaPay names the transaction that really succeeded, which may not be
+            // the first one the widget returned.
+            $settledTransaction = $isKkiapayReservation && $providerReference !== null
+                ? ['provider_transaction_id' => $providerReference]
+                : [];
+            $isExternal = in_array($lockedPayment->provider, self::EXTERNAL_PROVIDERS, true);
+
+            if ($isSuccess && $isExternal && in_array($lockedPayment->reservation?->status, self::SETTLED_STATUSES, true)) {
+                $opsReason = 'already_paid';
+
+                return $this->flagForOps($lockedPayment, $providerReference, $mergedPayload, $settledTransaction);
+            }
 
             if ($isSuccess && $lockedPayment->reservation_id !== null) {
                 $funding = WalletPurchaseFunding::fromPayment($lockedPayment);
@@ -184,11 +239,21 @@ class ConfirmPaymentAction
             }
 
             if ($isSuccess) {
+                if ($isExternal && $lockedPayment->reservation !== null) {
+                    $opsReason = $this->blockingReason($lockedPayment, $lockedPayment->reservation, $isLateSettlement);
+
+                    if ($opsReason !== null) {
+                        return $this->flagForOps($lockedPayment, $providerReference, $mergedPayload, $settledTransaction);
+                    }
+                }
+
                 $lockedPayment->update([
                     'status' => PaymentStatus::Confirmed,
                     'confirmed_at' => now(),
                     'provider_reference' => $providerReference ?? $lockedPayment->provider_reference,
                     'provider_payload' => $mergedPayload,
+                    ...$settledTransaction,
+                    ...($isLateSettlement ? ['failure_code' => null, 'failure_message' => null] : []),
                 ]);
 
                 $reservation = $lockedPayment->reservation;
@@ -236,7 +301,8 @@ class ConfirmPaymentAction
                 ]);
 
                 $reservation = $lockedPayment->reservation;
-                if ($reservation) {
+                // A failed second attempt must not cancel a trip already paid otherwise.
+                if ($reservation && ! in_array($reservation->status, self::SETTLED_STATUSES, true)) {
                     if ($lockedPayment->method === PaymentMethod::CompanyCredit) {
                         $this->companyCredit->release($reservation);
                     }
@@ -259,6 +325,46 @@ class ConfirmPaymentAction
             IssueReservationTicketsJob::dispatch($reservationId);
         }
 
+        if ($opsReason !== null) {
+            $this->opsNotifier->paymentNeedsSettlement($payment, $opsReason, $providerReference);
+        }
+
         return $payment;
+    }
+
+    /** Why a collected payment cannot be turned into tickets, or null when it can. */
+    private function blockingReason(Payment $payment, Reservation $reservation, bool $isLateSettlement): ?string
+    {
+        if ($reservation->status === ReservationStatus::Cancelled) {
+            return 'reservation_cancelled';
+        }
+
+        if ($isLateSettlement && $payment->amount !== (int) $reservation->total_amount) {
+            return 'price_changed';
+        }
+
+        return $this->reclaimSeats->handle($reservation);
+    }
+
+    /**
+     * Keeps the encashment out of the confirmed revenue and tells the passenger
+     * not to pay again; the reservation itself is left untouched.
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, string>  $settledTransaction
+     */
+    private function flagForOps(Payment $payment, ?string $providerReference, array $payload, array $settledTransaction): Payment
+    {
+        $payment->update([
+            'status' => PaymentStatus::Failed,
+            'provider_reference' => $providerReference ?? $payment->provider_reference,
+            'provider_payload' => $payload,
+            'failure_code' => self::REQUIRES_OPS,
+            'failure_message' => 'Votre paiement a bien été reçu, mais il ne peut pas être rattaché à un billet. Ne payez pas une seconde fois : contactez le support KORA pour le régulariser.',
+            ...$settledTransaction,
+        ]);
+        $this->releaseWalletHold->releaseForPayment((int) $payment->getKey());
+
+        return $payment->fresh(['reservation.segments.departure']);
     }
 }

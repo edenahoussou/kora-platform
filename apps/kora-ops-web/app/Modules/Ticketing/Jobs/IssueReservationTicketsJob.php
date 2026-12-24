@@ -44,8 +44,9 @@ class IssueReservationTicketsJob implements ShouldQueue
         }
 
         $ticketed = false;
+        $withoutPassenger = false;
         try {
-            DB::transaction(function () use ($issueTickets, $passengerNotifications, &$ticketed): void {
+            DB::transaction(function () use ($issueTickets, $passengerNotifications, &$ticketed, &$withoutPassenger): void {
                 $reservation = Reservation::query()
                     ->with(['passengers', 'segments', 'tickets'])
                     ->whereKey($this->reservationId)
@@ -63,6 +64,7 @@ class IssueReservationTicketsJob implements ShouldQueue
                         'ticket_issuance_error' => 'Aucun passager n’est disponible pour émettre les billets.',
                     ]);
                     $passengerNotifications->ticketIssuanceFailed($reservation);
+                    $withoutPassenger = true;
 
                     return;
                 }
@@ -109,6 +111,10 @@ class IssueReservationTicketsJob implements ShouldQueue
             throw $exception;
         }
 
+        if ($withoutPassenger) {
+            $opsNotifications->paidTicketIssuanceFailed($reservation);
+        }
+
         if ($ticketed) {
             $ticketedReservation = Reservation::query()->findOrFail($this->reservationId);
             $passengerNotifications->reservationConfirmed($ticketedReservation);
@@ -121,6 +127,8 @@ class IssueReservationTicketsJob implements ShouldQueue
     {
         $reservation = Reservation::query()->find($this->reservationId);
         if ($reservation !== null && $reservation->ticket_issuance_status === TicketIssuanceStatus::Failed) {
+            // OPS first: the passenger notification must not prevent the alert.
+            app(OpsNotifier::class)->paidTicketIssuanceFailed($reservation);
             app(PassengerNotificationPublisher::class)->ticketIssuanceFailed($reservation);
         }
     }
