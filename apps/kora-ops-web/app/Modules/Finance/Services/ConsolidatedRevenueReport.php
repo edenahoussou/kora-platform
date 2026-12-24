@@ -11,6 +11,7 @@ use App\Modules\Finance\Data\RevenuePeriod;
 use App\Modules\Finance\Data\RevenueRefundEvent;
 use App\Modules\Fiscalization\Data\FiscalInvoiceStatus;
 use App\Modules\Fiscalization\Models\FiscalInvoice;
+use App\Modules\IdentityAccess\Models\Agency;
 use App\Modules\Parcels\Services\ParcelRevenue;
 use App\Modules\Payments\Data\PaymentMethod;
 use App\Modules\Payments\Data\PaymentRefundStatus;
@@ -19,6 +20,7 @@ use App\Modules\Payments\Models\Payment;
 use App\Modules\Ticketing\Models\Ticket;
 use Carbon\CarbonImmutable;
 use Generator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 class ConsolidatedRevenueReport
@@ -44,6 +46,7 @@ class ConsolidatedRevenueReport
     public function __construct(
         private readonly RevenueClassifier $classifier,
         private readonly PaymentRefundRecognizer $refundRecognizer,
+        private readonly ParcelRevenue $parcels,
     ) {}
 
     /** @return array<string, mixed> */
@@ -53,6 +56,10 @@ class ConsolidatedRevenueReport
         $comparisonPayments = $this->paymentsForRange($period->comparisonStartUtc(), $period->comparisonEndExclusiveUtc());
         $refundEvents = $this->refundRecognizer->forPeriod($period);
 
+        $busRevenue = $this->summary($payments, $refundEvents['current']);
+        $controls = $this->controls($period, $payments, $refundEvents['current']);
+        $parcelRevenue = $this->includeParcels($period, $payments, $refundEvents['current']);
+        $this->includeParcels($period->comparisonPeriod(), $comparisonPayments, $refundEvents['comparison']);
         $summary = $this->summary($payments, $refundEvents['current']);
         $comparisonSummary = $this->summary($comparisonPayments, $refundEvents['comparison']);
         $paymentSources = $this->paymentSources($payments, $refundEvents['current']);
@@ -67,7 +74,8 @@ class ConsolidatedRevenueReport
 
         return [
             'summary' => $summary,
-            'parcelRevenue' => app(ParcelRevenue::class)->totals($period),
+            'busRevenue' => $busRevenue,
+            'parcelRevenue' => $parcelRevenue,
             'comparison' => $this->comparison($summary, $comparisonSummary),
             'timeline' => $this->timeline($period, $payments, $refundEvents['current']),
             'byChannel' => $this->byChannel($payments, $refundEvents['current']),
@@ -76,8 +84,63 @@ class ConsolidatedRevenueReport
             'byAgency' => $this->byAgency($payments, $refundEvents['current']),
             'digitalWithoutAgency' => $this->digitalWithoutAgency($payments, $refundEvents['current']),
             'refunds' => $this->refundSummary($refundEvents['current']),
-            'controls' => $this->controls($period, $payments, $refundEvents['current']),
+            'controls' => $controls,
         ];
+    }
+
+    /** @param Collection<int, Payment> $payments
+     * @param list<RevenueRefundEvent> $refunds
+     * @return array{gross: int, net: int, entryCount: int, unassigned: int} */
+    private function includeParcels(RevenuePeriod $period, Collection $payments, array &$refunds): array
+    {
+        $totals = ['gross' => 0, 'net' => 0, 'entryCount' => 0, 'unassigned' => 0];
+        foreach ($this->parcels->entries($period) as $entry) {
+            $totals['entryCount']++;
+            $totals['gross'] += $entry['gross'];
+            $totals['net'] += $entry['net'];
+            if ($entry['departureId'] === null) {
+                $totals['unassigned'] += $entry['net'];
+            }
+
+            $payment = $entry['payment'];
+            if ($entry['refund'] === null) {
+                $payments->push($payment);
+
+                continue;
+            }
+
+            $agency = $this->sellingAgency($payment);
+            $refunds[] = new RevenueRefundEvent(
+                uuid: $entry['uuid'],
+                paymentUuid: $payment->uuid,
+                reservationReference: null,
+                agencyUuid: $agency?->uuid,
+                agencyName: $agency->name ?? 'Sans agence',
+                channel: $this->classifier->channel($payment)['key'],
+                method: $payment->method->value,
+                provider: $payment->provider,
+                providerReference: $payment->provider_reference,
+                providerTransactionId: $payment->provider_transaction_id,
+                network: $payment->mobile_money_network?->value,
+                amount: -$entry['gross'],
+                recognized: -$entry['gross'],
+                excess: 0,
+                status: PaymentRefundStatus::Completed->value,
+                destination: $entry['refund']->destination->value,
+                date: CarbonImmutable::parse($entry['date']),
+                unlinked: false,
+                ineligiblePayment: false,
+            );
+        }
+
+        return $totals;
+    }
+
+    private function sellingAgency(Payment $payment): ?Agency
+    {
+        return $payment->parcel_charge_id !== null
+            ? $payment->parcelCharge?->parcel?->depositHub?->agency
+            : $payment->reservation?->sellingAgency;
     }
 
     /**
@@ -109,7 +172,10 @@ class ConsolidatedRevenueReport
                     ['Variation en %', $comparison['percentage'] === null ? 'Non calculable' : $comparison['percentage']],
                     ['Limite devise', 'Consolidation XOF uniquement ; les autres devises sont isolées dans les contrôles.'],
                     ['Limite fiscale', 'Avoirs fiscaux non disponibles.'],
-                    ['Source de vérité', 'Paiements confirmés et obligations de remboursement plafonnées par paiement.'],
+                    ['Recettes nettes Bus XOF', $report['busRevenue']['net']],
+                    ['Recettes nettes Colis TTC XOF', $report['parcelRevenue']['gross']],
+                    ['Périmètre des feuilles', 'Écritures et contrôles : Bus. Colis : ventes et restitutions. Synthèse et ventilations : Bus et Colis.'],
+                    ['Source de vérité', 'Bus : paiements confirmés moins obligations de remboursement. Colis : ventes TTC moins restitutions effectuées.'],
                 ],
             ],
             $this->aggregateSheet('Agences', $agencyRows),
@@ -118,7 +184,7 @@ class ConsolidatedRevenueReport
             ...(($report['parcelRevenue']['entryCount'] ?? 0) > 0 ? [[
                 'title' => 'Colis',
                 'headers' => ['Date', 'Type', 'UUID écriture', 'Colis', 'Hub', 'Origine', 'Destination', 'Départ', 'Moyen de paiement', 'HT XOF', 'TTC XOF'],
-                'rows' => app(ParcelRevenue::class)->export($period),
+                'rows' => $this->parcels->export($period),
             ]] : []),
             [
                 'title' => 'Écritures',
@@ -185,13 +251,20 @@ class ConsolidatedRevenueReport
         ];
     }
 
+    /** @return Builder<Payment> */
+    private function confirmedBusPayments(): Builder
+    {
+        return Payment::query()
+            ->whereHas('reservation')
+            ->whereNull('parcel_charge_id')
+            ->where('status', PaymentStatus::Confirmed->value);
+    }
+
     /** @return Generator<int, array<int, string|int|null>> */
     public function entryRows(RevenuePeriod $period): Generator
     {
-        $payments = Payment::query()
+        $payments = $this->confirmedBusPayments()
             ->with('reservation.sellingAgency')
-            ->whereNull('parcel_charge_id')
-            ->where('status', PaymentStatus::Confirmed->value)
             ->where('currency', self::CURRENCY)
             ->where('confirmed_at', '>=', $period->startUtc())
             ->where('confirmed_at', '<', $period->endExclusiveUtc())
@@ -280,10 +353,8 @@ class ConsolidatedRevenueReport
             $relations[] = 'reservation.tickets.reservationPassenger';
         }
 
-        return Payment::query()
+        return $this->confirmedBusPayments()
             ->with($relations)
-            ->whereNull('parcel_charge_id')
-            ->where('status', PaymentStatus::Confirmed->value)
             ->where('currency', self::CURRENCY)
             ->where('confirmed_at', '>=', $start)
             ->where('confirmed_at', '<', $end)
@@ -454,12 +525,13 @@ class ConsolidatedRevenueReport
     {
         $metrics = [];
         foreach ($payments as $payment) {
-            if ($payment->reservation->getAttribute('selling_agency_id') === null) {
+            $agency = $this->sellingAgency($payment);
+            if ($agency === null) {
                 continue;
             }
 
-            $agencyUuid = (string) $payment->reservation->sellingAgency->uuid;
-            $agencyName = (string) $payment->reservation->sellingAgency->name;
+            $agencyUuid = (string) $agency->uuid;
+            $agencyName = (string) $agency->name;
             $key = $agencyUuid;
             $metrics[$key] ??= array_merge($this->metric($key, $agencyName), ['uuid' => $agencyUuid, 'name' => $agencyName]);
             $metrics[$key]['gross'] += (int) $payment->amount;
@@ -495,7 +567,7 @@ class ConsolidatedRevenueReport
 
         foreach ($payments as $payment) {
             $channelKey = $this->classifier->channel($payment)['key'];
-            if ($payment->reservation->getAttribute('selling_agency_id') !== null
+            if ($this->sellingAgency($payment) !== null
                 || ! in_array($channelKey, ['mobile', 'company_portal'], true)) {
                 continue;
             }
@@ -750,10 +822,8 @@ class ConsolidatedRevenueReport
         $sessionMismatchCount = 0;
 
         if ($sessionIds !== []) {
-            $sessionPayments = Payment::query()
+            $sessionPayments = $this->confirmedBusPayments()
                 ->whereIn('cash_session_id', $sessionIds)
-                ->whereNull('parcel_charge_id')
-                ->where('status', PaymentStatus::Confirmed->value)
                 ->where('currency', self::CURRENCY)
                 ->whereIn('method', [PaymentMethod::Cash->value, PaymentMethod::MobileMoney->value])
                 ->get()
@@ -831,9 +901,7 @@ class ConsolidatedRevenueReport
     /** @return array<string, mixed> */
     private function currencyControl(RevenuePeriod $period): array
     {
-        $currencies = Payment::query()
-            ->whereNull('parcel_charge_id')
-            ->where('status', PaymentStatus::Confirmed->value)
+        $currencies = $this->confirmedBusPayments()
             ->where('currency', '!=', self::CURRENCY)
             ->where('confirmed_at', '>=', $period->startUtc())
             ->where('confirmed_at', '<', $period->endExclusiveUtc())

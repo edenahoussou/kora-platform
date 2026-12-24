@@ -7,6 +7,8 @@ use App\Modules\Finance\Data\RevenuePeriod;
 use App\Modules\Parcels\Models\ParcelCharge;
 use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Payments\Data\PaymentRefundStatus;
+use App\Modules\Payments\Models\Payment;
+use App\Modules\Payments\Models\PaymentRefund;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -83,20 +85,20 @@ class ParcelRevenue
 
     /**
      * @param  list<int>  $departureIds
-     * @return Generator<int, array{date: ?string, type: string, uuid: string, reference: ?string, hub: ?string, origin: ?string, destination: ?string, departureUuid: ?string, departureId: ?int, agencyId: ?int, method: ?string, net: int, gross: int}>
+     * @return Generator<int, array{payment: Payment, refund: ?PaymentRefund, date: string, type: string, uuid: string, reference: ?string, hub: ?string, origin: ?string, destination: ?string, departureUuid: ?string, departureId: ?int, agencyId: ?int, method: ?string, net: int, gross: int}>
      */
-    private function entries(RevenuePeriod $period, array $departureIds = []): Generator
+    public function entries(RevenuePeriod $period, array $departureIds = []): Generator
     {
         $confirmed = fn (Builder $query) => $query->where('confirmed_at', '>=', $period->startUtc())->where('confirmed_at', '<', $period->endExclusiveUtc());
         $completed = fn (Builder $query) => $query->where('status', PaymentRefundStatus::Completed)
             ->where('completed_at', '>=', $period->startUtc())->where('completed_at', '<', $period->endExclusiveUtc());
         $transported = fn (Builder $query) => $query->whereNotNull('transported_at')->whereIn('departure_id', $departureIds);
         $charges = ParcelCharge::query()
-            ->whereHas('settledPayment')
+            ->whereHas('settledPayment', fn (Builder $query) => $query->when($departureIds === [], fn (Builder $query) => $query->where('currency', 'XOF')))
             ->where(fn (Builder $query) => $query
                 ->whereHas('settledPayment', fn (Builder $payments) => $payments->where($confirmed)->orWhereHas('refunds', $completed))
                 ->when($departureIds !== [], fn (Builder $charges) => $charges->orWhereHas('parcel.assignments', $transported)))
-            ->with(['settledPayment.refunds' => fn (HasMany $refunds) => $departureIds === []
+            ->with(['settledPayment.agencyPaymentAccount', 'settledPayment.refunds' => fn (HasMany $refunds) => $departureIds === []
                 ? $completed($refunds->getQuery()) : $refunds->where('status', PaymentRefundStatus::Completed), 'parcel.depositHub.agency', 'parcel.destinationHub.agency',
                 'parcel.depositHub.stop', 'parcel.destinationHub.stop', 'parcel.assignments.departure'])
             ->lazyById(250);
@@ -106,9 +108,11 @@ class ParcelRevenue
             if ($parcel === null || $payment === null) {
                 continue;
             }
+            $payment->setRelation('parcelCharge', $charge);
             $assignment = $parcel->assignments->first(fn ($row) => $row->return_leg === $charge->return_leg
                 && $row->transported_at !== null);
             $shared = [
+                'payment' => $payment,
                 'reference' => $parcel->reference,
                 'hub' => $parcel->depositHub?->agency?->name,
                 'origin' => $parcel->depositHub?->stop?->city,
@@ -122,16 +126,16 @@ class ParcelRevenue
             $confirmedAt = $payment->confirmed_at?->toImmutable();
             if ($confirmedAt !== null && ($withinDepartures || $period->contains($confirmedAt))) {
                 yield $shared + [
-                    'date' => $confirmedAt->toIso8601String(), 'type' => $charge->return_leg ? 'Retour colis' : 'Vente colis',
+                    'refund' => null, 'date' => $confirmedAt->toIso8601String(), 'type' => $charge->return_leg ? 'Retour colis' : 'Vente colis',
                     'uuid' => $payment->uuid, 'net' => (int) $charge->net, 'gross' => (int) $charge->total,
                 ];
             }
             foreach ($payment->refunds as $refund) {
-                if (! $withinDepartures && ($refund->completed_at === null || ! $period->contains($refund->completed_at->toImmutable()))) {
+                if ($refund->completed_at === null || (! $withinDepartures && ! $period->contains($refund->completed_at->toImmutable()))) {
                     continue;
                 }
                 yield $shared + [
-                    'date' => $refund->completed_at?->toIso8601String(), 'type' => 'Restitution colis',
+                    'refund' => $refund, 'date' => $refund->completed_at->toIso8601String(), 'type' => 'Restitution colis',
                     'uuid' => $refund->uuid, 'net' => -(int) round($charge->net * $refund->amount / $charge->total), 'gross' => -$refund->amount,
                 ];
             }

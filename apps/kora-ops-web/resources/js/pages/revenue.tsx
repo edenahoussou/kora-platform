@@ -103,6 +103,8 @@ type Props = {
         hasBaseline: boolean;
         direction: 'up' | 'down' | 'stable';
     };
+    busRevenue: { net: number; paymentCount: number };
+    parcelRevenue: { gross: number; entryCount: number };
     timeline: TimelinePoint[];
     byChannel: Metric[];
     byPaymentMethod: Metric[];
@@ -227,14 +229,12 @@ function KpiCard({
     label,
     value,
     detail,
-    disabled = false,
     accent = 'navy',
 }: {
     icon: LucideIcon;
     label: string;
-    value?: number;
+    value: number;
     detail: string;
-    disabled?: boolean;
     accent?: 'navy' | 'gold' | 'blue';
 }) {
     const accents = {
@@ -244,32 +244,12 @@ function KpiCard({
     };
 
     return (
-        <article
-            className={cn(
-                'revenue-kpi-card',
-                disabled && 'revenue-kpi-card-disabled',
-            )}
-        >
-            <span
-                className={cn(
-                    'revenue-kpi-icon',
-                    disabled
-                        ? 'bg-muted text-muted-foreground'
-                        : accents[accent],
-                )}
-            >
+        <article className="revenue-kpi-card">
+            <span className={cn('revenue-kpi-icon', accents[accent])}>
                 <Icon className="size-4" strokeWidth={1.8} />
             </span>
             <p className="revenue-kpi-label">{label}</p>
-            {disabled ? (
-                <strong className="revenue-kpi-disabled-label">
-                    Hors périmètre V1
-                </strong>
-            ) : (
-                <strong className="revenue-kpi-value">
-                    {value === undefined ? '—' : formatMoney(value)}
-                </strong>
-            )}
+            <strong className="revenue-kpi-value">{formatMoney(value)}</strong>
             <p className="revenue-kpi-detail">{detail}</p>
             <span className="revenue-kpi-spark" aria-hidden="true">
                 {[28, 38, 32, 48, 42, 62, 78].map((height, index) => (
@@ -651,6 +631,8 @@ function ControlCard({
 export default function RevenuePage(props: Props) {
     const {
         summary,
+        busRevenue,
+        parcelRevenue,
         comparison,
         timeline,
         byChannel,
@@ -780,12 +762,13 @@ export default function RevenuePage(props: Props) {
                             <em>des recettes maîtrisées.</em>
                         </h2>
                         <p>
-                            Les paiements confirmés sont consolidés par canal,
-                            agence et moyen de paiement. Les contrôles restent
-                            séparés du montant encaissé.
+                            Les recettes Bus et Colis sont regroupées par canal,
+                            agence et moyen de paiement, hors recharges Wallet.
                         </p>
                         <div className="revenue-hero-total">
-                            <small>Recettes nettes · {period.label}</small>
+                            <small>
+                                Recettes nettes Bus et Colis · {period.label}
+                            </small>
                             <strong
                                 className={
                                     summary.net < 0 ? 'text-red-200' : undefined
@@ -850,17 +833,17 @@ export default function RevenuePage(props: Props) {
                         accent="blue"
                     />
                     <KpiCard
-                        icon={AlertTriangle}
-                        label="Écarts à traiter"
-                        value={44500}
-                        detail="18 opérations · indicateur provisoire"
+                        icon={Banknote}
+                        label="Activité Bus"
+                        value={busRevenue.net}
+                        detail={`${busRevenue.paymentCount} paiement${busRevenue.paymentCount > 1 ? 's' : ''} · déductions incluses`}
                         accent="gold"
                     />
                     <KpiCard
                         icon={Package}
                         label="Activité colis"
-                        detail="Aucun montant consolidé dans le périmètre V1"
-                        disabled
+                        value={parcelRevenue.gross}
+                        detail={`${parcelRevenue.entryCount} écriture${parcelRevenue.entryCount > 1 ? 's' : ''} · TTC après remboursements`}
                     />
                 </section>
 
@@ -938,8 +921,8 @@ export default function RevenuePage(props: Props) {
                                         </span>
                                         <h2>Déductions reconnues</h2>
                                         <p>
-                                            La dette client reste déduite quel
-                                            que soit le statut du versement.
+                                            Bus : remboursements dus. Colis :
+                                            restitutions effectuées.
                                         </p>
                                     </div>
                                     <RotateCcw className="size-5 text-gold" />
@@ -969,7 +952,7 @@ export default function RevenuePage(props: Props) {
                                     <span className="section-kicker">
                                         Contrôle
                                     </span>
-                                    <h2>Contrôles de cohérence</h2>
+                                    <h2>Contrôles de cohérence Bus</h2>
                                     <p>
                                         Les sources de contrôle ne sont jamais
                                         additionnées aux recettes.
