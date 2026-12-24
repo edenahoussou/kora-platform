@@ -7,6 +7,7 @@ import 'package:kora_ops_mobile/core/errors/failures.dart';
 import 'package:kora_ops_mobile/core/result/result.dart';
 import 'package:kora_ops_mobile/features/boarding/domain/repositories/boarding_repository.dart';
 import 'package:kora_ops_mobile/features/incidents/domain/repositories/incident_repository.dart';
+import 'package:kora_ops_mobile/features/parcels/domain/repositories/parcel_repository.dart';
 import 'package:kora_ops_mobile/features/seat_release/domain/repositories/seat_release_repository.dart';
 import 'package:kora_ops_mobile/features/synchro/domain/entities/pending_operation.dart';
 import 'package:kora_ops_mobile/features/synchro/domain/entities/sync_summary.dart';
@@ -22,6 +23,8 @@ class MockSeatReleaseRepository extends Mock implements SeatReleaseRepository {}
 
 class MockIncidentRepository extends Mock implements IncidentRepository {}
 
+class MockParcelRepository extends Mock implements ParcelRepository {}
+
 class MockConnectivity extends Mock implements Connectivity {}
 
 void main() {
@@ -29,6 +32,7 @@ void main() {
   late MockBoardingRepository boardingRepository;
   late MockSeatReleaseRepository seatReleaseRepository;
   late MockIncidentRepository incidentRepository;
+  late MockParcelRepository parcelRepository;
   late MockConnectivity connectivity;
   late StreamController<List<ConnectivityResult>> connectivityController;
 
@@ -37,6 +41,7 @@ void main() {
     boardingRepository = MockBoardingRepository();
     seatReleaseRepository = MockSeatReleaseRepository();
     incidentRepository = MockIncidentRepository();
+    parcelRepository = MockParcelRepository();
     connectivity = MockConnectivity();
     connectivityController =
         StreamController<List<ConnectivityResult>>.broadcast();
@@ -57,6 +62,7 @@ void main() {
       () => incidentRepository.totalPendingCount(),
     ).thenAnswer((_) async => 0);
     when(() => incidentRepository.retryPending()).thenAnswer((_) async {});
+    when(() => parcelRepository.totalPendingCount()).thenAnswer((_) async => 0);
   });
 
   tearDown(() => connectivityController.close());
@@ -66,13 +72,14 @@ void main() {
     boardingRepository,
     seatReleaseRepository,
     incidentRepository,
+    parcelRepository,
     connectivity: connectivity,
   );
 
   blocTest<SyncCubit, SyncState>(
-    'bootstrap() additionne le compteur en attente des trois files '
-    '(embarquements + libérations de siège + incidents), sans déclencher '
-    'de synchro',
+    'bootstrap() additionne le compteur en attente de toutes les files '
+    '(embarquements + libérations de siège + incidents + colis), sans '
+    'déclencher de synchro',
     setUp: () {
       when(
         () => boardingRepository.totalPendingCount(),
@@ -83,17 +90,35 @@ void main() {
       when(
         () => incidentRepository.totalPendingCount(),
       ).thenAnswer((_) async => 1);
+      when(
+        () => parcelRepository.totalPendingCount(),
+      ).thenAnswer((_) async => 4);
     },
     build: buildCubit,
     act: (cubit) => cubit.bootstrap(),
     expect: () => <dynamic>[
       predicate<SyncState>(
-        (s) => s.pendingOperationsCount == 6 && s.isOnline == true,
+        (s) => s.pendingOperationsCount == 10 && s.isOnline == true,
       ),
     ],
     verify: (_) {
       verifyNever(() => syncRepository.syncPending());
     },
+  );
+
+  blocTest<SyncCubit, SyncState>(
+    'bootstrap() compte les scans colis en attente même sans aucun '
+    'embarquement ni libération en attente (MEZ-234)',
+    setUp: () {
+      when(
+        () => parcelRepository.totalPendingCount(),
+      ).thenAnswer((_) async => 2);
+    },
+    build: buildCubit,
+    act: (cubit) => cubit.bootstrap(),
+    expect: () => <dynamic>[
+      predicate<SyncState>((s) => s.pendingOperationsCount == 2),
+    ],
   );
 
   blocTest<SyncCubit, SyncState>(

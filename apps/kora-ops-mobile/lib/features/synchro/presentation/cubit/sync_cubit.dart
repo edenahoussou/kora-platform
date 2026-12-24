@@ -5,6 +5,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../boarding/domain/repositories/boarding_repository.dart';
 import '../../../incidents/domain/repositories/incident_repository.dart';
+import '../../../parcels/domain/repositories/parcel_repository.dart';
 import '../../../seat_release/domain/repositories/seat_release_repository.dart';
 import '../../../trip_log/domain/repositories/trip_log_repository.dart';
 import '../../domain/entities/pending_operation.dart';
@@ -15,7 +16,8 @@ part 'sync_state.dart';
 
 /// État de connexion + synchronisation des opérations terrain
 /// enregistrées hors ligne — embarquements (MEZ-88), descentes
-/// anticipées et no-show (MEZ-87), incidents (MEZ-98). Détecte
+/// anticipées et no-show (MEZ-87), incidents (MEZ-98), scans colis
+/// en soute (MEZ-234). Détecte
 /// la connectivité en continu (`connectivity_plus`) et relance
 /// automatiquement `syncNow()` dès le retour du réseau ; la bascule
 /// manuelle depuis `SynchroPage` reste disponible (utile en test/démo,
@@ -28,7 +30,8 @@ class SyncCubit extends Cubit<SyncState> {
     this._syncRepository,
     this._boardingRepository,
     this._seatReleaseRepository,
-    this._incidentRepository, {
+    this._incidentRepository,
+    this._parcelRepository, {
     Connectivity? connectivity,
     TripLogRepository? tripLogRepository,
   }) : _connectivity = connectivity ?? Connectivity(),
@@ -39,6 +42,7 @@ class SyncCubit extends Cubit<SyncState> {
   final BoardingRepository _boardingRepository;
   final SeatReleaseRepository _seatReleaseRepository;
   final IncidentRepository _incidentRepository;
+  final ParcelRepository _parcelRepository;
 
   /// Carnet de bord (kilométrage, carburant, péages) — facultatif pour ne
   /// pas imposer de mock aux tests existants.
@@ -175,8 +179,9 @@ class SyncCubit extends Cubit<SyncState> {
     final int boarding = await _boardingRepository.totalPendingCount();
     final int seatReleases = await _seatReleaseRepository.totalPendingCount();
     final int incidents = await _incidentRepository.totalPendingCount();
+    final int parcels = await _parcelRepository.totalPendingCount();
     final int tripLogs = await _tripLogRepository?.totalPendingCount() ?? 0;
-    return boarding + seatReleases + incidents + tripLogs;
+    return boarding + seatReleases + incidents + parcels + tripLogs;
   }
 
   @override

@@ -42,6 +42,10 @@ import '../../features/notifications/presentation/pages/notifications_page.dart'
 import '../../features/notifications/presentation/pages/sent_notifications_page.dart';
 import '../../features/onboarding/data/onboarding_store.dart';
 import '../../features/onboarding/presentation/pages/onboarding_page.dart';
+import '../../features/parcels/presentation/cubit/parcels_cubit.dart';
+import '../../features/parcels/presentation/cubit/scan_parcel_cubit.dart';
+import '../../features/parcels/presentation/pages/parcels_scan_page.dart';
+import '../../features/parcels/presentation/pages/parcels_soute_page.dart';
 import '../../features/printing/presentation/cubit/printing_cubit.dart';
 import '../../features/printing/presentation/pages/boarding_pdf_preview_page.dart';
 import '../../features/printing/presentation/pages/printer_test_page.dart';
@@ -192,6 +196,20 @@ class AppRouter {
       GoRoute(
         path: AppRoutes.incidentReport,
         builder: (context, state) => const IncidentReportPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.colisSoute,
+        builder: (context, state) => BlocProvider<ParcelsCubit>(
+          create: (_) => getIt<ParcelsCubit>(),
+          child: const ParcelsSoutePage(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.colisScan,
+        builder: (context, state) => BlocProvider<ScanParcelCubit>(
+          create: (_) => getIt<ScanParcelCubit>(),
+          child: ParcelsScanPage(args: state.extra! as ParcelScanArgs),
+        ),
       ),
       GoRoute(
         path: AppRoutes.tripLog,

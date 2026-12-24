@@ -63,6 +63,8 @@ class PaymentRefundRecognizer
             ->leftJoin('payments', 'payments.id', '=', 'refunds.payment_id')
             ->leftJoin('reservations', 'reservations.id', '=', 'refunds.reservation_id')
             ->leftJoin('agencies', 'agencies.id', '=', 'reservations.selling_agency_id')
+            ->whereNotNull('refunds.reservation_id')
+            ->whereNull('payments.parcel_charge_id')
             ->where('refunds.created_at', '<', $end)
             ->select([
                 'refunds.id',

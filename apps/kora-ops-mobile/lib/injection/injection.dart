@@ -77,6 +77,13 @@ import '../features/ops/data/repositories/departure_repository_impl.dart';
 import '../features/ops/domain/repositories/departure_repository.dart';
 import '../features/ops/presentation/cubit/departure_list_cubit.dart';
 import '../features/ops/presentation/cubit/selected_depart_cubit.dart';
+import '../features/parcels/data/datasources/parcel_local_datasource.dart';
+import '../features/parcels/data/datasources/parcel_remote_datasource.dart';
+import '../features/parcels/data/repositories/parcel_repository_impl.dart';
+import '../features/parcels/domain/repositories/parcel_repository.dart';
+import '../features/parcels/domain/usecases/extract_parcel_reference.dart';
+import '../features/parcels/presentation/cubit/parcels_cubit.dart';
+import '../features/parcels/presentation/cubit/scan_parcel_cubit.dart';
 import '../features/printing/data/datasources/boarding_pdf_remote_datasource.dart';
 import '../features/printing/data/repositories/boarding_pdf_repository_impl.dart';
 import '../features/printing/data/services/mock_barcode_scanner.dart';
@@ -503,6 +510,40 @@ Future<void> configureDependencies() async {
     ),
   );
 
+  // --- Feature: colis convoyeur (MEZ-234 — manifeste colis du départ, scan
+  // en soute au chargement/déchargement, file hors ligne idempotente via
+  // operation_uuid. Enregistrée avant Synchro, qui en dépendra pour l'envoi
+  // des scans en attente). Socle de données ; le scan est câblé à l'étape
+  // suivante.
+  getIt.registerLazySingleton<ParcelRemoteDataSource>(
+    () => ParcelRemoteDataSourceImpl(opsDioClient.dio),
+  );
+  getIt.registerLazySingleton<ParcelLocalDataSource>(
+    () => ParcelLocalDataSourceImpl(getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<ParcelRepository>(
+    () => ParcelRepositoryImpl(
+      getIt<ParcelRemoteDataSource>(),
+      getIt<ParcelLocalDataSource>(),
+    ),
+  );
+  // Fabrique (pas singleton) : l'écran « Colis en soute » obtient un cubit
+  // neuf à chaque ouverture, qui lit le départ courant et se ferme avec la
+  // page — pas d'état résiduel entre deux visites.
+  getIt.registerFactory<ParcelsCubit>(
+    () => ParcelsCubit(
+      selectedDepartCubit: getIt<SelectedDepartCubit>(),
+      repository: getIt<ParcelRepository>(),
+    ),
+  );
+  getIt.registerFactory<ScanParcelCubit>(
+    () => ScanParcelCubit(
+      scanBarcode: getIt<ScanBarcode>(),
+      extractReference: const ExtractParcelReference(),
+      repository: getIt<ParcelRepository>(),
+    ),
+  );
+
   // --- Feature: vente guichet (convoyeur = agent au comptoir).
   //
   // Branchée sur l'API de l'app passager (`bus/*`, `bookings/*`,
@@ -588,9 +629,10 @@ Future<void> configureDependencies() async {
   );
 
   // --- Feature: synchro (MEZ-88 — réel : POST ops/sync/batches, envoi
-  // par lot des files boarding_operations + seat_release_operations en
-  // un seul lot, détection de connectivité continue et reprise
-  // automatique — voir SyncCubit.bootstrap, appelé depuis SplashPage) ---
+  // par lot des files boarding_operations + seat_release_operations +
+  // parcel_scan_operations (MEZ-234) en un seul lot, détection de
+  // connectivité continue et reprise automatique — voir
+  // SyncCubit.bootstrap, appelé depuis SplashPage) ---
   getIt.registerLazySingleton<SyncRemoteDataSource>(
     () => SyncRemoteDataSourceImpl(opsDioClient.dio),
   );
@@ -599,6 +641,7 @@ Future<void> configureDependencies() async {
       getIt<SyncRemoteDataSource>(),
       getIt<BoardingRepository>(),
       getIt<SeatReleaseRepository>(),
+      getIt<ParcelRepository>(),
     ),
   );
   getIt.registerSingleton<SyncCubit>(
@@ -607,6 +650,7 @@ Future<void> configureDependencies() async {
       getIt<BoardingRepository>(),
       getIt<SeatReleaseRepository>(),
       getIt<IncidentRepository>(),
+      getIt<ParcelRepository>(),
       tripLogRepository: getIt<TripLogRepository>(),
     ),
   );

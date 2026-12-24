@@ -145,6 +145,16 @@ abstract final class ApiConstants {
       '$_v1/ops/sync/manifest-versions';
   static const String opsSyncBatches = '$_v1/ops/sync/batches';
 
+  /// Colis convoyeur (MEZ-234) — manifeste colis d'un départ (colis prévus,
+  /// arrêts de chargement/déchargement, compteurs) et scan en soute au
+  /// chargement/déchargement. La synchro hors ligne passe par
+  /// [opsSyncBatches] (types `parcel.load`/`parcel.unload`) et le statut
+  /// « parti » par [opsDepartureStatus]. Permission serveur : `parcels.scan`.
+  static String opsParcelsDepartureManifest(String departureUuid) =>
+      '$_v1/ops/parcels/departures/$departureUuid/manifest';
+  static String opsParcelsDepartureScan(String departureUuid) =>
+      '$_v1/ops/parcels/departures/$departureUuid/scan';
+
   // OPS Mobile — descente anticipée et no-show (MEZ-87).
   static const String opsSeatReleases = '$_v1/ops/seat-releases';
   static const String opsSeatReleasesNoShowClosure =
