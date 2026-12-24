@@ -8,6 +8,7 @@ import {
     Copy,
     CreditCard,
     Download,
+    History,
     MapPin,
     Printer,
     QrCode,
@@ -46,6 +47,15 @@ export type TicketLeg = {
     status: string;
 };
 
+export type TicketRegularization = {
+    reference: string;
+    amountLabel: string;
+    realCancelledAt: string | null;
+    recordedAt: string | null;
+    actor: string;
+    reasonLabel: string;
+};
+
 export type TicketDetailData = {
     uuid: string;
     shortCode: string;
@@ -72,12 +82,18 @@ export type TicketDetailData = {
     statusLabel: string;
     issuedAt: string | null;
     issuedAtLabel: string;
+    soldAt: string | null;
+    soldAtLabel: string;
     mecefUid: string | null;
     mecefCode: string | null;
     mecefNim: string | null;
     fiscalStatus: string | null;
     canSendInvoice: boolean;
     canRefund: boolean;
+    canRegularize: boolean;
+    daysSinceDeparture: number;
+    commentRequired: boolean;
+    regularization: TicketRegularization | null;
     deliveryMessage: string;
     paymentMethod?: string | null;
     paymentMethodLabel?: string | null;
@@ -95,6 +111,7 @@ type TicketDetailDrawerProps = {
     onClose: () => void;
     onSend: (ticket: TicketDetailData) => void;
     onRefund: (ticket: TicketDetailData) => void;
+    onRegularize: (ticket: TicketDetailData) => void;
 };
 
 const statusTones: Record<
@@ -113,6 +130,7 @@ export function TicketDetailDrawer({
     onClose,
     onSend,
     onRefund,
+    onRegularize,
 }: TicketDetailDrawerProps) {
     const [copiedCode, setCopiedCode] = useState(false);
     const [copiedPhone, setCopiedPhone] = useState(false);
@@ -195,6 +213,14 @@ export function TicketDetailDrawer({
                             tone={statusTones[ticket.status] ?? 'blue'}
                             variant="solid"
                         />
+
+                        {ticket.regularization && (
+                            <KoraStatusBadge
+                                label="Hors plateforme"
+                                tone="gold"
+                                variant="solid"
+                            />
+                        )}
 
                         {ticket.mecefCode ? (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[0.625rem] font-black text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
@@ -304,6 +330,17 @@ export function TicketDetailDrawer({
                             >
                                 <Ban className="size-3.5" />
                                 <span>Annuler / Rembourser</span>
+                            </button>
+                        )}
+
+                        {ticket.status === 'issued' && ticket.canRegularize && (
+                            <button
+                                type="button"
+                                className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-bold text-[var(--kora)] transition-colors hover:bg-gold/15 dark:text-gold"
+                                onClick={() => onRegularize(ticket)}
+                            >
+                                <History className="size-3.5" />
+                                <span>Régulariser l'annulation</span>
                             </button>
                         )}
                     </div>
@@ -567,6 +604,73 @@ export function TicketDetailDrawer({
                             </div>
                         </div>
                     </section>
+
+                    {ticket.regularization && (
+                        <section className="rounded-xl border border-gold/40 bg-gold/5 p-4 shadow-2xs">
+                            <div className="mb-3.5 flex items-center gap-2">
+                                <span className="grid size-6 place-items-center rounded-md bg-gold/15 text-gold">
+                                    <History className="size-3.5 text-gold" />
+                                </span>
+                                <h3 className="text-xs font-black tracking-wide text-foreground uppercase">
+                                    Régularisation
+                                </h3>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                <div className="rounded-lg border border-border bg-muted/40 p-3">
+                                    <div className="text-[0.625rem] font-bold tracking-wider text-muted-foreground uppercase">
+                                        Date réelle de l'annulation
+                                    </div>
+                                    <div className="mt-1 font-bold text-foreground">
+                                        {ticket.regularization
+                                            .realCancelledAt ??
+                                            'Non renseignée'}
+                                    </div>
+                                </div>
+                                <div className="rounded-lg border border-border bg-muted/40 p-3">
+                                    <div className="text-[0.625rem] font-bold tracking-wider text-muted-foreground uppercase">
+                                        Montant reconnu
+                                    </div>
+                                    <div className="mt-1 font-mono font-black text-foreground">
+                                        {ticket.regularization.amountLabel}
+                                    </div>
+                                </div>
+                                <div className="rounded-lg border border-border bg-muted/40 p-3">
+                                    <div className="text-[0.625rem] font-bold tracking-wider text-muted-foreground uppercase">
+                                        Référence
+                                    </div>
+                                    <div className="mt-1 font-mono text-xs font-bold text-foreground">
+                                        {ticket.regularization.reference}
+                                    </div>
+                                </div>
+                                <div className="rounded-lg border border-border bg-muted/40 p-3">
+                                    <div className="text-[0.625rem] font-bold tracking-wider text-muted-foreground uppercase">
+                                        Motif
+                                    </div>
+                                    <div className="mt-1 font-bold text-foreground">
+                                        {ticket.regularization.reasonLabel}
+                                    </div>
+                                </div>
+                                <div className="rounded-lg border border-border bg-muted/40 p-3">
+                                    <div className="text-[0.625rem] font-bold tracking-wider text-muted-foreground uppercase">
+                                        Saisie par
+                                    </div>
+                                    <div className="mt-1 font-bold text-foreground">
+                                        {ticket.regularization.actor}
+                                    </div>
+                                </div>
+                                <div className="rounded-lg border border-border bg-muted/40 p-3">
+                                    <div className="text-[0.625rem] font-bold tracking-wider text-muted-foreground uppercase">
+                                        Enregistrée le
+                                    </div>
+                                    <div className="mt-1 font-bold text-foreground">
+                                        {ticket.regularization.recordedAt ??
+                                            'Non renseigné'}
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+                    )}
 
                     {/* SECTION 4: HISTORIQUE & TIMELINE DU BILLET (STITCH SPEC) */}
                     <section className="rounded-xl border border-border bg-card p-4 shadow-2xs">

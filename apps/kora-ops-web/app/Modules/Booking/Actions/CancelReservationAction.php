@@ -8,8 +8,8 @@ use App\Modules\Booking\Data\ReservationStatus;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Booking\Models\ReservationPassenger;
 use App\Modules\Booking\Models\ReservationSegment;
+use App\Modules\Booking\Services\CancellationWindow;
 use App\Modules\CompanyAccounts\Services\CompanyCreditService;
-use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\KoraPoints\Models\KoraPointSale;
 use App\Modules\Payments\Data\PaymentRefundDestination;
@@ -18,7 +18,6 @@ use App\Modules\Payments\Data\PaymentStatus;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Models\PaymentRefund;
 use App\Modules\Ticketing\Data\TicketStatus;
-use App\Modules\Ticketing\Models\Ticket;
 use App\Modules\Wallet\Actions\ApplyLoyaltyCorrectionAction;
 use App\Modules\Wallet\Actions\RouteRefundToWalletAction;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -31,6 +30,7 @@ class CancelReservationAction
         private readonly CompanyCreditService $companyCredit,
         private readonly RouteRefundToWalletAction $routeRefundToWallet,
         private readonly ApplyLoyaltyCorrectionAction $applyLoyaltyCorrection,
+        private readonly CancellationWindow $window,
     ) {}
 
     public function cancel(Reservation $reservation, User $actor, bool $pointRefund = false): Reservation
@@ -132,15 +132,20 @@ class CancelReservationAction
     }
 
     /** Caller owns the reservation and passenger locks and has authorized the cancellation. */
-    public function releasePassenger(Reservation $reservation, ReservationPassenger $passenger, int $amount): void
-    {
+    public function releasePassenger(
+        Reservation $reservation,
+        ReservationPassenger $passenger,
+        int $amount,
+        TicketStatus $ticketStatus = TicketStatus::Refunded,
+    ): void {
         $passenger->update(['status' => 'cancelled', 'refunded_amount' => $amount]);
         $passenger->segments()->whereIn('status', ReservationSegmentStatus::occupyingValues())->update([
             'status' => ReservationSegmentStatus::Cancelled,
             'released_at' => now(),
         ]);
         $reservation->tickets()->where('reservation_passenger_id', $passenger->getKey())
-            ->whereIn('status', [TicketStatus::Issued->value, TicketStatus::Used->value])->update(['status' => TicketStatus::Refunded]);
+            ->whereIn('status', [TicketStatus::Issued->value, TicketStatus::Used->value])
+            ->update(['status' => $ticketStatus->value]);
         if (! $reservation->passengers()->where('status', 'active')->exists()) {
             $reservation->update(['status' => ReservationStatus::Cancelled]);
         }
@@ -153,7 +158,6 @@ class CancelReservationAction
     public function assertCancellationOpen(Reservation $reservation, ?ReservationPassenger $passenger = null): void
     {
         $message = 'L’annulation de ce trajet n’est plus disponible.';
-        abort_if($reservation->status === ReservationStatus::Boarded, 409, $message);
 
         $tickets = $reservation->tickets();
         $segments = $reservation->segments();
@@ -163,30 +167,17 @@ class CancelReservationAction
         }
 
         $lockedTickets = $tickets->orderBy('id')->lockForUpdate()->get();
-        abort_if($lockedTickets->contains(fn (Ticket $ticket): bool => $ticket->status === TicketStatus::Used), 409, $message);
-
         $legs = $segments->orderBy('id')->lockForUpdate()->get();
-        abort_if($legs->isEmpty() || $legs->contains(fn (ReservationSegment $segment): bool => $segment->status === ReservationSegmentStatus::Boarded), 409, $message);
-
         $ids = $legs->pluck('departure_id')->unique()->values();
         $departures = Departure::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
         abort_if($departures->count() !== $ids->count(), 409, $message);
 
-        $now = now();
-        foreach ($departures as $departure) {
-            if ($departure->status === DepartureStatus::Cancelled) {
-                continue;
-            }
+        $legs->each(fn (ReservationSegment $segment) => $segment->setRelation(
+            'departure',
+            $departures->firstWhere('id', $segment->departure_id),
+        ));
 
-            abort_if(
-                $departure->status !== DepartureStatus::Scheduled
-                || $departure->boarding_started_at !== null
-                || $departure->departed_at !== null
-                || $departure->arrived_at !== null
-                || $departure->scheduledDepartureAt()->lte($now),
-                409, $message,
-            );
-        }
+        abort_unless($this->window->isOpen($reservation, $lockedTickets, $legs), 409, $message);
     }
 
     private function recordRefund(

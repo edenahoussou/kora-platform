@@ -46,6 +46,7 @@ use App\Modules\Profitability\Http\Controllers\ProfitabilityController;
 use App\Modules\Ticketing\Http\Controllers\TicketIndexController;
 use App\Modules\Ticketing\Http\Controllers\TicketPreviewController;
 use App\Modules\Ticketing\Http\Controllers\TicketRefundController;
+use App\Modules\Ticketing\Http\Controllers\TicketRegularizationController;
 use App\Modules\Ticketing\Http\Controllers\TicketViewController;
 use App\Modules\Tracking\Http\Controllers\FleetTrackingPageController;
 use App\Modules\Wallet\Http\Controllers\OpsWalletLookupController;
@@ -246,6 +247,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('tickets/{ticket:uuid}', [TicketViewController::class, 'show'])->name('tickets.show');
     Route::get('tickets/{ticket:uuid}/refund', [TicketRefundController::class, 'preview'])->name('tickets.refund-preview');
     Route::post('tickets/{ticket:uuid}/refund', [TicketRefundController::class, 'store'])->name('tickets.refund');
+    Route::post('tickets/regularize', [TicketRegularizationController::class, 'storeBatch'])->name('tickets.regularize-batch');
+    Route::get('tickets/{ticket:uuid}/regularize', [TicketRegularizationController::class, 'preview'])->name('tickets.regularize-preview');
+    Route::post('tickets/{ticket:uuid}/regularize', [TicketRegularizationController::class, 'store'])->name('tickets.regularize');
     Route::get('tickets/{ticket:uuid}/pdf', [TicketViewController::class, 'pdf'])->name('tickets.pdf');
     Route::post('tickets/{ticket:uuid}/whatsapp', [TicketViewController::class, 'sendWhatsApp'])->name('tickets.whatsapp');
     Route::post('tickets/{ticket:uuid}/resend/{channel}', [TicketViewController::class, 'resend'])

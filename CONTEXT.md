@@ -220,6 +220,14 @@ _Avoid_: Additionner paiements, billets et caisse ; reconnaître une vente à sa
 Obligation de remboursement reconnue à la date de création de l’annulation, quel que soit son statut de versement. Le cumul reconnu est plafonné au montant du paiement confirmé lié ; les obligations sans paiement et les dépassements sont signalés séparément.
 _Avoid_: Attendre le versement effectif ; soustraire deux fois le Wallet ou le crédit entreprise ; dépasser le montant encaissé
 
+**Régularisation d’annulation rétroactive**:
+Annulation constatée après le départ, enregistrée par un acteur habilité pour aligner la plateforme sur une réalité déjà survenue. Elle libère les segments, passe le billet en annulé et reconnaît une déduction d’annulation sans nouveau mouvement de trésorerie.
+_Avoid_: Remboursement rétroactif, annulation silencieuse, no-show
+
+**Remboursement hors plateforme**:
+Remboursement déjà exécuté en dehors de KORA, attesté lors d’une régularisation d’annulation rétroactive. Il est reconnu comme une déduction d’annulation et ne produit ni mouvement de caisse ni crédit Wallet.
+_Avoid_: Remboursement Wallet, sortie de caisse, remboursement fournisseur
+
 **Recette nette**:
 Recette brute diminuée des déductions d’annulation reconnues sur la même période économique. Une annulation peut donc diminuer une période différente de celle de l’encaissement d’origine.
 _Avoid_: Marge ou rentabilité ; encaissement diminué uniquement des remboursements déjà versés
@@ -280,9 +288,9 @@ _Avoid_: Achat de billet, transfert entre Wallets
 Repartition du prix paye entre le cash Wallet, la valeur d'usage des points depenses et l'eventuel complement monetaire. Le taux applique a l'achat fait foi pour les remboursements.
 _Avoid_: Nombre de points exprime en FCFA
 
-**Remboursement Wallet exclusif**:
-Regle fondamentale du domaine KORA : tout remboursement, restitution ou regularisation de paiement est integralement et obligatoirement credite sur le solde cash du Wallet du voyageur. Aucun remboursement n'est execute en especes ni retrograde via l'API d'un fournisseur Mobile Money.
-_Avoid_: Remboursement externe via passerelle Mobile Money, sortie d'especes au guichet pour achat en ligne
+**Destination de remboursement**:
+Canal par lequel un remboursement est exécuté : solde cash du Wallet du payeur, caisse de l’agence de vente, fournisseur de paiement externe ou crédit du compte organisationnel. Le Wallet reste la destination par défaut des paiements personnels ; la caisse et le fournisseur suivent le moyen de paiement d’origine, avec preuve et journalisation.
+_Avoid_: Remboursement exclusivement Wallet, sortie d’espèces sans preuve, double décaissement
 
 **Hold de financement mixte**:
 Blocage temporaire de securite pose sur le solde cash ou les points du Wallet lors de l'initiation d'un paiement mixte (Wallet + complement Mobile Money externe). Il garantit la disponibilite de la part Wallet pendant l'execution de l'appel externe et ne doit etre libere que sur echec avere ou expiration formelle du paiement externe.

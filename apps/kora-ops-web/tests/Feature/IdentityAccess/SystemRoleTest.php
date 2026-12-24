@@ -69,7 +69,7 @@ describe('SystemRole enum', function (): void {
         $all = SystemRole::allPermissions();
 
         expect($all)->toContain('agencies.view', 'agencies.create', 'agencies.update', 'agencies.deactivate')
-            ->and($all)->toContain('bookings.create', 'boarding.scan', 'tickets.cancel', 'fiscalization.view')
+            ->and($all)->toContain('bookings.create', 'boarding.scan', 'tickets.cancel', 'tickets.regularize', 'fiscalization.view')
             ->and($all)->toContain('network.view', 'network.create', 'network.update', 'network.deactivate')
             ->and($all)->toContain('cash.transfer.create', 'cash.transfer.approve', 'cash.media.view', 'cash.adjust')
             ->and($all)->toContain('cash.view-agency', 'cash.view-network')
@@ -88,8 +88,8 @@ describe('SystemRole enum', function (): void {
             ->and($all)->toContain('trip-logs.create')
             ->and($all)->toContain('parcels.manifest')
             ->and($all)->toContain('onboard-sales.create')
-            ->and($all)->toHaveCount(130)
-            ->and(count(array_unique($all)))->toBe(130);
+            ->and($all)->toHaveCount(131)
+            ->and(count(array_unique($all)))->toBe(131);
     });
 
     it('lets the agency roles sell from an OPS terminal, like the conductor', function (): void {
