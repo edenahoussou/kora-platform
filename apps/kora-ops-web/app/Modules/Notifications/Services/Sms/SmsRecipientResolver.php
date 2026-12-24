@@ -30,7 +30,7 @@ final class SmsRecipientResolver
                 ->where('status', 'active')
                 ->sortBy('passenger_index')
                 ->first(fn ($passenger): bool => filled($passenger->phone) || filled($passenger->user?->phone));
-            $phone = $passenger->phone ?? $passenger->user?->phone;
+            $phone = $passenger === null ? null : ($passenger->phone ?? $passenger->user?->phone);
         }
 
         $normalized = $this->identity->normalizePhone($phone);
