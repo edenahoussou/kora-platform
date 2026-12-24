@@ -26,6 +26,12 @@ Schedule::command('health:check')->everyMinute()->withoutOverlapping();
 Schedule::command('health:schedule-check-heartbeat')->everyMinute()->withoutOverlapping();
 Schedule::command('health:queue-check-heartbeat')->everyMinute()->withoutOverlapping();
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
+Schedule::command('passengers:christmas-greeting --send')
+    ->timezone('Africa/Porto-Novo')
+    ->yearlyOn(12, 25, '09:00')
+    ->when(fn (): bool => filled(config('kora.christmas_greeting_year')))
+    ->withoutOverlapping()
+    ->onOneServer();
 
 Schedule::command('kora-points:check-settlements')->hourly()->withoutOverlapping()->onOneServer();
 

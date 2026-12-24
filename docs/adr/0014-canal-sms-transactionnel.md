@@ -41,3 +41,12 @@ Le catalogue de notifications ne prévoyait aucun fournisseur SMS : le canal res
 ## Conséquences
 
 Une migration de settings et une migration `user_preferences` sont requises. Les annulations massives de départs peuvent consommer beaucoup de crédits. Une panne WhatsApp génère désormais un coût SMS par authentification. Les identifiants doivent être saisis via l'interface et faire l'objet d'une rotation si le ticket Linear est partagé.
+
+## Amendement du 24 décembre 2026 — vœux de Noël
+
+Exception ponctuelle au périmètre transactionnel, demandée par le métier : un SMS de vœux citant l'App Store, le Play Store et le téléphone du support, le 25 décembre, aux voyageurs de l'année qui n'ont pas l'application installée.
+
+- Un SMS au plus par numéro, tenu sur un segment ; `user_preferences.sms_notifications = false` reste respecté.
+- La commande `passengers:christmas-greeting` ne fait que compter. L'envoi exige `KORA_CHRISTMAS_GREETING_YEAR` égal à l'année en cours et n'a lieu que le 25 décembre.
+- Ce n'est pas un canal marketing : toute autre campagne demande une nouvelle décision, consentement et coût compris. Pour celle-ci, le métier confirme que les conditions acceptées par les clients couvrent les messages promotionnels.
+- Tous les SMS, colis compris, passent désormais par le fournisseur activé dans les paramètres ; Moov est prioritaire si les deux le sont.

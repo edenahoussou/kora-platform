@@ -26,6 +26,13 @@ return [
 
     'festive_theme' => env('KORA_FESTIVE_THEME', 'auto'),
 
+    /*
+    | Year whose Christmas greeting to passengers is approved. The scheduler
+    | sends it on 25 December at 09:00 (Benin) only when it matches.
+    */
+
+    'christmas_greeting_year' => env('KORA_CHRISTMAS_GREETING_YEAR'),
+
     'bookings' => [
         'quote_ttl_minutes' => env('KORA_QUOTE_TTL_MINUTES', 10),
     ],
