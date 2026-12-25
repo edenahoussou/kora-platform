@@ -1,4 +1,6 @@
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_networking/flutter_networking.dart'
     show DioClient, NetworkConfig, AuthInterceptor;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -242,7 +244,9 @@ Future<void> configureDependencies() async {
   getIt.registerSingleton<AppUpdateCubit>(
     AppUpdateCubit(
       getIt<AppUpdateRepository>(),
-      enabled: !AppConfig.isPlayStore,
+      // Installe des APK : sans objet sur iOS, et interdit par les stores.
+      enabled:
+          !AppConfig.isPlayStore && defaultTargetPlatform != TargetPlatform.iOS,
     ),
   );
 

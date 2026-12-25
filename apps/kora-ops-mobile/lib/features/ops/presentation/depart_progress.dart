@@ -106,6 +106,8 @@ Future<void> progressDeparture(
         );
       }
       if (newStatus == 'departed' && context.mounted) {
+        await context.read<TrackingCubit>().requestPermissionOnDeparture();
+        if (!context.mounted) return;
         await _offerLocationSettingsIfBlocked(context);
       }
     },

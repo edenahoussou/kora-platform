@@ -2,6 +2,7 @@
 // plus utilisé directement ici.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -101,7 +102,9 @@ class _SplashPageState extends State<SplashPage>
         context.read<TerminalCubit>().bootstrap(),
         context.read<SyncCubit>().bootstrap(),
         context.read<SelectedDepartCubit>().bootstrap(),
-        context.read<TrackingCubit>().bootstrap(),
+        context.read<TrackingCubit>().bootstrap(
+          askPermission: defaultTargetPlatform != TargetPlatform.iOS,
+        ),
       ]).timeout(const Duration(seconds: 10));
     } on Object {
       // Volontairement avalé : voir au-dessus. Le détail reste visible dans

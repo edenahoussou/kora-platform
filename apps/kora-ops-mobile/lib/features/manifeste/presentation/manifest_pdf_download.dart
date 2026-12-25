@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:file_saver/file_saver.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
@@ -44,6 +43,12 @@ Future<void> downloadManifestPdf(BuildContext context, Depart depart) async {
   await result.when(
     onSuccess: (Uint8List bytes) async {
       final String name = manifestPdfFileName(depart);
+      // iOS n'a pas de dossier Téléchargements : la feuille de partage permet
+      // d'enregistrer dans Fichiers ou d'envoyer.
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        await Printing.sharePdf(bytes: bytes, filename: '$name.pdf');
+        return;
+      }
       try {
         await FileSaver.instance.saveFile(
           name: name,
