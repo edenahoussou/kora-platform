@@ -5,6 +5,7 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
@@ -100,6 +101,11 @@ class _SeatsView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   ScreenHeader(
+                    // Fêtes (MEZ-236, concept 1 « Guirlande ») : une guirlande
+                    // animée coiffe l'écran du choix de siège.
+                    festiveTopDecoration: FestiveTheme.isActive
+                        ? const KoraFestiveGarland()
+                        : null,
                     // Le véhicule réel (`KORA Coach 55`), et non la gamme
                     // commerciale : l'API n'expose pas de gamme, et
                     // `comfort` n'est qu'un repli pour les écrans qui
@@ -589,6 +595,9 @@ class _MissingDeparture extends StatelessWidget {
       padding: EdgeInsets.zero,
       children: [
         ScreenHeader(
+          festiveTopDecoration: FestiveTheme.isActive
+              ? const KoraFestiveGarland()
+              : null,
           eyebrow: l10n.departuresEyebrow,
           title: l10n.seatsMissingEyebrow,
         ),

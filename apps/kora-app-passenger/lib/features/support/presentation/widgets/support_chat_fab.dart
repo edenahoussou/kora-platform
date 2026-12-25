@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../domain/entities/support_chat_configuration.dart';
 import '../../domain/repositories/support_chat_repository.dart';
@@ -73,7 +74,7 @@ class _Fab extends StatelessWidget {
         // annoncent de la même façon.
         final hasOverlay = Overlay.maybeOf(context) != null;
 
-        return FloatingActionButton(
+        final fab = FloatingActionButton(
           onPressed: () => onOpen(state.configuration),
           backgroundColor: AppColors.gold,
           foregroundColor: AppColors.kora,
@@ -84,6 +85,18 @@ class _Fab extends StatelessWidget {
             Icons.support_agent_rounded,
             semanticLabel: hasOverlay ? null : l10n.contactChat,
           ),
+        );
+
+        if (!FestiveTheme.isActive) return fab;
+
+        // Fêtes (MEZ-236) — bonnet de Père Noël posé sur le coin du bouton,
+        // comme la maquette. `Clip.none` : il déborde vers le haut.
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            fab,
+            const Positioned(left: 3, top: -16, child: KoraFestiveSantaHat()),
+          ],
         );
       },
     );

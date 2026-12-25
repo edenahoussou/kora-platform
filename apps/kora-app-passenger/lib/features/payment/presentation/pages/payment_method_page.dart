@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
@@ -52,6 +53,10 @@ class PaymentMethodPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ScreenHeader(
+                // Fêtes (MEZ-236, concept 3 « Cadeaux et feux »).
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
                 eyebrow: l10n.paymentMethodEyebrow,
                 title: l10n.paymentMethodTitle,
               ),
@@ -461,6 +466,10 @@ class PaymentMissingArgs extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ScreenHeader(
+                // Fêtes (MEZ-236, concept 3 « Cadeaux et feux »).
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
                 eyebrow: l10n.paymentMethodEyebrow,
                 title: l10n.paymentMethodTitle,
               ),

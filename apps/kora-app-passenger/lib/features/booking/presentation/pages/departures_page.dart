@@ -4,9 +4,11 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/date_formats.dart';
+import '../../../../core/widgets/festive_travel_header.dart';
 import '../../../../core/widgets/screen_header.dart';
 import '../../domain/entities/itinerary.dart';
 import '../../domain/entities/price.dart';
@@ -71,45 +73,117 @@ class DeparturesPage extends StatelessWidget {
   }
 }
 
+/// En-tête des écrans de la liste des départs : la carte navy festive
+/// « En route vers 2027 » (MEZ-236, concept 2) en période de fêtes, le
+/// [ScreenHeader] standard sinon.
+/// En période de fêtes l'en-tête navy « 2027 » est **plein cadre** et rendu
+/// une seule fois par [_DeparturesView] tout en haut (hors padding) : les
+/// vues d'état n'affichent alors plus leur propre en-tête (elles renvoient un
+/// espace nul ici). Hors période, chacune garde son [ScreenHeader].
+Widget _resaHeader(
+  BuildContext context, {
+  required String eyebrow,
+  required String title,
+  Widget? action,
+}) {
+  if (FestiveTheme.isActive) return const SizedBox.shrink();
+  return ScreenHeader(eyebrow: eyebrow, title: title, action: action);
+}
+
+/// L'en-tête festif plein cadre de la liste des départs, construit selon
+/// l'état courant (le surtitre, le titre et l'action « Filtrer » suivent la
+/// vue affichée en dessous).
+FestiveTravelHeader _festiveDeparturesHeader(
+  BuildContext context,
+  DeparturesState state,
+) {
+  final l10n = context.l10n;
+  if (state.status == DeparturesStatus.loading) {
+    return FestiveTravelHeader(
+      eyebrow: _routeLabel(state.criteria) ?? l10n.departuresEyebrow,
+      title: l10n.departuresSearchingTitle,
+    );
+  }
+  if (state.status == DeparturesStatus.failure) {
+    return FestiveTravelHeader(
+      eyebrow: _routeLabel(state.criteria) ?? l10n.departuresEyebrow,
+      title: l10n.departuresErrorEyebrow,
+    );
+  }
+  if (state.isEmpty) {
+    return FestiveTravelHeader(
+      eyebrow: _routeLabel(state.criteria) ?? l10n.departuresEyebrow,
+      title: l10n.departuresEmptyEyebrow,
+    );
+  }
+  if (state.isFilteredEmpty) {
+    return FestiveTravelHeader(
+      eyebrow: _criteriaLabel(context, state.criteria),
+      title: l10n.departuresFilteredEmptyEyebrow,
+      action: _FiltersButton(state: state),
+    );
+  }
+  return FestiveTravelHeader(
+    eyebrow: _criteriaLabel(context, state.criteria),
+    title: l10n.departuresCount(state.totalAvailableCount),
+    action: _FiltersButton(state: state),
+  );
+}
+
 class _DeparturesView extends StatelessWidget {
   const _DeparturesView();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          // Une actualisation ratée ne remplace pas la liste : elle se dit
-          // au passage, en laissant les résultats précédents à l'écran.
-          child: BlocListener<DeparturesBloc, DeparturesState>(
-            listenWhen: (previous, current) =>
-                current.refreshError != null &&
-                previous.refreshError != current.refreshError,
-            listener: (context, state) {
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(content: Text(context.l10n.departuresRefreshFailed)),
-                );
-            },
-            child: BlocBuilder<DeparturesBloc, DeparturesState>(
-              builder: (context, state) => switch (state.status) {
-                DeparturesStatus.loading => _SearchingView(state: state),
-                DeparturesStatus.failure => _FailureView(state: state),
-                DeparturesStatus.success => _Refreshable(
-                  child: switch (state) {
-                    _ when state.isEmpty => _EmptyView(state: state),
-                    _ when state.isFilteredEmpty => _FilteredEmptyView(
-                      state: state,
-                    ),
-                    _ => _ResultsView(state: state),
-                  },
+      // Une actualisation ratée ne remplace pas la liste : elle se dit au
+      // passage, en laissant les résultats précédents à l'écran.
+      body: BlocListener<DeparturesBloc, DeparturesState>(
+        listenWhen: (previous, current) =>
+            current.refreshError != null &&
+            previous.refreshError != current.refreshError,
+        listener: (context, state) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(content: Text(context.l10n.departuresRefreshFailed)),
+            );
+        },
+        child: BlocBuilder<DeparturesBloc, DeparturesState>(
+          builder: (context, state) {
+            final view = switch (state.status) {
+              DeparturesStatus.loading => _SearchingView(state: state),
+              DeparturesStatus.failure => _FailureView(state: state),
+              DeparturesStatus.success => _Refreshable(
+                child: switch (state) {
+                  _ when state.isEmpty => _EmptyView(state: state),
+                  _ when state.isFilteredEmpty => _FilteredEmptyView(
+                    state: state,
+                  ),
+                  _ => _ResultsView(state: state),
+                },
+              ),
+            };
+
+            final padded = Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: view,
+            );
+
+            // Fêtes (concept 2) : l'en-tête navy « 2027 » plein cadre coiffe
+            // l'écran, le contenu garde ses marges juste en dessous.
+            if (!FestiveTheme.isActive) {
+              return SafeArea(bottom: false, child: padded);
+            }
+            return Column(
+              children: [
+                _festiveDeparturesHeader(context, state),
+                Expanded(
+                  child: SafeArea(top: false, bottom: false, child: padded),
                 ),
-              },
-            ),
-          ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -160,7 +234,8 @@ class _SearchingView extends StatelessWidget {
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        ScreenHeader(
+        _resaHeader(
+          context,
           // Le trajet n'est connu qu'une fois les villes résolues : avant,
           // on n'affiche pas un surtitre vide.
           eyebrow:
@@ -199,7 +274,8 @@ class _ResultsView extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.zero,
       children: [
-        ScreenHeader(
+        _resaHeader(
+          context,
           eyebrow: _criteriaLabel(context, state.criteria),
           // Le compte reste le titre, et compte **tous** les départs de la
           // liaison : le récapitulatif juste en dessous dit aussitôt
@@ -500,7 +576,8 @@ class _EmptyView extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.zero,
       children: [
-        ScreenHeader(
+        _resaHeader(
+          context,
           eyebrow:
               _routeLabel(state.criteria) ?? context.l10n.departuresEyebrow,
           title: context.l10n.departuresEmptyEyebrow,
@@ -535,7 +612,8 @@ class _FilteredEmptyView extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.zero,
       children: [
-        ScreenHeader(
+        _resaHeader(
+          context,
           eyebrow: _criteriaLabel(context, state.criteria),
           title: context.l10n.departuresFilteredEmptyEyebrow,
           action: _FiltersButton(state: state),
@@ -572,7 +650,8 @@ class _FailureView extends StatelessWidget {
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        ScreenHeader(
+        _resaHeader(
+          context,
           eyebrow:
               _routeLabel(state.criteria) ?? context.l10n.departuresEyebrow,
           title: context.l10n.departuresErrorEyebrow,

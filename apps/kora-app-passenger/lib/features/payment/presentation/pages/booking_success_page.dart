@@ -4,6 +4,7 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../booking/presentation/bloc/cancel_ticket_cubit.dart';
@@ -127,6 +128,11 @@ class _BookingSuccessPageState extends State<BookingSuccessPage> {
           padding: const EdgeInsets.symmetric(horizontal: 18),
           child: ListView(
             children: [
+              // Fêtes (MEZ-236, concept 3 « Cadeaux et feux »).
+              if (FestiveTheme.isActive) ...[
+                const KoraFestiveColisHeaderArt(),
+                const SizedBox(height: AppSpacing.sm),
+              ],
               const SizedBox(height: AppSpacing.lg),
               StateView(
                 icon: Icons.check_rounded,

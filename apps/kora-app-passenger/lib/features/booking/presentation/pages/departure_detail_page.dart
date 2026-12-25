@@ -4,10 +4,12 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/date_formats.dart';
 import '../../../../core/utils/title_color.dart';
+import '../../../../core/widgets/festive_travel_header.dart';
 import '../../../../core/widgets/screen_header.dart';
 import '../../../../core/widgets/section_title.dart';
 import '../../domain/entities/amenity.dart';
@@ -81,28 +83,54 @@ class DepartureDetailPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final itinerary = this.itinerary;
 
+    final content = itinerary == null
+        ? const _MissingDeparture()
+        : BlocProvider<DepartureDetailCubit>(
+            create: (_) =>
+                DepartureDetailCubit(itinerary: itinerary, repository: getIt())
+                  ..loadStops(),
+            child: BlocBuilder<DepartureDetailCubit, DepartureDetailState>(
+              builder: (context, state) => _DetailContent(
+                itinerary: state.itinerary,
+                stopsByLine: state.stopsByLine,
+                passengers: passengers,
+                returnItinerary: returnItinerary,
+                isStale: state.isStale,
+              ),
+            ),
+          );
+
+    // Fêtes (concept 2) : en-tête navy « 2027 » plein cadre, hors padding.
+    // (Pas sur l'écran d'erreur « départ introuvable ».)
+    if (FestiveTheme.isActive && itinerary != null) {
+      return Scaffold(
+        body: Column(
+          children: [
+            FestiveTravelHeader(
+              eyebrow: itinerary.first.vehicleLabel,
+              title: context.l10n.departureDetailEyebrow,
+            ),
+            Expanded(
+              child: SafeArea(
+                top: false,
+                // Un peu d'air sous l'en-tête plein cadre : la card ne colle
+                // plus à la bande navy.
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, AppSpacing.lg, 18, 0),
+                  child: content,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: itinerary == null
-              ? const _MissingDeparture()
-              : BlocProvider<DepartureDetailCubit>(
-                  create: (_) => DepartureDetailCubit(
-                    itinerary: itinerary,
-                    repository: getIt(),
-                  )..loadStops(),
-                  child:
-                      BlocBuilder<DepartureDetailCubit, DepartureDetailState>(
-                        builder: (context, state) => _DetailContent(
-                          itinerary: state.itinerary,
-                          stopsByLine: state.stopsByLine,
-                          passengers: passengers,
-                          returnItinerary: returnItinerary,
-                          isStale: state.isStale,
-                        ),
-                      ),
-                ),
+          child: content,
         ),
       ),
     );
@@ -221,10 +249,13 @@ class _DetailContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ScreenHeader(
-          eyebrow: itinerary.first.vehicleLabel,
-          title: l10n.departureDetailEyebrow,
-        ),
+        // En fêtes (concept 2), l'en-tête navy « 2027 » plein cadre est rendu
+        // par la page, hors padding ; sinon chaque écran garde le sien.
+        if (!FestiveTheme.isActive)
+          ScreenHeader(
+            eyebrow: itinerary.first.vehicleLabel,
+            title: l10n.departureDetailEyebrow,
+          ),
         Expanded(
           child: ListView(
             padding: EdgeInsets.zero,
@@ -428,98 +459,110 @@ class _TripCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return KoraCard(
       variant: KoraCardVariant.navy,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      // Fêtes (concept 2) : la card navy porte le décor « 2027 » de la
+      // maquette (étoiles, traînée dorée, étincelles) derrière son contenu.
+      child: Stack(
         children: [
-          Row(
-            children: [
-              KoraTag(
-                label: itinerary.isSoldOut
-                    ? context.l10n.departureDetailFull
-                    : context.l10n.departureDetailSeatsLeft(
-                        itinerary.seatsAvailable,
-                      ),
-                variant: itinerary.isSoldOut
-                    ? KoraTagVariant.danger
-                    : KoraTagVariant.gold,
-              ),
-              if (!itinerary.isDirect) ...[
-                const SizedBox(width: AppSpacing.sm),
-                Flexible(
-                  child: KoraTag(
-                    // Le nombre seul : avec les villes, le badge
-                    // débordait (« 1 CORRESPONDANCE · BOHI… »), et elles
-                    // se lisent juste en dessous, tronçon par tronçon.
-                    label: context.l10n.departuresConnectionsTag(
-                      itinerary.connectionsCount,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 23),
-          Row(
+          if (FestiveTheme.isActive)
+            const Positioned.fill(
+              child: IgnorePointer(child: KoraFestiveTripCardDecor()),
+            ),
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _TimePoint(
-                time: KoraDateFormats.time.format(itinerary.departsAt),
-                city: itinerary.origin.name,
-                alignEnd: false,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  children: [
-                    Text(
-                      KoraDateFormats.approximateDuration(itinerary.duration),
-                      style: TextStyle(
-                        color: AppColors.white.withValues(alpha: 0.55),
-                        fontSize: 10,
+              Row(
+                children: [
+                  KoraTag(
+                    label: itinerary.isSoldOut
+                        ? context.l10n.departureDetailFull
+                        : context.l10n.departureDetailSeatsLeft(
+                            itinerary.seatsAvailable,
+                          ),
+                    variant: itinerary.isSoldOut
+                        ? KoraTagVariant.danger
+                        : KoraTagVariant.gold,
+                  ),
+                  if (!itinerary.isDirect) ...[
+                    const SizedBox(width: AppSpacing.sm),
+                    Flexible(
+                      child: KoraTag(
+                        // Le nombre seul : avec les villes, le badge
+                        // débordait (« 1 CORRESPONDANCE · BOHI… »), et elles
+                        // se lisent juste en dessous, tronçon par tronçon.
+                        label: context.l10n.departuresConnectionsTag(
+                          itinerary.connectionsCount,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      height: 2,
-                      color: AppColors.white.withValues(alpha: 0.2),
                     ),
                   ],
-                ),
+                ],
               ),
-              const SizedBox(width: AppSpacing.md),
-              _TimePoint(
-                time: KoraDateFormats.time.format(itinerary.arrivesAt),
-                city: itinerary.destination.name,
-                alignEnd: true,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  KoraDateFormats.capitalize(
-                    KoraDateFormats.fullDate.format(itinerary.departsAt),
+              const SizedBox(height: 23),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _TimePoint(
+                    time: KoraDateFormats.time.format(itinerary.departsAt),
+                    city: itinerary.origin.name,
+                    alignEnd: false,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.white.withValues(alpha: 0.65),
-                    fontSize: 11,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Text(
+                          KoraDateFormats.approximateDuration(
+                            itinerary.duration,
+                          ),
+                          style: TextStyle(
+                            color: AppColors.white.withValues(alpha: 0.55),
+                            fontSize: 10,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          height: 2,
+                          color: AppColors.white.withValues(alpha: 0.2),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: AppSpacing.md),
+                  _TimePoint(
+                    time: KoraDateFormats.time.format(itinerary.arrivesAt),
+                    city: itinerary.destination.name,
+                    alignEnd: true,
+                  ),
+                ],
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Text(
-                itinerary.total.formatted,
-                style: const TextStyle(
-                  color: AppColors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w900,
-                ),
+              const SizedBox(height: AppSpacing.lg),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      KoraDateFormats.capitalize(
+                        KoraDateFormats.fullDate.format(itinerary.departsAt),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.white.withValues(alpha: 0.65),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    itinerary.total.formatted,
+                    style: const TextStyle(
+                      color: AppColors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

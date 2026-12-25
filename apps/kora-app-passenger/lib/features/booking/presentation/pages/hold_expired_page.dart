@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../domain/entities/itinerary.dart';
@@ -33,6 +34,12 @@ class HoldExpiredPage extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: ListView(
             children: [
+              // Fêtes (MEZ-236, concept 3 « Cadeaux et feux ») : une bande de
+              // confettis coiffe l'écran « réservation expirée ».
+              if (FestiveTheme.isActive) ...[
+                const KoraFestiveColisHeaderArt(),
+                const SizedBox(height: AppSpacing.sm),
+              ],
               const SizedBox(height: AppSpacing.lg),
               StateView(
                 icon: Icons.hourglass_empty_rounded,

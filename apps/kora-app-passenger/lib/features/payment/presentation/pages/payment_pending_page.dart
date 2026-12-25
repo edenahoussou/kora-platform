@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../booking/presentation/widgets/state_view.dart';
@@ -121,6 +122,11 @@ class _PaymentPendingPageState extends State<PaymentPendingPage> {
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: ListView(
               children: [
+                // Fêtes (MEZ-236, concept 3 « Cadeaux et feux »).
+                if (FestiveTheme.isActive) ...[
+                  const KoraFestiveColisHeaderArt(),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 const SizedBox(height: AppSpacing.lg),
                 StateView(
                   icon: Icons.autorenew_rounded,

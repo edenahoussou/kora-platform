@@ -1,10 +1,12 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'app.dart';
 import 'core/di/injector.dart';
 import 'core/env/app_env.dart';
+import 'core/env/festive_theme.dart';
 import 'core/l10n/app_localization.dart';
 import 'core/push/push_background.dart';
 
@@ -21,6 +23,11 @@ Future<void> bootstrap(AppEnv env) async {
   // Doit être fait AVANT setupInjector() : l'injecteur construit le
   // DioClient avec AppEnv.current.apiBaseUrl.
   AppEnv.current = env;
+
+  // Fêtes (MEZ-236) : l'app décide, le design system ne lit aucun
+  // environnement. On lui transmet le drapeau une fois, ici, pour que les
+  // composants partagés (p. ex. KoraButton) s'habillent sur toute l'app.
+  KoraFestive.enabled = FestiveTheme.isActive;
 
   // Charge les noms de mois et de jours de toutes les langues de l'app.
   // Sans cet appel, le premier `DateFormat(..., 'fr_FR')` lèverait une

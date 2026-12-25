@@ -50,6 +50,9 @@ flutter:
   assets:
     - assets/icons/nav/
     - assets/icons/vehicles/
+    # Habillage saisonnier « Fêtes » (MEZ-236) : art vectoriel du hero
+    # festif « En route vers 2027 ». Chargé via package: 'flutter_design_system'.
+    - assets/festive/
     # Logo KORA Express (TicketView) — copie recadrée + ré-encodée de
     # `apps/kora-app-passenger/assets/images/kora_logo.png` (source
     # réelle de l'app passager). Voir la note dans

@@ -1,0 +1,91 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<title>KORA — Aperçu thème Fêtes (implémenté)</title><style>
+body{margin:0;background:#E9ECF1;font-family:Roboto,Arial,sans-serif;padding:24px}
+h1{color:#001D4E;font-size:18px;margin:0 0 4px}
+p.sub{color:#5F6675;font-size:12px;margin:0 0 20px}
+.grid{display:flex;flex-wrap:wrap;gap:22px}
+.card{width:360px}
+.cap{font-weight:800;color:#001D4E;font-size:13px;margin:0 0 6px}
+.cap span{font-weight:500;color:#5F6675}
+/* Accueil hero */
+.hero{position:relative;height:315px;border-radius:0 0 40px 40px;overflow:hidden;
+ background:linear-gradient(180deg,#001741 0,#002a63 60%,#0a468f 84%)}
+.hero .art{position:absolute;left:0;right:0;bottom:0;width:100%}
+.logo{position:absolute;left:18px;top:44px;width:92px;height:38px;background:#fff;border-radius:11px;
+ display:flex;align-items:center;justify-content:center;font-weight:800;color:#001D4E;font-size:15px;font-style:italic}
+.bell{position:absolute;right:18px;top:44px;width:40px;height:40px;background:#1B3866;border:1px solid #4A628A;border-radius:20px}
+.greet{position:absolute;left:20px;top:100px;color:#F6B000;font-weight:700;font-size:13px}
+.title{position:absolute;left:20px;top:120px;color:#fff;font-weight:800;font-size:25px;line-height:1.1;letter-spacing:-.5px}
+/* En-tête clair (Voyages / Wallet / Colis) */
+.lighthdr{background:#F4F6F8;border-radius:16px;padding-top:4px;overflow:hidden;border:1px solid #Dfe3ea}
+.lighthdr .strip{display:block;width:100%}
+.row{display:flex;align-items:center;gap:12px;padding:10px 16px 16px}
+.mini{width:60px;height:34px;background:#fff;border:1px solid #E1E4EA;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:800;font-style:italic;color:#001D4E;font-size:12px}
+.eyb{color:#5F6675;font-size:9px;font-weight:700;letter-spacing:1px}
+.h2{color:#001D4E;font-size:22px;font-weight:800;letter-spacing:-.5px;margin-top:2px}
+.spacer{flex:1}
+.nb{width:40px;height:40px;border-radius:20px;background:#fff;border:1px solid #E1E4EA}
+/* Profil navy header */
+.navy{position:relative;height:251px;border-radius:0 0 34px 34px;overflow:hidden;
+ background:radial-gradient(circle at 340px 20px,#003a80 0,#001d4e 130px,#001741 300px)}
+.navy .art{position:absolute;left:0;right:0;top:0;width:100%}
+.navy .logo{top:48px;left:19px}
+.navy .bell{top:49px;right:19px}
+.navy .welcome{position:absolute;left:111px;top:120px;color:#B9C3D6;font-size:11px}
+.navy .name{position:absolute;left:111px;top:140px;color:#fff;font-weight:800;font-size:19px}
+</style></head><body>
+<h1>KORA — Thème « Fêtes de fin d'année » (MEZ-236) — aperçu de l'implémentation</h1>
+<p class="sub">Rendu des assets SVG réellement embarqués, dans la composition de chaque écran. Activation : <code>--dart-define=FESTIVE_THEME=true</code>.</p>
+<div class="grid">
+
+  <div class="card">
+    <p class="cap">Accueil <span>— concept 2 · En route vers 2027</span></p>
+    <div class="hero">
+      <img class="art" src="home_hero_2027.svg">
+      <div class="logo">KORA</div><div class="bell"></div>
+      <div class="greet">Joyeux Noël Code,</div>
+      <div class="title">En route vers<br>2027 !</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="cap">Voyages <span>— concept 1 · Guirlande</span></p>
+    <div class="lighthdr">
+      <img class="strip" src="garland_top.svg">
+      <div class="row"><div class="mini">KORA</div>
+        <div><div class="eyb">VOS BILLETS</div><div class="h2">Mes voyages</div></div>
+        <div class="spacer"></div><div class="nb"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="cap">Wallet <span>— concept 1 · Guirlande</span></p>
+    <div class="lighthdr">
+      <img class="strip" src="garland_top.svg">
+      <div class="row"><div class="mini">KORA</div>
+        <div><div class="eyb">VOTRE SOLDE</div><div class="h2">Wallet</div></div>
+        <div class="spacer"></div><div class="nb"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="cap">Colis <span>— concept 3 · Cadeaux et feux</span></p>
+    <div class="lighthdr">
+      <img class="strip" src="colis_header_2027.svg">
+      <div class="row"><div class="mini">KORA</div>
+        <div><div class="eyb">PASSAGER</div><div class="h2">Colis</div></div>
+        <div class="spacer"></div><div class="nb"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="cap">Profil <span>— concept 1 · Guirlande (en-tête navy)</span></p>
+    <div class="navy">
+      <img class="art" src="profil_header_2027.svg">
+      <div class="logo">KORA</div><div class="bell"></div>
+      <div class="welcome">Bienvenue dans votre espace</div>
+      <div class="name">Code Parrain</div>
+    </div>
+  </div>
+
+</div></body></html>

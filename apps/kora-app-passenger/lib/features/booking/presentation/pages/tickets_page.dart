@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/widgets/brand_mini.dart';
 import '../../../../core/widgets/screen_header.dart';
@@ -175,6 +176,10 @@ class _TicketsViewState extends State<_TicketsView>
                     action: NotificationButton(
                       onTap: widget.onOpenNotifications,
                     ),
+                    // Fêtes (MEZ-236) — concept « Guirlande ».
+                    festiveTopDecoration: FestiveTheme.isActive
+                        ? const KoraFestiveGarland()
+                        : null,
                   ),
                   Expanded(
                     child: _Body(
@@ -332,7 +337,18 @@ class _TicketsList extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         SectionTitle(title: l10n.ticketsNewDestination),
         const SizedBox(height: AppSpacing.md),
+        // Le ruban festif du bouton (concept « Cadeaux et feux ») est porté
+        // par KoraButton lui-même quand le festif est actif — rien à ajouter
+        // ici.
         KoraButton(label: l10n.ticketsBookTrip, onPressed: onBookTrip),
+        // Fêtes (MEZ-236) — vœux en bas de page, comme la maquette.
+        if (FestiveTheme.isActive) ...[
+          const SizedBox(height: 28),
+          KoraFestiveGreeting(
+            title: l10n.festiveGreetingTitle,
+            subtitle: l10n.festiveGreetingSubtitle,
+          ),
+        ],
       ],
     );
   }
