@@ -25,13 +25,12 @@ enum TrackingAvailability {
   String get correctiveAction => switch (this) {
     TrackingAvailability.ready => '',
     TrackingAvailability.permissionDenied =>
-      'Autorisez la localisation pour KORA OPS dans les réglages, y '
-          'compris « toujours autoriser » pour l\'arrière-plan.',
+      'Autorisez la localisation pour KORA OPS dans les réglages, '
+          '« pendant l\'utilisation de l\'application ».',
     TrackingAvailability.gpsDisabled =>
-      'Activez la localisation dans les réglages rapides du '
-          'téléphone.',
+      'Activez la localisation dans les réglages du téléphone.',
     TrackingAvailability.insufficientAccuracy =>
       'Passez la précision de localisation sur « Précise » dans les '
-          'réglages Android.',
+          'réglages du téléphone.',
   };
 }
