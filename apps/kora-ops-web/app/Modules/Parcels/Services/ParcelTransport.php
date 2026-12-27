@@ -78,10 +78,10 @@ class ParcelTransport
 
     /**
      * Résumé lisible de la soute d'un départ, pour la fiche départ OPS :
-     * capacité configurée (null tant qu'aucun budget n'existe), grammes
+     * capacité du départ, sinon capacité par défaut du bus (null sans aucune des deux), grammes
      * déjà réservés par des colis affectés et reste disponible.
      *
-     * @return array{capacity_grams: int|null, reserved_grams: int, remaining_grams: int|null}
+     * @return array{capacity_grams: int|null, capacity_source: string|null, reserved_grams: int, remaining_grams: int|null}
      */
     public function souteSummary(Departure $departure): array
     {
@@ -91,6 +91,7 @@ class ParcelTransport
 
         return [
             'capacity_grams' => $capacity === null ? null : (int) $capacity,
+            'capacity_source' => $this->departureCapacity->source($departure, $budget),
             'reserved_grams' => $reserved,
             'remaining_grams' => $capacity === null ? null : max(0, (int) $capacity - $reserved),
         ];

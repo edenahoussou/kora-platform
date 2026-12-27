@@ -619,13 +619,16 @@ class ParcelConfigurationController extends Controller
                     'bus_registration' => $departure->bus?->registration_number,
                     'departure_at' => $departure->scheduledDepartureAt()->toIso8601String(),
                     'status' => $departure->status,
-                    'capacity_grams' => $budget?->capacity_grams,
+                    'capacity_grams' => $budget === null ? $limit : $budget->capacity_grams,
+                    'capacity_source' => $calculator->source($departure, $budget),
                     'reserved_grams' => $row['reserved_grams'],
-                    'available_grams' => $limit === null || $maximum === null ? null : max(0, $limit - $row['reserved_grams']),
+                    'available_grams' => $limit === null || ($budget !== null && $maximum === null) ? null : max(0, $limit - $row['reserved_grams']),
                     'review_required' => $limit !== null && (
-                        $maximum === null
-                        || $estimate['estimated_loaded_weight_grams'] > $estimate['authorized_weight_grams']
-                        || $budget->capacity_grams > $maximum
+                        ($budget !== null && (
+                            $maximum === null
+                            || $estimate['estimated_loaded_weight_grams'] > $estimate['authorized_weight_grams']
+                            || $budget->capacity_grams > $maximum
+                        ))
                         || $row['reserved_grams'] > $limit
                     ),
                     ...$estimate,

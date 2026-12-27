@@ -4,6 +4,7 @@ namespace App\Modules\Parcels\Services;
 
 use App\Modules\Booking\Data\ReservationSegmentStatus;
 use App\Modules\Booking\Models\ReservationSegment;
+use App\Modules\BusNetwork\Models\Bus;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\Parcels\Models\ParcelSouteBudget;
 use App\Modules\Settings\Settings\OperationsSettings;
@@ -103,10 +104,37 @@ class ParcelDepartureCapacity
         ];
     }
 
+    /**
+     * Capacité Colis habituelle du bus, utilisée tant que le départ n'a pas
+     * la sienne : sans elle, chaque nouveau départ refuserait tous les colis.
+     */
+    public function busDefault(Departure $departure): ?int
+    {
+        $bus = $departure->bus;
+        if ($bus === null) {
+            return null;
+        }
+
+        // Certaines pages ne chargent que quelques colonnes du bus.
+        return array_key_exists('default_parcel_capacity_grams', $bus->getAttributes())
+            ? $bus->default_parcel_capacity_grams
+            : Bus::query()->whereKey($bus->id)->value('default_parcel_capacity_grams');
+    }
+
+    /** @return 'departure'|'bus'|null */
+    public function source(Departure $departure, ?ParcelSouteBudget $budget): ?string
+    {
+        if ($budget !== null && $budget->bus_id === $departure->bus_id) {
+            return 'departure';
+        }
+
+        return $this->busDefault($departure) === null ? null : 'bus';
+    }
+
     public function effectiveLimit(Departure $departure, ?ParcelSouteBudget $budget): ?int
     {
         if ($budget === null || $budget->bus_id !== $departure->bus_id) {
-            return null;
+            return $this->busDefault($departure);
         }
         if ($budget->empty_weight_grams === null) {
             return $budget->capacity_grams;
