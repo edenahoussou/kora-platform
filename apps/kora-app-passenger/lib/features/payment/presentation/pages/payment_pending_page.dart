@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../booking/presentation/widgets/state_view.dart';
@@ -124,6 +125,14 @@ class _PaymentPendingPageState extends State<PaymentPendingPage> {
                 const SizedBox(height: AppSpacing.lg),
                 StateView(
                   icon: Icons.autorenew_rounded,
+                  // Fêtes (MEZ-236, concept 3) : horloge « compte à rebours vers
+                  // 2027 » animée à la place du médaillon, pastille refresh.
+                  illustration: FestiveTheme.isActive
+                      ? const KoraFestiveCountdownClock(
+                          year: '2026',
+                          badgeIcon: Icons.autorenew_rounded,
+                        )
+                      : null,
                   title: args.isTopUp
                       ? l10n.paymentTopUpPendingTitle
                       : l10n.paymentPendingTitle,

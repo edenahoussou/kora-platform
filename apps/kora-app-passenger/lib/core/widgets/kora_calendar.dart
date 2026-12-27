@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
+import '../env/festive_theme.dart';
 import '../utils/date_formats.dart';
 import '../utils/title_color.dart';
 
@@ -502,27 +505,123 @@ class _DayCell extends StatelessWidget {
     final isOutside =
         date.isBefore(firstSelectable) || date.isAfter(lastSelectable);
 
+    // Fêtes (MEZ-236, concept 3) : un cadeau derrière le 25 décembre, un feu
+    // d'artifice derrière le 31 (maquette Dates-3). Posé derrière le numéro,
+    // seulement hors sélection (la pastille dorée prime).
+    final _DayMark? mark = (FestiveTheme.isActive && !isSelected && !isOutside)
+        ? (date.month == DateTime.december && date.day == 25
+              ? _DayMark.gift
+              : date.month == DateTime.december && date.day == 31
+              ? _DayMark.spark
+              : null)
+        : null;
+
     return Material(
       color: isSelected ? AppColors.gold : Colors.transparent,
       borderRadius: BorderRadius.circular(AppRadius.sm),
       child: InkWell(
         onTap: isOutside ? null : () => onSelect(date),
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: Center(
-          child: Text(
-            '${date.day}',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: isSelected ? FontWeight.w900 : FontWeight.w500,
-              color: isSelected
-                  ? AppColors.kora
-                  : isOutside
-                  ? koraColors.textMuted.withValues(alpha: 0.4)
-                  : koraColors.textPrimary,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            if (mark != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: _DayMarkPainter(mark)),
+                ),
+              ),
+            Text(
+              '${date.day}',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: isSelected ? FontWeight.w900 : FontWeight.w500,
+                color: isSelected
+                    ? AppColors.kora
+                    : isOutside
+                    ? koraColors.textMuted.withValues(alpha: 0.4)
+                    : koraColors.textPrimary,
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
+}
+
+/// Les deux marques festives d'un jour du calendrier (maquette Dates-3).
+enum _DayMark { gift, spark }
+
+/// Dessine, derrière le numéro du jour, soit un petit cadeau emballé (25 déc.),
+/// soit une gerbe de feu d'artifice (31 déc.).
+class _DayMarkPainter extends CustomPainter {
+  const _DayMarkPainter(this.mark);
+
+  final _DayMark mark;
+
+  static const Color _berry = Color(0xFFD8483F);
+  static const Color _giftBox = Color(0xFFF6D6D2);
+  static const Color _digital = Color(0xFF0057B8);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    switch (mark) {
+      case _DayMark.gift:
+        final boxW = size.width * 0.62;
+        final boxH = size.height * 0.52;
+        final rect = Rect.fromCenter(center: c, width: boxW, height: boxH);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, const Radius.circular(2)),
+          Paint()..color = _giftBox,
+        );
+        final ribbon = Paint()
+          ..color = _berry
+          ..strokeWidth = 2.4;
+        canvas.drawLine(
+          Offset(c.dx, rect.top),
+          Offset(c.dx, rect.bottom),
+          ribbon,
+        );
+        // Nœud : deux petites boucles au sommet du ruban.
+        final bow = Paint()..color = _berry;
+        final loopY = rect.top - 1;
+        final left = Path()
+          ..moveTo(c.dx, loopY + 2)
+          ..lineTo(c.dx - 5, loopY - 3)
+          ..lineTo(c.dx - 5, loopY + 3)
+          ..close();
+        final right = Path()
+          ..moveTo(c.dx, loopY + 2)
+          ..lineTo(c.dx + 5, loopY - 3)
+          ..lineTo(c.dx + 5, loopY + 3)
+          ..close();
+        canvas.drawPath(left, bow);
+        canvas.drawPath(right, bow);
+      case _DayMark.spark:
+        final outer = size.width * 0.42;
+        for (var i = 0; i < 12; i++) {
+          final a = i * math.pi / 6;
+          final color = i.isEven ? _berry : _digital;
+          final p = Paint()
+            ..color = color
+            ..strokeWidth = 1
+            ..strokeCap = StrokeCap.round;
+          final i0 = Offset(
+            c.dx + math.cos(a) * outer * 0.42,
+            c.dy + math.sin(a) * outer * 0.42,
+          );
+          final o0 = Offset(
+            c.dx + math.cos(a) * outer,
+            c.dy + math.sin(a) * outer,
+          );
+          canvas.drawLine(i0, o0, p);
+          canvas.drawCircle(o0, 1, Paint()..color = color);
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DayMarkPainter oldDelegate) => oldDelegate.mark != mark;
 }

@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
@@ -125,7 +126,15 @@ class _SummaryContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ScreenHeader(eyebrow: l10n.summaryEyebrow, title: l10n.summaryTitle),
+        ScreenHeader(
+          // Fêtes (MEZ-236, concept 3 « Cadeaux et feux ») : une bande de
+          // confettis et d'étincelles coiffe le récapitulatif.
+          festiveTopDecoration: FestiveTheme.isActive
+              ? const KoraFestiveColisHeaderArt()
+              : null,
+          eyebrow: l10n.summaryEyebrow,
+          title: l10n.summaryTitle,
+        ),
         Expanded(
           child: ListView(
             padding: EdgeInsets.zero,
@@ -407,7 +416,7 @@ class _TripCard extends StatelessWidget {
             : journey.seatsOf(index).map((seat) => seat.label).join(' · '),
     ].join(', ');
 
-    return KoraCard(
+    final card = KoraCard(
       variant: KoraCardVariant.navy,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -511,6 +520,26 @@ class _TripCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+
+    if (!FestiveTheme.isActive) return card;
+    // Fêtes (MEZ-236) — concept « Cadeaux et feux » : bandeau rouge + liseré,
+    // traînée dorée, « 2027 » + confettis et nœud-cadeau, par-dessus la card.
+    return Stack(
+      children: [
+        card,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              child: const KoraFestiveGiftCardDecor(
+                bowXFraction: 0.586,
+                yearYFraction: 0.6,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -784,6 +813,9 @@ class _MissingReservation extends StatelessWidget {
       padding: EdgeInsets.zero,
       children: [
         ScreenHeader(
+          festiveTopDecoration: FestiveTheme.isActive
+              ? const KoraFestiveColisHeaderArt()
+              : null,
           eyebrow: l10n.departuresEyebrow,
           title: l10n.summaryMissingEyebrow,
         ),

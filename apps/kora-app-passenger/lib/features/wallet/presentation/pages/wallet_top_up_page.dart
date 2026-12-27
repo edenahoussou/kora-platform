@@ -5,6 +5,7 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
@@ -146,10 +147,37 @@ class _TopUpViewState extends State<_TopUpView> {
       );
     }
 
+    final festive = FestiveTheme.isActive;
+
     return ListView(
       padding: const EdgeInsets.only(bottom: 120),
       children: [
-        WalletBalanceCard(balance: account.cash, compact: true),
+        // Fêtes (MEZ-236, concept 2) : le décor « 2027 » (étoiles, traînée
+        // dorée, étincelles) coiffe la card du solde.
+        if (festive)
+          Stack(
+            children: [
+              // Largeur forcée : dans une Stack, la card (Container sans
+              // largeur) se contenterait de son contenu et rétrécirait,
+              // laissant le décor déborder à droite.
+              SizedBox(
+                width: double.infinity,
+                child: WalletBalanceCard(balance: account.cash, compact: true),
+              ),
+              // Pas de traînée ici (streak: false) : la card du solde a déjà
+              // son biseau doré ; on n'ajoute qu'étoiles + étincelles.
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.all(Radius.circular(26)),
+                    child: KoraFestiveTripCardDecor(streak: false),
+                  ),
+                ),
+              ),
+            ],
+          )
+        else
+          WalletBalanceCard(balance: account.cash, compact: true),
         const SizedBox(height: 13),
         LabelledField(
           label: l10n.walletTopUpAmountLabel,
@@ -191,6 +219,14 @@ class _TopUpViewState extends State<_TopUpView> {
                 )
               : null,
         ),
+        // Fêtes (concept 2) : la card-vœu animée « Belle route vers 2027 »
+        // ferme l'écran, comme la grande card du bas de la maquette.
+        if (festive) ...[
+          const SizedBox(height: 16),
+          KoraFestiveGreetingSceneCard(
+            greeting: l10n.walletTopUpFestiveGreeting,
+          ),
+        ],
       ],
     );
   }

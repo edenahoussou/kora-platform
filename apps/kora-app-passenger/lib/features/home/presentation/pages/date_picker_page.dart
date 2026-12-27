@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/utils/date_formats.dart';
 import '../../../../core/widgets/kora_calendar.dart';
@@ -79,6 +80,10 @@ class _DatePickerPageState extends State<DatePickerPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ScreenHeader(
+                // Fêtes (MEZ-236, concept 3 « Cadeaux et feux »).
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
                 eyebrow: KoraDateFormats.capitalize(
                   KoraDateFormats.monthYear.format(_visibleMonth),
                 ),

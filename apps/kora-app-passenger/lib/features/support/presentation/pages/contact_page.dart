@@ -4,6 +4,7 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../../../core/widgets/screen_header.dart';
@@ -90,6 +91,10 @@ class ContactPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ScreenHeader(
+                // Fêtes (MEZ-236, concept 3) : bande de confettis en haut.
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
                 eyebrow: l10n.contactEyebrow,
                 title: l10n.contactTitle,
               ),
@@ -97,53 +102,71 @@ class ContactPage extends StatelessWidget {
                 child: ListView(
                   padding: EdgeInsets.zero,
                   children: [
-                    KoraCard(
-                      variant: KoraCardVariant.navy,
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          // Le carré doré de 67px, `border-radius: 21px`.
-                          Container(
-                            width: 67,
-                            height: 67,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: AppColors.gold,
-                              borderRadius: BorderRadius.circular(21),
+                    // Fêtes (concept 3) : la card principale est « emballée »
+                    // (ruban rouge + nœud doré sur son bord supérieur).
+                    Stack(
+                      children: [
+                        KoraCard(
+                          variant: KoraCardVariant.navy,
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            children: [
+                              // Le carré doré de 67px, `border-radius: 21px`.
+                              Container(
+                                width: 67,
+                                height: 67,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: AppColors.gold,
+                                  borderRadius: BorderRadius.circular(21),
+                                ),
+                                child: const Icon(
+                                  Icons.chat_bubble_rounded,
+                                  size: 30,
+                                  color: AppColors.kora,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                chat.isAvailable
+                                    ? l10n.contactLiveTitle
+                                    : l10n.contactWhatsappTitle,
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.heading2(AppColors.white),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                chat.isAvailable
+                                    ? l10n.contactLiveText
+                                    : l10n.contactWhatsappText,
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.body(
+                                  AppColors.white.withValues(alpha: 0.72),
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              KoraButton(
+                                label: l10n.contactWhatsappStart,
+                                onPressed: () => chat.isAvailable
+                                    ? onOpenChat?.call(chat.configuration)
+                                    : _openWhatsapp(context),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (FestiveTheme.isActive)
+                          const Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            height: 34,
+                            child: IgnorePointer(
+                              child: KoraFestiveColisCardDecor(
+                                cornerRadius: 20,
+                              ),
                             ),
-                            child: const Icon(
-                              Icons.chat_bubble_rounded,
-                              size: 30,
-                              color: AppColors.kora,
-                            ),
                           ),
-                          const SizedBox(height: 16),
-                          Text(
-                            chat.isAvailable
-                                ? l10n.contactLiveTitle
-                                : l10n.contactWhatsappTitle,
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.heading2(AppColors.white),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            chat.isAvailable
-                                ? l10n.contactLiveText
-                                : l10n.contactWhatsappText,
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.body(
-                              AppColors.white.withValues(alpha: 0.72),
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          KoraButton(
-                            label: l10n.contactWhatsappStart,
-                            onPressed: () => chat.isAvailable
-                                ? onOpenChat?.call(chat.configuration)
-                                : _openWhatsapp(context),
-                          ),
-                        ],
-                      ),
+                      ],
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     Text(

@@ -4,6 +4,7 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
@@ -71,6 +72,10 @@ class _ColisPageState extends State<ColisPage> {
                   icon: Icons.notifications_none_rounded,
                   onTap: () => context.push(AppRouter.notificationsPath),
                 ),
+                // Fêtes (MEZ-236) — concept « Cadeaux et feux ».
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
               ),
               Expanded(
                 child: ListView(
@@ -133,6 +138,15 @@ class _ColisPageState extends State<ColisPage> {
                       title: l10n.colisSecurityProtocolTitle,
                       message: l10n.colisSecurityProtocolText,
                     ),
+                    // Fêtes (MEZ-236) — vœux en bas de page, comme la maquette
+                    // Voyages, repris ici.
+                    if (FestiveTheme.isActive) ...[
+                      const SizedBox(height: 26),
+                      KoraFestiveGreeting(
+                        title: l10n.festiveGreetingTitle,
+                        subtitle: l10n.festiveGreetingSubtitle,
+                      ),
+                    ],
                     // Le bouton d'assistance flotte à 84 px du bord :
                     // sans cette marge, il recouvrait cette carte une
                     // fois la liste arrivée en bout de course.
@@ -273,6 +287,17 @@ class _Hero extends StatelessWidget {
               ],
             ),
           ),
+          // Fêtes (MEZ-236, concept « Cadeaux et feux ») — la carte est
+          // décorée comme la maquette : ruban rouge drapé et nœud doré sur
+          // son bord haut. Dessiné en dernier pour passer par-dessus.
+          if (FestiveTheme.isActive)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 34,
+              child: KoraFestiveColisCardDecor(cornerRadius: 25),
+            ),
         ],
       ),
     );
@@ -448,67 +473,84 @@ class _CreateCta extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(15),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.kora,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.add_rounded,
-                  size: 19,
-                  color: AppColors.white,
+        child: Stack(
+          children: [
+            // Fêtes (MEZ-236, concept « Cadeaux et feux ») — confettis et
+            // badge « 2027 » sur la moitié droite du bouton, comme la maquette
+            // Colis. Ce bouton n'est pas un KoraButton (carte dorée pleine),
+            // il porte donc son propre décor festif plutôt que le ruban global.
+            if (FestiveTheme.isActive)
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.all(Radius.circular(15)),
+                    child: KoraFestiveNewShipmentDecor(),
+                  ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      l10n.parcelsCreateTitle,
-                      style: const TextStyle(
-                        color: AppColors.kora,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                      ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.kora,
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      l10n.parcelsCreateSubtitle,
-                      style: TextStyle(
-                        color: AppColors.kora.withValues(alpha: 0.72),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    child: const Icon(
+                      Icons.add_rounded,
+                      size: 19,
+                      color: AppColors.white,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          l10n.parcelsCreateTitle,
+                          style: const TextStyle(
+                            color: AppColors.kora,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          l10n.parcelsCreateSubtitle,
+                          style: TextStyle(
+                            color: AppColors.kora.withValues(alpha: 0.72),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.kora.withValues(alpha: 0.12),
+                    ),
+                    child: const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 17,
+                      color: AppColors.kora,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Container(
-                width: 24,
-                height: 24,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.kora.withValues(alpha: 0.12),
-                ),
-                child: const Icon(
-                  Icons.chevron_right_rounded,
-                  size: 17,
-                  color: AppColors.kora,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

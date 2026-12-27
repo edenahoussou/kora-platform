@@ -18,6 +18,7 @@ class ScreenHeader extends StatelessWidget {
     this.showBack = true,
     this.onBack,
     this.leading,
+    this.festiveTopDecoration,
   });
 
   /// Petite ligne au-dessus du titre (`Votre trajet`, `Août 2026`...).
@@ -70,6 +71,11 @@ class ScreenHeader extends StatelessWidget {
   /// pour autant.
   final Widget? leading;
 
+  /// Décoration festive (MEZ-236) posée au-dessus de l'en-tête — guirlande
+  /// lumineuse (Voyages, Wallet, Profil) ou cadeaux & feux (Colis).
+  /// `null` hors période des fêtes : l'en-tête reste strictement inchangé.
+  final Widget? festiveTopDecoration;
+
   @override
   Widget build(BuildContext context) {
     final koraColors = context.koraColors;
@@ -93,49 +99,56 @@ class ScreenHeader extends StatelessWidget {
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
         statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
       ),
-      child: Padding(
-        padding: const EdgeInsets.only(top: AppSpacing.md, bottom: 15),
-        child: Row(
-          children: [
-            if (showBack) ...[
-              KoraIconButton(
-                icon: Icons.chevron_left_rounded,
-                onTap: onBack ?? () => _back(context),
-              ),
-              const SizedBox(width: AppSpacing.md),
-            ] else if (leading != null) ...[
-              leading!,
-              const SizedBox(width: AppSpacing.md),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    // `.eyebrow { text-transform: uppercase }` — Flutter
-                    // n'a pas d'équivalent à `text-transform`, la mise en
-                    // capitales se fait donc sur la chaîne. Ici plutôt que
-                    // chez chaque appelant, pour que tous les écrans
-                    // s'accordent.
-                    eyebrow.toUpperCase(),
-                    style: AppTextStyles.eyebrow(koraColors.textMuted),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ?festiveTopDecoration,
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.md, bottom: 15),
+            child: Row(
+              children: [
+                if (showBack) ...[
+                  KoraIconButton(
+                    icon: Icons.chevron_left_rounded,
+                    onTap: onBack ?? () => _back(context),
                   ),
-                  const SizedBox(height: 3),
-                  // `.app-header h2 { color: var(--kora) }`
-                  Text(
-                    title,
-                    style: AppTextStyles.heading1(context.koraTitleColor),
-                  ),
+                  const SizedBox(width: AppSpacing.md),
+                ] else if (leading != null) ...[
+                  leading!,
+                  const SizedBox(width: AppSpacing.md),
                 ],
-              ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        // `.eyebrow { text-transform: uppercase }` — Flutter
+                        // n'a pas d'équivalent à `text-transform`, la mise en
+                        // capitales se fait donc sur la chaîne. Ici plutôt que
+                        // chez chaque appelant, pour que tous les écrans
+                        // s'accordent.
+                        eyebrow.toUpperCase(),
+                        style: AppTextStyles.eyebrow(koraColors.textMuted),
+                      ),
+                      const SizedBox(height: 3),
+                      // `.app-header h2 { color: var(--kora) }`
+                      Text(
+                        title,
+                        style: AppTextStyles.heading1(context.koraTitleColor),
+                      ),
+                    ],
+                  ),
+                ),
+                if (action != null) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  action!,
+                ],
+              ],
             ),
-            if (action != null) ...[
-              const SizedBox(width: AppSpacing.sm),
-              action!,
-            ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

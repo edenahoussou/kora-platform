@@ -4,6 +4,7 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/widgets/section_title.dart';
@@ -63,6 +64,13 @@ class _HomeView extends StatelessWidget {
 
     final l10n = context.l10n;
 
+    // En thème « Fêtes » (MEZ-236), la salutation devient « Joyeux Noël … ».
+    if (FestiveTheme.isActive) {
+      return firstName.isEmpty
+          ? l10n.homeGreetingFestiveAnonymous
+          : l10n.homeGreetingFestive(firstName);
+    }
+
     return firstName.isEmpty
         ? l10n.homeGreetingAnonymous
         : l10n.homeGreeting(firstName);
@@ -90,9 +98,13 @@ class _HomeView extends StatelessWidget {
                 // Coupures de ligne explicites, portées par la
                 // traduction : la maquette compose ce titre sur 3 lignes,
                 // et un retour automatique dépendrait de la largeur.
-                title: context.l10n.homeTitle,
+                // Fêtes (MEZ-236) : « En route vers 2027 ! ».
+                title: FestiveTheme.isActive
+                    ? context.l10n.homeTitleFestive
+                    : context.l10n.homeTitle,
                 onNotificationsTap: () =>
                     context.push(AppRouter.notificationsPath),
+                festive: FestiveTheme.isActive,
               ),
               // La carte de recherche chevauche l'en-tête de 49px
               // (`.floating-search { margin-top: -49px }`). `Transform` ne

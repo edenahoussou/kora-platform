@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/date_formats.dart';
@@ -227,6 +228,10 @@ class _PassengerFormPageState extends State<PassengerFormPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ScreenHeader(
+                // Fêtes (MEZ-236, concept 3 « Cadeaux et feux »).
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
                 eyebrow: _isInternational
                     ? _lineLabel(l10n, departure)
                     : (count == 1 ? '1 passager' : '$count passagers'),
@@ -999,6 +1004,9 @@ class _MissingSelection extends StatelessWidget {
       padding: EdgeInsets.zero,
       children: [
         ScreenHeader(
+          festiveTopDecoration: FestiveTheme.isActive
+              ? const KoraFestiveColisHeaderArt()
+              : null,
           eyebrow: l10n.departuresEyebrow,
           title: l10n.summaryMissingEyebrow,
         ),

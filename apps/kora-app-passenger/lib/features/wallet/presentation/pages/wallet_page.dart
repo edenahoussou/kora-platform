@@ -7,6 +7,7 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
@@ -135,6 +136,10 @@ class _WalletView extends StatelessWidget {
                   // répond « bientôt » use la patience pour rien.
                   onTap: () => context.push(AppRouter.walletHistoryPath),
                 ),
+                // Fêtes (MEZ-236) — concept « Guirlande ».
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveGarland()
+                    : null,
               ),
               Expanded(
                 child: BlocBuilder<WalletCubit, WalletState>(
@@ -184,7 +189,30 @@ class _WalletView extends StatelessWidget {
             const SizedBox(height: 11),
           ],
           if (rules.cashEnabled) ...[
-            WalletBalanceCard(balance: account.cash),
+            // Fêtes (MEZ-236) — concept « Guirlande » : boules le long du
+            // biseau + houx en haut à droite, par-dessus la card du solde.
+            if (FestiveTheme.isActive)
+              Stack(
+                children: [
+                  // Largeur forcée : dans un Stack en ListView, la card (sans
+                  // largeur propre) se rétrécirait au contenu et le décor
+                  // déborderait à droite.
+                  SizedBox(
+                    width: double.infinity,
+                    child: WalletBalanceCard(balance: account.cash),
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(26),
+                        child: const KoraFestiveWalletCardDecor(),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else
+              WalletBalanceCard(balance: account.cash),
             const SizedBox(height: 9),
           ],
           if (rules.pointsEnabled) ...[

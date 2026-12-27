@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../../../core/widgets/screen_header.dart';
@@ -53,6 +54,10 @@ class _PassengersPickerPageState extends State<PassengersPickerPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ScreenHeader(
+                // Fêtes (MEZ-236, concept 3 « Cadeaux et feux »).
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
                 eyebrow: context.l10n.homePassengersEyebrow,
                 title: context.l10n.homePassengersTitle,
               ),
@@ -151,6 +156,13 @@ class _PassengersPickerPageState extends State<PassengersPickerPage> {
                         ),
                       ],
                     ),
+                    // Fêtes (MEZ-236, concept 3 « Cadeaux et feux ») : une
+                    // pile de cadeaux emballés et le vœu de fin d'année
+                    // occupent l'espace libre (maquette Passagers-3).
+                    if (FestiveTheme.isActive) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      const KoraFestiveGiftsGreeting(),
+                    ],
                     const SizedBox(height: AppSpacing.lg),
                   ],
                 ),

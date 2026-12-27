@@ -4,6 +4,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
+import '../../../../core/env/festive_theme.dart';
+
 /// `.welcome-scene` : la scène illustrée en tête de l'écran de bienvenue —
 /// dégradé navy, orbites, trait doré, la route parcourue par le bus, et la
 /// pastille de réassurance.
@@ -51,6 +53,7 @@ class _WelcomeSceneState extends State<WelcomeScene>
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final festive = FestiveTheme.isActive;
 
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -95,6 +98,10 @@ class _WelcomeSceneState extends State<WelcomeScene>
                   ),
                 ),
               ),
+              // Fêtes (MEZ-236) : neige qui tombe et étoiles qui scintillent
+              // sur tout le panneau, derrière l'art (orbites, route, bus).
+              if (festive)
+                const Positioned.fill(child: KoraFestiveHeroBackdrop()),
               // `.welcome-orbit` — deux cercles filaires sortant du cadre.
               const _Orbit(size: 290, right: -82, top: 44),
               const _Orbit(size: 190, right: -32, top: 94),
@@ -123,6 +130,31 @@ class _WelcomeSceneState extends State<WelcomeScene>
                   ),
                 ),
               ),
+              // Fêtes (MEZ-236, concept 3 « Cadeaux et feux ») : feux
+              // d'artifice, confettis et l'année dorée sur la scène de
+              // bienvenue. La route et ses arrêts restent (comme la maquette
+              // Bienvenue-3), seul le bus devient festif (voir [_Route]).
+              if (festive) ...[
+                const Positioned.fill(
+                  child: IgnorePointer(child: KoraFestiveFireworks()),
+                ),
+                const Positioned(
+                  // Posé juste au-dessus de la route, à gauche (maquette
+                  // Bienvenue-3) — assez bas pour ne pas chevaucher le logo.
+                  left: 28,
+                  top: 148,
+                  child: Text(
+                    '2027',
+                    style: TextStyle(
+                      color: AppColors.gold,
+                      fontSize: 48,
+                      height: 1,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -2,
+                    ),
+                  ),
+                ),
+              ],
               const _Star(left: 42, top: 145),
               const _Star(right: 48, top: 132),
               const _Star(right: 115, top: 248),
@@ -131,7 +163,7 @@ class _WelcomeSceneState extends State<WelcomeScene>
                 right: 37,
                 top: 196,
                 height: 57,
-                child: _Route(progress: _bus),
+                child: _Route(progress: _bus, festive: festive),
               ),
               Positioned(
                 left: 20,
@@ -261,9 +293,13 @@ class _Star extends StatelessWidget {
 
 /// `.welcome-route` : les deux arrêts, la route, et le bus qui la parcourt.
 class _Route extends StatelessWidget {
-  const _Route({required this.progress});
+  const _Route({required this.progress, this.festive = false});
 
   final Animation<double> progress;
+
+  /// Fêtes : le bus doré « K » cède la place au bus enguirlandé chargé de
+  /// cadeaux (maquette Bienvenue-3).
+  final bool festive;
 
   @override
   Widget build(BuildContext context) {
@@ -306,9 +342,10 @@ class _Route extends StatelessWidget {
                       child: Transform.translate(
                         // `.welcome-bus { top: -15px }` : il roule SUR la
                         // ligne — sa caisse au-dessus, ses roues posées
-                        // dessus.
-                        offset: const Offset(0, -15),
-                        child: const _Bus(),
+                        // dessus. Le bus festif, plus haut (cadeaux sur le
+                        // toit), est remonté un peu plus.
+                        offset: Offset(0, festive ? -24 : -15),
+                        child: festive ? const _FestiveBus() : const _Bus(),
                       ),
                     ),
                   ),
@@ -402,6 +439,122 @@ class _Bus extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Fêtes (MEZ-236, concept 3) : le bus enguirlandé chargé de cadeaux de la
+/// maquette Bienvenue-3 — carrosserie blanche, cabine bleutée, fenêtres
+/// dorées, roues, trois cadeaux sur le toit et une guirlande dorée. Il
+/// remplace le bus doré « K » sur la route festive.
+class _FestiveBus extends StatelessWidget {
+  const _FestiveBus();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      width: 78,
+      height: 64,
+      child: CustomPaint(painter: _FestiveBusPainter()),
+    );
+  }
+}
+
+class _FestiveBusPainter extends CustomPainter {
+  const _FestiveBusPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const busW = 70.0;
+    const busH = 30.0;
+    const left = 4.0;
+    const top = 22.0;
+    final cx = size.width / 2;
+    final baseY = top + busH; // ligne du sol (roues)
+    const radius = Radius.circular(7);
+
+    // Carrosserie blanche.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(left, top, busW, busH),
+        radius,
+      ),
+      Paint()..color = AppColors.white,
+    );
+    // Cabine avant bleutée.
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        Rect.fromLTWH(left + busW * 0.72, top, busW * 0.28, busH),
+        topRight: radius,
+        bottomRight: radius,
+      ),
+      Paint()..color = const Color(0xFFBFE0FF),
+    );
+    // Fenêtres dorées.
+    final win = Paint()..color = AppColors.gold.withValues(alpha: 0.9);
+    final wy = top + busH * 0.3;
+    for (var i = 0; i < 4; i++) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(
+            left + busW * (0.09 + 0.16 * i),
+            wy,
+            busW * 0.11,
+            busH * 0.26,
+          ),
+          const Radius.circular(2),
+        ),
+        win,
+      );
+    }
+    // Roues.
+    final wheel = Paint()..color = const Color(0xFF0B1B33);
+    const wr = busH * 0.2;
+    canvas.drawCircle(Offset(left + busW * 0.26, baseY), wr, wheel);
+    canvas.drawCircle(Offset(left + busW * 0.74, baseY), wr, wheel);
+    // Cadeaux sur le toit (rouge, doré, vert).
+    const gifts = [KoraFestive.berry, AppColors.gold, KoraFestive.sapin];
+    const giftW = busW * 0.14;
+    for (var i = 0; i < 3; i++) {
+      canvas.drawRect(
+        Rect.fromLTWH(
+          left + busW * (0.16 + 0.2 * i),
+          top - giftW * 0.9,
+          giftW,
+          giftW * 0.9,
+        ),
+        Paint()..color = gifts[i],
+      );
+    }
+    // Guirlande dorée le long du toit, festonnée d'ampoules.
+    const gy = top + busH * 0.12;
+    final garland = Path()..moveTo(left + 2, gy);
+    garland.quadraticBezierTo(cx, top + busH * 0.3, left + busW - 2, gy);
+    canvas.drawPath(
+      garland,
+      Paint()
+        ..color = AppColors.gold
+        ..strokeWidth = 2
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round,
+    );
+    // Quelques ampoules rouge/vert/blanc sur la guirlande.
+    const bulbs = [KoraFestive.berry, KoraFestive.sapin, AppColors.white];
+    for (var i = 0; i < 5; i++) {
+      final t = (i + 1) / 6;
+      // Hauteur suivant la courbe quadratique de la guirlande.
+      final by =
+          (1 - t) * (1 - t) * gy +
+          2 * (1 - t) * t * (top + busH * 0.3) +
+          t * t * gy;
+      canvas.drawCircle(
+        Offset(left + 2 + (busW - 4) * t, by + 1.5),
+        1.4,
+        Paint()..color = bulbs[i % 3],
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FestiveBusPainter oldDelegate) => false;
 }
 
 class _Wheel extends StatelessWidget {
