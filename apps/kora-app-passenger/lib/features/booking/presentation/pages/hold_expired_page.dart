@@ -42,7 +42,7 @@ class HoldExpiredPage extends StatelessWidget {
               ],
               const SizedBox(height: AppSpacing.lg),
               StateView(
-                icon: Icons.hourglass_empty_rounded,
+                icon: Icons.info_outline_rounded,
                 title: l10n.holdExpiredTitle,
                 // La raison du serveur quand il y en a une — un siège pris
                 // pendant qu'on rebloquait pour un code promo, par exemple.

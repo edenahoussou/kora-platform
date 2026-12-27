@@ -122,14 +122,17 @@ class _PaymentPendingPageState extends State<PaymentPendingPage> {
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: ListView(
               children: [
-                // Fêtes (MEZ-236, concept 3 « Cadeaux et feux »).
-                if (FestiveTheme.isActive) ...[
-                  const KoraFestiveColisHeaderArt(),
-                  const SizedBox(height: AppSpacing.sm),
-                ],
                 const SizedBox(height: AppSpacing.lg),
                 StateView(
                   icon: Icons.autorenew_rounded,
+                  // Fêtes (MEZ-236, concept 3) : horloge « compte à rebours vers
+                  // 2027 » animée à la place du médaillon, pastille refresh.
+                  illustration: FestiveTheme.isActive
+                      ? const KoraFestiveCountdownClock(
+                          year: '2026',
+                          badgeIcon: Icons.autorenew_rounded,
+                        )
+                      : null,
                   title: args.isTopUp
                       ? l10n.paymentTopUpPendingTitle
                       : l10n.paymentPendingTitle,

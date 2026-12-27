@@ -173,6 +173,9 @@ class _CityPickerPageState extends State<CityPickerPage> {
               eyebrow: widget.purpose.eyebrowOf(context.l10n),
               title: widget.purpose.titleOf(context.l10n, widget.field),
             ),
+          // L'en-tête festif plein cadre n'a pas de marge basse : on aère
+          // avant le champ de recherche pour qu'il ne colle pas au bloc navy.
+          if (festiveHeader != null) const SizedBox(height: AppSpacing.lg),
           KoraInput(
             hint: context.l10n.cityPickerSearch,
             prefixIcon: Icons.search_rounded,

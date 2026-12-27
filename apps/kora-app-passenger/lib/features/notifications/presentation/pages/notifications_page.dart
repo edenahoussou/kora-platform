@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/utils/date_formats.dart';
 import '../../../../core/utils/title_color.dart';
@@ -73,6 +74,11 @@ class _NotificationsView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   ScreenHeader(
+                    // Fêtes (MEZ-236, concept 1 « Guirlande ») : une guirlande
+                    // lumineuse court en haut de l'écran.
+                    festiveTopDecoration: FestiveTheme.isActive
+                        ? const KoraFestiveGarland()
+                        : null,
                     eyebrow: l10n.notificationsEyebrow,
                     title: l10n.notificationsTitle,
                     // `options.action` de la maquette : le lien ne
@@ -99,6 +105,9 @@ class _NotificationsView extends StatelessWidget {
                           )
                         : null,
                   ),
+                  // Fêtes (concept 1) : un mot de vœux de l'équipe KORA, en
+                  // tête de l'écran (maquette Notifs-1).
+                  if (FestiveTheme.isActive) const _FestiveWelcomeCard(),
                   Expanded(
                     child: _Body(
                       state: state,
@@ -111,6 +120,67 @@ class _NotificationsView extends StatelessWidget {
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Card de vœux festive (MEZ-236, concept 1 « Guirlande ») en tête du centre
+/// de notifications : carré doré + « Joyeuses fêtes » et un mot de l'équipe.
+class _FestiveWelcomeCard extends StatelessWidget {
+  const _FestiveWelcomeCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: KoraCard(
+        variant: KoraCardVariant.navy,
+        child: const Row(
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.gold,
+                borderRadius: BorderRadius.all(Radius.circular(13)),
+              ),
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: Icon(
+                  Icons.card_giftcard_rounded,
+                  size: 22,
+                  color: AppColors.kora,
+                ),
+              ),
+            ),
+            SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Joyeuses fêtes',
+                    style: TextStyle(
+                      color: AppColors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'Toute l’équipe KORA vous souhaite de belles fêtes.',
+                    style: TextStyle(
+                      color: Color(0xFFC5D0E4),
+                      fontSize: 11,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -66,9 +66,17 @@ class FestiveTravelHeader extends StatelessWidget {
           height: topInset + 134,
           child: Stack(
             children: [
-              // La scène couvre toute la bande, encoche comprise.
-              const Positioned.fill(child: KoraFestiveTravelScene()),
-              // Contenu sous l'encoche.
+              // La scène couvre toute la bande, encoche comprise. `compact` :
+              // la rangée de décor (petit bus festif chargé de cadeaux à
+              // gauche, sapins, skyline, panneau « 2027 ») se pose sur la
+              // ligne de sol, en **bas** de la bande, sans jamais recouvrir le
+              // titre — qui est, lui, en haut (maquette « D'où partez-vous ? »,
+              // concept 2).
+              const Positioned.fill(
+                child: KoraFestiveTravelScene(compact: true),
+              ),
+              // Contenu sous l'encoche. Retour + surtitre + titre, tout en
+              // haut (comme la maquette), au-dessus de la scène.
               Positioned(
                 top: topInset,
                 left: 0,
@@ -78,7 +86,7 @@ class FestiveTravelHeader extends StatelessWidget {
                   children: [
                     if (showBack)
                       Positioned(
-                        top: 10,
+                        top: 8,
                         left: 14,
                         child: _RoundButton(
                           icon: Icons.chevron_left_rounded,
@@ -86,11 +94,11 @@ class FestiveTravelHeader extends StatelessWidget {
                         ),
                       ),
                     if (action != null)
-                      Positioned(top: 10, right: 14, child: action!),
+                      Positioned(top: 8, right: 14, child: action!),
                     Positioned(
-                      left: 18,
+                      top: 6,
+                      left: 64,
                       right: 18,
-                      bottom: 16,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,

@@ -264,16 +264,29 @@ class KoraFestiveGreeting extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: AppColors.kora,
-            fontSize: 19,
-            height: 1.35,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-          ),
+        // Les deux bouquets de houx flanquent le titre (et non la guirlande,
+        // où ils se perdaient dans les ampoules).
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const _SprigMark(),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.kora,
+                  fontSize: 19,
+                  height: 1.35,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            const _SprigMark(),
+          ],
         ),
         const SizedBox(height: 6),
         Text(
@@ -289,6 +302,60 @@ class KoraFestiveGreeting extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Un petit bouquet de houx (aiguilles vertes + trois baies), posé de part et
+/// d'autre du titre du bloc [KoraFestiveGreeting].
+class _SprigMark extends StatelessWidget {
+  const _SprigMark();
+
+  @override
+  Widget build(BuildContext context) {
+    return const IgnorePointer(
+      child: SizedBox(
+        width: 30,
+        height: 26,
+        child: CustomPaint(painter: _SprigMarkPainter()),
+      ),
+    );
+  }
+}
+
+class _SprigMarkPainter extends CustomPainter {
+  const _SprigMarkPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height - 3;
+    final needle = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round;
+    for (final a in const [-1.1, -0.75, -0.4, 0.0, 0.4, 0.75, 1.1]) {
+      const len = 13.0;
+      needle.color = a.abs() < 0.5 ? KoraFestive.sapin : _wireColor;
+      canvas.drawLine(
+        Offset(cx, cy),
+        Offset(cx + math.sin(a) * len, cy - math.cos(a) * len),
+        needle,
+      );
+    }
+    canvas.drawCircle(
+      Offset(cx - 5, cy - 3),
+      2.4,
+      Paint()..color = KoraFestive.berry,
+    );
+    canvas.drawCircle(
+      Offset(cx + 5, cy - 2),
+      2.6,
+      Paint()..color = AppColors.gold,
+    );
+    canvas.drawCircle(Offset(cx, cy - 8), 2.2, Paint()..color = _bulbBlue);
+  }
+
+  @override
+  bool shouldRepaint(_SprigMarkPainter oldDelegate) => false;
 }
 
 /// Guirlande animée du bloc [KoraFestiveGreeting] : les lumières plus deux
@@ -322,7 +389,7 @@ class _GreetingGarlandState extends State<_GreetingGarland>
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: _GarlandPainter(progress: _controller, sprigs: true),
+      painter: _GarlandPainter(progress: _controller, sprigs: false),
       size: Size.infinite,
     );
   }
@@ -1292,12 +1359,23 @@ class _NewShipmentDecorPainter extends CustomPainter {
 /// « 2027 ». Purement décoratif → exclu de la sémantique ; à superposer en
 /// `Positioned.fill` sur un fond navy, le texte de l'en-tête par-dessus.
 class KoraFestiveTravelScene extends StatefulWidget {
-  const KoraFestiveTravelScene({super.key, this.scenery = false});
+  const KoraFestiveTravelScene({
+    super.key,
+    this.scenery = false,
+    this.compact = false,
+  });
 
-  /// Ajoute au sol un **bus enguirlandé** et des **sapins** (comme la grande
-  /// card « Belle route vers 2027 » de la maquette Recharger). Laissé à `false`
-  /// pour les en-têtes pleins cadres (ciel + skyline + panneau 2027 seuls).
+  /// Ajoute au sol un **gros bus enguirlandé** centré et des **sapins** (comme
+  /// la grande card « Belle route vers 2027 » de la maquette Recharger).
+  /// Laissé à `false` pour les en-têtes pleins cadres (ciel + skyline +
+  /// panneau 2027 seuls).
   final bool scenery;
+
+  /// Variante **en-tête** (maquette « D'où partez-vous ? », concept 2) : une
+  /// rangée de décor posée sur la ligne de sol — un **petit** bus festif à
+  /// gauche, trois sapins — qui tient dans la bande basse sans monter sur le
+  /// titre. Prioritaire sur [scenery].
+  final bool compact;
 
   @override
   State<KoraFestiveTravelScene> createState() => _KoraFestiveTravelSceneState();
@@ -1329,7 +1407,11 @@ class _KoraFestiveTravelSceneState extends State<KoraFestiveTravelScene>
     return ExcludeSemantics(
       child: RepaintBoundary(
         child: CustomPaint(
-          painter: _TravelScenePainter(_controller, scenery: widget.scenery),
+          painter: _TravelScenePainter(
+            _controller,
+            scenery: widget.scenery,
+            compact: widget.compact,
+          ),
           size: Size.infinite,
         ),
       ),
@@ -1341,13 +1423,21 @@ const Color _skylineNavy = Color(0xFF07306B);
 const Color _skyBand = Color(0xFF0A3F8A);
 
 class _TravelScenePainter extends CustomPainter {
-  _TravelScenePainter(this.progress, {this.scenery = false})
-    : super(repaint: progress);
+  _TravelScenePainter(
+    this.progress, {
+    this.scenery = false,
+    this.compact = false,
+  }) : super(repaint: progress);
 
   final Animation<double> progress;
 
-  /// Dessine le bus enguirlandé + les sapins au sol (card-vœu Recharger).
+  /// Dessine le gros bus enguirlandé centré + les sapins au sol (card-vœu
+  /// Recharger).
   final bool scenery;
+
+  /// Variante en-tête : petit bus festif à gauche + trois sapins sur la ligne
+  /// de sol (maquette « D'où partez-vous ? »).
+  final bool compact;
 
   /// (x, y) relatifs des étoiles (ciel = partie haute).
   static const List<(double, double, double)> _stars = [
@@ -1448,11 +1538,21 @@ class _TravelScenePainter extends CustomPainter {
         ..strokeWidth = 2,
     );
 
-    // Bus enguirlandé + sapins (grande card-vœu « Belle route vers 2027 »).
-    if (scenery) {
+    // Décor au sol.
+    if (compact) {
+      // En-tête (maquette concept 2) : trois sapins + un petit bus festif à
+      // gauche, posés sur la ligne de sol, bien sous le titre.
+      final g = h - 2;
+      _tree(canvas, w * 0.09, g, 30);
+      _tree(canvas, w * 0.50, g, 25);
+      _tree(canvas, w * 0.72, g, 30);
+      _bus(canvas, w * 0.035, g, 46);
+    } else if (scenery) {
+      // Grande card-vœu « Belle route vers 2027 » : gros bus centré + sapins.
       _tree(canvas, w * 0.15, h - 2, h * 0.44);
       _tree(canvas, w * 0.66, h - 2, h * 0.38);
-      _bus(canvas, w, h - 2);
+      final bw = ((h - 2) * 0.52).clamp(48.0, 92.0);
+      _bus(canvas, w * 0.42 - bw / 2, h - 2, bw);
     }
 
     // Petit panneau « 2027 » (poteau + plaque dorée), en bas à droite.
@@ -1526,11 +1626,9 @@ class _TravelScenePainter extends CustomPainter {
   /// Le petit bus KORA enguirlandé posé sur la ligne de sol en [baseY] : carrosserie
   /// blanche, cabine bleutée, fenêtres dorées, roues, cadeaux sur le toit et
   /// guirlande dorée (reprend le bus de la maquette).
-  void _bus(Canvas canvas, double w, double baseY) {
-    final busW = (baseY * 0.52).clamp(48.0, 92.0);
+  void _bus(Canvas canvas, double left, double baseY, double busW) {
     final busH = busW * 0.42;
-    final cx = w * 0.42;
-    final left = cx - busW / 2;
+    final cx = left + busW / 2;
     final top = baseY - busH - busW * 0.07;
     final radius = Radius.circular(busH * 0.28);
 
@@ -1911,7 +2009,499 @@ class _WalletCardDecorPainter extends CustomPainter {
   bool shouldRepaint(_WalletCardDecorPainter oldDelegate) => false;
 }
 
+/// Décor festif « Cadeaux et feux » (concept 3) des **cards navy** du parcours
+/// de paiement (card « KORA classique » du récapitulatif, card « Montant à
+/// payer » du moyen de paiement), repris de la maquette : un **bandeau rouge**
+/// surmonté d'un **liseré doré** en haut, une **traînée dorée** en diagonale en
+/// bas à droite, un **« 2027 » incliné entouré de confettis** sur la droite, et
+/// un **nœud-cadeau doré** posé sur le bord haut. À superposer en
+/// `Positioned.fill` PAR-DESSUS la `KoraCard` navy, dans un `ClipRRect` de rayon
+/// [AppRadius.lg] (20). Purement décoratif.
+///
+/// [bowXFraction] place le nœud-cadeau (fraction de la largeur) et
+/// [yearYFraction] le bloc « 2027 » + confettis (fraction de la hauteur), car
+/// leur position varie d'une card à l'autre dans la maquette.
+class KoraFestiveGiftCardDecor extends StatelessWidget {
+  const KoraFestiveGiftCardDecor({
+    super.key,
+    this.bowXFraction = 0.5,
+    this.yearYFraction = 0.5,
+  });
+
+  final double bowXFraction;
+  final double yearYFraction;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _GiftCardDecorPainter(bowXFraction, yearYFraction),
+          size: Size.infinite,
+        ),
+      ),
+    );
+  }
+}
+
+class _GiftCardDecorPainter extends CustomPainter {
+  const _GiftCardDecorPainter(this.bowXFraction, this.yearYFraction);
+
+  final double bowXFraction;
+  final double yearYFraction;
+
+  static const Color _berryBand = Color(0xFFB8352E);
+  static const Color _bowStroke = Color(0xFFC98A00);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final sx = w / 324;
+
+    // Bandeau rouge + liseré doré en haut.
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, w, 7 * sx),
+      Paint()..color = _berryBand,
+    );
+    canvas.drawLine(
+      Offset(0, 7 * sx),
+      Offset(w, 7 * sx),
+      Paint()
+        ..color = AppColors.gold
+        ..strokeWidth = 1.5 * sx,
+    );
+
+    // Traînée dorée en diagonale (bas → haut-droite).
+    canvas.drawLine(
+      Offset(215.5 * sx, h),
+      Offset(326 * sx, h - 46.6 * sx),
+      Paint()
+        ..color = AppColors.gold.withValues(alpha: 0.85)
+        ..strokeWidth = 3.5 * sx
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // « 2027 » incliné + deux grappes de confettis, à droite.
+    final yearY = yearYFraction * h;
+    _confetti(canvas, Offset(286 * sx, yearY - 20 * sx), sx);
+    _confetti(canvas, Offset(284 * sx, yearY + 20 * sx), sx);
+    _year(canvas, Offset(288 * sx, yearY), sx);
+
+    // Nœud-cadeau doré sur le bord haut.
+    canvas.save();
+    canvas.translate(bowXFraction * w, 10 * sx);
+    canvas.scale(sx * 0.8);
+    _bow(canvas);
+    canvas.restore();
+  }
+
+  /// Une petite grappe de confettis (traits colorés inclinés + points) centrée
+  /// en [c].
+  void _confetti(Canvas canvas, Offset c, double s) {
+    const specs = <(double, double, double, Color)>[
+      (-22, -4, 22, AppColors.gold),
+      (-11, 1, 44, KoraFestive.berry),
+      (3, -3, 81, AppColors.white),
+      (16, 2, 149, AppColors.gold),
+    ];
+    for (final (dx, dy, ang, color) in specs) {
+      canvas.save();
+      canvas.translate(c.dx + dx * s, c.dy + dy * s);
+      canvas.rotate(ang * math.pi / 180);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(0, 0, 1.8 * s, 3.6 * s),
+          Radius.circular(0.8 * s),
+        ),
+        Paint()..color = color,
+      );
+      canvas.restore();
+    }
+    canvas.drawCircle(
+      Offset(c.dx - 4 * s, c.dy + 5 * s),
+      1.1 * s,
+      Paint()..color = KoraFestive.sapin,
+    );
+    canvas.drawCircle(
+      Offset(c.dx + 20 * s, c.dy),
+      1.1 * s,
+      Paint()..color = KoraFestive.berry,
+    );
+  }
+
+  void _year(Canvas canvas, Offset c, double s) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: '2027',
+        style: TextStyle(
+          color: AppColors.gold,
+          fontSize: 15 * s,
+          fontWeight: FontWeight.w800,
+          height: 1,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(-7 * math.pi / 180);
+    tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+    canvas.restore();
+  }
+
+  /// Le nœud-cadeau doré (deux boucles, deux rubans, un cœur), centré en (0,0),
+  /// repris trait pour trait de la maquette (échelle appliquée par l'appelant).
+  void _bow(Canvas canvas) {
+    final gold = Paint()..color = AppColors.gold;
+    final stroke = Paint()
+      ..color = _bowStroke
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+
+    final tails = Path()
+      ..moveTo(-2, 2)
+      ..relativeLineTo(-11, 19)
+      ..relativeLineTo(7, -2)
+      ..relativeLineTo(3, 6)
+      ..relativeLineTo(5, -20)
+      ..close()
+      ..moveTo(2, 2)
+      ..relativeLineTo(11, 19)
+      ..relativeLineTo(-7, -2)
+      ..relativeLineTo(-3, 6)
+      ..relativeLineTo(-5, -20)
+      ..close();
+    canvas.drawPath(tails, gold);
+    canvas.drawPath(tails, stroke..strokeWidth = 0.8);
+
+    final loops = Path()
+      ..moveTo(0, 0)
+      ..cubicTo(-14, -19, -33, -12, -27, -2)
+      ..cubicTo(-22, 5, -9, 5, 0, 0)
+      ..close()
+      ..moveTo(0, 0)
+      ..cubicTo(14, -19, 33, -12, 27, -2)
+      ..cubicTo(22, 5, 9, 5, 0, 0)
+      ..close();
+    canvas.drawPath(loops, gold);
+    canvas.drawPath(loops, stroke..strokeWidth = 1.2);
+
+    canvas.drawCircle(Offset.zero, 5, gold);
+    canvas.drawCircle(Offset.zero, 5, stroke);
+  }
+
+  @override
+  bool shouldRepaint(_GiftCardDecorPainter oldDelegate) =>
+      oldDelegate.bowXFraction != bowXFraction ||
+      oldDelegate.yearYFraction != yearYFraction;
+}
+
+/// Horloge festive « compte à rebours vers 2027 » (concept 3) : un cadran doré
+/// gradué, deux aiguilles, l'année au centre et une pastille d'état posée en bas
+/// à droite. Sert d'illustration aux écrans « Vérification du paiement »
+/// ([year] « 2026 », pastille rafraîchissement, aiguilles qui tournent) et
+/// « Voyage confirmé » ([celebrate] à vrai : aiguilles sur minuit, [year]
+/// « 2027 », gerbe d'étoiles rayonnante animée, pastille coche).
+class KoraFestiveCountdownClock extends StatefulWidget {
+  const KoraFestiveCountdownClock({
+    super.key,
+    required this.year,
+    required this.badgeIcon,
+    this.celebrate = false,
+  });
+
+  /// L'année affichée au centre du cadran (« 2026 » ou « 2027 »).
+  final String year;
+
+  /// L'icône de la pastille d'état (rafraîchissement, coche…).
+  final IconData badgeIcon;
+
+  /// Célébration : aiguilles figées sur minuit et gerbe d'étoiles animée.
+  final bool celebrate;
+
+  @override
+  State<KoraFestiveCountdownClock> createState() =>
+      _KoraFestiveCountdownClockState();
+}
+
+class _KoraFestiveCountdownClockState extends State<KoraFestiveCountdownClock>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: widget.celebrate ? 2600 : 7000),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cutout = Theme.of(context).scaffoldBackgroundColor;
+    return SizedBox(
+      width: 180,
+      height: 180,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: ExcludeSemantics(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _CountdownClockPainter(
+                    _controller,
+                    widget.year,
+                    celebrate: widget.celebrate,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Pastille d'état, posée sur le bord bas-droit du cadran, SOUS
+          // l'année (comme la maquette) et détourée par la couleur de fond
+          // (effet « découpe »). Décalée à droite du millésime pour ne pas le
+          // masquer.
+          Positioned(
+            left: 118,
+            top: 126,
+            child: Container(
+              width: 46,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.kora,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: cutout, width: 3),
+              ),
+              child: Icon(widget.badgeIcon, size: 22, color: AppColors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CountdownClockPainter extends CustomPainter {
+  _CountdownClockPainter(this.progress, this.year, {required this.celebrate})
+    : super(repaint: progress);
+
+  final Animation<double> progress;
+  final String year;
+  final bool celebrate;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height * 0.46);
+    final r = size.width * 0.36;
+    final t = progress.value;
+
+    // Gerbe d'étoiles rayonnante (célébration).
+    if (celebrate) {
+      final pulse = 0.5 + 0.5 * math.sin(t * 2 * math.pi);
+      final ray = Paint()
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round;
+      for (var i = 0; i < 24; i++) {
+        final a = i * 2 * math.pi / 24 + t * 0.4;
+        final inner = r + 7;
+        final outer = r + 14 + 7 * pulse;
+        ray.color = (i.isEven ? AppColors.gold : KoraFestive.berry).withValues(
+          alpha: 0.65 + 0.35 * pulse,
+        );
+        canvas.drawLine(
+          c + Offset(math.cos(a) * inner, math.sin(a) * inner),
+          c + Offset(math.cos(a) * outer, math.sin(a) * outer),
+          ray,
+        );
+      }
+    }
+
+    // Cadran : disque blanc, cercle doré, cercle intérieur gris.
+    canvas.drawCircle(c, r, Paint()..color = AppColors.white);
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..color = AppColors.gold
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5,
+    );
+    canvas.drawCircle(
+      c,
+      r - 9,
+      Paint()
+        ..color = const Color(0xFFE1E4EA)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+
+    // Graduations (12), marquées aux heures cardinales.
+    for (var i = 0; i < 12; i++) {
+      final a = i * math.pi / 6 - math.pi / 2;
+      final major = i % 3 == 0;
+      final ro = r - 3;
+      final ri = r - (major ? 12 : 8);
+      canvas.drawLine(
+        c + Offset(math.cos(a) * ri, math.sin(a) * ri),
+        c + Offset(math.cos(a) * ro, math.sin(a) * ro),
+        Paint()
+          ..color = AppColors.kora
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = major ? 3 : 1.8,
+      );
+    }
+
+    // Aiguilles : figées sur minuit en célébration, sinon elles tournent.
+    final minuteA = celebrate ? -math.pi / 2 : -math.pi / 2 + t * 2 * math.pi;
+    final hourA = celebrate
+        ? -math.pi / 2
+        : -math.pi / 2 + t * 2 * math.pi / 6 - 0.6;
+    _hand(canvas, c, hourA, r * 0.78, KoraFestive.berry, 3.5);
+    _hand(canvas, c, minuteA, r * 0.56, AppColors.kora, 5);
+    canvas.drawCircle(c, 5, Paint()..color = AppColors.gold);
+
+    // Année au centre-bas du cadran.
+    final tp = TextPainter(
+      text: TextSpan(
+        text: year,
+        style: TextStyle(
+          color: AppColors.kora,
+          fontSize: r * 0.29,
+          fontWeight: FontWeight.w800,
+          height: 1,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(c.dx - tp.width / 2, c.dy + r * 0.42));
+  }
+
+  void _hand(
+    Canvas canvas,
+    Offset c,
+    double a,
+    double len,
+    Color color,
+    double w,
+  ) {
+    canvas.drawLine(
+      c,
+      c + Offset(math.cos(a) * len, math.sin(a) * len),
+      Paint()
+        ..color = color
+        ..strokeWidth = w
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CountdownClockPainter oldDelegate) =>
+      oldDelegate.year != year || oldDelegate.celebrate != celebrate;
+}
+
 /// Bonnet de Père Noël (concept festif) à poser sur le bouton d'assistance
+/// Nœud cadeau doré posé sur le logo des écrans d'ouverture (maquettes
+/// Connexion / Email / Nouvel appareil « Cadeaux et feux ») : le logo KORA
+/// est « emballé » comme un présent. Dimensions fixes 64×54 ; à placer en
+/// débord au-dessus du bord haut du logo dans une `Stack` `Clip.none`.
+class KoraFestiveLogoBow extends StatelessWidget {
+  const KoraFestiveLogoBow({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const ExcludeSemantics(
+      child: SizedBox(
+        width: 64,
+        height: 54,
+        child: CustomPaint(painter: _LogoBowPainter()),
+      ),
+    );
+  }
+}
+
+class _LogoBowPainter extends CustomPainter {
+  const _LogoBowPainter();
+
+  static const _gold = Color(0xFFF6B000);
+  static const _outline = Color(0xFFC98A00);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Repère de la maquette : translate(32 22) scale(0.95).
+    canvas.save();
+    canvas.translate(32, 22);
+    canvas.scale(0.95);
+
+    final fill = Paint()..color = _gold;
+
+    // Rubans qui pendent sous le nœud.
+    final tails = Path()
+      ..moveTo(-2, 2)
+      ..relativeLineTo(-11, 19)
+      ..relativeLineTo(7, -2)
+      ..relativeLineTo(3, 6)
+      ..relativeLineTo(5, -20)
+      ..close()
+      ..moveTo(2, 2)
+      ..relativeLineTo(11, 19)
+      ..relativeLineTo(-7, -2)
+      ..relativeLineTo(-3, 6)
+      ..relativeLineTo(-5, -20)
+      ..close();
+    canvas.drawPath(tails, fill);
+    canvas.drawPath(
+      tails,
+      Paint()
+        ..color = _outline
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8,
+    );
+
+    // Les deux boucles du nœud.
+    final loops = Path()
+      ..moveTo(0, 0)
+      ..cubicTo(-14, -19, -33, -12, -27, -2)
+      ..cubicTo(-22, 5, -9, 5, 0, 0)
+      ..close()
+      ..moveTo(0, 0)
+      ..cubicTo(14, -19, 33, -12, 27, -2)
+      ..cubicTo(22, 5, 9, 5, 0, 0)
+      ..close();
+    canvas.drawPath(loops, fill);
+    final thick = Paint()
+      ..color = _outline
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas.drawPath(loops, thick);
+
+    // Plis intérieurs des boucles.
+    final creases = Path()
+      ..moveTo(-4, -2)
+      ..cubicTo(-12, -10, -20, -9, -20, -5)
+      ..moveTo(4, -2)
+      ..cubicTo(12, -10, 20, -9, 20, -5);
+    canvas.drawPath(creases, thick);
+
+    // Nœud central.
+    canvas.drawCircle(Offset.zero, 5, fill);
+    canvas.drawCircle(Offset.zero, 5, thick);
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_LogoBowPainter oldDelegate) => false;
+}
+
 /// (FAB « chat »). Dimensions fixes 50×38 ; à placer en débord sur le coin
 /// haut-gauche du bouton dans une `Stack` `Clip.none`.
 class KoraFestiveSantaHat extends StatelessWidget {
@@ -2174,4 +2764,198 @@ class _ButtonDecorPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ButtonDecorPainter oldDelegate) =>
       oldDelegate.rightInset != rightInset;
+}
+
+/// Le vœu de fin d'année (« Joyeux Noël / et bonne année 2027 ») flanqué de
+/// deux gerbes d'étincelles qui scintillent, puis trois petits cadeaux posés
+/// dessous (concept « Cadeaux et feux », maquette Passagers-3 / Infos-3…).
+///
+/// S'emploie aussi bien au fil d'une liste (choix des passagers) qu'en pied
+/// d'un écran de réglages. Les étincelles restent aux extrémités du vœu, le
+/// texte au centre, et les cadeaux sont remontés contre le texte.
+class KoraFestiveGiftsGreeting extends StatelessWidget {
+  const KoraFestiveGiftsGreeting({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: const [
+            _GiftSparkle(colors: [AppColors.digital]),
+            SizedBox(width: 6),
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Joyeux Noël',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppColors.kora,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    'et bonne année 2027',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFF8A5F00),
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 6),
+            _GiftSparkle(colors: [KoraFestive.berry, AppColors.gold]),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const SizedBox(
+          height: 54,
+          child: Center(
+            child: SizedBox(
+              width: 214,
+              child: CustomPaint(
+                size: Size(214, 54),
+                painter: _GiftTrioPainter(),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Une petite gerbe d'étincelles qui scintille (12 rais qui respirent),
+/// posée de part et d'autre du vœu. Les couleurs se succèdent.
+class _GiftSparkle extends StatefulWidget {
+  const _GiftSparkle({required this.colors});
+
+  final List<Color> colors;
+
+  @override
+  State<_GiftSparkle> createState() => _GiftSparkleState();
+}
+
+class _GiftSparkleState extends State<_GiftSparkle>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: SizedBox(
+        width: 34,
+        height: 34,
+        child: CustomPaint(
+          painter: _GiftSparklePainter(_controller, widget.colors),
+        ),
+      ),
+    );
+  }
+}
+
+class _GiftSparklePainter extends CustomPainter {
+  _GiftSparklePainter(this.progress, this.colors) : super(repaint: progress);
+
+  final Animation<double> progress;
+  final List<Color> colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final t = progress.value;
+    final pulse = 0.75 + 0.25 * math.sin(t * 2 * math.pi);
+    final inner = size.width * 0.14;
+    final outer = size.width * 0.44 * pulse;
+    for (var i = 0; i < 12; i++) {
+      final a = i * math.pi / 6;
+      final color = colors[i % colors.length];
+      final p = Paint()
+        ..color = color.withValues(alpha: 0.9)
+        ..strokeWidth = 1.1
+        ..strokeCap = StrokeCap.round;
+      final i0 = Offset(c.dx + math.cos(a) * inner, c.dy + math.sin(a) * inner);
+      final o0 = Offset(c.dx + math.cos(a) * outer, c.dy + math.sin(a) * outer);
+      canvas.drawLine(i0, o0, p);
+      canvas.drawCircle(o0, 1.2, Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GiftSparklePainter oldDelegate) => true;
+}
+
+/// Trois cadeaux alignés (navy, rouge, sapin), nœuds dorés/blancs, posés au
+/// sol d'un cadre de 54 de haut et centrés dans 214 de large.
+class _GiftTrioPainter extends CustomPainter {
+  const _GiftTrioPainter();
+
+  void _gift(Canvas canvas, Rect rect, Color box, Color ribbon) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(3)),
+      Paint()..color = box,
+    );
+    final rib = Paint()
+      ..color = ribbon
+      ..strokeWidth = 3.5;
+    canvas.drawLine(
+      Offset(rect.center.dx, rect.top),
+      Offset(rect.center.dx, rect.bottom),
+      rib,
+    );
+    canvas.drawLine(
+      Offset(rect.left, rect.center.dy),
+      Offset(rect.right, rect.center.dy),
+      rib..strokeWidth = 2.5,
+    );
+  }
+
+  void _bow(Canvas canvas, double cx, double topY, Color color) {
+    final paint = Paint()..color = color;
+    final left = Path()
+      ..moveTo(cx, topY)
+      ..lineTo(cx - 8, topY - 6)
+      ..lineTo(cx - 8, topY + 1)
+      ..close();
+    final right = Path()
+      ..moveTo(cx, topY)
+      ..lineTo(cx + 8, topY - 6)
+      ..lineTo(cx + 8, topY + 1)
+      ..close();
+    canvas.drawPath(left, paint);
+    canvas.drawPath(right, paint);
+    canvas.drawCircle(Offset(cx, topY), 2.4, paint);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    _gift(canvas, const Rect.fromLTWH(47, 6, 34, 46), AppColors.kora,
+        AppColors.gold);
+    _gift(canvas, const Rect.fromLTWH(89, 18, 42, 34), KoraFestive.berry,
+        AppColors.gold);
+    _gift(canvas, const Rect.fromLTWH(139, 10, 30, 42), KoraFestive.sapin,
+        AppColors.white);
+    _bow(canvas, 64, 6, AppColors.gold);
+    _bow(canvas, 110, 18, AppColors.gold);
+    _bow(canvas, 154, 10, AppColors.white);
+  }
+
+  @override
+  bool shouldRepaint(_GiftTrioPainter oldDelegate) => false;
 }

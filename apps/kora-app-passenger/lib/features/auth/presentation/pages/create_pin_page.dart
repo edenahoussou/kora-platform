@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/widgets/screen_header.dart';
 import '../bloc/auth_flow_bloc.dart';
@@ -134,6 +135,9 @@ class _CreatePinPageState extends State<CreatePinPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ScreenHeader(
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
                 eyebrow: 'Sécurité',
                 title: _isConfirming ? widget.confirmTitle : widget.title,
               ),

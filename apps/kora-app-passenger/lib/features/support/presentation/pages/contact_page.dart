@@ -4,6 +4,7 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../../../core/widgets/screen_header.dart';
@@ -90,6 +91,10 @@ class ContactPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ScreenHeader(
+                // Fêtes (MEZ-236, concept 3) : bande de confettis en haut.
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
                 eyebrow: l10n.contactEyebrow,
                 title: l10n.contactTitle,
               ),
@@ -97,10 +102,14 @@ class ContactPage extends StatelessWidget {
                 child: ListView(
                   padding: EdgeInsets.zero,
                   children: [
-                    KoraCard(
-                      variant: KoraCardVariant.navy,
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
+                    // Fêtes (concept 3) : la card principale est « emballée »
+                    // (ruban rouge + nœud doré sur son bord supérieur).
+                    Stack(
+                      children: [
+                        KoraCard(
+                          variant: KoraCardVariant.navy,
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
                         children: [
                           // Le carré doré de 67px, `border-radius: 21px`.
                           Container(
@@ -142,8 +151,20 @@ class ContactPage extends StatelessWidget {
                                 ? onOpenChat?.call(chat.configuration)
                                 : _openWhatsapp(context),
                           ),
-                        ],
-                      ),
+                            ],
+                          ),
+                        ),
+                        if (FestiveTheme.isActive)
+                          const Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            height: 34,
+                            child: IgnorePointer(
+                              child: KoraFestiveColisCardDecor(cornerRadius: 20),
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     Text(

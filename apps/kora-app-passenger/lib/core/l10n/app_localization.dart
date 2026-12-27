@@ -1976,6 +1976,9 @@ class AppLocalization {
   String get festiveGreetingSubtitle => translate('festive_greeting_subtitle');
   String get walletTopUpFestiveGreeting =>
       translate('wallet_topup_festive_greeting');
+  String get paymentSuccessFestiveGreeting =>
+      translate('payment_success_festive_greeting');
+  String get festiveSeasonGreeting => translate('festive_season_greeting');
   String get homeSearchEyebrow => translate('home_search_eyebrow');
   String get homeSearchQuestion => translate('home_search_question');
   String get homeSearchOrigin => translate('home_search_origin');

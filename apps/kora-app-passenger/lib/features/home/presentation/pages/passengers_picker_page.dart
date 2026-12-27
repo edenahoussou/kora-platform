@@ -156,6 +156,13 @@ class _PassengersPickerPageState extends State<PassengersPickerPage> {
                         ),
                       ],
                     ),
+                    // Fêtes (MEZ-236, concept 3 « Cadeaux et feux ») : une
+                    // pile de cadeaux emballés et le vœu de fin d'année
+                    // occupent l'espace libre (maquette Passagers-3).
+                    if (FestiveTheme.isActive) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      const KoraFestiveGiftsGreeting(),
+                    ],
                     const SizedBox(height: AppSpacing.lg),
                   ],
                 ),

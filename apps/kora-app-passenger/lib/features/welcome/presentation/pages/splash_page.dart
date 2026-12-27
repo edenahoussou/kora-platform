@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../widgets/kora_wordmark.dart';
 
@@ -39,6 +40,7 @@ class _SplashPageState extends State<SplashPage>
 
   @override
   Widget build(BuildContext context) {
+    final festive = FestiveTheme.isActive;
     return Scaffold(
       // `SizedBox.expand` : sans lui la pile se dimensionne sur son plus
       // grand enfant — l'anneau de 330 — et le dégradé s'arrête là, laissant
@@ -50,6 +52,16 @@ class _SplashPageState extends State<SplashPage>
             child: Stack(
               alignment: Alignment.center,
               children: [
+                // Fêtes (MEZ-236, concept 3) : feux d'artifice et
+                // scintillements sur la scène de lancement.
+                if (festive) ...const [
+                  Positioned.fill(
+                    child: IgnorePointer(child: KoraFestiveTwinkleStars()),
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(child: KoraFestiveFireworks()),
+                  ),
+                ],
                 // Les deux anneaux, l'extérieur plus discret : ils donnent
                 // sa profondeur à la scène sans concurrencer le logo.
                 const _Ring(size: 330, opacity: 0.06),
@@ -82,13 +94,44 @@ class _SplashPageState extends State<SplashPage>
                   bottom: 44,
                   left: 0,
                   right: 0,
-                  child: Text(
-                    context.l10n.splashLead,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: AppColors.white.withValues(alpha: 0.5),
-                      fontSize: 11,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        context.l10n.splashLead,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppColors.white.withValues(alpha: 0.5),
+                          fontSize: 11,
+                        ),
+                      ),
+                      // Fêtes (MEZ-236) : le vœu de fin d'année et l'année
+                      // dorée sous la signature.
+                      if (festive) ...[
+                        const SizedBox(height: 18),
+                        Text(
+                          context.l10n.festiveSeasonGreeting,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppColors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          '2027',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppColors.gold,
+                            fontSize: 54,
+                            height: 1,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -2,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],

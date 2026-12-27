@@ -222,8 +222,21 @@ class _DetailContent extends StatelessWidget {
       ],
       if (steps > 2) ...[
         SectionTitle(title: l10n.departureDetailStops),
-        KoraCard(
-          child: _StopsTimeline(stops: stops, departure: leg),
+        // Fêtes (MEZ-236, concept 3) : un nœud cadeau doré posé sur le coin
+        // haut-droit de la card des étapes (maquette Depart-3).
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            KoraCard(
+              child: _StopsTimeline(stops: stops, departure: leg),
+            ),
+            if (FestiveTheme.isActive)
+              const Positioned(
+                top: -26,
+                right: 8,
+                child: IgnorePointer(child: KoraFestiveLogoBow()),
+              ),
+          ],
         ),
         if (segments.length > 1) ...[
           SectionTitle(title: l10n.departureDetailSegmentPrice),

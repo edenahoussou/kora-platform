@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/widgets/screen_header.dart';
 import '../../domain/entities/phone_country.dart';
 import '../bloc/auth_flow_bloc.dart';
@@ -158,7 +159,10 @@ class _OtpPageState extends State<OtpPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const ScreenHeader(
+                ScreenHeader(
+                  festiveTopDecoration: FestiveTheme.isActive
+                      ? const KoraFestiveColisHeaderArt()
+                      : null,
                   eyebrow: 'Sécurité',
                   title: 'Code de vérification',
                 ),

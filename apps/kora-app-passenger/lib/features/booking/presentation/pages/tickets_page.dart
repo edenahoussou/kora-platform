@@ -281,7 +281,9 @@ class _TicketsList extends StatelessWidget {
               : const <AssistanceRequestView>[]);
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 100),
+      // Marge basse généreuse en période de fêtes : le vœu reste au-dessus
+      // du bouton d'aide flottant (MEZ-236).
+      padding: EdgeInsets.only(bottom: FestiveTheme.isActive ? 180 : 100),
       children: [
         _FilterTabs(
           state: state,

@@ -416,7 +416,7 @@ class _TripCard extends StatelessWidget {
             : journey.seatsOf(index).map((seat) => seat.label).join(' · '),
     ].join(', ');
 
-    return KoraCard(
+    final card = KoraCard(
       variant: KoraCardVariant.navy,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -520,6 +520,26 @@ class _TripCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+
+    if (!FestiveTheme.isActive) return card;
+    // Fêtes (MEZ-236) — concept « Cadeaux et feux » : bandeau rouge + liseré,
+    // traînée dorée, « 2027 » + confettis et nœud-cadeau, par-dessus la card.
+    return Stack(
+      children: [
+        card,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              child: const KoraFestiveGiftCardDecor(
+                bowXFraction: 0.586,
+                yearYFraction: 0.6,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
