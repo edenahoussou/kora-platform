@@ -53,7 +53,8 @@
                 "group": "Colis passager",
                 "icon": "box",
                 "pages": [
-                  "guides/parcel-passenger-flow"
+                  "guides/parcel-passenger-flow",
+                  "guides/conductor-parcel-scan"
                 ]
               },
               {
@@ -125,6 +126,8 @@
                 "group": "Colis (dépôt direct)",
                 "icon": "box",
                 "pages": [
+                  "reference/ops-parcels/manifest",
+                  "reference/ops-parcels/scan",
                   "reference/parcels/routes",
                   "reference/parcels/quote",
                   "reference/parcels/tracking",

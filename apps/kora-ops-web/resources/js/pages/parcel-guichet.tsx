@@ -12,6 +12,7 @@ import { ScreenConfirm } from '@/components/parcel-guichet/screen-confirm';
 import {
     OUT_OF_GAUGE_DIMENSION,
     ScreenDetails,
+    STANDARD_MAX_WEIGHT_KG,
 } from '@/components/parcel-guichet/screen-details';
 import type { DetailsState } from '@/components/parcel-guichet/screen-details';
 import { ScreenPayment } from '@/components/parcel-guichet/screen-payment';
@@ -97,14 +98,14 @@ function ParcelGuichetWorkflow({
         recipientPhone: preregistration?.recipient_phone ?? '+229',
         pickupPointUuid: selectedDestination.uuid,
         recipientNotify: true,
-        weightKg: preregistration ? preregistration.weight_grams / 1000 : 2.5,
+        weightKg: preregistration ? preregistration.weight_grams / 1000 : 0,
         dimension: preregistration?.is_out_of_gauge
             ? OUT_OF_GAUGE_DIMENSION
             : 'Carton M (35 × 25 × 15 cm)',
         nature: initialCategory?.label ?? 'Standard',
         goodsCategory: initialCategory?.code ?? '',
         declaredValue: preregistration?.declared_value ?? 0,
-        securityOk: true,
+        securityOk: false,
         outOfGaugeItems: preregistration?.out_of_gauge_items ?? [],
     });
 
@@ -170,12 +171,14 @@ function ParcelGuichetWorkflow({
 
                 setItineraryResult({ destinationUuid, items: data });
 
-                if (data.length > 0 && !selection.freeDeposit) {
+                const firstAssignable = data.find((item) => item.assignable);
+
+                if (firstAssignable && !selection.freeDeposit) {
                     setSelection((prev) => ({
                         ...prev,
-                        departure: data[0] ?? null,
+                        departure: firstAssignable,
                     }));
-                } else if (data.length === 0) {
+                } else if (!firstAssignable) {
                     setSelection((prev) => ({
                         ...prev,
                         departure: null,
@@ -389,6 +392,7 @@ function ParcelGuichetWorkflow({
         details.recipientPhone.trim().length > 4 &&
         details.securityOk &&
         details.weightKg > 0 &&
+        (isOutOfGauge || details.weightKg <= STANDARD_MAX_WEIGHT_KG) &&
         outOfGaugeComplete;
 
     const resetPricingApproval = useCallback(() => {
@@ -443,12 +447,12 @@ function ParcelGuichetWorkflow({
             recipientPhone: '+229',
             pickupPointUuid: initialDestination.uuid,
             recipientNotify: true,
-            weightKg: 2.5,
+            weightKg: 0,
             dimension: 'Carton M (35 × 25 × 15 cm)',
             nature: goodsCategories[0]?.label ?? 'Standard',
             goodsCategory: goodsCategories[0]?.code ?? '',
             declaredValue: 0,
-            securityOk: true,
+            securityOk: false,
             outOfGaugeItems: [],
         });
         setMethod('cash');
@@ -535,6 +539,12 @@ function ParcelGuichetWorkflow({
             showToast(
                 `Colis ${result.parcel.reference} enregistré et encaissé avec succès.`,
             );
+
+            if (result.assignment_warning) {
+                toast.warning(
+                    `Colis non affecté au car : ${result.assignment_warning}`,
+                );
+            }
         } catch (error) {
             showToast(describeApiError(error));
         } finally {
@@ -649,6 +659,17 @@ function ParcelGuichetWorkflow({
                             </p>
                         )}
                     </div>
+                )}
+
+                {!canCollectPayment && step < 4 && (
+                    <p
+                        className="mt-3 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground"
+                        role="status"
+                    >
+                        Votre compte permet de calculer un devis, pas
+                        d’encaisser. L’enregistrement se fait avec un compte
+                        d’agence.
+                    </p>
                 )}
 
                 <div

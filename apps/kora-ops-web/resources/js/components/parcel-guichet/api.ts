@@ -208,6 +208,8 @@ export function computeChangeBreakdown(change: number): string {
     return parts.join(' + ') || 'Aucune monnaie';
 }
 
+const COUNTER_TIMEZONE = 'Africa/Porto-Novo';
+
 export function clockLabel(iso: string | null): string {
     if (!iso) {
         return 'À confirmer';
@@ -217,7 +219,18 @@ export function clockLabel(iso: string | null): string {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
+        timeZone: COUNTER_TIMEZONE,
     }).format(new Date(iso));
+}
+
+/** Jour civil au Bénin (AAAA-MM-JJ), quel que soit le fuseau du poste. */
+export function counterDay(date: Date): string {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: COUNTER_TIMEZONE,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(date);
 }
 
 export function elapsedLabel(start: string, end: string): string {

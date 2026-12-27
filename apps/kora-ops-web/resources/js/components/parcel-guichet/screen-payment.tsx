@@ -548,7 +548,7 @@ export function ScreenPayment({
                                         />
                                         <div>
                                             <div className="text-muted-foreground">
-                                                Départ Assigné
+                                                Départ choisi
                                             </div>
                                             <div className="text-[14px] font-semibold text-foreground">
                                                 {freeDeposit || !departure

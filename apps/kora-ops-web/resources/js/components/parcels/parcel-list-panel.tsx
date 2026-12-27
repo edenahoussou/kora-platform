@@ -107,6 +107,7 @@ function formatDate(value: string | null): string {
 
     return new Intl.DateTimeFormat('fr-FR', {
         dateStyle: 'medium',
+        timeZone: 'Africa/Porto-Novo',
     }).format(new Date(value));
 }
 
@@ -184,9 +185,14 @@ export function ParcelListPanel({ canIntake }: Props) {
                 );
 
                 if (!response.ok) {
+                    const body = await response.json().catch(() => null);
+
                     throw new Error(
                         response.status === 403
-                            ? 'Accès à la liste des colis refusé.'
+                            ? responseMessage(
+                                  body,
+                                  'Accès à la liste des colis refusé.',
+                              )
                             : `Impossible de charger les colis (${response.status}).`,
                     );
                 }

@@ -144,7 +144,7 @@ class ParcelPayments
             }
 
             if ($counter || $method === PaymentMethod::Wallet) {
-                $this->settle($parcel, $charge, $payment, $payment->provider_reference, [], $actor, $input['depositor_name'] ?? null);
+                $this->settle($parcel, $charge, $payment, $payment->provider_reference, [], $actor, $input['depositor_name'] ?? null, $input['registration_details'] ?? []);
             }
 
             return $payment;
@@ -340,7 +340,7 @@ class ParcelPayments
     }
 
     /** @param array<string, mixed> $payload */
-    private function settle(Parcel $parcel, ParcelCharge $charge, Payment $payment, ?string $reference, array $payload, ?User $actor = null, ?string $depositorName = null): void
+    private function settle(Parcel $parcel, ParcelCharge $charge, Payment $payment, ?string $reference, array $payload, ?User $actor = null, ?string $depositorName = null, array $registrationDetails = []): void
     {
         $hold = WalletHold::query()->where('payment_id', $payment->id)->lockForUpdate()->first();
         $funding = WalletPurchaseFunding::fromPayment($payment);
@@ -378,8 +378,10 @@ class ParcelPayments
             $parcel->record('registered', $actor, $hub, details: array_filter([
                 'depositor_name' => $depositorName,
                 'registered_by_name' => $actor?->name,
-            ]), channel: $actor === null ? 'payment' : 'ops');
-            $this->notifications->registrationPaid($parcel, $payment);
+            ]) + $registrationDetails, channel: $actor === null ? 'payment' : 'ops');
+            if ($registrationDetails['sender_notify'] ?? true) {
+                $this->notifications->registrationPaid($parcel, $payment);
+            }
         } else {
             $parcel->record('return_fee_paid', $actor, $hub, channel: $actor === null ? 'payment' : 'ops');
         }

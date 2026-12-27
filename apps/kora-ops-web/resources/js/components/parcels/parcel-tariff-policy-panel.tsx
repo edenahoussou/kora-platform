@@ -404,6 +404,7 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
     );
     const [categorySaving, setCategorySaving] = useState(false);
     const [effectiveAt, setEffectiveAt] = useState('');
+    const [simulationFailed, setSimulationFailed] = useState(false);
     const [simulation, setSimulation] = useState({
         outOfGauge: false,
         items: [] as { code: string; quantity: number }[],
@@ -976,11 +977,13 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
                 .then((body) => {
                     if (current) {
                         setResult(body.data);
+                        setSimulationFailed(false);
                     }
                 })
                 .catch(() => {
                     if (current) {
                         setResult(null);
+                        setSimulationFailed(true);
                     }
                 });
         }, 250);
@@ -3588,7 +3591,10 @@ export function ParcelTariffPolicyPanel({ canManage }: { canManage: boolean }) {
                                 ) : null}
                             </div>
 
-                            <SimStatus result={result} />
+                            <SimStatus
+                                failed={simulationFailed}
+                                result={result}
+                            />
 
                             {result !== null &&
                             result.status !== 'incomplete' &&
@@ -4218,12 +4224,20 @@ function SimField({
     );
 }
 
-function SimStatus({ result }: { result: Result | null }) {
+function SimStatus({
+    failed,
+    result,
+}: {
+    failed: boolean;
+    result: Result | null;
+}) {
     if (result === null) {
         return (
             <div className="pt-sim-status" role="status">
                 <p className="pt-sim-status-desc text-muted-foreground">
-                    Calcul en cours…
+                    {failed
+                        ? 'Calcul impossible : vérifiez le poids, la zone et les articles saisis.'
+                        : 'Calcul en cours…'}
                 </p>
             </div>
         );

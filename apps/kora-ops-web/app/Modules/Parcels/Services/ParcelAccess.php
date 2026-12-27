@@ -73,7 +73,7 @@ class ParcelAccess
         $this->require($actor, 'parcels.view');
 
         return Parcel::query()->when(! $this->allows($actor, 'parcels.network'), function (Builder $query) use ($actor): void {
-            abort_if($actor->agency_id === null, 403);
+            abort_if($actor->agency_id === null, 403, __('parcels.account_without_agency'));
             $query->where(fn (Builder $scope) => $scope
                 ->whereRelation('depositHub', 'agency_id', $actor->agency_id)
                 ->orWhereRelation('destinationHub', 'agency_id', $actor->agency_id));

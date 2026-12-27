@@ -115,6 +115,16 @@ class ParcelOperationRequest extends FormRequest
             ];
         }
 
+        if ($this->route()?->getActionMethod() === 'scan') {
+            return [
+                'reference' => ['description' => 'Référence du colis, extraite du QR du bordereau (format KC-AAAAMMJJ-NNNNN). Le QR contient l’URL de suivi : n’envoyer que la référence.', 'example' => 'KC-20261222-38616'],
+                'stop_uuid' => ['description' => 'UUID de l’arrêt où se trouve réellement le bus, pris dans `stops` du manifeste et confirmé par le convoyeur.'],
+                'direction' => ['description' => 'load au chargement en soute, unload au déchargement.', 'example' => 'load'],
+                'operation_uuid' => ['description' => 'UUID généré une seule fois par scan sur le terminal, puis renvoyé à l’identique à chaque nouvel essai.'],
+                'observed_at' => ['description' => 'Heure du scan sur le terminal, ISO 8601 en UTC (suffixe Z). Renvoyée à l’identique à chaque nouvel essai.', 'example' => '2026-12-22T09:00:00Z'],
+            ];
+        }
+
         return [
             'kind' => ['description' => 'Nature du signalement : loss, damage ou custody_discrepancy.', 'example' => 'damage'],
             'description' => ['description' => 'Description factuelle de l’incident, sans code de retrait.'],

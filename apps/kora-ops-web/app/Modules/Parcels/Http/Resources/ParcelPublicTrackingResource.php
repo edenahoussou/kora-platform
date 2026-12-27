@@ -23,10 +23,8 @@ class ParcelPublicTrackingResource extends JsonResource
         $assignment = $parcel->assignments
             ->sortByDesc('id')
             ->first(fn ($assignment): bool => $assignment->released_at === null || $assignment->transported_at !== null);
-        $departure = $assignment?->departure;
         $itinerary = $parcel->itineraries->first(fn ($candidate): bool => $candidate->status === ParcelItineraryStatus::Confirmed);
-        $eta = $assignment?->unloaded_at?->toIso8601String()
-            ?? $departure?->estimated_arrival_at?->copy()->addMinutes((int) ($departure->delay_minutes ?? 0))->toIso8601String();
+        $eta = $assignment?->expectedArrivalAt()?->toIso8601String();
 
         return [
             'reference' => $parcel->reference,
@@ -63,6 +61,7 @@ class ParcelPublicTrackingResource extends JsonResource
             'events.hub.stop',
             'incidents',
             'assignments.departure',
+            'assignments.itineraryLeg',
             'itineraries.legs.originStop',
             'itineraries.legs.destinationStop',
         ];

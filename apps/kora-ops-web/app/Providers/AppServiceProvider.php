@@ -417,6 +417,10 @@ class AppServiceProvider extends ServiceProvider
             $request->user()?->getAuthIdentifier().'|'.$request->ip(),
         ));
 
+        RateLimiter::for('parcel-scan', fn (Request $request) => Limit::perMinute(60)->by(
+            (string) ($request->user()?->getAuthIdentifier() ?? $request->ip()),
+        ));
+
         RateLimiter::for('settings-probes', fn (Request $request) => Limit::perMinute(6)->by(
             $request->user()?->getAuthIdentifier().'|'.$request->ip(),
         ));

@@ -444,6 +444,24 @@ foreach (['receipt', 'label'] as $document) {
     ];
 }
 
+foreach (['manifest' => 'get', 'scan' => 'post'] as $action => $method) {
+    $operation = $spec->paths->{'/api/v1/ops/parcels/departures/{departure_uuid}/'.$action}->{$method};
+    foreach ($operation->parameters as $header) {
+        if ($header->name === 'X-Terminal-Serial') {
+            $header->required = true;
+            $header->description = 'Numéro de série du terminal associé à la session OPS.';
+        }
+    }
+
+    if ($action === 'scan') {
+        $media = $operation->requestBody->content->{'application/json'};
+        foreach (['stop_uuid' => '002', 'operation_uuid' => '099'] as $key => $suffix) {
+            $media->example->{$key} = '00000000-0000-4000-8000-000000000'.$suffix;
+            $media->schema->properties->{$key}->example = $media->example->{$key};
+        }
+    }
+}
+
 $normalizedOpenApi = Yaml::dump($spec, 20, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | Yaml::DUMP_OBJECT_AS_MAP);
 
 if (file_put_contents($openApiPath, $normalizedOpenApi) === false) {

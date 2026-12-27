@@ -27,6 +27,9 @@ tags:
     name: 'KORA App Colis'
     description: ''
   -
+    name: 'KORA OPS Colis'
+    description: ''
+  -
     name: 'OPS Mobile — Terminal'
     description: "\nHandshake et opérations liées au terminal P501 pour l'application OPS\nMobile. L'authentification de l'utilisateur (login, PIN, OTP) reste celle\nde l'app KORA existante (auth:sanctum) ; ces endpoints ajoutent le\ncontrôle du terminal par-dessus une session déjà ouverte.\n\nDistribution hors store (MEZ-150) : handshake, sync et activity\nrenvoient en plus un bloc `update` (dernière version publiée, mise à jour\nobligatoire ou non, URL de téléchargement, sha256), calculé à partir de\nl'`app_version` remontée par le terminal. Champ additionnel uniquement."
   -
@@ -6902,11 +6905,11 @@ paths:
               properties:
                 deposit_hub_uuid:
                   type: string
-                  description: 'UUID du lieu de dépôt. Le champ value doit être un UUID valide.'
+                  description: 'Origin UUID from GET /parcels/routes. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000002
                 destination_hub_uuid:
                   type: string
-                  description: 'UUID du lieu de destination. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
+                  description: 'Destination UUID from the same route. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000003
                 weight_grams:
                   type: integer
@@ -7785,41 +7788,16 @@ paths:
               properties:
                 deposit_hub_uuid:
                   type: string
-                  description: 'UUID du lieu de dépôt retourné par GET /parcels/routes. Le champ value doit être un UUID valide.'
+                  description: 'Origin UUID from GET /parcels/routes. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000002
                 destination_hub_uuid:
                   type: string
-                  description: 'UUID du lieu de destination retourné par GET /parcels/routes. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
+                  description: 'Destination UUID from the same route. The value and <code>deposit_hub_uuid</code> must be different. Le champ value doit être un UUID valide.'
                   example: 00000000-0000-4000-8000-000000000003
-                idempotency_key:
-                  type: string
-                  description: 'Clé d’idempotence UUID générée par le client. Rejouer la même clé avec le même contenu renvoie le même colis sans doublon. Le champ value doit être un UUID valide.'
-                  example: 00000000-0000-4000-8000-000000000099
                 weight_grams:
                   type: integer
-                  description: 'Poids déclaré en grammes, entre 1 et 1 000 000. Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 1000000.'
+                  description: 'Declared weight in grams. The published grid determines the standard weight limit. Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 1000000.'
                   example: 5000
-                sender_name:
-                  type: string
-                  description: 'Nom complet de l’expéditeur, 120 caractères maximum. Le champ value ne doit pas dépasser 120 caractères.'
-                  example: 'Expéditeur Exemple'
-                sender_phone:
-                  type: string
-                  description: 'Téléphone de l’expéditeur, 32 caractères maximum. Facultatif. Le champ value ne doit pas dépasser 32 caractères.'
-                  example: '+22990000000'
-                  nullable: true
-                recipient_name:
-                  type: string
-                  description: 'Nom complet du destinataire, 120 caractères maximum. Le champ value ne doit pas dépasser 120 caractères.'
-                  example: 'Destinataire Exemple'
-                recipient_phone:
-                  type: string
-                  description: 'Téléphone du destinataire, requis pour la notification d’arrivée. Le champ value ne doit pas dépasser 32 caractères.'
-                  example: '+22900000001'
-                contents:
-                  type: string
-                  description: 'Description factuelle du contenu, 500 caractères maximum. Ne jamais y mettre de secret. Le champ value ne doit pas dépasser 500 caractères.'
-                  example: Documents
                 declared_value:
                   type: integer
                   description: 'Valeur déclarée des biens, en francs CFA entiers (base d’indemnisation).'
@@ -7836,7 +7814,7 @@ paths:
                   nullable: true
                 out_of_gauge_items:
                   type: array
-                  description: 'This field is required when <code>is_out_of_gauge</code> is <code>1</code> or <code>true</code>. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 20 éléments.'
+                  description: 'Supply catalogue lines only for out-of-gauge shipments. This field is required when <code>is_out_of_gauge</code> is <code>1</code> or <code>true</code>. Le champ value doit contenir au moins 1 éléments. Le champ value ne doit pas contenir plus de 20 éléments.'
                   example: null
                   items:
                     type: object
@@ -7845,15 +7823,15 @@ paths:
                       code:
                         type: string
                         description: 'Must match an existing stored value. Le champ value ne doit pas dépasser 32 caractères.'
-                        example: m
+                        example: z
                       quantity:
                         type: integer
                         description: 'Le champ value doit être au moins 1. Le champ value ne doit pas être supérieur à 99.'
-                        example: 15
+                        example: 17
                       registration_number:
                         type: string
                         description: 'Le champ value ne doit pas dépasser 80 caractères.'
-                        example: 'y'
+                        example: i
                         nullable: true
                       fuel_drained:
                         type: boolean
@@ -7863,6 +7841,31 @@ paths:
                     required:
                       - code
                       - quantity
+                idempotency_key:
+                  type: string
+                  description: 'Clé d’idempotence UUID générée par le client. Rejouer la même clé avec le même contenu renvoie le même colis sans doublon. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000099
+                sender_name:
+                  type: string
+                  description: 'Nom complet de l’expéditeur, 120 caractères maximum. Must match the regex /\p{L}/u. Le champ value ne doit pas dépasser 120 caractères.'
+                  example: 'Expéditeur Exemple'
+                sender_phone:
+                  type: string
+                  description: 'Téléphone de l’expéditeur, 32 caractères maximum. Facultatif. Le champ value ne doit pas dépasser 32 caractères.'
+                  example: '+22990000000'
+                  nullable: true
+                recipient_name:
+                  type: string
+                  description: 'Nom complet du destinataire, 120 caractères maximum. Must match the regex /\p{L}/u. Le champ value ne doit pas dépasser 120 caractères.'
+                  example: 'Destinataire Exemple'
+                recipient_phone:
+                  type: string
+                  description: 'Téléphone du destinataire, requis pour la notification d’arrivée. Le champ value ne doit pas dépasser 32 caractères.'
+                  example: '+22900000001'
+                contents:
+                  type: string
+                  description: 'Description factuelle du contenu, 500 caractères maximum. Ne jamais y mettre de secret. Le champ value ne doit pas dépasser 500 caractères.'
+                  example: Documents
                 out_of_gauge_item:
                   type: string
                   description: 'Désignation de l’objet hors gabarit, obligatoire quand is_out_of_gauge est vrai.'
@@ -9861,6 +9864,556 @@ paths:
         in: path
         name: payment_uuid
         description: 'UUID public du paiement.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/parcels/departures/{departure_uuid}/manifest':
+    get:
+      summary: 'Lire le manifeste de soute d’un départ.'
+      operationId: lireLeManifesteDeSouteDunDpart
+      description: "Liste les colis affectés au départ, dans l’ordre des arrêts. Ne contient\naucune donnée personnelle (ni nom, ni téléphone, ni code de retrait)."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: 'Numéro de série du terminal associé à la session OPS.'
+          example: P501-CURL-01
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: 'Un colis à charger'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    departure:
+                      uuid: ab68ffbd-8eba-4e1c-97fd-e28169199899
+                      line_code: COT-PKO
+                      line_name: 'Cotonou - Parakou'
+                      bus_registration: BT-1234-RB
+                      departure_date: '2026-12-22'
+                      departure_time: '12:00'
+                      status: boarding
+                      origin_stop: Cotonou
+                      destination_stop: Parakou
+                    stops:
+                      -
+                        sequence: 1
+                        uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                        name: Cotonou
+                        city: Cotonou
+                      -
+                        sequence: 2
+                        uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                        name: Parakou
+                        city: Parakou
+                    summary:
+                      parcels: 1
+                      weight_grams: 3000
+                      loaded: 0
+                      unloaded: 0
+                    parcels:
+                      -
+                        sequence: 1
+                        reference: KC-20261222-38616
+                        weight_grams: 3000
+                        status: assigned
+                        origin_stop_uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                        origin_stop: Cotonou
+                        destination_stop_uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                        destination_stop: Parakou
+                        load_stop_uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                        load_stop: Cotonou
+                        unload_stop_uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                        unload_stop: Parakou
+                        loaded_at: null
+                        unloaded_at: null
+                        qr_payload: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261222-38616'
+                    version: ea60e28b3884cb40d41dcb74a3f117165df676bc53a5ae5929fe6a1449b6c72b
+                    generated_at: '2026-12-22T09:00:00+00:00'
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      departure:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: 00000000-0000-4000-8000-000000000000
+                          line_code:
+                            type: string
+                            example: COT-PKO
+                          line_name:
+                            type: string
+                            example: 'Cotonou - Parakou'
+                          bus_registration:
+                            type: string
+                            example: BT-1234-RB
+                          departure_date:
+                            type: string
+                            example: '2026-12-22'
+                          departure_time:
+                            type: string
+                            example: '12:00'
+                          status:
+                            type: string
+                            example: boarding
+                          origin_stop:
+                            type: string
+                            example: Cotonou
+                          destination_stop:
+                            type: string
+                            example: Parakou
+                      stops:
+                        type: array
+                        example:
+                          -
+                            sequence: 1
+                            uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                            name: Cotonou
+                            city: Cotonou
+                          -
+                            sequence: 2
+                            uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                            name: Parakou
+                            city: Parakou
+                        items:
+                          type: object
+                          properties:
+                            sequence:
+                              type: integer
+                              example: 1
+                            uuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            name:
+                              type: string
+                              example: Cotonou
+                            city:
+                              type: string
+                              example: Cotonou
+                      summary:
+                        type: object
+                        properties:
+                          parcels:
+                            type: integer
+                            example: 1
+                          weight_grams:
+                            type: integer
+                            example: 3000
+                          loaded:
+                            type: integer
+                            example: 0
+                          unloaded:
+                            type: integer
+                            example: 0
+                      parcels:
+                        type: array
+                        example:
+                          -
+                            sequence: 1
+                            reference: KC-20261222-38616
+                            weight_grams: 3000
+                            status: assigned
+                            origin_stop_uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                            origin_stop: Cotonou
+                            destination_stop_uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                            destination_stop: Parakou
+                            load_stop_uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                            load_stop: Cotonou
+                            unload_stop_uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                            unload_stop: Parakou
+                            loaded_at: null
+                            unloaded_at: null
+                            qr_payload: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261222-38616'
+                        items:
+                          type: object
+                          properties:
+                            sequence:
+                              type: integer
+                              example: 1
+                            reference:
+                              type: string
+                              example: KC-20261222-38616
+                            weight_grams:
+                              type: integer
+                              example: 3000
+                            status:
+                              type: string
+                              example: assigned
+                            origin_stop_uuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            origin_stop:
+                              type: string
+                              example: Cotonou
+                            destination_stop_uuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            destination_stop:
+                              type: string
+                              example: Parakou
+                            load_stop_uuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            load_stop:
+                              type: string
+                              example: Cotonou
+                            unload_stop_uuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            unload_stop:
+                              type: string
+                              example: Parakou
+                            loaded_at:
+                              type: string
+                              example: null
+                              nullable: true
+                            unloaded_at:
+                              type: string
+                              example: null
+                              nullable: true
+                            qr_payload:
+                              type: string
+                              example: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261222-38616'
+                      version:
+                        type: string
+                        example: ea60e28b3884cb40d41dcb74a3f117165df676bc53a5ae5929fe6a1449b6c72b
+                      generated_at:
+                        type: string
+                        example: '2026-01-01T00:00:00+00:00'
+              example:
+                data:
+                  departure:
+                    uuid: ab68ffbd-8eba-4e1c-97fd-e28169199899
+                    line_code: COT-PKO
+                    line_name: 'Cotonou - Parakou'
+                    bus_registration: BT-1234-RB
+                    departure_date: '2026-12-22'
+                    departure_time: '12:00'
+                    status: boarding
+                    origin_stop: Cotonou
+                    destination_stop: Parakou
+                  stops:
+                    -
+                      sequence: 1
+                      uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                      name: Cotonou
+                      city: Cotonou
+                    -
+                      sequence: 2
+                      uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                      name: Parakou
+                      city: Parakou
+                  summary:
+                    parcels: 1
+                    weight_grams: 3000
+                    loaded: 0
+                    unloaded: 0
+                  parcels:
+                    -
+                      sequence: 1
+                      reference: KC-20261222-38616
+                      weight_grams: 3000
+                      status: assigned
+                      origin_stop_uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                      origin_stop: Cotonou
+                      destination_stop_uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                      destination_stop: Parakou
+                      load_stop_uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                      load_stop: Cotonou
+                      unload_stop_uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                      unload_stop: Parakou
+                      loaded_at: null
+                      unloaded_at: null
+                      qr_payload: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261222-38616'
+                  version: ea60e28b3884cb40d41dcb74a3f117165df676bc53a5ae5929fe6a1449b6c72b
+                  generated_at: '2026-12-22T09:00:00+00:00'
+        '401':
+          description: 'Session terminal fermée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: session_not_opened
+                    message: 'Aucune session OPS n’est ouverte pour ce terminal. Ouvrez une session.'
+                    action: open_session
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: session_not_opened
+                      message:
+                        type: string
+                        example: 'Aucune session OPS n’est ouverte pour ce terminal. Ouvrez une session.'
+                      action:
+                        type: string
+                        example: open_session
+        '403':
+          description: 'Départ non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'This action is unauthorized.'
+                  error:
+                    code: departure_not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  message:
+                    type: string
+                    example: 'This action is unauthorized.'
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: departure_not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+      tags:
+        - 'KORA OPS Colis'
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/parcels/departures/{departure_uuid}/scan':
+    post:
+      summary: 'Enregistrer un scan de soute en ligne.'
+      operationId: enregistrerUnScanDeSouteEnLigne
+      description: "Charge ou décharge un colis affecté au départ. Rejouer la même opération\n(même `operation_uuid`, mêmes valeurs) rend le résultat déjà enregistré.\nLimité à 60 scans par minute et par utilisateur."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: 'Numéro de série du terminal associé à la session OPS.'
+          example: P501-CURL-01
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: 'Colis chargé'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    reference: KC-20261222-38616
+                    status: loaded
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      reference:
+                        type: string
+                        example: KC-20261222-38616
+                      status:
+                        type: string
+                        example: loaded
+              example:
+                data:
+                  reference: KC-20261222-38616
+                  status: loaded
+        '401':
+          description: 'Session terminal fermée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: session_not_opened
+                    message: 'Aucune session OPS n’est ouverte pour ce terminal. Ouvrez une session.'
+                    action: open_session
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: session_not_opened
+                      message:
+                        type: string
+                        example: 'Aucune session OPS n’est ouverte pour ce terminal. Ouvrez une session.'
+                      action:
+                        type: string
+                        example: open_session
+        '403':
+          description: 'Départ non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'This action is unauthorized.'
+                  error:
+                    code: departure_not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  message:
+                    type: string
+                    example: 'This action is unauthorized.'
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: departure_not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '404':
+          description: 'Colis inconnu'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Colis introuvable.'
+                  error:
+                    code: parcel_unknown
+                    message: 'Colis introuvable.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Colis introuvable.'
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: parcel_unknown
+                      message:
+                        type: string
+                        example: 'Colis introuvable.'
+        '409':
+          description: 'Colis déjà chargé'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Ce colis est déjà chargé sur ce départ.'
+                  error:
+                    code: parcel_already_loaded
+                    message: 'Ce colis est déjà chargé sur ce départ.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Ce colis est déjà chargé sur ce départ.'
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: parcel_already_loaded
+                      message:
+                        type: string
+                        example: 'Ce colis est déjà chargé sur ce départ.'
+        '422':
+          description: 'Corps invalide'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Le format du champ Référence est invalide.'
+                  errors:
+                    reference:
+                      - 'Le format du champ Référence est invalide.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Le format du champ Référence est invalide.'
+                  errors:
+                    type: object
+                    properties:
+                      reference:
+                        type: array
+                        example:
+                          - 'Le format du champ Référence est invalide.'
+                        items:
+                          type: string
+        '429':
+          description: 'Trop de scans'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Trop de tentatives. Réessayez dans un instant.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Trop de tentatives. Réessayez dans un instant.'
+      tags:
+        - 'KORA OPS Colis'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reference:
+                  type: string
+                  description: 'Référence du colis, extraite du QR du bordereau (format KC-AAAAMMJJ-NNNNN). Le QR contient l’URL de suivi : n’envoyer que la référence. Must match the regex /^KC-[0-9]{8}-[0-9]{5}$/.'
+                  example: KC-20261222-38616
+                stop_uuid:
+                  type: string
+                  description: 'UUID de l’arrêt où se trouve réellement le bus, pris dans `stops` du manifeste et confirmé par le convoyeur. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000002
+                direction:
+                  type: string
+                  description: 'load au chargement en soute, unload au déchargement.'
+                  example: load
+                  enum:
+                    - load
+                    - unload
+                operation_uuid:
+                  type: string
+                  description: 'UUID généré une seule fois par scan sur le terminal, puis renvoyé à l’identique à chaque nouvel essai. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000099
+                observed_at:
+                  type: string
+                  description: 'Heure du scan sur le terminal, ISO 8601 en UTC (suffixe Z). Renvoyée à l’identique à chaque nouvel essai. Le champ value doit être une date valide.'
+                  example: '2026-01-01T00:00:00+00:00'
+              required:
+                - reference
+                - stop_uuid
+                - direction
+                - operation_uuid
+                - observed_at
+            example:
+              reference: KC-20261222-38616
+              stop_uuid: 00000000-0000-4000-8000-000000000002
+              direction: load
+              operation_uuid: 00000000-0000-4000-8000-000000000099
+              observed_at: '2026-01-01T00:00:00+00:00'
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: 'UUID public du départ.'
         example: 00000000-0000-4000-8000-000000000000
         required: true
         schema:

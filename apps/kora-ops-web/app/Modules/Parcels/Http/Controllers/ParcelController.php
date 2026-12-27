@@ -285,16 +285,12 @@ class ParcelController extends Controller
      * @responseField data.timeline[].observed_at string Horodatage du jalon.
      * @responseField data.timeline[].city string Ville où le jalon a été enregistré.
      */
-    public function tracking(string $reference): JsonResponse
+    public function tracking(Request $request, string $reference): JsonResponse|Response
     {
         $parcel = Parcel::query()->where('reference', $reference)
             ->with(ParcelPublicTrackingResource::relations())->first();
 
-        if ($parcel === null) {
-            return $this->publicNotFound();
-        }
-
-        return (new ParcelPublicTrackingResource($parcel))->response()->header('Cache-Control', 'no-store');
+        return $this->publicTracking($request, $parcel);
     }
 
     /**
@@ -311,16 +307,38 @@ class ParcelController extends Controller
      * @response 404 scenario="Lien inconnu ou révoqué — 404 neutre" {"message":"Ressource introuvable."}
      * @response 429 scenario="Quota de requêtes atteint" {"message":"Trop de tentatives. Réessayez dans un instant."}
      */
-    public function shared(string $token): JsonResponse
+    public function shared(Request $request, string $token): JsonResponse|Response
     {
         $parcel = Parcel::query()->where('share_hash', hash('sha256', $token))
             ->with(ParcelPublicTrackingResource::relations())->first();
+
+        return $this->publicTracking($request, $parcel);
+    }
+
+    /**
+     * Même adresse pour tous : page lisible dans un navigateur (QR, lien reçu
+     * par message), JSON inchangé pour les applications.
+     */
+    private function publicTracking(Request $request, ?Parcel $parcel): JsonResponse|Response
+    {
+        if ($request->prefers(['application/json', 'text/html']) === 'text/html') {
+            return response()->view('parcels.tracking', [
+                'tracking' => $parcel === null
+                    ? null
+                    : json_decode((new ParcelPublicTrackingResource($parcel))->toJson(), true),
+            ], $parcel === null ? 404 : 200)
+                ->header('Cache-Control', 'no-store')
+                ->header('Vary', 'Accept')
+                ->header('X-Robots-Tag', 'noindex');
+        }
 
         if ($parcel === null) {
             return $this->publicNotFound();
         }
 
-        return (new ParcelPublicTrackingResource($parcel))->response()->header('Cache-Control', 'no-store');
+        return (new ParcelPublicTrackingResource($parcel))->response()
+            ->header('Cache-Control', 'no-store')
+            ->header('Vary', 'Accept');
     }
 
     /**

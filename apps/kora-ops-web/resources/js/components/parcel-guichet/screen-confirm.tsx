@@ -112,7 +112,9 @@ export function ScreenConfirm({
                                 {result.parcel.status === 'assigned' &&
                                 departure
                                     ? `Affecté au départ ${departure.legs[0]?.line_code ?? ''}`
-                                    : 'Prêt à expédier'}
+                                    : result.assignment_warning
+                                      ? `Non affecté à un car : ${result.assignment_warning}`
+                                      : 'Prêt à expédier'}
                             </p>
                         </div>
                     </div>

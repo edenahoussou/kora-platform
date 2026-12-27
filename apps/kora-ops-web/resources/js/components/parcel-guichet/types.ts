@@ -166,6 +166,7 @@ export type DirectSalePayload = {
 };
 
 export type DirectSaleResponse = {
+    assignment_warning: string | null;
     parcel: {
         uuid: string;
         reference: string;

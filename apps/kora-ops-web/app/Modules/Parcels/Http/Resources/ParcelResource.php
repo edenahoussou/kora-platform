@@ -221,8 +221,7 @@ class ParcelResource extends JsonResource
                 ])->values() : [],
             'line_name' => $departure?->line?->name,
             'last_seen_city' => $lastSeenEvent === null ? null : ($lastSeenEvent->physical_stop_id !== null ? $lastSeenEvent->physicalStop->city : $lastSeenEvent->hub?->stop?->city),
-            'eta' => $assignment?->unloaded_at?->toIso8601String()
-                ?? $departure?->estimated_arrival_at?->copy()->addMinutes($departure->delay_minutes)->toIso8601String(),
+            'eta' => $assignment?->expectedArrivalAt()?->toIso8601String(),
             'tracking_updated_at' => $departure?->latestTrackingSession?->last_position_at?->toIso8601String(),
             'incident_open' => $parcel->incidents->contains(fn ($incident) => $incident->resolved_at === null),
             'active_payment' => $activePayment === null ? null : [

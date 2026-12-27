@@ -279,7 +279,7 @@ export function ParcelTrackingPanel({
         : 0;
     const etaValue = closed
         ? (tracking?.last_event_at ?? tracking?.eta ?? null)
-        : (tracking?.eta ?? tracking?.last_event_at ?? null);
+        : (tracking?.eta ?? null);
 
     if (loading && !tracking) {
         return (

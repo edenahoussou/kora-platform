@@ -5,7 +5,7 @@ export const parcelStatusLabels: Record<string, string> = {
     preregistered: 'Pré-enregistré',
     weighed: 'Pesé · devis',
     paid: 'Payé',
-    registered: 'Payé',
+    registered: 'Enregistré et payé',
     ready: 'Prêt au départ',
     assigned: 'Affecté',
     loaded: 'Chargé',

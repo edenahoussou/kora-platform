@@ -6,6 +6,7 @@ use App\Modules\BusNetwork\Models\Stop;
 use App\Modules\Departures\Models\Departure;
 use App\Modules\Support\Models\KoraModel;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
@@ -30,6 +31,21 @@ class ParcelAssignment extends KoraModel
             'unloaded_at' => 'immutable_datetime',
             'released_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * Arrivée au point de retrait du colis, et non au terminus de la ligne.
+     * Une affectation sans itinéraire garde l'arrivée estimée du car.
+     */
+    public function expectedArrivalAt(): ?CarbonInterface
+    {
+        if ($this->unloaded_at !== null) {
+            return $this->unloaded_at;
+        }
+
+        $planned = $this->itineraryLeg->planned_arrival_at ?? $this->departure?->estimated_arrival_at;
+
+        return $planned?->copy()->addMinutes((int) ($this->departure->delay_minutes ?? 0));
     }
 
     /** @return BelongsTo<Parcel, $this> */

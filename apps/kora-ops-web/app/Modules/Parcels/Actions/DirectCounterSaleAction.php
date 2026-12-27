@@ -13,6 +13,7 @@ use App\Modules\Parcels\Services\ParcelPayments;
 use App\Modules\Parcels\Services\ParcelTransport;
 use App\Modules\Settings\Settings\GeneralSettings;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class DirectCounterSaleAction
 {
@@ -90,6 +91,11 @@ class DirectCounterSaleAction
                 'depositor_name' => $data['depositor_name'] ?? null,
                 'payer_name' => $data['sender_name'],
                 'payer_phone' => $data['sender_phone'],
+                'registration_details' => [
+                    'security_declaration' => true,
+                    'sender_notify' => (bool) ($data['sender_notify'] ?? true),
+                    'recipient_notify' => (bool) ($data['recipient_notify'] ?? true),
+                ],
             ];
             $payment = $this->payments->pay($parcel, $actor, $paymentInput, true);
 
@@ -98,8 +104,21 @@ class DirectCounterSaleAction
             $departureUuids = $data['itinerary_departure_uuids'] ?? null;
             $freeDeposit = (bool) ($data['free_deposit'] ?? false);
 
-            if (! $freeDeposit && is_array($departureUuids) && $departureUuids !== [] && $actor->can('parcels.assign')) {
-                $parcel = $this->transport->assign($parcel, array_values($departureUuids), $actor);
+            $assignmentWarning = null;
+
+            if (! $freeDeposit && is_array($departureUuids) && $departureUuids !== []) {
+                try {
+                    $parcel = $this->transport->assignAtCounter($parcel, array_values($departureUuids), $actor);
+                } catch (HttpException $exception) {
+                    // Le client a payé : un car plein ou sans capacité réglée
+                    // n'annule pas la vente, mais l'agent doit le savoir.
+                    if ($exception->getStatusCode() !== 409) {
+                        throw $exception;
+                    }
+
+                    $assignmentWarning = $exception->getMessage() ?: __('parcels.no_departure_in_horizon');
+                    $parcel = $parcel->refresh();
+                }
             }
 
             $parcel->load([
@@ -128,6 +147,7 @@ class DirectCounterSaleAction
                     'deposit_hub_name' => $depositHub->stop->name ?? $depositHub->displayName(),
                     'destination_hub_name' => $destinationHub->stop->name ?? $destinationHub->displayName(),
                 ],
+                'assignment_warning' => $assignmentWarning,
                 'quote' => [
                     'total' => (int) $charge->total,
                     'net' => (int) ($charge->net ?? 0),

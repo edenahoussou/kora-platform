@@ -174,7 +174,7 @@
     <p class="status">
         <strong>{{ $receipt['receipt_label'] }}.</strong>
         @if (($receipt['fiscal']['certified'] ?? false) === true)
-            Reçu fiscal certifié, émis le {{ $receipt['issued_at'] ? \Illuminate\Support\Carbon::parse($receipt['issued_at'])->format('d/m/Y H:i') : $generatedAt }}.
+            Reçu fiscal certifié, émis le {{ $receipt['issued_at'] ? \Illuminate\Support\Carbon::parse($receipt['issued_at'])->timezone(config('app.timezone'))->format('d/m/Y H:i') : $generatedAt }}.
         @else
             Ce document n’a pas encore été certifié fiscalement : il vaut justificatif de paiement provisoire.
         @endif

@@ -64,6 +64,9 @@ export const DIMENSIONS = [
     OUT_OF_GAUGE_DIMENSION,
 ];
 
+/** Au-delà, le serveur refuse le colis standard : il passe en hors gabarit. */
+export const STANDARD_MAX_WEIGHT_KG = 30;
+
 export const WEIGHT_PRESETS = [0.5, 1, 2.5, 5, 10, 12.5, 15, 25];
 
 const CATEGORY_TILE_STYLES: Record<
@@ -487,6 +490,12 @@ export function ScreenDetails({
                                                 }
                                                 step="0.1"
                                                 type="number"
+                                                onFocus={(event) =>
+                                                    event.target.select()
+                                                }
+                                                onWheel={(event) =>
+                                                    event.currentTarget.blur()
+                                                }
                                                 value={details.weightKg}
                                             />
                                             <span className="text-[18px] leading-[24px] font-semibold text-white">
@@ -506,6 +515,19 @@ export function ScreenDetails({
                                             </button>
                                         </div>
                                     </div>
+                                    {details.weightKg >
+                                        STANDARD_MAX_WEIGHT_KG && (
+                                        <p
+                                            className="text-[13px] font-semibold text-destructive md:order-last md:col-span-12"
+                                            role="alert"
+                                        >
+                                            Un colis standard pèse au maximum{' '}
+                                            {STANDARD_MAX_WEIGHT_KG} kg.
+                                            Choisissez « Article Hors Gabarit »
+                                            ou répartissez l’envoi en plusieurs
+                                            colis.
+                                        </p>
+                                    )}
                                     <div className="flex flex-col justify-between gap-3 md:col-span-7">
                                         <div>
                                             <span className="mb-2 block text-[13px] leading-[18px] font-semibold text-foreground">
@@ -613,6 +635,12 @@ export function ScreenDetails({
                                                 step="0.1"
                                                 type="number"
                                                 required
+                                                onFocus={(event) =>
+                                                    event.target.select()
+                                                }
+                                                onWheel={(event) =>
+                                                    event.currentTarget.blur()
+                                                }
                                                 value={details.weightKg}
                                                 onChange={(event) =>
                                                     set({

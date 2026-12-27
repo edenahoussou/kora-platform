@@ -319,3 +319,17 @@ it('documents public milestones and resumes a pending payment only from the priv
         expect(json_encode($public, JSON_THROW_ON_ERROR))->not->toContain('active_payment');
     }
 });
+
+it('requires a usable terminal serial for the conductor manifest and scan', function (): void {
+    $paths = Yaml::parseFile(base_path('../../docs/mintlify/api/openapi.yaml'))['paths'];
+    foreach (['manifest' => 'get', 'scan' => 'post'] as $action => $method) {
+        $operation = $paths['/api/v1/ops/parcels/departures/{departure_uuid}/'.$action][$method];
+        $header = collect($operation['parameters'])->firstWhere('name', 'X-Terminal-Serial');
+        expect($header['required'] ?? false)->toBeTrue()
+            ->and($header['example'])->toBe('P501-CURL-01');
+    }
+
+    $body = $operation['requestBody']['content']['application/json'];
+    expect($body['schema']['required'])->toEqualCanonicalizing(['operation_uuid', 'observed_at', 'reference', 'stop_uuid', 'direction'])
+        ->and($body['example']['operation_uuid'])->not->toBe($body['example']['stop_uuid']);
+});

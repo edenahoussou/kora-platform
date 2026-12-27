@@ -1,0 +1,130 @@
+---
+title: Lire le manifeste de soute
+description: "GET /api/v1/ops/parcels/departures/{departure_uuid}/manifest liste les colis à charger et à décharger sur un départ, sans donnée personnelle."
+api: GET /api/v1/ops/parcels/departures/{departure_uuid}/manifest
+---
+
+Liste les colis affectés à un départ, dans l'ordre des arrêts. L'app convoyeur en garde une copie pour travailler sans réseau.
+
+Accès : l'équipage affecté au départ avec la permission `parcels.scan`, ou une agence concernée avec `parcels.manifest`. Une [session terminal](/reference/ops-session/handshake) ouverte est obligatoire.
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ.
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal dont la session est ouverte.
+</ParamField>
+
+
+<RequestExample>
+
+```bash cURL
+curl -X GET https://staging.koraexpress.app/api/v1/ops/parcels/departures/ab68ffbd-8eba-4e1c-97fd-e28169199899/manifest \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Accept: application/json'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": {
+    "departure": {
+      "uuid": "ab68ffbd-8eba-4e1c-97fd-e28169199899",
+      "line_code": "COT-PKO",
+      "line_name": "Cotonou - Parakou",
+      "bus_registration": "BT-1234-RB",
+      "departure_date": "2026-12-22",
+      "departure_time": "12:00",
+      "status": "boarding",
+      "origin_stop": "Cotonou",
+      "destination_stop": "Parakou"
+    },
+    "stops": [
+      {
+        "sequence": 1,
+        "uuid": "1f5abe52-12db-4f6c-9fff-53b57af809e6",
+        "name": "Cotonou",
+        "city": "Cotonou"
+      },
+      {
+        "sequence": 2,
+        "uuid": "375ffeaf-d760-47dc-9947-7ad6363397bb",
+        "name": "Parakou",
+        "city": "Parakou"
+      }
+    ],
+    "summary": {
+      "parcels": 1,
+      "weight_grams": 3000,
+      "loaded": 0,
+      "unloaded": 0
+    },
+    "parcels": [
+      {
+        "sequence": 1,
+        "reference": "KC-20261222-38616",
+        "weight_grams": 3000,
+        "status": "assigned",
+        "origin_stop_uuid": "1f5abe52-12db-4f6c-9fff-53b57af809e6",
+        "origin_stop": "Cotonou",
+        "destination_stop_uuid": "375ffeaf-d760-47dc-9947-7ad6363397bb",
+        "destination_stop": "Parakou",
+        "load_stop_uuid": "1f5abe52-12db-4f6c-9fff-53b57af809e6",
+        "load_stop": "Cotonou",
+        "unload_stop_uuid": "375ffeaf-d760-47dc-9947-7ad6363397bb",
+        "unload_stop": "Parakou",
+        "loaded_at": null,
+        "unloaded_at": null,
+        "qr_payload": "https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261222-38616"
+      }
+    ],
+    "version": "ea60e28b3884cb40d41dcb74a3f117165df676bc53a5ae5929fe6a1449b6c72b",
+    "generated_at": "2026-12-22T09:00:00+00:00"
+  }
+}
+```
+
+```json 403
+{
+  "message": "Ce départ ne vous est pas affecté.",
+  "error": {
+    "code": "departure_not_assigned",
+    "message": "Ce départ ne vous est pas affecté."
+  }
+}
+```
+
+</ResponseExample>
+
+## Lecture de la réponse
+
+| Champ | Usage côté application |
+|---|---|
+| `stops` | Arrêts dans l'ordre. Leur `uuid` est la valeur à envoyer dans `stop_uuid` au scan. |
+| `load_stop*` / `unload_stop*` | Arrêts où le colis se charge et se décharge **sur ce départ**. |
+| `origin_stop*` / `destination_stop*` | Trajet complet du colis. Diffère du tronçon en cas de correspondance. |
+| `loaded_at` / `unloaded_at` | `null` tant que le scan n'est pas enregistré. |
+| `version` | Empreinte du contenu : si elle change, remplacer la copie locale. |
+
+## Codes de réponse
+
+| Code | `error.code` | Signification |
+|------|------|-------------|
+| `200` | — | Manifeste. `parcels` est vide si aucun colis n'est affecté. |
+| `401` | `session_not_opened`, `session_expired`, `session_revoked`, `session_invalid` | Session terminal absente ou fermée. Suivre `error.action`. |
+| `403` | `terminal_mismatch`, `terminal_not_assigned`, `terminal_inactive`, `terminal_maintenance`, `terminal_lost` | Terminal non utilisable pour cette session. |
+| `403` | `role_not_authorized`, `permission_denied`, `account_suspended`, `account_locked` | Compte ou rôle non habilité. |
+| `404` | `terminal_unknown` | Numéro de série inconnu. |
+| `403` | `departure_not_assigned` | Ni dans l'équipage, ni dans une agence concernée. |
+| `404` | — | Départ inexistant. |
+
+## Sécurité
+
+La réponse ne contient ni nom, ni téléphone, ni code de retrait, ni identifiant interne.
