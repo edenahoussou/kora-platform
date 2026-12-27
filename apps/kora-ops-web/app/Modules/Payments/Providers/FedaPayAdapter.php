@@ -282,8 +282,6 @@ final class FedaPayAdapter implements PaymentProvider
             return false;
         }
 
-        // Card acquiring is exclusive to Stripe: FedaPay only collects
-        // Mobile Money.
         return in_array($method, ['mobile_money', 'wallet'], true);
     }
 

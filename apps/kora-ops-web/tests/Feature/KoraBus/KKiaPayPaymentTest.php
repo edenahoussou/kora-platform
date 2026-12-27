@@ -45,8 +45,6 @@ it('exposes kkiapay as a widget provider in the catalog', function (): void {
         ->assertJsonPath('data.methods.0.providers.0.interaction', 'sdk_widget')
         ->assertJsonPath('data.methods.0.providers.0.countries', ['BJ', 'TG', 'CI'])
         ->assertJsonPath('data.methods.1.code', 'card')
-        // Card acquiring is Stripe-only now: with Stripe disabled the card
-        // method stays hidden even though KKiaPay is active for Mobile Money.
         ->assertJsonPath('data.methods.1.enabled', false)
         ->assertJsonPath('data.methods.1.providers', [])
         ->assertJsonMissingPath('data.methods.0.providers.0.private_key');

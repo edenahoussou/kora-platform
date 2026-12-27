@@ -8,7 +8,6 @@ use App\Modules\Payments\Providers\Fake\FakePaymentProvider;
 use App\Modules\Payments\Providers\FedaPayAdapter;
 use App\Modules\Payments\Providers\KKiaPayAdapter;
 use App\Modules\Payments\Providers\MtnMomoAdapter;
-use App\Modules\Payments\Providers\StripeAdapter;
 use App\Modules\Settings\Settings\GeneralSettings;
 use App\Modules\Settings\Settings\IntegrationsSettings;
 use App\Modules\Settings\Settings\WalletSettings;
@@ -34,7 +33,6 @@ class PaymentManager
             'fedapay' => FedaPayAdapter::class,
             'mtn_momo' => MtnMomoAdapter::class,
             'kkiapay' => KKiaPayAdapter::class,
-            'stripe' => StripeAdapter::class,
             'fake' => FakePaymentProvider::class,
         ];
     }
@@ -78,7 +76,6 @@ class PaymentManager
     public function catalog(?string $country = null): array
     {
         $mobileMoneyProviders = [];
-        $cardProviders = [];
         $countries = [];
         $walletSettings = app(WalletSettings::class);
 
@@ -132,23 +129,6 @@ class PaymentManager
             $countries = array_merge($countries, $kkiapayCountries);
         }
 
-        // Card payments are exclusively settled by Stripe checkout. KKiaPay
-        // and FedaPay are kept for Mobile Money only, so the card method is
-        // enabled only when Stripe itself is configured and active.
-        if ($this->isAvailable('stripe')) {
-            $cardProviders[] = [
-                'code' => 'stripe',
-                'label' => 'Carte bancaire (Stripe)',
-                'enabled' => true,
-                'networks' => [],
-                'countries' => [],
-                'requires' => [],
-                'interaction' => 'redirect',
-                'polling_interval_seconds' => 10,
-                'verification' => 'webhook_or_server_verify',
-            ];
-        }
-
         $countries = array_values(array_unique($countries));
 
         return [
@@ -165,8 +145,8 @@ class PaymentManager
                 [
                     'code' => 'card',
                     'label' => 'Carte bancaire',
-                    'enabled' => count($cardProviders) > 0,
-                    'providers' => $cardProviders,
+                    'enabled' => false,
+                    'providers' => [],
                 ],
                 [
                     'code' => 'wallet',
@@ -217,7 +197,6 @@ class PaymentManager
             'fedapay' => $settings->fedapayEnabled,
             'mtn_momo' => $settings->mtnMomoEnabled,
             'kkiapay' => $settings->kkiapayEnabled,
-            'stripe' => $settings->stripeEnabled,
             default => false,
         };
 
@@ -247,10 +226,8 @@ class PaymentManager
         }
 
         if ($method === 'card' && in_array($provider, ['kkiapay', 'fedapay'], true)) {
-            // Card acquiring failed repeatedly on the aggregators: Stripe is
-            // now the single card provider, whatever the client sends.
             throw ValidationException::withMessages([
-                'provider' => 'Le paiement par carte est traité uniquement par Stripe.',
+                'provider' => 'Le paiement par carte est indisponible.',
             ]);
         }
 
@@ -260,11 +237,6 @@ class PaymentManager
 
         if ($method === 'card' && ! $this->resolve($provider)->supports($method, $provider)) {
             throw ValidationException::withMessages(['provider' => 'Ce fournisseur ne prend pas en charge le paiement par carte.']);
-        }
-
-        if ($method === 'mobile_money' && $provider === 'stripe') {
-            // Stripe settles cards only: it must never collect Mobile Money.
-            throw ValidationException::withMessages(['provider' => 'Ce fournisseur ne prend pas en charge ce mode de paiement.']);
         }
 
         if ($method !== 'mobile_money') {
@@ -406,7 +378,6 @@ class PaymentManager
             'kkiapay' => filled($settings->kkiapayPublicKey)
                 && filled($settings->kkiapayPrivateKey)
                 && filled($settings->kkiapaySecretKey),
-            'stripe' => filled($settings->stripeSecretKey),
             default => true,
         };
     }

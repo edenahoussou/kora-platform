@@ -4969,7 +4969,7 @@ paths:
     post:
       summary: 'Échange un jeton OAuth provider contre une session KORA.'
       operationId: changeUnJetonOAuthProviderContreUneSessionKORA
-      description: "Le client mobile authentifie l'utilisateur via le SDK natif du\nprovider (Google Sign-In, Facebook SDK, TikTok Login Kit), récupère\nun access token, puis l'envoie à cet endpoint. Le backend valide\nle jeton via Socialite, retrouve ou crée le compte KORA, lie le\ncompte social, télécharge l'avatar via Spatie Media Library et\német un token Sanctum."
+      description: "Le client mobile authentifie l'utilisateur via le SDK natif du\nprovider (Google Sign-In, Facebook SDK, TikTok Login Kit), récupère\nun jeton, puis l'envoie à cet endpoint. Pour Google, envoyer le\njeton d'identité (`idToken`) demandé avec le Client ID Web de KORA :\nun jeton d'accès Google est refusé. Le backend valide\nle jeton via Socialite, retrouve ou crée le compte KORA, lie le\ncompte social, télécharge l'avatar via Spatie Media Library et\német un token Sanctum.\n\nQuand le fournisseur ne transmet pas d'email (toujours le cas de\nTikTok), la première connexion répond `email_required`. L'app vérifie\nalors un téléphone ou un email avec `otp/request` et `otp/verify`\n(motif `registration`), puis rappelle cet endpoint avec le même jeton,\n`otp_challenge_uuid` et `verification_token`. Les connexions suivantes\nn'en ont plus besoin."
       parameters: []
       responses:
         '200':
@@ -5277,7 +5277,8 @@ paths:
                     example:
                       error:
                         code: email_required
-                        message: "Le fournisseur OAuth n'a pas retourné d'adresse email. Un email est obligatoire pour créer un compte KORA."
+                        message: "Votre compte social ne nous a pas transmis d'adresse email. Vérifiez votre numéro de téléphone ou votre email pour continuer."
+                        next_action: verify_contact
                     properties:
                       error:
                         type: object
@@ -5287,7 +5288,10 @@ paths:
                             example: email_required
                           message:
                             type: string
-                            example: "Le fournisseur OAuth n'a pas retourné d'adresse email. Un email est obligatoire pour créer un compte KORA."
+                            example: "Votre compte social ne nous a pas transmis d'adresse email. Vérifiez votre numéro de téléphone ou votre email pour continuer."
+                          next_action:
+                            type: string
+                            example: verify_contact
         '503':
           description: ''
           content:
@@ -5319,7 +5323,7 @@ paths:
               properties:
                 provider:
                   type: string
-                  description: 'Fournisseur OAuth ou de paiement.'
+                  description: 'Fournisseur OAuth : google, facebook ou tiktok.'
                   example: google
                   enum:
                     - google
@@ -5327,7 +5331,7 @@ paths:
                     - tiktok
                 provider_token:
                   type: string
-                  description: 'Jeton OAuth fourni par le fournisseur. Le champ value ne doit pas dépasser 4096 caractères.'
+                  description: 'Jeton obtenu par le SDK du fournisseur. Pour Google, le jeton d’identité (idToken) ; pour Facebook et TikTok, le jeton d’accès. Le champ value ne doit pas dépasser 4096 caractères.'
                   example: b
                 device_name:
                   type: string
@@ -5351,6 +5355,16 @@ paths:
                   description: 'Jeton de notification push de l’appareil. Le champ value ne doit pas dépasser 512 caractères.'
                   example: z
                   nullable: true
+                otp_challenge_uuid:
+                  type: string
+                  description: 'Vérification OTP (motif registration), à fournir après une réponse email_required. This field is required when <code>verification_token</code> is present. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000000
+                  nullable: true
+                verification_token:
+                  type: string
+                  description: 'Jeton de vérification rendu par otp/verify, à fournir avec otp_challenge_uuid. This field is required when <code>otp_challenge_uuid</code> is present. Le champ value ne doit pas dépasser 255 caractères.'
+                  example: jeton-rendu-par-otp-verify
+                  nullable: true
               required:
                 - provider
                 - provider_token
@@ -5364,6 +5378,8 @@ paths:
               platform: android
               device_fingerprint: g
               push_token: z
+              otp_challenge_uuid: 00000000-0000-4000-8000-000000000000
+              verification_token: jeton-rendu-par-otp-verify
       security: []
   /api/v1/auth/me:
     get:
@@ -15731,7 +15747,6 @@ paths:
                     - fedapay
                     - mtn_momo
                     - kkiapay
-                    - stripe
                 idempotency_key:
                   type: string
                   description: 'Clé d’idempotence de la recharge. Le champ value ne doit pas dépasser 255 caractères.'

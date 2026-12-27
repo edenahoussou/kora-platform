@@ -11,15 +11,12 @@ use App\Modules\Payments\PaymentManager;
 use App\Modules\Payments\Providers\Fake\FakePaymentProvider;
 use App\Modules\Payments\Providers\KKiaPayAdapter;
 use App\Modules\Payments\Providers\MtnMomoAdapter;
-use App\Modules\Settings\Settings\IntegrationsSettings;
 use App\Modules\Settings\Settings\WalletSettings;
 use App\Modules\Wallet\Models\WalletTopUp;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Kkiapay\Kkiapay;
 use Laravel\Sanctum\Sanctum;
-use Stripe\ApiRequestor;
-use Tests\Support\FakeStripeHttpClient;
 
 beforeEach(function (): void {
     $this->app->bind(PaymentManager::class, function (): PaymentManager {
@@ -209,52 +206,17 @@ it('opens a real KKiaPay adapter widget on creation and only credits the verifie
         ->and($wallet->transactions()->count())->toBe(1);
 });
 
-it('hands the traveler a Stripe checkout url for a card top-up and replays it idempotently', function (): void {
+it('refuses retired or unsupported card top-ups before creating a payment', function (string $provider): void {
     walletCashEnabled();
+    $scenario = walletScenario();
+    Sanctum::actingAs($scenario['user']);
 
-    $settings = app(IntegrationsSettings::class);
-    $settings->stripeEnabled = true;
-    $settings->stripePublishableKey = 'pk_test_wallet';
-    $settings->stripeSecretKey = 'sk_test_wallet';
-    $settings->stripeEnvironment = 'test';
-    $settings->stripeSuccessUrl = 'https://app.koraexpress.app/paiement/retour';
-    $settings->save();
+    $this->postJson('/api/v1/wallet/topups', walletTopUpPayload([
+        'method' => 'card', 'provider' => $provider, 'phone' => null, 'mobile_money_network' => null,
+    ]))->assertUnprocessable();
 
-    $client = new FakeStripeHttpClient;
-    ApiRequestor::setHttpClient($client);
-
-    Sanctum::actingAs(User::factory()->create());
-
-    try {
-        $payload = walletTopUpPayload(['method' => 'card', 'provider' => 'stripe', 'phone' => null, 'mobile_money_network' => null]);
-
-        // Two attempts: the first checkout session is created, the replay must
-        // return the exact same stored handoff without a second Stripe call.
-        $client->queueJson([
-            'id' => 'cs_test_wallet',
-            'object' => 'checkout.session',
-            'status' => 'open',
-            'payment_status' => 'unpaid',
-            'amount_total' => 5000,
-            'currency' => 'xof',
-            'url' => 'https://checkout.stripe.com/c/pay/cs_test_wallet',
-        ]);
-
-        $this->postJson('/api/v1/wallet/topups', $payload)
-            ->assertCreated()
-            ->assertJsonPath('data.payment.next_action', 'open_url')
-            ->assertJsonPath('data.payment.checkout_url', 'https://checkout.stripe.com/c/pay/cs_test_wallet')
-            ->assertJsonPath('data.payment.provider_reference', 'cs_test_wallet');
-
-        $this->postJson('/api/v1/wallet/topups', $payload)
-            ->assertOk()
-            ->assertJsonPath('data.payment.checkout_url', 'https://checkout.stripe.com/c/pay/cs_test_wallet');
-
-        expect($client->requests)->toHaveCount(1);
-    } finally {
-        ApiRequestor::setHttpClient(null);
-    }
-});
+    expect(WalletTopUp::query()->count())->toBe(0);
+})->with(['stripe', 'kkiapay', 'fedapay']);
 
 it('uses a stable MTN MoMo reference and verifies the provider currency', function (): void {
     walletCashEnabled();
