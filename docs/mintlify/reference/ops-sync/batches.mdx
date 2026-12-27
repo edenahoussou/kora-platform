@@ -1,0 +1,158 @@
+---
+title: Synchroniser les scans hors ligne
+description: "POST /api/v1/ops/sync/batches envoie les opérations enregistrées sans réseau, dont les scans de colis, et rend un résultat par opération."
+api: POST /api/v1/ops/sync/batches
+---
+
+Envoie en un lot les opérations gardées sur le terminal. Un refus n'annule pas le reste du lot. Cette page détaille les scans de colis (`parcel.load`, `parcel.unload`).
+
+## Paramètres
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal dont la session est ouverte.
+</ParamField>
+
+<ParamField body="batch_uuid" type="UUID" required>
+  Identifiant du lot. Renvoyer le même lot rend le résultat déjà calculé.
+</ParamField>
+
+<ParamField body="operations" type="array" required>
+  De 1 à 200 opérations.
+</ParamField>
+
+<ParamField body="operations[].operation_uuid" type="UUID" required>
+  Le même que celui de l’essai en ligne, s’il y en a eu un.
+</ParamField>
+
+<ParamField body="operations[].operation_type" type="string" required>
+  `parcel.load` ou `parcel.unload` pour les colis.
+</ParamField>
+
+<ParamField body="operations[].local_recorded_at" type="string" required>
+  Heure du scan en UTC, identique à `observed_at` de l’essai en ligne.
+</ParamField>
+
+<ParamField body="operations[].payload" type="object" required>
+  Pour un colis : `departure_uuid`, `reference` et `stop_uuid`.
+</ParamField>
+
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops/sync/batches \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{
+  "batch_uuid": "a4d71db8-432a-4e01-baf6-3bd2e6ea1d07",
+  "operations": [
+    {
+      "operation_uuid": "c22000e8-e984-43b7-b40d-30d68caf3456",
+      "operation_type": "parcel.load",
+      "local_recorded_at": "2026-12-22T09:02:00Z",
+      "payload": {
+        "departure_uuid": "ab68ffbd-8eba-4e1c-97fd-e28169199899",
+        "reference": "KC-20261222-38616",
+        "stop_uuid": "1f5abe52-12db-4f6c-9fff-53b57af809e6"
+      }
+    },
+    {
+      "operation_uuid": "d3d8021a-06a2-489f-be07-1f41dba3642d",
+      "operation_type": "parcel.unload",
+      "local_recorded_at": "2026-12-22T09:02:00Z",
+      "payload": {
+        "departure_uuid": "ab68ffbd-8eba-4e1c-97fd-e28169199899",
+        "reference": "KC-20261222-38616",
+        "stop_uuid": "375ffeaf-d760-47dc-9947-7ad6363397bb"
+      }
+    }
+  ]
+}'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": {
+    "uuid": "a4d71db8-432a-4e01-baf6-3bd2e6ea1d07",
+    "status": "completed",
+    "submittedAt": "2026-12-22T09:02:00.000000Z",
+    "processedAt": "2026-12-22T09:02:00.000000Z",
+    "summary": {
+      "accepted": 1,
+      "pending": 0,
+      "conflict": 1,
+      "rejected": 0
+    },
+    "operations": [
+      {
+        "operationUuid": "c22000e8-e984-43b7-b40d-30d68caf3456",
+        "operationType": "parcel.load",
+        "status": "conflict",
+        "result": {
+          "status": "conflict",
+          "code": "parcel_scan_conflict",
+          "message": "Ce colis est déjà chargé sur ce départ.",
+          "recommendedAction": "Actualisez le manifeste et contactez le hub.",
+          "entityType": null,
+          "entityUuid": null,
+          "reasonCode": "parcel_already_loaded"
+        }
+      },
+      {
+        "operationUuid": "d3d8021a-06a2-489f-be07-1f41dba3642d",
+        "operationType": "parcel.unload",
+        "status": "accepted",
+        "result": {
+          "status": "accepted",
+          "code": "parcel_scan_accepted",
+          "message": "Scan Colis enregistré.",
+          "recommendedAction": null,
+          "entityType": "parcel",
+          "entityUuid": "fdf72968-1133-4940-a555-679d787b660d"
+        }
+      }
+    ]
+  }
+}
+```
+
+```json 422
+{
+  "message": "La valeur sélectionnée pour operations.0.operation_type est invalide.",
+  "errors": {
+    "operations.0.operation_type": [
+      "La valeur sélectionnée pour operations.0.operation_type est invalide."
+    ]
+  }
+}
+```
+
+</ResponseExample>
+
+## Résultats d'un scan de colis
+
+| `result.status` | `result.code` | Signification |
+|---|---|---|
+| `accepted` | `parcel_scan_accepted` | Scan enregistré, ou déjà enregistré par l'essai en ligne. |
+| `conflict` | `parcel_scan_conflict` | Refus métier. La cause est dans `reasonCode`, mêmes valeurs que `error.code` du [scan en ligne](/reference/ops-parcels/scan). |
+| `rejected` | `parcel_unknown` | Référence inconnue. |
+| `rejected` | `invalid_parcel_scan` | Référence ou arrêt mal formé. |
+
+Une opération qui a reçu un résultat n'est jamais retraitée. Après correction, le convoyeur scanne à nouveau avec un nouvel `operation_uuid`.
+
+## Codes de réponse
+
+| Code | `error.code` | Signification |
+|------|------|-------------|
+| `200` | — | Lot traité. Lire le résultat de chaque opération. |
+| `401` | `session_not_opened`, `session_expired`, `session_revoked`, `session_invalid` | Session terminal absente ou fermée. Suivre `error.action`. |
+| `403` | `terminal_mismatch`, `terminal_not_assigned`, `terminal_inactive`, `terminal_maintenance`, `terminal_lost` | Terminal non utilisable pour cette session. |
+| `403` | `role_not_authorized`, `permission_denied`, `account_suspended`, `account_locked` | Compte ou rôle non habilité. |
+| `404` | `terminal_unknown` | Numéro de série inconnu. |
+| `422` | — | Lot mal formé : rien n'est traité. |

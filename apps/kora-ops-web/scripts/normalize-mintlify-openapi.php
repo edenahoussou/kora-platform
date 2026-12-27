@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Sync\Data\SyncOperationType;
 use Symfony\Component\Yaml\Yaml;
 
 require dirname(__DIR__).'/vendor/autoload.php';
@@ -444,8 +445,27 @@ foreach (['receipt', 'label'] as $document) {
     ];
 }
 
-foreach (['manifest' => 'get', 'scan' => 'post'] as $action => $method) {
-    $operation = $spec->paths->{'/api/v1/ops/parcels/departures/{departure_uuid}/'.$action}->{$method};
+// Scribe infers string items from the array annotation despite the nested request rules.
+$sync = $spec->paths->{'/api/v1/ops/sync/batches'}->post;
+$operations = $sync->requestBody->content->{'application/json'}->schema->properties->operations;
+$operations->minItems = 1;
+$operations->maxItems = 200;
+$operations->items = [
+    'type' => 'object',
+    'required' => ['operation_uuid', 'operation_type', 'local_recorded_at', 'payload'],
+    'properties' => [
+        'operation_uuid' => ['type' => 'string', 'format' => 'uuid'],
+        'operation_type' => ['type' => 'string', 'enum' => array_column(SyncOperationType::cases(), 'value')],
+        'local_recorded_at' => ['type' => 'string', 'format' => 'date-time'],
+        'payload' => ['type' => 'object', 'additionalProperties' => true],
+    ],
+];
+
+foreach ([
+    'manifest' => $spec->paths->{'/api/v1/ops/parcels/departures/{departure_uuid}/manifest'}->get,
+    'scan' => $spec->paths->{'/api/v1/ops/parcels/departures/{departure_uuid}/scan'}->post,
+    'sync' => $sync,
+] as $action => $operation) {
     foreach ($operation->parameters as $header) {
         if ($header->name === 'X-Terminal-Serial') {
             $header->required = true;

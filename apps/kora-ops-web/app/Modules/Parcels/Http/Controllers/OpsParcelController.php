@@ -683,7 +683,7 @@ class OpsParcelController extends Controller
      * Enregistrer un scan de soute en ligne.
      *
      * Charge ou décharge un colis affecté au départ. Rejouer la même opération
-     * (même `operation_uuid`, mêmes valeurs) rend le résultat déjà enregistré.
+     * (même `operation_uuid`, mêmes valeurs) renvoie le statut actuel du colis sans créer de nouvel événement.
      * Limité à 60 scans par minute et par utilisateur.
      *
      * @authenticated
