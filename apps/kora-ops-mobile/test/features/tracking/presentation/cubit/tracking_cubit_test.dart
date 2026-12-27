@@ -336,6 +336,59 @@ void main() {
       expect(cubit.state.availability, TrackingAvailability.permissionDenied);
     });
 
+    test(
+      'iOS : rien n\'est demandé au lancement, la demande suit « bus parti » '
+      'et démarre le suivi',
+      () async {
+        TrackingAvailability permission = TrackingAvailability.permissionDenied;
+        when(
+          () => repository.checkAvailability(),
+        ).thenAnswer((_) async => permission);
+        when(
+          () => repository.start(
+            departureUuid: any(named: 'departureUuid'),
+            terminalSerial: any(named: 'terminalSerial'),
+          ),
+        ).thenAnswer((_) async => permission);
+        when(
+          () => repository.requestAvailability(),
+        ).thenAnswer((_) async => permission = TrackingAvailability.ready);
+
+        final TrackingCubit cubit = buildCubit();
+        addTearDown(cubit.close);
+
+        await cubit.bootstrap(askPermission: false);
+        verifyNever(() => repository.requestAvailability());
+
+        await selectedDepartCubit.select(departed);
+        await Future<void>.delayed(Duration.zero);
+        expect(cubit.state.isActive, isFalse);
+
+        await cubit.requestPermissionOnDeparture();
+
+        verify(() => repository.requestAvailability()).called(1);
+        expect(cubit.state.isActive, isTrue);
+      },
+    );
+
+    test('au départ du bus, la permission n\'est pas redemandée si le '
+        'lancement l\'a déjà fait (Android)', () async {
+      when(
+        () => repository.checkAvailability(),
+      ).thenAnswer((_) async => TrackingAvailability.permissionDenied);
+      when(
+        () => repository.requestAvailability(),
+      ).thenAnswer((_) async => TrackingAvailability.permissionDenied);
+
+      final TrackingCubit cubit = buildCubit();
+      addTearDown(cubit.close);
+
+      await cubit.bootstrap();
+      await cubit.requestPermissionOnDeparture();
+
+      verify(() => repository.requestAvailability()).called(1);
+    });
+
     test('un appui explicite du convoyeur redemande, même après la tentative '
         'automatique unique de bootstrap()', () async {
       when(

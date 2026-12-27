@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../domain/entities/tracking_position_source.dart';
@@ -75,15 +76,65 @@ class GeolocatorLocationProvider implements LocationProvider {
     required int intervalSeconds,
     required double minDistanceMeters,
   }) {
-    final AndroidSettings settings = AndroidSettings(
+    final LocationSettings settings = settingsFor(
+      defaultTargetPlatform,
+      intervalSeconds: intervalSeconds,
+      minDistanceMeters: minDistanceMeters,
+    );
+
+    final Stream<LocationFix> fixes = Geolocator.getPositionStream(
+      locationSettings: settings,
+    ).map(_fixOf);
+    return defaultTargetPlatform == TargetPlatform.iOS
+        ? atMostEvery(fixes, Duration(seconds: intervalSeconds))
+        : fixes;
+  }
+
+  /// iOS n'a pas de service premier plan : c'est `allowBackgroundLocation
+  /// Updates` (avec le mode `location` d'Info.plist) qui garde le suivi
+  /// actif écran verrouillé, toujours avec la seule permission « pendant
+  /// l'utilisation ». iOS ne connaît pas d'intervalle, seulement la distance :
+  /// voir [atMostEvery].
+  @visibleForTesting
+  static LocationSettings settingsFor(
+    TargetPlatform platform, {
+    required int intervalSeconds,
+    required double minDistanceMeters,
+  }) {
+    if (platform == TargetPlatform.iOS) {
+      return AppleSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: minDistanceMeters.round(),
+        activityType: ActivityType.automotiveNavigation,
+        allowBackgroundLocationUpdates: true,
+        showBackgroundLocationIndicator: true,
+      );
+    }
+    return AndroidSettings(
       accuracy: LocationAccuracy.high,
       distanceFilter: minDistanceMeters.round(),
       intervalDuration: Duration(seconds: intervalSeconds),
       // Pas de forceLocationManager : FusedLocationProviderClient reste
       // le comportement par défaut recommandé.
     );
+  }
 
-    return Geolocator.getPositionStream(locationSettings: settings).map(_fixOf);
+  /// Un bus en marche franchit la distance minimale chaque seconde : sans
+  /// ce filtre, iOS enverrait douze fois plus de points qu'Android.
+  @visibleForTesting
+  static Stream<LocationFix> atMostEvery(
+    Stream<LocationFix> fixes,
+    Duration interval,
+  ) {
+    DateTime? last;
+    return fixes.where((LocationFix fix) {
+      final DateTime? previous = last;
+      if (previous != null && fix.timestamp.difference(previous) < interval) {
+        return false;
+      }
+      last = fix.timestamp;
+      return true;
+    });
   }
 
   @override

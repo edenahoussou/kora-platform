@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Kora Ops Mobile</string>
+	<string>KORA OPS</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -24,6 +24,9 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<!-- Chiffrement exempté : HTTPS et vérification de signature des billets. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<!-- Caméra : scan des billets QR sur l'écran Scan boarding
@@ -32,6 +35,21 @@
 	<string>KORA OPS a besoin d'accéder à l'appareil photo pour scanner les billets QR des passagers et photographier les tickets de carburant et de péage.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>KORA OPS a besoin d'accéder à vos photos pour joindre un ticket de carburant ou un reçu de péage au carnet de bord.</string>
+	<!-- Suivi du bus pendant un trajet (GeolocatorLocationProvider). -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>KORA OPS utilise votre position pendant un trajet, écran verrouillé compris, pour que l'exploitation suive le bus en temps réel, du départ à l'arrivée.</string>
+	<!-- Jamais demandée par l'app (seul « pendant l'utilisation » l'est), mais
+	     geolocator embarque le code « Toujours » : sans ce texte, App Store
+	     Connect renvoie l'avertissement ITMS-90683. -->
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>KORA OPS utilise votre position pendant un trajet, écran verrouillé compris, pour que l'exploitation suive le bus en temps réel, du départ à l'arrivée.</string>
+	<!-- location : pendant du service premier plan Android, le suivi lancé au
+	     départ continue écran verrouillé. remote-notification : push FCM. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>remote-notification</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

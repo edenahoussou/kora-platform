@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_design_system/flutter_design_system.dart'
@@ -173,7 +174,11 @@ Future<void> runSaleAction(
       quiet: chosen.length > 1,
     );
   }
-  if (chosen.length > 1 && context.mounted) {
+  // iOS n'a pas de dossier Téléchargements : chaque billet vient de passer
+  // par la feuille de partage.
+  if (chosen.length > 1 &&
+      context.mounted &&
+      defaultTargetPlatform != TargetPlatform.iOS) {
     await KoraDialogs.success(
       context,
       title: 'Billets téléchargés',
@@ -278,6 +283,12 @@ Future<void> _sendOnWhatsApp(
   Uint8List bytes,
   String name,
 ) async {
+  // Le canal natif n'existe que sur Android. Sur iOS, la feuille de partage
+  // propose WhatsApp elle-même.
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    await Printing.sharePdf(bytes: bytes, filename: '$name.pdf');
+    return;
+  }
   String? outcome;
   try {
     outcome = await _ticketFiles.invokeMethod<String>(

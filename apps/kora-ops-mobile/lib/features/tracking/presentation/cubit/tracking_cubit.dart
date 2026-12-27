@@ -84,15 +84,34 @@ class TrackingCubit extends Cubit<TrackingState> {
   /// cette tentative, seule une action explicite du convoyeur (carte
   /// d'accueil/bandeau, [requestPermission]) redemande — jamais
   /// automatiquement une deuxième fois, voir [onAppResumed].
-  Future<void> bootstrap() async {
+  ///
+  /// [askPermission] à `false` sur iOS : un refus y est définitif, et Apple
+  /// veut une demande liée à une action. Elle se fait alors au départ du
+  /// bus, voir [requestPermissionOnDeparture].
+  Future<void> bootstrap({bool askPermission = true}) async {
     await _repository.bootstrap();
-    final TrackingAvailability availability = await _requestPermissionIfDenied(
-      await _repository.checkAvailability(),
-    );
+    final TrackingAvailability current = await _repository.checkAvailability();
+    final TrackingAvailability availability = askPermission
+        ? await _requestPermissionIfDenied(current)
+        : current;
     final int pendingCount = await _repository.totalPendingCount();
     emit(
       state.copyWith(availability: availability, pendingCount: pendingCount),
     );
+  }
+
+  /// À appeler quand le convoyeur vient de marquer le bus parti : demande la
+  /// permission si elle ne l'a pas encore été ce lancement-ci, puis démarre
+  /// le suivi de ce départ. Sans effet si [bootstrap] l'a déjà demandée.
+  Future<void> requestPermissionOnDeparture() async {
+    final TrackingAvailability availability = await _requestPermissionIfDenied(
+      await _repository.checkAvailability(),
+    );
+    emit(state.copyWith(availability: availability));
+
+    if (availability != TrackingAvailability.ready || state.isActive) return;
+    final Depart? depart = _selectedDepartCubit.state;
+    if (depart?.status == 'departed') await _start(depart!);
   }
 
   /// À appeler à chaque retour au premier plan de l'app (voir

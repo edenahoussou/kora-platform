@@ -203,7 +203,7 @@ class _PushNotificationsCardState extends State<_PushNotificationsCard> {
     if (_loading) return 'Chargement…';
     if (_enabled == null) return 'État inconnu (hors ligne)';
     if (_enabled! && _systemDenied) {
-      return 'Bloquées dans les réglages Android';
+      return 'Bloquées dans les réglages du téléphone';
     }
     return _enabled!
         ? 'Affectations, départs, manifeste, synchro'
