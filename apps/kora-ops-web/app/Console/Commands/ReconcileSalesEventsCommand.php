@@ -2,9 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Modules\Monitoring\Services\SalesAnalytics;
 use App\Modules\Parcels\Models\ParcelEvent;
-use App\Modules\Payments\Data\PaymentStatus;
-use App\Modules\Payments\Models\Payment;
 use App\Modules\Ticketing\Models\Ticket;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -27,14 +26,13 @@ final class ReconcileSalesEventsCommand extends Command
 
         $start = CarbonImmutable::parse($day)->startOfDay();
         $end = $start->addDay();
-        $payments = Payment::query()->where('payments.status', PaymentStatus::Confirmed)
-            ->where('payments.provider', '!=', 'fake')
+        $payments = SalesAnalytics::settledPayments()
             ->where('payments.confirmed_at', '>=', $start)->where('payments.confirmed_at', '<', $end);
         $events = ParcelEvent::query()->where('observed_at', '>=', $start)->where('observed_at', '<', $end);
 
         $counts = [
             'bus_booking_paid' => (clone $payments)->whereNotNull('reservation_id')->distinct()->count('reservation_id'),
-            'bus_ticket_issued' => Ticket::query()->where('issued_at', '>=', $start)->where('issued_at', '<', $end)->count(),
+            'bus_ticket_issued' => Ticket::query()->whereIn('reservation_id', SalesAnalytics::settledPayments()->select('reservation_id'))->where('issued_at', '>=', $start)->where('issued_at', '<', $end)->count(),
             'parcel_preregistered' => (clone $events)->where('kind', 'preregistered')->where('channel', 'customer')->distinct()->count('parcel_id'),
             'parcel_weighed' => (clone $events)->where('kind', 'weighed')->distinct()->count('parcel_id'),
             'parcel_paid' => (clone $payments)->join('parcel_charges as charges', 'charges.settled_payment_id', '=', 'payments.id')

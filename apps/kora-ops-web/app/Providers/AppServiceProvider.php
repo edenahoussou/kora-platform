@@ -35,6 +35,7 @@ use App\Modules\KoraPoints\Models\KoraPointOrganization;
 use App\Modules\KoraPoints\Policies\KoraPointOrganizationPolicy;
 use App\Modules\KoraPoints\Policies\KoraPointPolicy;
 use App\Modules\Monitoring\Data\MonitoringPermission;
+use App\Modules\Monitoring\Services\SalesMetricObserver;
 use App\Modules\Notifications\Channels\OpsDatabaseChannel;
 use App\Modules\Notifications\Channels\OpsFirebaseChannel;
 use App\Modules\Notifications\Channels\OpsMailChannel;
@@ -47,6 +48,7 @@ use App\Modules\Notifications\Observers\PaymentRefundNotificationObserver;
 use App\Modules\Notifications\Services\Sms\SmsClientContract;
 use App\Modules\Notifications\Services\Sms\SmsClientRouter;
 use App\Modules\Parcels\Models\Parcel;
+use App\Modules\Parcels\Models\ParcelEvent;
 use App\Modules\Parcels\Policies\ParcelPolicy;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Models\PaymentRefund;
@@ -240,6 +242,9 @@ class AppServiceProvider extends ServiceProvider
         Notification::extend('passengerFcm', fn (): PassengerFcmChannel => app(PassengerFcmChannel::class));
         Notification::extend('opsDatabase', fn (): OpsDatabaseChannel => app(OpsDatabaseChannel::class));
         Notification::extend('sms', fn (): SmsChannel => app(SmsChannel::class));
+        foreach ([Ticket::class, Payment::class, ParcelEvent::class] as $model) {
+            $model::observe(SalesMetricObserver::class);
+        }
         FiscalInvoice::observe(FiscalInvoiceObserver::class);
         PaymentRefund::observe(PaymentRefundNotificationObserver::class);
         $this->registerPolicies();

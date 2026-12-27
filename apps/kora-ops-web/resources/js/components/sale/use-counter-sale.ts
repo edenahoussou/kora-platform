@@ -2,6 +2,11 @@ import { router, useForm } from '@inertiajs/react';
 import { useCallback, useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { toast } from 'sonner';
+import {
+    salesHeaders,
+    searchCompleted,
+    useSaleMetric,
+} from '@/lib/sales-analytics';
 import { sale } from '@/routes';
 import {
     confirm as saleConfirm,
@@ -169,6 +174,7 @@ export function useCounterSale(props: SaleProps) {
     const [searching, setSearching] = useState(false);
     const [loadingSeats, setLoadingSeats] = useState(false);
 
+    const trackSale = useSaleMetric();
     const search = (event: SyntheticEvent<HTMLFormElement>) => {
         event.preventDefault();
         router.get(
@@ -195,6 +201,9 @@ export function useCounterSale(props: SaleProps) {
                     'itineraryLegSeats',
                     'reservation',
                 ],
+                onSuccess: searchCompleted,
+                onError: () =>
+                    trackSale({ event: 'sale_error', reason: 'validation' }),
                 preserveState: true,
                 preserveScroll: true,
             },
@@ -477,6 +486,7 @@ export function useCounterSale(props: SaleProps) {
     ) => {
         paymentForm.transform(() => paymentData);
         paymentForm.post(payment.url(reservationUuid), {
+            headers: salesHeaders(),
             preserveScroll: true,
             onSuccess,
             onError: (errors) => {

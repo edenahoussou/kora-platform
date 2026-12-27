@@ -3,6 +3,7 @@
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PublicLegalController;
+use App\Http\Controllers\SalesMetricController;
 use App\Modules\AppDistribution\Http\Controllers\AppDownloadController;
 use App\Modules\AssistedBooking\Http\Controllers\AssistedBookingController;
 use App\Modules\Booking\Http\Controllers\CounterSaleController;
@@ -93,6 +94,7 @@ Route::get('tickets/preview/{scenario}', [TicketPreviewController::class, 'show'
     ->name('tickets.preview');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::post('sales-metrics', SalesMetricController::class)->middleware('throttle:60,1');
     // Dashboard
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 

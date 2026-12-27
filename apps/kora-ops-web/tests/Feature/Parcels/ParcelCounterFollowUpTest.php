@@ -3,12 +3,14 @@
 use App\Models\User;
 use App\Modules\Departures\Data\DepartureStatus;
 use App\Modules\Departures\Models\Departure;
+use App\Modules\Monitoring\Services\SalesAnalytics;
 use App\Modules\Parcels\Data\ParcelStatus;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelOutbox;
 use App\Modules\Parcels\Models\ParcelSouteBudget;
 use App\Modules\Parcels\Services\ParcelNotifications;
 use Database\Seeders\KoraBusRolePermissionSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
@@ -199,4 +201,22 @@ it('reconciles outbound sales without counting counter intake as a passenger pre
     $this->artisan('analytics:reconcile', ['day' => now()->toDateString()])
         ->expectsOutput('parcel_preregistered=0')->expectsOutput('parcel_weighed=1')
         ->expectsOutput('parcel_paid=1')->assertSuccessful();
+});
+
+it('records a counter sale once after commit without customer details or duplicate preregistration', function (): void {
+    config(['analytics.enabled' => true, 'analytics.environment' => 'staging', 'analytics.project' => 'staging', 'analytics.region' => 'eu', 'analytics.key' => 'local-test']);
+    $scenario = apiParcelScenario();
+    $payload = counterSalePayload($scenario);
+    $journey = fake()->uuid();
+    $context = app(SalesAnalytics::class)->context($scenario['agent'], 'sale.parcels.guichet');
+    $this->actingAs($scenario['agent'], 'web')->postJson('/sales-metrics', [
+        'context' => $context, 'id' => fake()->uuid(), 'journey' => $journey, 'event' => 'payment_method_selected', 'method' => 'cash',
+    ])->assertNoContent();
+    $this->withHeader('X-Sales-Journey', $journey);
+    $this->actingAs($scenario['agent'], 'web')->postJson('/parcels/data/direct-sale', $payload)->assertCreated();
+    $rows = DB::table('sales_metrics')->get();
+    expect($rows->pluck('event')->sort()->values()->all())->toBe(['parcel_paid', 'parcel_weighed', 'payment_attempted', 'payment_confirmed', 'payment_method_selected'])
+        ->and($rows->where('event', '!=', 'payment_method_selected')->pluck('journey')->unique())->toHaveCount(1)
+        ->and($rows->whereIn('event', ['payment_method_selected', 'payment_attempted'])->map(fn ($row) => json_decode($row->properties, true)['web_journey'])->unique())->toHaveCount(1)
+        ->and($rows->toJson())->not->toContain($payload['sender_name'], $payload['recipient_phone']);
 });

@@ -1,3 +1,4 @@
+import { salesHeaders } from '@/lib/sales-analytics';
 import type {
     ApiItinerary,
     DirectSalePayload,
@@ -55,6 +56,7 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
         ?.split('=')[1];
 
     const response = await fetch(url, {
+        ...init,
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
@@ -63,7 +65,6 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
             ...(xsrf ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) } : {}),
             ...init.headers,
         },
-        ...init,
     });
 
     const payload = await response.json().catch(() => ({}));
@@ -147,6 +148,7 @@ export async function executeDirectCounterSale(
     const res = await request<{ data: DirectSaleResponse }>(
         '/parcels/data/direct-sale',
         {
+            headers: salesHeaders(),
             method: 'POST',
             body: JSON.stringify(payload),
         },

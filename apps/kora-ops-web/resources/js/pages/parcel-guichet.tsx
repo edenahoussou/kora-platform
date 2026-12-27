@@ -32,6 +32,7 @@ import type {
     OutOfGaugeCatalogueItem,
 } from '@/components/parcel-guichet/types';
 import { WorkflowHeader } from '@/components/parcel-guichet/workflow-header';
+import { useSaleMetric } from '@/lib/sales-analytics';
 import { uuid } from '@/lib/utils';
 import { guichet } from '@/routes/sale/parcels';
 
@@ -247,6 +248,7 @@ function ParcelGuichetWorkflow({
     const clearQueueFocus = useCallback(() => setQueueFocusRequest(0), []);
 
     // Calcul du devis dynamique en temps réel
+    const trackSale = useSaleMetric();
     const refreshQuote = useCallback(
         (signal: AbortSignal) => {
             if (
@@ -283,12 +285,17 @@ function ParcelGuichetWorkflow({
                         return;
                     }
 
+                    trackSale({ event: 'search_performed', results: 1 });
                     setQuote(data);
                     setTendered((received) => Math.max(received, data.total));
                 })
                 .catch((error) => {
                     if (!signal.aborted) {
                         setQuote(null);
+                        trackSale({
+                            event: 'sale_error',
+                            reason: 'unavailable',
+                        });
                         showToast(describeApiError(error));
                     }
                 })
@@ -299,6 +306,7 @@ function ParcelGuichetWorkflow({
                 });
         },
         [
+            trackSale,
             isOutOfGauge,
             depositHub.uuid,
             selection.destination.uuid,

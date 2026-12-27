@@ -64,3 +64,5 @@ Schedule::call(function (): void {
 Schedule::call(function (): void {
     app(ParcelPayments::class)->expirePending();
 })->name('parcels:expire-payments')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+
+Schedule::command('analytics:send')->everyMinute()->withoutOverlapping(5);
