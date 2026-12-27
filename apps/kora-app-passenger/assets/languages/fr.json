@@ -991,6 +991,7 @@
   "departures_empty_title": "Aucun voyage ce jour-là",
   "departures_empty_text": "Cette liaison n’est pas desservie à cette date. Essayez une autre date, ou un autre trajet.",
   "departures_edit_search": "Modifier la recherche",
+  "departures_buy_ticket": "Acheter le billet",
   "departures_error_eyebrow": "Recherche impossible",
   "departures_error_title": "La recherche a échoué",
   "departures_error_text": "Une erreur inattendue est survenue.",

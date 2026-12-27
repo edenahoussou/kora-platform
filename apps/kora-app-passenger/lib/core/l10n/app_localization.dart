@@ -1884,6 +1884,7 @@ class AppLocalization {
   String get departuresEmptyTitle => translate('departures_empty_title');
   String get departuresEmptyText => translate('departures_empty_text');
   String get departuresEditSearch => translate('departures_edit_search');
+  String get departuresBuyTicket => translate('departures_buy_ticket');
   String get departuresErrorEyebrow => translate('departures_error_eyebrow');
   String get departuresErrorTitle => translate('departures_error_title');
   String get departuresErrorText => translate('departures_error_text');

@@ -991,6 +991,7 @@
   "departures_empty_title": "No trip on that day",
   "departures_empty_text": "This route is not served on that date. Try another date, or another trip.",
   "departures_edit_search": "Change the search",
+  "departures_buy_ticket": "Buy ticket",
   "departures_error_eyebrow": "Search failed",
   "departures_error_title": "The search did not go through",
   "departures_error_text": "An unexpected error occurred.",

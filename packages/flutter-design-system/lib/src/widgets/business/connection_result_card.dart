@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../colors/app_colors.dart';
 import '../../dimens/app_dimens.dart';
+import '../kora_button.dart';
 import '../kora_tag.dart';
 
 /// Carte de résultat avec correspondance — équivalent
@@ -40,6 +41,7 @@ class ConnectionResultCard extends StatelessWidget {
     required this.price,
     this.connectionsLabel = '1 correspondance',
     this.onTap,
+    this.actionLabel,
   });
 
   final String departureTime;
@@ -60,6 +62,13 @@ class ConnectionResultCard extends StatelessWidget {
   final String connectionsLabel;
 
   final VoidCallback? onTap;
+
+  /// Libellé d'un bouton d'action explicite en pied de carte (ex:
+  /// `'Acheter le billet'`), qui déclenche la **même** action que [onTap].
+  /// `null` : pas de bouton, seul le tap sur la carte agit. Voir
+  /// [DepartureCard.actionLabel] : même correction, pour que l'action soit
+  /// visible sur une carte entièrement cliquable.
+  final String? actionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +167,10 @@ class ConnectionResultCard extends StatelessWidget {
                   ],
                 ),
               ),
+              if (actionLabel != null) ...[
+                const SizedBox(height: 10),
+                KoraButton(label: actionLabel!, onPressed: onTap),
+              ],
             ],
           ),
         ),
