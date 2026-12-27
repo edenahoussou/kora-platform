@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/utils/date_formats.dart';
 import '../../../../core/utils/title_color.dart';
@@ -115,6 +116,10 @@ class _SecurityPageState extends State<SecurityPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ScreenHeader(
+                // Fêtes (MEZ-236, concept 3) : bande de confettis en haut.
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
                 eyebrow: l10n.securityEyebrow,
                 title: l10n.securityTitle,
               ),
@@ -156,6 +161,12 @@ class _SecurityPageState extends State<SecurityPage> {
                         ),
                       ],
                     ),
+                    // Fêtes (MEZ-236, concept 3) : vœu et cadeaux en pied
+                    // d'écran (maquette Securite-3).
+                    if (FestiveTheme.isActive) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      const KoraFestiveGiftsGreeting(),
+                    ],
                     const SizedBox(height: AppSpacing.lg),
                   ],
                 ),

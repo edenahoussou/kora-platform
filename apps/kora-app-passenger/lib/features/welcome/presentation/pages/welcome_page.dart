@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
+import '../../../../core/env/festive_theme.dart';
+import '../../../../core/l10n/app_localization.dart';
 import '../widgets/welcome_scene.dart';
 
 /// Écran d'accueil de l'app — équivalent `welcome` de la maquette : une
@@ -123,6 +125,42 @@ class _WelcomeContent extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     const _Benefits(),
+                    // Fêtes (MEZ-236) : le vœu de fin d'année sous les
+                    // garanties, encadré de deux gerbes d'étincelles animées
+                    // (bleue à gauche, rouge/doré à droite) comme la maquette
+                    // Bienvenue-3.
+                    if (FestiveTheme.isActive) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 40,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Text(
+                              context.l10n.festiveSeasonGreeting,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Color(0xFF8A5F00),
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const Positioned(
+                              left: 2,
+                              child: _GreetingSparkle(
+                                colors: [AppColors.digital],
+                              ),
+                            ),
+                            const Positioned(
+                              right: 2,
+                              child: _GreetingSparkle(
+                                colors: [KoraFestive.berry, AppColors.gold],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const Spacer(),
                     _WelcomePrimaryButton(
                       label: 'Créer mon compte',
@@ -342,4 +380,88 @@ class _Progress extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Fêtes (MEZ-236) : une petite gerbe d'étincelles qui pulse, posée de part
+/// et d'autre du vœu « Joyeux Noël et bonne année » (maquette Bienvenue-3).
+/// [colors] : les teintes des rayons, parcourues en boucle (une seule teinte
+/// à gauche, deux en alternance à droite).
+class _GreetingSparkle extends StatefulWidget {
+  const _GreetingSparkle({required this.colors});
+
+  final List<Color> colors;
+
+  @override
+  State<_GreetingSparkle> createState() => _GreetingSparkleState();
+}
+
+class _GreetingSparkleState extends State<_GreetingSparkle>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: 34,
+        height: 34,
+        child: CustomPaint(
+          painter: _SparklePainter(
+            progress: _controller,
+            colors: widget.colors,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SparklePainter extends CustomPainter {
+  _SparklePainter({required this.progress, required this.colors})
+    : super(repaint: progress);
+
+  final Animation<double> progress;
+  final List<Color> colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    // Pulsation douce de la longueur des rayons.
+    final pulse = 0.75 + 0.25 * math.sin(progress.value * 2 * math.pi);
+    const rays = 12;
+    final inner = size.width * 0.14;
+    final outer = size.width * 0.44 * pulse;
+    for (var i = 0; i < rays; i++) {
+      final angle = (i / rays) * 2 * math.pi;
+      final dir = Offset(math.cos(angle), math.sin(angle));
+      final color = colors[i % colors.length];
+      canvas.drawLine(
+        center + dir * inner,
+        center + dir * outer,
+        Paint()
+          ..color = color
+          ..strokeWidth = 1.1
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawCircle(center + dir * outer, 1.2, Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SparklePainter oldDelegate) => true;
 }

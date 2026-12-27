@@ -1966,6 +1966,19 @@ class AppLocalization {
       _withArgs('home_greeting', {'name': name});
   String get homeGreetingAnonymous => translate('home_greeting_anonymous');
   String get homeTitle => translate('home_title');
+  // Variante « Fêtes de fin d'année » (MEZ-236, concept « En route vers 2027 »).
+  String homeGreetingFestive(String name) =>
+      _withArgs('home_greeting_festive', {'name': name});
+  String get homeGreetingFestiveAnonymous =>
+      translate('home_greeting_festive_anonymous');
+  String get homeTitleFestive => translate('home_title_festive');
+  String get festiveGreetingTitle => translate('festive_greeting_title');
+  String get festiveGreetingSubtitle => translate('festive_greeting_subtitle');
+  String get walletTopUpFestiveGreeting =>
+      translate('wallet_topup_festive_greeting');
+  String get paymentSuccessFestiveGreeting =>
+      translate('payment_success_festive_greeting');
+  String get festiveSeasonGreeting => translate('festive_season_greeting');
   String get homeSearchEyebrow => translate('home_search_eyebrow');
   String get homeSearchQuestion => translate('home_search_question');
   String get homeSearchOrigin => translate('home_search_origin');

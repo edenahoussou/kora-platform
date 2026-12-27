@@ -25,7 +25,13 @@ class HomeHero extends StatelessWidget {
     required this.title,
     this.onNotificationsTap,
     this.bottomPadding = 82,
+    this.festive = false,
   });
+
+  /// Habillage « Fêtes de fin d'année » (MEZ-236) : dégradé « ciel de
+  /// nuit », art festif (village, sapins, train « 2027 ») et salutation
+  /// dorée, à la place des décors de marque standard.
+  final bool festive;
 
   /// `Bonjour Aïcha,`
   final String greeting;
@@ -57,67 +63,92 @@ class HomeHero extends StatelessWidget {
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(42)),
         child: DecoratedBox(
-          decoration: const BoxDecoration(
-            // `linear-gradient(155deg, #00143c, var(--kora))`
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF00143C), AppColors.kora],
-            ),
+          decoration: BoxDecoration(
+            // Standard : `linear-gradient(155deg, #00143c, var(--kora))`.
+            // Fêtes (MEZ-236) : dégradé vertical « ciel de nuit » de la
+            // maquette « En route vers 2027 ».
+            gradient: festive
+                ? KoraFestive.heroGradient
+                : const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF00143C), AppColors.kora],
+                  ),
           ),
           child: Stack(
             children: [
+              // En thème festif, une couche animée (neige + étoiles
+              // scintillantes) est posée en fond, DERRIÈRE l'art vectoriel,
+              // par-dessus le dégradé « ciel de nuit ».
+              if (festive)
+                const Positioned.fill(child: KoraFestiveHeroBackdrop()),
+              // En thème festif, l'art vectoriel (ciel étoilé, étincelles,
+              // village, sapins et petit train « 2027 ») remplace les
+              // décors de marque standard : il porte les siens.
+              if (festive) const Positioned.fill(child: KoraFestiveHeroArt()),
+              // Les feux d'artifice du SVG sont figés : on pose un calque de
+              // feux animés PAR-DESSUS (calés sur les mêmes points) pour qu'ils
+              // éclatent en boucle.
+              if (festive) const Positioned.fill(child: KoraFestiveFireworks()),
+              // Les étoiles de l'art vectoriel sont fixes : on pose un calque
+              // d'étoiles scintillantes PAR-DESSUS le SVG (sinon il les
+              // masque), pour que le ciel vive comme la neige.
+              if (festive)
+                const Positioned.fill(child: KoraFestiveTwinkleStars()),
               // `radial-gradient(circle at 90% 12%, rgba(0,87,184,.48), transparent 30%)`
-              const Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment(0.8, -0.76),
-                      radius: 0.62,
-                      colors: [Color(0x7A0057B8), Colors.transparent],
+              if (!festive)
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment(0.8, -0.76),
+                        radius: 0.62,
+                        colors: [Color(0x7A0057B8), Colors.transparent],
+                      ),
                     ),
                   ),
                 ),
-              ),
               // `.home-hero::before` — grand cercle filaire à moitié sorti
               // du cadre, à droite.
-              Positioned(
-                top: topInset + 22,
-                right: -135,
-                child: Container(
-                  width: 240,
-                  height: 240,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppColors.white.withValues(alpha: 0.09),
-                    ),
-                  ),
-                ),
-              ),
-              // `.home-hero::after` — trait doré incliné, signature visuelle
-              // de la marque (repris à l'identique sur la bannière Ride).
-              Positioned(
-                right: -32,
-                bottom: 25,
-                child: Transform.rotate(
-                  angle: -23 * math.pi / 180,
+              if (!festive)
+                Positioned(
+                  top: topInset + 22,
+                  right: -135,
                   child: Container(
                     width: 240,
-                    height: 7,
+                    height: 240,
                     decoration: BoxDecoration(
-                      color: AppColors.gold,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.white.withValues(alpha: 0.12),
-                          offset: const Offset(0, -13),
-                        ),
-                      ],
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: AppColors.white.withValues(alpha: 0.09),
+                      ),
                     ),
                   ),
                 ),
-              ),
+              // `.home-hero::after` — trait doré incliné, signature visuelle
+              // de la marque (repris à l'identique sur la bannière Ride).
+              if (!festive)
+                Positioned(
+                  right: -32,
+                  bottom: 25,
+                  child: Transform.rotate(
+                    angle: -23 * math.pi / 180,
+                    child: Container(
+                      width: 240,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: AppColors.gold,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.white.withValues(alpha: 0.12),
+                            offset: const Offset(0, -13),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               Padding(
                 padding: EdgeInsets.fromLTRB(
                   AppSpacing.lg + 2,
@@ -140,8 +171,12 @@ class HomeHero extends StatelessWidget {
                     Text(
                       greeting,
                       style: TextStyle(
-                        color: AppColors.white.withValues(alpha: 0.6),
+                        // Fêtes : « Joyeux Noël … » en doré (maquette).
+                        color: festive
+                            ? AppColors.gold
+                            : AppColors.white.withValues(alpha: 0.6),
                         fontSize: 13,
+                        fontWeight: festive ? FontWeight.w700 : null,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
@@ -159,6 +194,11 @@ class HomeHero extends StatelessWidget {
                         letterSpacing: -1.015, // -.035em × 29
                       ),
                     ),
+                    // Fêtes : l'art (bus « 2027 ») est ancré en bas de
+                    // l'en-tête ; sans cette réserve d'espace il remonte sous
+                    // le titre. On allonge le hero pour que le bus passe
+                    // nettement sous « En route vers 2027 ».
+                    if (festive) const SizedBox(height: 64),
                   ],
                 ),
               ),

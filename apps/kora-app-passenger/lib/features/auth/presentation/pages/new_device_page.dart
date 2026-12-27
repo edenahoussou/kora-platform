@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../../../core/widgets/screen_header.dart';
@@ -76,6 +77,9 @@ class _NewDevicePageState extends State<NewDevicePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ScreenHeader(
+                  festiveTopDecoration: FestiveTheme.isActive
+                      ? const KoraFestiveColisHeaderArt()
+                      : null,
                   eyebrow: l10n.newDeviceEyebrow,
                   title: l10n.newDeviceTitle,
                 ),

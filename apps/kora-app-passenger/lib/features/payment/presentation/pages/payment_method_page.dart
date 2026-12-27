@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
@@ -52,6 +53,10 @@ class PaymentMethodPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ScreenHeader(
+                // Fêtes (MEZ-236, concept 3 « Cadeaux et feux »).
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
                 eyebrow: l10n.paymentMethodEyebrow,
                 title: l10n.paymentMethodTitle,
               ),
@@ -63,7 +68,34 @@ class PaymentMethodPage extends StatelessWidget {
                       // Le montant d'abord : c'est la somme qui décide du
                       // moyen, pas l'inverse. Elle fermait la page, là où
                       // on ne la lisait qu'après avoir choisi.
-                      PaymentAmountCard(total: args.total.formatted),
+                      if (FestiveTheme.isActive)
+                        // Fêtes (MEZ-236, concept 3) : décor cadeau par-dessus
+                        // la card « Montant à payer ».
+                        Stack(
+                          children: [
+                            SizedBox(
+                              width: double.infinity,
+                              child: PaymentAmountCard(
+                                total: args.total.formatted,
+                              ),
+                            ),
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.lg,
+                                  ),
+                                  child: const KoraFestiveGiftCardDecor(
+                                    bowXFraction: 0.216,
+                                    yearYFraction: 0.33,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        PaymentAmountCard(total: args.total.formatted),
                       const SizedBox(height: AppSpacing.md),
                       // Ce que fait cet écran, et ce qu'il ne fait pas :
                       // rien n'est débité ici, on choisit seulement par
@@ -461,6 +493,10 @@ class PaymentMissingArgs extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ScreenHeader(
+                // Fêtes (MEZ-236, concept 3 « Cadeaux et feux »).
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
                 eyebrow: l10n.paymentMethodEyebrow,
                 title: l10n.paymentMethodTitle,
               ),

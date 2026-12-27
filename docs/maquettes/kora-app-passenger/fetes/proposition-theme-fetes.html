@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KORA — Proposition thème Fêtes (MEZ-236)</title>
+<style>
+  :root{
+    /* Palette marque KORA (inchangée) */
+    --kora:#001D4E; --kora-deep:#00143C; --gold:#F6B000; --digital:#0057B8;
+    --mist:#F4F6F8; --graphite:#111827; --white:#fff;
+    /* Accents saisonniers proposés */
+    --sapin:#0E5C3B; --sapin-soft:#1C7A52; --berry:#B8352E; --frost:#E8F0FB; --snow:#F7FBFF;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       color:var(--graphite);background:#eef1f5;line-height:1.5;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1100px;margin:0 auto;padding:34px 22px 80px}
+  header.page{display:flex;flex-direction:column;gap:6px;margin-bottom:28px}
+  .tag{display:inline-block;align-self:flex-start;background:var(--kora);color:#fff;font-size:12px;font-weight:700;
+       letter-spacing:.04em;padding:5px 12px;border-radius:999px}
+  h1{font-size:30px;margin:8px 0 2px;letter-spacing:-.02em}
+  .sub{color:#4b5563;font-size:15px;max-width:62ch}
+  section{margin-top:44px}
+  h2{font-size:20px;letter-spacing:-.01em;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+  h2 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--gold);
+        color:var(--kora);font-size:14px;font-weight:800}
+  h2+.lead{color:#4b5563;margin:0 0 18px;font-size:14.5px;max-width:70ch}
+
+  /* Palette */
+  .swatches{display:flex;flex-wrap:wrap;gap:14px}
+  .sw{width:132px;border:1px solid #e4e8ee;border-radius:14px;overflow:hidden;background:#fff}
+  .sw .chip{height:64px}
+  .sw .meta{padding:8px 10px}
+  .sw .name{font-size:12.5px;font-weight:700}
+  .sw .hex{font-size:11px;color:#6b7280;font-variant-numeric:tabular-nums}
+  .pill{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;margin-top:4px}
+  .pill.keep{background:#eaf5ee;color:#0E5C3B}
+  .pill.new{background:#fdecea;color:#B8352E}
+
+  /* Comparatif téléphones */
+  .phones{display:flex;flex-wrap:wrap;gap:34px;align-items:flex-start}
+  .phone-col{display:flex;flex-direction:column;align-items:center;gap:12px}
+  .phone-label{font-size:13px;font-weight:700;color:#374151;display:flex;align-items:center;gap:8px}
+  .phone-label .dot{width:9px;height:9px;border-radius:50%}
+  .phone{position:relative;width:300px;height:620px;background:var(--mist);border-radius:42px;
+         box-shadow:0 22px 48px rgba(0,20,60,.22);overflow:hidden;border:7px solid #0c1322}
+  .status{position:absolute;top:0;left:0;right:0;height:30px;display:flex;justify-content:space-between;
+          align-items:center;padding:0 20px;font-size:11px;color:#fff;z-index:40;font-weight:600}
+
+  /* HERO navy fidèle */
+  .hero{position:relative;height:238px;background:linear-gradient(155deg,var(--kora-deep),var(--kora));
+        border-radius:0 0 42px 42px;padding:34px 22px 0;overflow:hidden}
+  .hero .glow{position:absolute;top:-40px;right:-30px;width:200px;height:200px;border-radius:50%;
+        background:radial-gradient(circle,rgba(0,87,184,.48),transparent 60%)}
+  .hero .ring{position:absolute;top:34px;right:-115px;width:240px;height:240px;border-radius:50%;
+        border:1px solid rgba(255,255,255,.09)}
+  .hero .goldbar{position:absolute;right:-32px;bottom:70px;width:240px;height:7px;background:var(--gold);
+        border-radius:999px;transform:rotate(-23deg);box-shadow:0 -13px 0 rgba(255,255,255,.12)}
+  .hero .top{display:flex;justify-content:space-between;align-items:center}
+  .brand{display:flex;align-items:center;gap:8px;color:#fff;font-weight:800;font-size:15px;letter-spacing:.02em}
+  .brand .mk{width:26px;height:26px;border-radius:8px;background:var(--gold);display:grid;place-items:center;
+        color:var(--kora);font-size:14px;font-weight:900}
+  .bell{width:34px;height:34px;border-radius:11px;background:rgba(255,255,255,.12);display:grid;place-items:center;
+        color:#fff;font-size:15px}
+  .hero .greet{color:rgba(255,255,255,.6);font-size:12px;margin-top:30px}
+  .hero .ttl{color:#fff;font-size:25px;font-weight:800;line-height:1.08;letter-spacing:-.03em;margin-top:5px}
+
+  /* Carte de recherche flottante */
+  .search{position:relative;margin:-40px 16px 0;background:#fff;border-radius:19px;padding:14px;
+          box-shadow:0 8px 25px rgba(0,29,78,.08);z-index:20}
+  .field{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid rgba(0,29,78,.1);
+          border-radius:13px;margin-bottom:8px;font-size:13px;color:#374151}
+  .field .ic{width:22px;height:22px;border-radius:7px;background:var(--mist);display:grid;place-items:center;font-size:12px}
+  .field .muted{color:#9aa3af}
+  .row2{display:flex;gap:8px}
+  .row2 .field{flex:1;margin-bottom:0}
+  .cta{margin-top:10px;height:46px;border-radius:13px;background:var(--gold);color:var(--kora);
+       font-weight:800;font-size:14px;display:grid;place-items:center}
+  .sect{padding:16px 18px 4px;font-size:13.5px;font-weight:800;color:var(--graphite)}
+  .grid{display:flex;gap:9px;padding:0 16px}
+  .qa{flex:1;background:#fff;border-radius:15px;padding:12px 6px;text-align:center;font-size:10.5px;font-weight:600;
+      color:#374151;box-shadow:0 6px 16px rgba(0,29,78,.05)}
+  .qa .qi{width:34px;height:34px;border-radius:11px;background:var(--mist);margin:0 auto 7px;display:grid;place-items:center;font-size:15px}
+  .qa.hi .qi{background:rgba(246,176,0,.16)}
+
+  /* Couche festive */
+  .snow{position:absolute;inset:0;pointer-events:none;z-index:35;overflow:hidden}
+  .snow i{position:absolute;top:-10px;color:#fff;opacity:.9;font-size:12px;animation:fall linear infinite}
+  @keyframes fall{to{transform:translateY(660px) rotate(240deg)}}
+  .garland{position:absolute;top:0;left:0;right:0;height:16px;z-index:36;display:flex;justify-content:space-around;align-items:flex-start}
+  .garland b{width:7px;height:7px;border-radius:50%;margin-top:7px;box-shadow:0 0 6px currentColor;animation:tw 1.8s ease-in-out infinite}
+  .garland b:nth-child(odd){color:var(--gold);background:var(--gold)}
+  .garland b:nth-child(3n){color:var(--berry);background:var(--berry);animation-delay:.6s}
+  .garland b:nth-child(3n+1){color:var(--sapin-soft);background:var(--sapin-soft);animation-delay:1.1s}
+  @keyframes tw{0%,100%{opacity:.35}50%{opacity:1}}
+  .ribbon{position:absolute;top:30px;right:16px;z-index:38;background:var(--berry);color:#fff;font-size:10px;
+          font-weight:800;padding:4px 10px;border-radius:999px;box-shadow:0 4px 12px rgba(184,53,46,.45)}
+  .greet-fete{color:var(--gold)!important;font-weight:700}
+  .cta-fete{background:linear-gradient(90deg,var(--gold),#ffcb45)!important;position:relative}
+  .cta-fete::after{content:"✦";position:absolute;right:14px;color:var(--kora)}
+  .qa-badge{position:absolute;top:-4px;right:8px;font-size:11px}
+
+  .note{background:#fff;border:1px solid #e4e8ee;border-left:4px solid var(--gold);border-radius:12px;padding:16px 18px}
+  .note h3{margin:0 0 6px;font-size:15px}
+  .note code{background:#f3f4f6;padding:1px 6px;border-radius:5px;font-size:12.5px}
+  .cat{display:flex;flex-wrap:wrap;gap:14px}
+  .card{flex:1 1 230px;background:#fff;border:1px solid #e9edf2;border-radius:14px;padding:16px}
+  .card h4{margin:0 0 6px;font-size:14px;display:flex;align-items:center;gap:8px}
+  .card p{margin:0;font-size:12.5px;color:#4b5563}
+  .em{font-size:18px}
+  .steps{counter-reset:s;list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
+  .steps li{position:relative;padding-left:40px;font-size:14px}
+  .steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:-2px;width:27px;height:27px;
+        border-radius:50%;background:var(--kora);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700}
+  footer{margin-top:50px;color:#6b7280;font-size:12.5px;border-top:1px solid #e3e7ec;padding-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <span class="tag">MEZ-236 · Proposition de design</span>
+    <h1>Thème « Fêtes de fin d'année » — App passager</h1>
+    <p class="sub">Variante saisonnière bâtie <strong>sur le design-system partagé</strong> (tokens KORA), appliquée aux écrans existants. L'identité de marque reste intacte&nbsp;: <strong>bleu marine + or</strong>. On ajoute une couche festive discrète et réversible, activable par un réglage. Document de travail pour observation de l'équipe dev — en attente de ta maquette finale.</p>
+  </header>
+
+  <section>
+    <h2><span class="n">1</span> Palette</h2>
+    <p class="lead">Le cœur de marque ne bouge pas. On ajoute seulement des <strong>accents saisonniers</strong> (sapin, baie, givre/neige) utilisés avec parcimonie, en plus du doré déjà très « fêtes ».</p>
+    <div class="swatches">
+      <div class="sw"><div class="chip" style="background:#001D4E"></div><div class="meta"><div class="name">KORA navy</div><div class="hex">#001D4E</div><span class="pill keep">conservé</span></div></div>
+      <div class="sw"><div class="chip" style="background:#F6B000"></div><div class="meta"><div class="name">Or KORA</div><div class="hex">#F6B000</div><span class="pill keep">conservé</span></div></div>
+      <div class="sw"><div class="chip" style="background:#0057B8"></div><div class="meta"><div class="name">Bleu digital</div><div class="hex">#0057B8</div><span class="pill keep">conservé</span></div></div>
+      <div class="sw"><div class="chip" style="background:#0E5C3B"></div><div class="meta"><div class="name">Vert sapin</div><div class="hex">#0E5C3B</div><span class="pill new">accent</span></div></div>
+      <div class="sw"><div class="chip" style="background:#B8352E"></div><div class="meta"><div class="name">Rouge baie</div><div class="hex">#B8352E</div><span class="pill new">accent</span></div></div>
+      <div class="sw"><div class="chip" style="background:#E8F0FB"></div><div class="meta"><div class="name">Givre / neige</div><div class="hex">#E8F0FB</div><span class="pill new">accent</span></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span> Accueil — avant / après</h2>
+    <p class="lead">Reconstitution fidèle de l'écran <code>home_page.dart</code> (hero navy, carte de recherche flottante, accès rapides). La version « Fêtes » ajoute&nbsp;: guirlande lumineuse, neige animée, vœux dorés, ruban festif, CTA pailleté et une pastille saisonnière sur une tuile.</p>
+    <div class="phones">
+
+      <!-- AVANT -->
+      <div class="phone-col">
+        <div class="phone-label"><span class="dot" style="background:#9aa3af"></span>Actuel</div>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>●●● ▾ ⌁</span></div>
+          <div class="hero">
+            <div class="glow"></div><div class="ring"></div><div class="goldbar"></div>
+            <div class="top"><div class="brand"><span class="mk">K</span>KORA</div><div class="bell">🔔</div></div>
+            <div class="greet">Bonjour Aïcha,</div>
+            <div class="ttl">Votre prochain<br>voyage commence ici.</div>
+          </div>
+          <div class="search">
+            <div class="field"><span class="ic">📍</span><span>Cotonou</span></div>
+            <div class="field"><span class="ic">🏁</span><span>Parakou</span></div>
+            <div class="row2">
+              <div class="field"><span class="ic">📅</span><span class="muted">Date</span></div>
+              <div class="field"><span class="ic">👤</span><span>1</span></div>
+            </div>
+            <div class="cta">Rechercher</div>
+          </div>
+          <div class="sect">Accès rapide</div>
+          <div class="grid">
+            <div class="qa hi"><div class="qi">🚗</div>Ride</div>
+            <div class="qa"><div class="qi">📦</div>Colis</div>
+            <div class="qa"><div class="qi">👛</div>Wallet</div>
+            <div class="qa"><div class="qi">🎫</div>Billets</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- APRÈS -->
+      <div class="phone-col">
+        <div class="phone-label"><span class="dot" style="background:#F6B000"></span>Version Fêtes</div>
+        <div class="phone">
+          <div class="snow" id="snow"></div>
+          <div class="garland">
+            <b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b>
+          </div>
+          <div class="status"><span>9:41</span><span>●●● ▾ ⌁</span></div>
+          <div class="hero">
+            <div class="glow"></div><div class="ring"></div><div class="goldbar"></div>
+            <div class="ribbon">🎄 Offres de fêtes</div>
+            <div class="top"><div class="brand"><span class="mk">K</span>KORA</div><div class="bell">🔔</div></div>
+            <div class="greet greet-fete">✦ Joyeuses fêtes, Aïcha</div>
+            <div class="ttl">Votre prochain<br>voyage commence ici.</div>
+          </div>
+          <div class="search">
+            <div class="field"><span class="ic">📍</span><span>Cotonou</span></div>
+            <div class="field"><span class="ic">🏁</span><span>Parakou</span></div>
+            <div class="row2">
+              <div class="field"><span class="ic">📅</span><span class="muted">Date</span></div>
+              <div class="field"><span class="ic">👤</span><span>1</span></div>
+            </div>
+            <div class="cta cta-fete">Rechercher</div>
+          </div>
+          <div class="sect">Accès rapide</div>
+          <div class="grid">
+            <div class="qa hi" style="position:relative"><span class="qa-badge">❄️</span><div class="qi">🚗</div>Ride</div>
+            <div class="qa"><div class="qi">📦</div>Colis</div>
+            <div class="qa"><div class="qi">👛</div>Wallet</div>
+            <div class="qa"><div class="qi">🎫</div>Billets</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span> Catalogue de touches festives</h2>
+    <p class="lead">Composants réutilisables, branchés sur le design-system — donc disponibles aussi pour l'app convoyeur ensuite.</p>
+    <div class="cat">
+      <div class="card"><h4><span class="em">❄️</span> Neige animée</h4><p>Couche <code>Overlay</code> légère par‑dessus le hero et les pages clés. Désactivable, respecte « réduire les animations ».</p></div>
+      <div class="card"><h4><span class="em">💡</span> Guirlande lumineuse</h4><p>Filet de LED (or / sapin / baie) en haut de l'accueil, scintillement doux. Rappel discret, non intrusif.</p></div>
+      <div class="card"><h4><span class="em">✦</span> Vœux dorés</h4><p>La salutation devient « Joyeuses fêtes, {prénom} » en doré, via une clé l10n saisonnière.</p></div>
+      <div class="card"><h4><span class="em">🎀</span> Ruban / badge</h4><p>Pastille « Offres de fêtes » sur le hero et éventuellement sur la carte prochain voyage.</p></div>
+      <div class="card"><h4><span class="em">🎫</span> Tampon billet</h4><p>Filigrane saisonnier discret sur le billet (QR intact), pour un souvenir de voyage de fin d'année.</p></div>
+      <div class="card"><h4><span class="em">🟡</span> CTA pailleté</h4><p>Le bouton principal garde l'or de marque, avec un léger dégradé + éclat — sans changer l'affordance.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">4</span> Activation — réglage admin</h2>
+    <div class="note">
+      <h3>Piloté depuis l'admin (comme les intégrations)</h3>
+      <p style="margin:0 0 8px;font-size:13.5px;color:#374151">Un paramètre saisonnier (ex. <code>festive_theme_enabled</code> + plage de dates) exposé dans <strong>Administration → Paramètres</strong>. L'app lit ce réglage au démarrage et bascule la couche festive sans redéploiement.</p>
+      <p style="margin:0;font-size:13px;color:#B8352E"><strong>⚠️ À valider&nbsp;:</strong> ce réglage implique du <strong>backend <code>kora-ops-web</code></strong> (nouveau setting + exposition API). Je ne touche pas au backend sans ton feu vert. Côté app + design-system, je prépare tout pour qu'il suffise de lire ce drapeau — et en attendant, un <code>--dart-define</code> permet de prévisualiser.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">5</span> Prochaines étapes</h2>
+    <ol class="steps">
+      <li>Tu observes cette proposition et la soumets à l'équipe dev.</li>
+      <li>Tu m'envoies la <strong>maquette finale</strong> (direction visuelle retenue, écrans ciblés).</li>
+      <li>J'implémente la variante dans le <strong>design-system</strong> puis l'<strong>app passager</strong> (branche dédiée), tests verts.</li>
+      <li>On décide le déclencheur admin (avec ton accord pour la partie backend), puis on propage à l'app convoyeur.</li>
+    </ol>
+  </section>
+
+  <footer>
+    KORA EXPRESS · Proposition thème Fêtes (MEZ-236) · Document de travail, non contractuel — l'identité de marque (navy + or) est préservée, la couche festive est additive et réversible.
+  </footer>
+</div>
+<script>
+  // Neige : flocons générés côté client (animation « complet » demandée).
+  (function(){
+    var snow=document.getElementById('snow'); if(!snow) return;
+    var flakes=['❄','❅','•','✦'];
+    for(var i=0;i<22;i++){
+      var f=document.createElement('i');
+      f.textContent=flakes[i%flakes.length];
+      f.style.left=Math.random()*100+'%';
+      f.style.fontSize=(8+Math.random()*10)+'px';
+      f.style.animationDuration=(5+Math.random()*6)+'s';
+      f.style.animationDelay=(-Math.random()*8)+'s';
+      f.style.opacity=(0.4+Math.random()*0.6).toFixed(2);
+      snow.appendChild(f);
+    }
+  })();
+</script>
+</body>
+</html>

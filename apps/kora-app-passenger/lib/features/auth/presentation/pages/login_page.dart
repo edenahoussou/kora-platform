@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/utils/phone_number.dart';
 import '../../domain/entities/otp_purpose.dart';
@@ -304,207 +305,227 @@ class _LoginPageState extends State<LoginPage> {
       child: Scaffold(
         backgroundColor: AppColors.kora,
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // La maquette n'a pas de retour sur cet écran ; empilé
-                // au-dessus de la bienvenue, il en faut un — le geste
-                // système ne suffit pas sur toutes les plateformes.
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: KoraIconButton(
-                    icon: Icons.chevron_left_rounded,
-                    // Même pastille que sur les autres écrans : nu, le
-                    // chevron flottait seul en haut de l'écran.
-                    onNavy: true,
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
+          child: Stack(
+            children: [
+              // Fêtes (MEZ-236, concept 3) : feux d'artifice et
+              // scintillements derrière l'écran navy de connexion.
+              if (FestiveTheme.isActive) ...const [
+                Positioned.fill(
+                  child: IgnorePointer(child: KoraFestiveTwinkleStars()),
                 ),
-                Expanded(
-                  child: ListView(
-                    padding: EdgeInsets.zero,
-                    children: [
-                      const SizedBox(height: 20),
-                      const Center(child: _Logo()),
-                      const SizedBox(height: 32),
-                      _Header(
-                        account: _isTyping ? null : widget.identifier,
-                        title: switch (_asking) {
-                          _AskPurpose.newDevice =>
-                            context.l10n.loginNewDeviceTitle,
-                          _AskPurpose.pinReset => context.l10n.loginResetTitle,
-                          null => null,
-                        },
+                Positioned.fill(
+                  child: IgnorePointer(child: KoraFestiveFireworks()),
+                ),
+              ],
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // La maquette n'a pas de retour sur cet écran ; empilé
+                    // au-dessus de la bienvenue, il en faut un — le geste
+                    // système ne suffit pas sur toutes les plateformes.
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: KoraIconButton(
+                        icon: Icons.chevron_left_rounded,
+                        // Même pastille que sur les autres écrans : nu, le
+                        // chevron flottait seul en haut de l'écran.
+                        onNavy: true,
+                        onTap: () => Navigator.of(context).pop(),
                       ),
-                      // Le champ s'affiche dès qu'aucun compte n'est
-                      // mémorisé — la maquette ne prévoit pas ce cas, mais
-                      // l'API veut le compte avec le PIN —, quand c'est
-                      // le compte qu'on demande, et quand on a choisi de
-                      // le désigner soi-même.
-                      if (_isTyping) ...[
-                        const SizedBox(height: 20),
-                        if (_mode == _AccountMode.email)
-                          _EmailField(controller: _emailController)
-                        else
-                          _PhoneField(
-                            controller: _phoneController,
-                            country: _country,
-                            onCountry: _onCountryChanged,
+                    ),
+                    Expanded(
+                      child: ListView(
+                        padding: EdgeInsets.zero,
+                        children: [
+                          const SizedBox(height: 20),
+                          const Center(child: _Logo()),
+                          const SizedBox(height: 32),
+                          _Header(
+                            account: _isTyping ? null : widget.identifier,
+                            // Fêtes (MEZ-236) : le vœu remplace le surtitre.
+                            eyebrow: FestiveTheme.isActive
+                                ? context.l10n.festiveSeasonGreeting
+                                      .toUpperCase()
+                                : null,
+                            title: switch (_asking) {
+                              _AskPurpose.newDevice =>
+                                context.l10n.loginNewDeviceTitle,
+                              _AskPurpose.pinReset =>
+                                context.l10n.loginResetTitle,
+                              null => null,
+                            },
                           ),
-                      ],
-                      if (_asking case final purpose?) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          switch ((purpose, _mode)) {
-                            (_AskPurpose.newDevice, _AccountMode.email) =>
-                              context.l10n.loginNewDeviceHint,
-                            (_AskPurpose.newDevice, _AccountMode.phone) =>
-                              context.l10n.loginNewDevicePhoneHint,
-                            (_AskPurpose.pinReset, _AccountMode.email) =>
-                              context.l10n.loginResetHint,
-                            (_AskPurpose.pinReset, _AccountMode.phone) =>
-                              context.l10n.loginResetPhoneHint,
-                          },
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppColors.white.withValues(alpha: 0.7),
-                            fontSize: 12,
-                            height: 1.45,
+                          // Le champ s'affiche dès qu'aucun compte n'est
+                          // mémorisé — la maquette ne prévoit pas ce cas, mais
+                          // l'API veut le compte avec le PIN —, quand c'est
+                          // le compte qu'on demande, et quand on a choisi de
+                          // le désigner soi-même.
+                          if (_isTyping) ...[
+                            const SizedBox(height: 20),
+                            if (_mode == _AccountMode.email)
+                              _EmailField(controller: _emailController)
+                            else
+                              _PhoneField(
+                                controller: _phoneController,
+                                country: _country,
+                                onCountry: _onCountryChanged,
+                              ),
+                          ],
+                          if (_asking case final purpose?) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              switch ((purpose, _mode)) {
+                                (_AskPurpose.newDevice, _AccountMode.email) =>
+                                  context.l10n.loginNewDeviceHint,
+                                (_AskPurpose.newDevice, _AccountMode.phone) =>
+                                  context.l10n.loginNewDevicePhoneHint,
+                                (_AskPurpose.pinReset, _AccountMode.email) =>
+                                  context.l10n.loginResetHint,
+                                (_AskPurpose.pinReset, _AccountMode.phone) =>
+                                  context.l10n.loginResetPhoneHint,
+                              },
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: AppColors.white.withValues(alpha: 0.7),
+                                fontSize: 12,
+                                height: 1.45,
+                              ),
+                            ),
+                          ],
+                          // Les pastilles ne comptent que des chiffres : rien
+                          // à compter quand on saisit une adresse.
+                          if (_asking == null) ...[
+                            const SizedBox(height: 27),
+                            PinDots(
+                              filled: _pin.length,
+                              total: _pinLength,
+                              onNavy: true,
+                            ),
+                          ],
+                          if (_error != null) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              _error!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: AppColors.gold,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          BlocBuilder<AuthFlowBloc, AuthFlowState>(
+                            builder: (context, flow) => Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // Le refus passe avant le pavé : en saisie
+                                // d'identifiant c'est le clavier système qui
+                                // occupe le bas de l'écran, et le message s'y
+                                // perdait.
+                                if (flow.hasError) ...[
+                                  Text(
+                                    flow.errorMessage,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: AppColors.gold,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
+                                // Le pavé disparaît en saisie d'adresse ; le
+                                // bouton qui le remplace vit en bas d'écran,
+                                // hors de cette liste.
+                                if (_asking == null)
+                                  PinKeypad(
+                                    onKey: _press,
+                                    onNavy: true,
+                                    isSubmitting: flow.isSubmitting,
+                                  ),
+                                // Compte bloqué après trop d'essais : le
+                                // déverrouillage passe par un code, pas par un
+                                // nouveau PIN. On l'annonce ici plutôt que de
+                                // laisser l'utilisateur réessayer en vain.
+                                if (flow.isAccountLocked) ...[
+                                  const SizedBox(height: 12),
+                                  _LinkButton(
+                                    label: 'Débloquer mon compte',
+                                    onPressed: () =>
+                                        context.read<AuthFlowBloc>().add(
+                                          AuthFlowIdentifierSubmitted(
+                                            identifier: _identifier,
+                                            purpose: OtpPurpose.accountUnlock,
+                                          ),
+                                        ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                      // Les pastilles ne comptent que des chiffres : rien
-                      // à compter quand on saisit une adresse.
-                      if (_asking == null) ...[
-                        const SizedBox(height: 27),
-                        PinDots(
-                          filled: _pin.length,
-                          total: _pinLength,
-                          onNavy: true,
-                        ),
-                      ],
-                      if (_error != null) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          _error!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: AppColors.gold,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
+                          if (_asking == null) ...[
+                            const SizedBox(height: 12),
+                            // Au-dessus des deux autres : c'est le seul qui
+                            // change la façon de se nommer, les suivants
+                            // s'en servent.
+                            _LinkButton(
+                              label: _mode == _AccountMode.email
+                                  ? context.l10n.loginSwitchToPhone
+                                  : context.l10n.loginSwitchToEmail,
+                              onPressed: _switchMode,
+                            ),
+                            const SizedBox(height: 8),
+                            _LinkButton(
+                              label: 'PIN oublié ?',
+                              // Même parcours que l'inscription, autre motif :
+                              // code par e-mail, puis choix d'un nouveau PIN.
+                              onPressed: () => _ask(_AskPurpose.pinReset),
+                            ),
+                            const SizedBox(height: 8),
+                            _LinkButton(
+                              label: context.l10n.loginNewDeviceLink,
+                              onPressed: () => _ask(_AskPurpose.newDevice),
+                            ),
+                          ],
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
+                      ),
+                    ),
+                    // Sous la liste, et non dedans : en saisie d'adresse
+                    // l'écran se vide de son pavé, et laisser les deux actions
+                    // flotter juste sous le champ les perdait au milieu du
+                    // vide. Elles tombent donc là où le pouce les attend.
+                    if (_asking != null)
                       BlocBuilder<AuthFlowBloc, AuthFlowState>(
                         builder: (context, flow) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Le refus passe avant le pavé : en saisie
-                            // d'identifiant c'est le clavier système qui
-                            // occupe le bas de l'écran, et le message s'y
-                            // perdait.
-                            if (flow.hasError) ...[
-                              Text(
-                                flow.errorMessage,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: AppColors.gold,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            // Le pavé disparaît en saisie d'adresse ; le
-                            // bouton qui le remplace vit en bas d'écran,
-                            // hors de cette liste.
-                            if (_asking == null)
-                              PinKeypad(
-                                onKey: _press,
-                                onNavy: true,
-                                isSubmitting: flow.isSubmitting,
-                              ),
-                            // Compte bloqué après trop d'essais : le
-                            // déverrouillage passe par un code, pas par un
-                            // nouveau PIN. On l'annonce ici plutôt que de
-                            // laisser l'utilisateur réessayer en vain.
-                            if (flow.isAccountLocked) ...[
-                              const SizedBox(height: 12),
-                              _LinkButton(
-                                label: 'Débloquer mon compte',
-                                onPressed: () =>
-                                    context.read<AuthFlowBloc>().add(
-                                      AuthFlowIdentifierSubmitted(
-                                        identifier: _identifier,
-                                        purpose: OtpPurpose.accountUnlock,
-                                      ),
-                                    ),
-                              ),
-                            ],
+                            KoraButton(
+                              label: context.l10n.loginEmailContinue,
+                              isLoading: flow.isSubmitting,
+                              onPressed: flow.isSubmitting
+                                  ? null
+                                  : () => _submitIdentifier(context),
+                            ),
+                            const SizedBox(height: 8),
+                            _LinkButton(
+                              label: context.l10n.loginEmailBack,
+                              onPressed: () => setState(() {
+                                _asking = null;
+                                _error = null;
+                              }),
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
                           ],
                         ),
                       ),
-                      if (_asking == null) ...[
-                        const SizedBox(height: 12),
-                        // Au-dessus des deux autres : c'est le seul qui
-                        // change la façon de se nommer, les suivants
-                        // s'en servent.
-                        _LinkButton(
-                          label: _mode == _AccountMode.email
-                              ? context.l10n.loginSwitchToPhone
-                              : context.l10n.loginSwitchToEmail,
-                          onPressed: _switchMode,
-                        ),
-                        const SizedBox(height: 8),
-                        _LinkButton(
-                          label: 'PIN oublié ?',
-                          // Même parcours que l'inscription, autre motif :
-                          // code par e-mail, puis choix d'un nouveau PIN.
-                          onPressed: () => _ask(_AskPurpose.pinReset),
-                        ),
-                        const SizedBox(height: 8),
-                        _LinkButton(
-                          label: context.l10n.loginNewDeviceLink,
-                          onPressed: () => _ask(_AskPurpose.newDevice),
-                        ),
-                      ],
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
-                  ),
+                  ],
                 ),
-                // Sous la liste, et non dedans : en saisie d'adresse
-                // l'écran se vide de son pavé, et laisser les deux actions
-                // flotter juste sous le champ les perdait au milieu du
-                // vide. Elles tombent donc là où le pouce les attend.
-                if (_asking != null)
-                  BlocBuilder<AuthFlowBloc, AuthFlowState>(
-                    builder: (context, flow) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        KoraButton(
-                          label: context.l10n.loginEmailContinue,
-                          isLoading: flow.isSubmitting,
-                          onPressed: flow.isSubmitting
-                              ? null
-                              : () => _submitIdentifier(context),
-                        ),
-                        const SizedBox(height: 8),
-                        _LinkButton(
-                          label: context.l10n.loginEmailBack,
-                          onPressed: () => setState(() {
-                            _asking = null;
-                            _error = null;
-                          }),
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -517,7 +538,7 @@ class _Logo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final logo = Container(
       width: 150,
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
@@ -532,6 +553,19 @@ class _Logo extends StatelessWidget {
           fit: BoxFit.cover,
         ),
       ),
+    );
+
+    if (!FestiveTheme.isActive) return logo;
+
+    // Fêtes (MEZ-236) : le logo est « emballé » d'un nœud cadeau doré, posé
+    // en débord sur son bord haut (maquette Connexion-3).
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.topCenter,
+      children: [
+        logo,
+        const Positioned(top: -30, child: KoraFestiveLogoBow()),
+      ],
     );
   }
 }
@@ -678,7 +712,7 @@ class _NavyCountryButton extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.account, this.title});
+  const _Header({required this.account, this.title, this.eyebrow});
 
   /// Le compte mémorisé, affiché sous le titre : c'est lui qui dit au
   /// voyageur de quel PIN on parle.
@@ -688,12 +722,15 @@ class _Header extends StatelessWidget {
   /// code — la vérification d'un nouvel appareil, par exemple.
   final String? title;
 
+  /// Remplace « BON RETOUR PARMI NOUS » (p. ex. le vœu de fin d'année).
+  final String? eyebrow;
+
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
         Text(
-          'BON RETOUR PARMI NOUS',
+          eyebrow ?? 'BON RETOUR PARMI NOUS',
           style: AppTextStyles.eyebrow(AppColors.white.withValues(alpha: 0.65)),
         ),
         const SizedBox(height: 6),

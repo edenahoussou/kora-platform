@@ -4,10 +4,12 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/date_formats.dart';
 import '../../../../core/utils/title_color.dart';
+import '../../../../core/widgets/festive_travel_header.dart';
 import '../../../../core/widgets/screen_header.dart';
 import '../../../../core/widgets/section_title.dart';
 import '../../domain/entities/ticket.dart';
@@ -50,6 +52,59 @@ class TicketDetailPage extends StatelessWidget {
     final l10n = context.l10n;
     final departure = ticket.departure;
     final koraColors = context.koraColors;
+    final festive = FestiveTheme.isActive;
+    final title =
+        '${departure.line.origin.name} → ${departure.line.destination.name}';
+
+    final list = ListView(
+      padding: const EdgeInsets.only(bottom: 100),
+      children: [
+        _Summary(ticket: ticket, today: today),
+        // Un billet de correspondance détaille ses bus : le
+        // titre annonce Cotonou → Natitingou, et c'est ici
+        // qu'on apprend qu'on descend à Bohicon, à quelle
+        // heure et sur quelle place.
+        if (ticket.isConnecting) ...[
+          SectionTitle(title: l10n.ticketDetailLegs),
+          _Legs(ticket: ticket),
+        ],
+        const SizedBox(height: 13),
+        _Actions(ticket: ticket, documents: documents, cancel: cancel),
+        const SizedBox(height: 13),
+        KoraCard(
+          variant: KoraCardVariant.mist,
+          child: Text(
+            l10n.ticketDetailReminder,
+            style: TextStyle(
+              color: koraColors.textMuted,
+              fontSize: 12,
+              height: 1.42,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    // Fêtes (MEZ-236, concept 2) : en-tête plein cadre « 2027 » comme le
+    // détail du départ, et le reste sous une bande d'air pour ne pas coller.
+    if (festive) {
+      return Scaffold(
+        body: Column(
+          children: [
+            FestiveTravelHeader(eyebrow: _eyebrow(l10n), title: title),
+            Expanded(
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, AppSpacing.lg, 18, 0),
+                  child: list,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -59,46 +114,8 @@ class TicketDetailPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ScreenHeader(
-                eyebrow: _eyebrow(l10n),
-                title:
-                    '${departure.line.origin.name} → '
-                    '${departure.line.destination.name}',
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.only(bottom: 100),
-                  children: [
-                    _Summary(ticket: ticket, today: today),
-                    // Un billet de correspondance détaille ses bus : le
-                    // titre annonce Cotonou → Natitingou, et c'est ici
-                    // qu'on apprend qu'on descend à Bohicon, à quelle
-                    // heure et sur quelle place.
-                    if (ticket.isConnecting) ...[
-                      SectionTitle(title: l10n.ticketDetailLegs),
-                      _Legs(ticket: ticket),
-                    ],
-                    const SizedBox(height: 13),
-                    _Actions(
-                      ticket: ticket,
-                      documents: documents,
-                      cancel: cancel,
-                    ),
-                    const SizedBox(height: 13),
-                    KoraCard(
-                      variant: KoraCardVariant.mist,
-                      child: Text(
-                        l10n.ticketDetailReminder,
-                        style: TextStyle(
-                          color: koraColors.textMuted,
-                          fontSize: 12,
-                          height: 1.42,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              ScreenHeader(eyebrow: _eyebrow(l10n), title: title),
+              Expanded(child: list),
             ],
           ),
         ),
@@ -444,48 +461,58 @@ class _Summary extends StatelessWidget {
 
     return KoraCard(
       variant: KoraCardVariant.navy,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      // Fêtes (concept 2) : le décor « 2027 » (étoiles, traînée dorée,
+      // étincelles) derrière le contenu, comme la card du détail du départ.
+      child: Stack(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          if (FestiveTheme.isActive)
+            const Positioned.fill(
+              child: IgnorePointer(child: KoraFestiveTripCardDecor()),
+            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              KoraTag(
-                label: ticket.status == TicketStatus.confirmed
-                    ? l10n.relativeDays(ticket.daysUntilDeparture(today))
-                    : _statusLabel(l10n),
-                variant: KoraTagVariant.gold,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  KoraTag(
+                    label: ticket.status == TicketStatus.confirmed
+                        ? l10n.relativeDays(ticket.daysUntilDeparture(today))
+                        : _statusLabel(l10n),
+                    variant: KoraTagVariant.gold,
+                  ),
+                  Text(
+                    ticket.seat.label,
+                    style: const TextStyle(
+                      color: AppColors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 17),
               Text(
-                ticket.seat.label,
+                '${KoraDateFormats.weekdayDayMonthIn(departure.departsAt, l10n.languageCode)}'
+                ' · '
+                '${KoraDateFormats.timeIn(departure.departsAt, l10n.languageCode)}',
                 style: const TextStyle(
                   color: AppColors.white,
-                  fontSize: 14,
+                  fontSize: 21,
                   fontWeight: FontWeight.w900,
+                  letterSpacing: -0.525,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                l10n.ticketDetailStation(departure.line.origin.name),
+                style: TextStyle(
+                  color: AppColors.white.withValues(alpha: 0.65),
+                  fontSize: 12,
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 17),
-          Text(
-            '${KoraDateFormats.weekdayDayMonthIn(departure.departsAt, l10n.languageCode)}'
-            ' · '
-            '${KoraDateFormats.timeIn(departure.departsAt, l10n.languageCode)}',
-            style: const TextStyle(
-              color: AppColors.white,
-              fontSize: 21,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.525,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            l10n.ticketDetailStation(departure.line.origin.name),
-            style: TextStyle(
-              color: AppColors.white.withValues(alpha: 0.65),
-              fontSize: 12,
-            ),
           ),
         ],
       ),

@@ -17,6 +17,7 @@ class StateView extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.message,
+    this.illustration,
     this.showLoader = false,
     this.primaryLabel,
     this.onPrimary,
@@ -28,6 +29,10 @@ class StateView extends StatelessWidget {
   final IconData icon;
   final String title;
   final String message;
+
+  /// Illustration personnalisée à la place du médaillon à icône (ex. l'horloge
+  /// festive « compte à rebours vers 2027 »). `null` → médaillon standard.
+  final Widget? illustration;
 
   /// Barre de progression indéterminée (`.loader-route`), affichée pendant
   /// une recherche.
@@ -52,7 +57,10 @@ class StateView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 38),
-        _StateVisual(icon: icon),
+        if (illustration case final custom?)
+          Center(child: custom)
+        else
+          _StateVisual(icon: icon),
         const SizedBox(height: 25),
         Text(
           title,

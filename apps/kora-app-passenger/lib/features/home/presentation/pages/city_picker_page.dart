@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/utils/title_color.dart';
+import '../../../../core/widgets/festive_travel_header.dart';
 import '../../../../core/widgets/screen_header.dart';
 import '../../../booking/domain/entities/city.dart';
 
@@ -151,72 +153,91 @@ class _CityPickerPageState extends State<CityPickerPage> {
     final koraColors = context.koraColors;
     final results = _results;
 
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ScreenHeader(
-                eyebrow: widget.purpose.eyebrowOf(context.l10n),
-                title: widget.purpose.titleOf(context.l10n, widget.field),
-              ),
-              KoraInput(
-                hint: context.l10n.cityPickerSearch,
-                prefixIcon: Icons.search_rounded,
-                onChanged: (value) => setState(() => _query = value),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Expanded(
-                child: results.isEmpty
-                    ? _NoCityFound(query: _query)
-                    : ListView(
-                        padding: EdgeInsets.zero,
-                        children: [
-                          Text(
-                            context.l10n.cityPickerSuggestions,
-                            style: AppTextStyles.eyebrow(koraColors.textMuted),
-                          ),
-                          const SizedBox(height: 9),
-                          _CityList(
-                            cities: results,
-                            selected: widget.selected,
-                            purpose: widget.purpose,
-                            onSelect: _select,
-                          ),
-                          if (widget.recentCities.isNotEmpty) ...[
-                            const SizedBox(height: 22),
-                            Text(
-                              context.l10n.cityPickerRecent,
-                              style: AppTextStyles.heading2(
-                                context.koraTitleColor,
-                              ),
-                            ),
-                            const SizedBox(height: 11),
-                            Wrap(
-                              spacing: AppSpacing.sm,
-                              runSpacing: AppSpacing.sm,
-                              children: [
-                                for (final city in widget.recentCities)
-                                  GestureDetector(
-                                    onTap: () => _select(city),
-                                    child: KoraTag(
-                                      label: city.name,
-                                      variant: KoraTagVariant.outline,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                          const SizedBox(height: AppSpacing.xl),
-                        ],
-                      ),
-              ),
-            ],
+    // En période de fêtes (concept 2), l'en-tête navy « 2027 » est plein
+    // cadre : il se place hors `SafeArea`/padding, et le reste de l'écran
+    // garde ses marges habituelles juste en dessous.
+    final festiveHeader = FestiveTheme.isActive
+        ? FestiveTravelHeader(
+            eyebrow: widget.purpose.eyebrowOf(context.l10n),
+            title: widget.purpose.titleOf(context.l10n, widget.field),
+          )
+        : null;
+
+    final body = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (festiveHeader == null)
+            ScreenHeader(
+              eyebrow: widget.purpose.eyebrowOf(context.l10n),
+              title: widget.purpose.titleOf(context.l10n, widget.field),
+            ),
+          // L'en-tête festif plein cadre n'a pas de marge basse : on aère
+          // avant le champ de recherche pour qu'il ne colle pas au bloc navy.
+          if (festiveHeader != null) const SizedBox(height: AppSpacing.lg),
+          KoraInput(
+            hint: context.l10n.cityPickerSearch,
+            prefixIcon: Icons.search_rounded,
+            onChanged: (value) => setState(() => _query = value),
           ),
-        ),
+          const SizedBox(height: AppSpacing.lg),
+          Expanded(
+            child: results.isEmpty
+                ? _NoCityFound(query: _query)
+                : ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      Text(
+                        context.l10n.cityPickerSuggestions,
+                        style: AppTextStyles.eyebrow(koraColors.textMuted),
+                      ),
+                      const SizedBox(height: 9),
+                      _CityList(
+                        cities: results,
+                        selected: widget.selected,
+                        purpose: widget.purpose,
+                        onSelect: _select,
+                      ),
+                      if (widget.recentCities.isNotEmpty) ...[
+                        const SizedBox(height: 22),
+                        Text(
+                          context.l10n.cityPickerRecent,
+                          style: AppTextStyles.heading2(context.koraTitleColor),
+                        ),
+                        const SizedBox(height: 11),
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.sm,
+                          children: [
+                            for (final city in widget.recentCities)
+                              GestureDetector(
+                                onTap: () => _select(city),
+                                child: KoraTag(
+                                  label: city.name,
+                                  variant: KoraTagVariant.outline,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.xl),
+                    ],
+                  ),
+          ),
+        ],
       ),
+    );
+
+    return Scaffold(
+      body: festiveHeader == null
+          ? SafeArea(child: body)
+          : Column(
+              children: [
+                festiveHeader,
+                Expanded(child: SafeArea(top: false, child: body)),
+              ],
+            ),
     );
   }
 }

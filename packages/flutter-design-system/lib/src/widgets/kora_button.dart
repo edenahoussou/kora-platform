@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../colors/app_colors.dart';
 import '../colors/kora_colors.dart';
 import '../dimens/app_dimens.dart';
+import '../theme/kora_festive.dart';
 
 /// Les 4 styles de bouton présents dans le prototype :
 /// `.primary` (gold), `.secondary` (navy), `.ghost` (contour), `.danger-button`.
@@ -147,14 +148,54 @@ class KoraButton extends StatelessWidget {
     // en cours de chargement) est à plat, son fond passant lui aussi à
     // 50 % d'opacité juste au-dessus.
     final isEnabled = onPressed != null && !isLoading;
-    if (variant != KoraButtonVariant.primary || !isEnabled) return button;
+
+    // Fêtes (MEZ-236, concept « Cadeaux et feux ») — tous les boutons jaunes
+    // portent le ruban et le nœud de paquet cadeau, sur toute l'app, qu'ils
+    // soient actifs OU NON : un bouton primaire éteint reste jaune (juste
+    // adouci), et doit lui aussi se parer. C'est le cas du « Rechercher un
+    // voyage » de l'accueil, désactivé tant que l'origine et la destination
+    // ne sont pas choisies — sans ça il restait le seul bouton nu de l'app.
+    // Piloté par le seul drapeau [KoraFestive.enabled] (réglé par l'app) :
+    // hors période, le bouton est strictement standard.
+    final festive = KoraFestive.enabled && variant == KoraButtonVariant.primary;
+    final decorated = festive
+        ? Stack(
+            children: [
+              button,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    // Le fond d'un bouton éteint tombe à 50 % d'opacité
+                    // (voir [disabledBackgroundColor]) : le décor festif suit,
+                    // pour ne pas flotter en pleine couleur sur un bouton grisé.
+                    child: Opacity(
+                      opacity: isEnabled ? 1 : 0.5,
+                      child: KoraFestiveButtonDecor(
+                        // La flèche de droite ([edges]/[trailing]) occupe le
+                        // coin : le ruban se décale pour ne pas la recouvrir.
+                        rightInset:
+                            icon != null &&
+                                iconPosition != KoraButtonIconPosition.leading
+                            ? 64
+                            : 34,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          )
+        : button;
+
+    if (variant != KoraButtonVariant.primary || !isEnabled) return decorated;
 
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.md),
         boxShadow: AppShadows.primaryButton,
       ),
-      child: button,
+      child: decorated,
     );
   }
 

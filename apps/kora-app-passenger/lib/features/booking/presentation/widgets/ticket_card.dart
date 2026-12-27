@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/utils/date_formats.dart';
 import '../../domain/entities/ticket.dart';
@@ -42,122 +43,139 @@ class TicketCard extends StatelessWidget {
     final l10n = context.l10n;
     final departure = ticket.departure;
 
+    // Fêtes (MEZ-236, concept « Guirlande ») — chaque carte billet porte le
+    // décor de la maquette (sapin et boules suspendues dans le coin), quel
+    // que soit son statut : à venir, terminé ou annulé. L'habillage saisonnier
+    // est une peau globale, pas réservé au prochain voyage.
+    final festiveDecor = FestiveTheme.isActive;
+
     return KoraCard(
       variant: KoraCardVariant.navy,
       onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      child: Stack(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // `.navy .tag { color: var(--kora); background: var(--gold) }` :
-              // sur une carte navy, une pastille est dorée à texte bleu,
-              // quel que soit le statut. Les variantes contour et danger
-              // y seraient illisibles — c'est le texte qui distingue
-              // « Terminé » de « Confirmé », pas la couleur.
-              KoraTag(label: _statusLabel(l10n), variant: KoraTagVariant.gold),
-              Flexible(
-                child: Text(
-                  ticket.shortReference,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.white.withValues(alpha: 0.65),
-                    fontSize: 11,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Text(
-            '${departure.line.origin.name} → ${departure.line.destination.name}',
-            style: const TextStyle(
-              color: AppColors.white,
-              fontSize: 19,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.475,
+          if (festiveDecor)
+            const Positioned.fill(
+              child: IgnorePointer(child: KoraFestiveTicketCardDecor()),
             ),
-          ),
-          // Ce que la liste ne disait pas : aller simple, aller-retour
-          // ou correspondance se ressemblaient tous, « Cotonou →
-          // Natitingou » et rien d'autre. Le voyageur ne savait pas, en
-          // parcourant ses billets, lequel l'oblige à changer de bus ni
-          // lequel couvre son retour.
-          if (_kindLabel(l10n) case final kind?) ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                const Icon(
-                  Icons.alt_route_rounded,
-                  size: 13,
-                  color: AppColors.gold,
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Flexible(
-                  child: Text(
-                    kind,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.gold,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  // `.navy .tag { color: var(--kora); background: var(--gold) }` :
+                  // sur une carte navy, une pastille est dorée à texte bleu,
+                  // quel que soit le statut. Les variantes contour et danger
+                  // y seraient illisibles — c'est le texte qui distingue
+                  // « Terminé » de « Confirmé », pas la couleur.
+                  KoraTag(
+                    label: _statusLabel(l10n),
+                    variant: KoraTagVariant.gold,
+                  ),
+                  Flexible(
+                    child: Text(
+                      ticket.shortReference,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.white.withValues(alpha: 0.65),
+                        fontSize: 11,
+                      ),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text(
+                '${departure.line.origin.name} → ${departure.line.destination.name}',
+                style: const TextStyle(
+                  color: AppColors.white,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.475,
+                ),
+              ),
+              // Ce que la liste ne disait pas : aller simple, aller-retour
+              // ou correspondance se ressemblaient tous, « Cotonou →
+              // Natitingou » et rien d'autre. Le voyageur ne savait pas, en
+              // parcourant ses billets, lequel l'oblige à changer de bus ni
+              // lequel couvre son retour.
+              if (_kindLabel(l10n) case final kind?) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.alt_route_rounded,
+                      size: 13,
+                      color: AppColors.gold,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Flexible(
+                      child: Text(
+                        kind,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.gold,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ],
-          const SizedBox(height: 5),
-          Text(
-            '${KoraDateFormats.dayMonthIn(departure.departsAt, l10n.languageCode)}'
-            ' · '
-            '${KoraDateFormats.timeIn(departure.departsAt, l10n.languageCode)}'
-            ' · ${l10n.ticketsSeat(ticket.seat.label)}',
-            style: TextStyle(
-              color: AppColors.white.withValues(alpha: 0.65),
-              fontSize: 12,
-            ),
-          ),
-          // `.divider` : le filet qui sépare le billet de son pied.
-          Container(
-            height: 1,
-            margin: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-            color: AppColors.white.withValues(alpha: 0.12),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  _footnote(l10n),
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.white.withValues(alpha: 0.65),
-                    fontSize: 11,
-                  ),
+              const SizedBox(height: 5),
+              Text(
+                '${KoraDateFormats.dayMonthIn(departure.departsAt, l10n.languageCode)}'
+                ' · '
+                '${KoraDateFormats.timeIn(departure.departsAt, l10n.languageCode)}'
+                ' · ${l10n.ticketsSeat(ticket.seat.label)}',
+                style: TextStyle(
+                  color: AppColors.white.withValues(alpha: 0.65),
+                  fontSize: 12,
                 ),
               ),
+              // `.divider` : le filet qui sépare le billet de son pied.
+              Container(
+                height: 1,
+                margin: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                color: AppColors.white.withValues(alpha: 0.12),
+              ),
               Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  if (action != null) ...[
-                    action!,
-                    const SizedBox(width: AppSpacing.md),
-                  ],
-                  Text(
-                    // Une réservation à plusieurs sièges mène à la liste
-                    // des billets, un par voyageur : le lien le dit.
-                    ticket.ticketIds.length > 1
-                        ? l10n.ticketsSeeTickets
-                        : l10n.ticketsSeeTicket,
-                    style: const TextStyle(
-                      color: AppColors.gold,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                  Flexible(
+                    child: Text(
+                      _footnote(l10n),
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.white.withValues(alpha: 0.65),
+                        fontSize: 11,
+                      ),
                     ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (action != null) ...[
+                        action!,
+                        const SizedBox(width: AppSpacing.md),
+                      ],
+                      Text(
+                        // Une réservation à plusieurs sièges mène à la liste
+                        // des billets, un par voyageur : le lien le dit.
+                        ticket.ticketIds.length > 1
+                            ? l10n.ticketsSeeTickets
+                            : l10n.ticketsSeeTicket,
+                        style: const TextStyle(
+                          color: AppColors.gold,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

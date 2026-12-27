@@ -4,6 +4,7 @@ import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injector.dart';
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../booking/presentation/bloc/cancel_ticket_cubit.dart';
@@ -130,6 +131,15 @@ class _BookingSuccessPageState extends State<BookingSuccessPage> {
               const SizedBox(height: AppSpacing.lg),
               StateView(
                 icon: Icons.check_rounded,
+                // Fêtes (MEZ-236, concept 3) : horloge « 2027 » en célébration
+                // (aiguilles sur minuit, gerbe d'étoiles), pastille coche.
+                illustration: FestiveTheme.isActive
+                    ? const KoraFestiveCountdownClock(
+                        year: '2027',
+                        badgeIcon: Icons.check_rounded,
+                        celebrate: true,
+                      )
+                    : null,
                 // Une recharge n'émet pas de billet : « Votre voyage
                 // est confirmé » suivi de « Afficher mon billet »
                 // enverrait le voyageur chercher un titre inexistant.
@@ -154,6 +164,19 @@ class _BookingSuccessPageState extends State<BookingSuccessPage> {
                 secondaryLabel: l10n.holdExpiredSecondary,
                 onSecondary: () => context.go('/home'),
               ),
+              // Fêtes (MEZ-236) : le vœu de fin d'année sous la confirmation.
+              if (FestiveTheme.isActive) ...[
+                const SizedBox(height: AppSpacing.lg),
+                Text(
+                  l10n.paymentSuccessFestiveGreeting,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppColors.gold,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.xl),
             ],
           ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/utils/title_color.dart';
 import '../../../../core/widgets/screen_header.dart';
@@ -94,7 +95,14 @@ class _HelpPageState extends State<HelpPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ScreenHeader(eyebrow: l10n.helpEyebrow, title: l10n.helpTitle),
+              ScreenHeader(
+                // Fêtes (MEZ-236, concept 3) : bande de confettis en haut.
+                festiveTopDecoration: FestiveTheme.isActive
+                    ? const KoraFestiveColisHeaderArt()
+                    : null,
+                eyebrow: l10n.helpEyebrow,
+                title: l10n.helpTitle,
+              ),
               Expanded(
                 child: ListView(
                   padding: EdgeInsets.zero,
@@ -131,6 +139,12 @@ class _HelpPageState extends State<HelpPage> {
                       label: l10n.helpContact,
                       onPressed: widget.onContact,
                     ),
+                    // Fêtes (MEZ-236, concept 3) : vœu et cadeaux en pied
+                    // d'écran (maquette Aide-3).
+                    if (FestiveTheme.isActive) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      const KoraFestiveGiftsGreeting(),
+                    ],
                     const SizedBox(height: AppSpacing.lg),
                   ],
                 ),

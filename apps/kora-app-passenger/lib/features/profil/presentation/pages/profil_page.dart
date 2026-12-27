@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_design_system/flutter_design_system.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/env/festive_theme.dart';
 import '../../../../core/l10n/app_localization.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/title_color.dart';
@@ -233,6 +234,17 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ),
+            // Fêtes (MEZ-236) — concept « Guirlande » : guirlande, boules
+            // suspendues « 2027 » et sapin d'angle, posés sur l'en-tête
+            // navy existant (dégradé, cercle et biseau conservés).
+            if (FestiveTheme.isActive)
+              const Positioned.fill(child: KoraFestiveProfilHeaderArt()),
+            // L'en-tête du profil était figé : un calque d'étoiles
+            // scintillantes anime le ciel navy, par-dessus le SVG.
+            if (FestiveTheme.isActive)
+              const Positioned.fill(
+                child: KoraFestiveTwinkleStars(starCount: 12, topFraction: 0.5),
+              ),
             SafeArea(
               bottom: false,
               child: Padding(
