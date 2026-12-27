@@ -2945,12 +2945,24 @@ class _GiftTrioPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    _gift(canvas, const Rect.fromLTWH(47, 6, 34, 46), AppColors.kora,
-        AppColors.gold);
-    _gift(canvas, const Rect.fromLTWH(89, 18, 42, 34), KoraFestive.berry,
-        AppColors.gold);
-    _gift(canvas, const Rect.fromLTWH(139, 10, 30, 42), KoraFestive.sapin,
-        AppColors.white);
+    _gift(
+      canvas,
+      const Rect.fromLTWH(47, 6, 34, 46),
+      AppColors.kora,
+      AppColors.gold,
+    );
+    _gift(
+      canvas,
+      const Rect.fromLTWH(89, 18, 42, 34),
+      KoraFestive.berry,
+      AppColors.gold,
+    );
+    _gift(
+      canvas,
+      const Rect.fromLTWH(139, 10, 30, 42),
+      KoraFestive.sapin,
+      AppColors.white,
+    );
     _bow(canvas, 64, 6, AppColors.gold);
     _bow(canvas, 110, 18, AppColors.gold);
     _bow(canvas, 154, 10, AppColors.white);

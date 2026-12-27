@@ -110,47 +110,47 @@ class ContactPage extends StatelessWidget {
                           variant: KoraCardVariant.navy,
                           padding: const EdgeInsets.all(24),
                           child: Column(
-                        children: [
-                          // Le carré doré de 67px, `border-radius: 21px`.
-                          Container(
-                            width: 67,
-                            height: 67,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: AppColors.gold,
-                              borderRadius: BorderRadius.circular(21),
-                            ),
-                            child: const Icon(
-                              Icons.chat_bubble_rounded,
-                              size: 30,
-                              color: AppColors.kora,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            chat.isAvailable
-                                ? l10n.contactLiveTitle
-                                : l10n.contactWhatsappTitle,
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.heading2(AppColors.white),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            chat.isAvailable
-                                ? l10n.contactLiveText
-                                : l10n.contactWhatsappText,
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.body(
-                              AppColors.white.withValues(alpha: 0.72),
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          KoraButton(
-                            label: l10n.contactWhatsappStart,
-                            onPressed: () => chat.isAvailable
-                                ? onOpenChat?.call(chat.configuration)
-                                : _openWhatsapp(context),
-                          ),
+                            children: [
+                              // Le carré doré de 67px, `border-radius: 21px`.
+                              Container(
+                                width: 67,
+                                height: 67,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: AppColors.gold,
+                                  borderRadius: BorderRadius.circular(21),
+                                ),
+                                child: const Icon(
+                                  Icons.chat_bubble_rounded,
+                                  size: 30,
+                                  color: AppColors.kora,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                chat.isAvailable
+                                    ? l10n.contactLiveTitle
+                                    : l10n.contactWhatsappTitle,
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.heading2(AppColors.white),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                chat.isAvailable
+                                    ? l10n.contactLiveText
+                                    : l10n.contactWhatsappText,
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.body(
+                                  AppColors.white.withValues(alpha: 0.72),
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              KoraButton(
+                                label: l10n.contactWhatsappStart,
+                                onPressed: () => chat.isAvailable
+                                    ? onOpenChat?.call(chat.configuration)
+                                    : _openWhatsapp(context),
+                              ),
                             ],
                           ),
                         ),
@@ -161,7 +161,9 @@ class ContactPage extends StatelessWidget {
                             right: 0,
                             height: 34,
                             child: IgnorePointer(
-                              child: KoraFestiveColisCardDecor(cornerRadius: 20),
+                              child: KoraFestiveColisCardDecor(
+                                cornerRadius: 20,
+                              ),
                             ),
                           ),
                       ],

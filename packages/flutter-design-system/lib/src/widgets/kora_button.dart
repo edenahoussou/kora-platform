@@ -157,8 +157,7 @@ class KoraButton extends StatelessWidget {
     // ne sont pas choisies — sans ça il restait le seul bouton nu de l'app.
     // Piloté par le seul drapeau [KoraFestive.enabled] (réglé par l'app) :
     // hors période, le bouton est strictement standard.
-    final festive =
-        KoraFestive.enabled && variant == KoraButtonVariant.primary;
+    final festive = KoraFestive.enabled && variant == KoraButtonVariant.primary;
     final decorated = festive
         ? Stack(
             children: [

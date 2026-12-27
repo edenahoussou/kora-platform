@@ -494,8 +494,12 @@ class _FestiveBusPainter extends CustomPainter {
     for (var i = 0; i < 4; i++) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTWH(left + busW * (0.09 + 0.16 * i), wy, busW * 0.11,
-              busH * 0.26),
+          Rect.fromLTWH(
+            left + busW * (0.09 + 0.16 * i),
+            wy,
+            busW * 0.11,
+            busH * 0.26,
+          ),
           const Radius.circular(2),
         ),
         win,
@@ -537,7 +541,8 @@ class _FestiveBusPainter extends CustomPainter {
     for (var i = 0; i < 5; i++) {
       final t = (i + 1) / 6;
       // Hauteur suivant la courbe quadratique de la guirlande.
-      final by = (1 - t) * (1 - t) * gy +
+      final by =
+          (1 - t) * (1 - t) * gy +
           2 * (1 - t) * t * (top + busH * 0.3) +
           t * t * gy;
       canvas.drawCircle(
