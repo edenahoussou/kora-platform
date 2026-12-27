@@ -21,17 +21,14 @@ void main() {
   });
 
   group('AnalyticsConfig.resolve', () {
-    test(
-      'reste éteint quand aucune clé n\'est fournie (défaut MEZ-183)',
-      () {
-        // En `flutter test` sans --dart-define=POSTHOG_API_KEY, le repli dev
-        // est vide : l'analytics doit rester totalement éteint, quel que soit
-        // l'environnement. C'est la garantie « désactivé par défaut ».
-        expect(AnalyticsConfig.resolve(AppEnv.dev).enabled, isFalse);
-        expect(AnalyticsConfig.resolve(AppEnv.staging).enabled, isFalse);
-        expect(AnalyticsConfig.resolve(AppEnv.prod).enabled, isFalse);
-      },
-    );
+    test('reste éteint quand aucune clé n\'est fournie (défaut MEZ-183)', () {
+      // En `flutter test` sans --dart-define=POSTHOG_API_KEY, le repli dev
+      // est vide : l'analytics doit rester totalement éteint, quel que soit
+      // l'environnement. C'est la garantie « désactivé par défaut ».
+      expect(AnalyticsConfig.resolve(AppEnv.dev).enabled, isFalse);
+      expect(AnalyticsConfig.resolve(AppEnv.staging).enabled, isFalse);
+      expect(AnalyticsConfig.resolve(AppEnv.prod).enabled, isFalse);
+    });
   });
 
   group('AnalyticsConfig.environmentNameFor', () {

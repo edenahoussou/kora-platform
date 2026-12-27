@@ -29,12 +29,12 @@ class AnalyticsConfig {
   /// défaut tant qu'aucune clé n'est fournie (« désactivé par défaut »,
   /// MEZ-183).
   const AnalyticsConfig.disabled()
-      : enabled = false,
-        projectApiKey = '',
-        host = '',
-        environmentName = 'unknown',
-        sessionReplayEnabled = false,
-        sessionReplaySampleRate = null;
+    : enabled = false,
+      projectApiKey = '',
+      host = '',
+      environmentName = 'unknown',
+      sessionReplayEnabled = false,
+      sessionReplaySampleRate = null;
 
   /// Si `false`, aucune initialisation du SDK : l'app utilise
   /// l'implémentation Noop.

@@ -23,8 +23,8 @@ part 'auth_state.dart';
 /// session ouverte, par [AuthSessionOpened].
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   AuthBloc(this._repository, {AnalyticsService? analytics})
-      : _analytics = analytics ?? const NoopAnalyticsService(),
-        super(const AuthState()) {
+    : _analytics = analytics ?? const NoopAnalyticsService(),
+      super(const AuthState()) {
     on<AuthStarted>(_onStarted);
     on<AuthSessionOpened>(_onSessionOpened);
     on<AuthUserRefreshed>(_onUserRefreshed);

@@ -79,14 +79,13 @@ class PostHogAnalyticsService implements AnalyticsService {
   Future<void> trackPaymentMethodSelected({
     required String method,
     String? provider,
-  }) =>
-      _posthog.capture(
-        eventName: AnalyticsEvents.paymentMethodSelected,
-        properties: {
-          AnalyticsProps.paymentMethod: method,
-          AnalyticsProps.paymentProvider: ?provider,
-        },
-      );
+  }) => _posthog.capture(
+    eventName: AnalyticsEvents.paymentMethodSelected,
+    properties: {
+      AnalyticsProps.paymentMethod: method,
+      AnalyticsProps.paymentProvider: ?provider,
+    },
+  );
 
   @override
   Future<void> trackScreen(String name) => _posthog.screen(screenName: name);

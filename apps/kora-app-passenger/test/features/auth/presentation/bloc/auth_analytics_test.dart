@@ -93,21 +93,18 @@ void main() {
     },
   );
 
-  test(
-    'au démarrage sans session, ne relie aucune identité',
-    () async {
-      when(
-        () => repository.currentSession(),
-      ).thenAnswer((_) async => const Right(null));
-      final bloc = buildBloc();
+  test('au démarrage sans session, ne relie aucune identité', () async {
+    when(
+      () => repository.currentSession(),
+    ).thenAnswer((_) async => const Right(null));
+    final bloc = buildBloc();
 
-      bloc.add(const AuthStarted());
-      await bloc.stream.firstWhere((s) => s.status != AuthStatus.unknown);
+    bloc.add(const AuthStarted());
+    await bloc.stream.firstWhere((s) => s.status != AuthStatus.unknown);
 
-      expect(analytics.identified, isEmpty);
-      await bloc.close();
-    },
-  );
+    expect(analytics.identified, isEmpty);
+    await bloc.close();
+  });
 
   test('une session ouverte relie l\'identité au compte', () async {
     when(
