@@ -267,6 +267,7 @@
                   "reference/notifications/read",
                   "reference/notifications/read-all",
                   "reference/notifications/firebase-configuration",
+                  "reference/analytics/analytics-configuration",
                   "reference/notifications/support-chat-configuration"
                 ]
               }

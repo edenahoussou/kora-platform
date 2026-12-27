@@ -28,6 +28,7 @@ use App\Modules\IdentityAccess\Http\Controllers\AuthSessionController;
 use App\Modules\IdentityAccess\Http\Controllers\OpsSessionController;
 use App\Modules\IdentityAccess\Http\Controllers\TerminalOpsMobileController;
 use App\Modules\IdentityAccess\Http\Controllers\UserPreferenceController;
+use App\Modules\Monitoring\Http\Controllers\PassengerAnalyticsConfigurationController;
 use App\Modules\Notifications\Http\Controllers\OpsNotificationController;
 use App\Modules\Notifications\Http\Controllers\OpsNotificationPreferenceController;
 use App\Modules\Notifications\Http\Controllers\OpsSupportChatConfigurationController;
@@ -111,6 +112,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::get('passenger/firebase-configuration', [PassengerFirebaseConfigurationController::class, 'show'])
         ->middleware('throttle:firebase-config')
         ->name('passenger.firebase-configuration');
+    Route::get('passenger/analytics-configuration', [PassengerAnalyticsConfigurationController::class, 'show'])
+        ->middleware('throttle:45,1,passenger-analytics')
+        ->name('passenger.analytics-configuration');
 
     Route::prefix('auth')->name('auth.')->group(function (): void {
         Route::middleware('throttle:auth-otp')->group(function (): void {

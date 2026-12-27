@@ -45,6 +45,9 @@ tags:
     name: 'OPS — Créances vente convoyeur'
     description: ''
   -
+    name: Passager
+    description: ''
+  -
     name: 'Passager — Notifications'
     description: "\nExpose uniquement la configuration Firebase cliente nécessaire à FCM."
   -
@@ -13333,6 +13336,89 @@ paths:
         required: true
         schema:
           type: string
+  /api/v1/passenger/analytics-configuration:
+    get:
+      summary: "Configuration PostHog de l'application passager"
+      operationId: configurationPostHogDeLapplicationPassager
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  -
+                    description: 'Collecte disponible'
+                    type: object
+                    example:
+                      data:
+                        enabled: true
+                        project_api_key: phc_example
+                        host: 'https://eu.i.posthog.com'
+                        environment_name: staging
+                        session_replay_enabled: false
+                        session_replay_sample_rate: null
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                            example: false
+                          project_api_key:
+                            type: string
+                            example: phc_example
+                          host:
+                            type: string
+                            example: 'https://eu.i.posthog.com'
+                          environment_name:
+                            type: string
+                            example: staging
+                          session_replay_enabled:
+                            type: boolean
+                            example: false
+                          session_replay_sample_rate:
+                            type: string
+                            example: null
+                            nullable: true
+                  -
+                    description: 'Collecte désactivée'
+                    type: object
+                    example:
+                      data:
+                        enabled: false
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                            example: false
+              example:
+                data:
+                  enabled: true
+                  project_api_key: phc_example
+                  host: 'https://eu.i.posthog.com'
+                  environment_name: staging
+                  session_replay_enabled: false
+                  session_replay_sample_rate: null
+        '429':
+          description: 'Limite de débit dépassée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Too Many Requests'
+                properties:
+                  message:
+                    type: string
+                    example: 'Too Many Requests'
+      tags:
+        - Passager
+      security: []
   /api/v1/passenger/firebase-configuration:
     get:
       summary: 'Retourne la configuration Firebase publique correspondant à la plateforme.'
