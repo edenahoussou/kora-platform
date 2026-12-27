@@ -191,3 +191,12 @@ it('refuses a name without any letter', function (): void {
         ->postJson('/parcels/data/direct-sale', counterSalePayload($scenario, ['free_deposit' => true, 'sender_name' => '12345']))
         ->assertUnprocessable()->assertJsonValidationErrors('sender_name');
 });
+
+it('reconciles outbound sales without counting counter intake as a passenger preregistration', function (): void {
+    $scenario = apiParcelScenario();
+    $this->actingAs($scenario['agent'], 'web')
+        ->postJson('/parcels/data/direct-sale', counterSalePayload($scenario))->assertCreated();
+    $this->artisan('analytics:reconcile', ['day' => now()->toDateString()])
+        ->expectsOutput('parcel_preregistered=0')->expectsOutput('parcel_weighed=1')
+        ->expectsOutput('parcel_paid=1')->assertSuccessful();
+});

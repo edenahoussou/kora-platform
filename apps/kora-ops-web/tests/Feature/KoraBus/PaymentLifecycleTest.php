@@ -891,3 +891,22 @@ final class CallbackBefore202Provider implements PaymentProvider
         return 'mtn_momo';
     }
 }
+
+it('reconciles one paid booking independently of payment attempts and tickets', function (): void {
+    $scenario = paymentTestScenario();
+    $day = now()->toDateString();
+    $payment = Payment::create([
+        'reservation_id' => $scenario['reservation']->id,
+        'method' => 'mobile_money', 'provider' => 'mtn_momo',
+        'mobile_money_network' => 'mtn_momo', 'provider_reference' => 'MM-RECONCILE',
+        'idempotency_key' => (string) Str::uuid(), 'amount' => 15000,
+        'currency' => 'XOF', 'status' => PaymentStatus::Pending,
+    ]);
+    $this->artisan('analytics:reconcile', ['day' => $day])->expectsOutput('bus_booking_paid=0')->assertSuccessful();
+    $payment->update(['status' => PaymentStatus::Confirmed, 'confirmed_at' => now()]);
+    $this->artisan('analytics:reconcile', ['day' => $day])
+        ->expectsOutput('bus_booking_paid=1')->expectsOutput('bus_ticket_issued=0')->assertSuccessful();
+    $this->artisan('analytics:reconcile', ['day' => now()->addDay()->toDateString()])
+        ->expectsOutput('bus_booking_paid=0')->assertSuccessful();
+    $this->artisan('analytics:reconcile', ['day' => '2026-02-31'])->assertFailed();
+});
