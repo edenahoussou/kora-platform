@@ -17,7 +17,6 @@ import '../bloc/departures_bloc.dart';
 import '../widgets/departure_filter_bar.dart';
 import '../widgets/departure_skeleton.dart';
 import '../widgets/departure_tile.dart';
-import '../widgets/price_assurance_banner.dart';
 import '../widgets/state_view.dart';
 import 'departure_detail_page.dart';
 import 'return_departures_page.dart';
@@ -284,7 +283,6 @@ class _ResultsView extends StatelessWidget {
           title: context.l10n.departuresCount(state.totalAvailableCount),
           action: _FiltersButton(state: state),
         ),
-        const PriceAssuranceBanner(),
         if (state.hasFilters) ...[
           const SizedBox(height: AppSpacing.md),
           _FiltersRecap(state: state),

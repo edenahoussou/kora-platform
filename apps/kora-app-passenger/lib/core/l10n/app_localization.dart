@@ -1459,8 +1459,6 @@ class AppLocalization {
     count > 1 ? 'home_passengers_confirm_plural' : 'home_passengers_confirm',
     {'count': count},
   );
-  String get priceAssuranceTitle => translate('price_assurance_title');
-  String get priceAssuranceText => translate('price_assurance_text');
   String get seatsTitle => translate('seats_title');
 
   /// Le titre du plan des sièges sur un aller-retour : il dit quel trajet

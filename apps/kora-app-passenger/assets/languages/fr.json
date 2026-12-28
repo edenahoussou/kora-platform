@@ -1191,8 +1191,6 @@
   "home_passengers_business": "Compte entreprise",
   "home_passengers_confirm": "Continuer avec {count} passager",
   "home_passengers_confirm_plural": "Continuer avec {count} passagers",
-  "price_assurance_title": "Prix affichés définitifs",
-  "price_assurance_text": "Les éventuelles règles de remplissage sont déjà incluses.",
   "seats_title": "Choisissez votre siège",
   "seats_title_outbound_one": "Choisissez le siège de l’aller",
   "seats_title_outbound_many": "Choisissez les sièges de l’aller",
