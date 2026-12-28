@@ -376,8 +376,8 @@ class VenteCard extends StatelessWidget {
                     ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.kora,
+                    style: TextStyle(
+                      color: colors.textPrimary,
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
                     ),
@@ -421,8 +421,8 @@ class VenteCard extends StatelessWidget {
               const SizedBox(width: AppSpacing.sm),
               Text(
                 guichetMoney(sale.totalAmount, sale.currency),
-                style: const TextStyle(
-                  color: AppColors.kora,
+                style: TextStyle(
+                  color: colors.textPrimary,
                   fontSize: 15,
                   fontWeight: FontWeight.w900,
                 ),
@@ -514,10 +514,6 @@ class _EmptyTab extends StatelessWidget {
       MesVentesFilter.paid => (
         'Aucune vente payée',
         'Une vente apparaît ici dès que son paiement est confirmé.',
-      ),
-      MesVentesFilter.awaiting => (
-        'Rien en attente',
-        'Toutes vos réservations sont payées, annulées ou expirées.',
       ),
       MesVentesFilter.cancelled => (
         'Aucune annulation',

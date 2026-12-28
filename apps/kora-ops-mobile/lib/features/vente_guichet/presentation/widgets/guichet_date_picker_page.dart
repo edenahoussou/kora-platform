@@ -159,7 +159,10 @@ class _Header extends StatelessWidget {
                   style: AppTextStyles.eyebrow(koraColors.textMuted),
                 ),
                 const SizedBox(height: 3),
-                Text(title, style: AppTextStyles.heading1(AppColors.kora)),
+                Text(
+                  title,
+                  style: AppTextStyles.heading1(koraColors.textPrimary),
+                ),
               ],
             ),
           ),

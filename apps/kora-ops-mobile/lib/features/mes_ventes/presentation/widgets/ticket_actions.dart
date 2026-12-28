@@ -71,8 +71,12 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Fond et texte adaptatifs : sur la card à fond sombre (mode nuit), un
+    // bouton et un libellé navy disparaîtraient.
+    final KoraColors colors = context.koraColors;
+
     return Material(
-      color: AppColors.kora.withValues(alpha: .06),
+      color: colors.textPrimary.withValues(alpha: .07),
       borderRadius: BorderRadius.circular(AppRadius.input),
       child: InkWell(
         onTap: onTap,
@@ -87,15 +91,15 @@ class _ActionButton extends StatelessWidget {
                 size: 18,
                 color: action == TicketAction.whatsapp
                     ? _whatsappGreen
-                    : AppColors.kora,
+                    : colors.textPrimary,
               ),
               const SizedBox(height: 4),
               Text(
                 action.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.kora,
+                style: TextStyle(
+                  color: colors.textPrimary,
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                 ),

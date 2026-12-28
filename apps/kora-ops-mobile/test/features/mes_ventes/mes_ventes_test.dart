@@ -164,19 +164,20 @@ void main() {
     final MesVentesCubit cubit = MesVentesCubit(repository);
     await cubit.load();
 
-    expect(cubit.state.sales, hasLength(3));
+    // Les ventes « en attente de paiement » (w1) ne sont pas affichées :
+    // seules les ventes encaissées et annulées/expirées restent.
+    expect(cubit.state.sales, hasLength(2));
     expect(cubit.state.countFor(MesVentesFilter.paid), 1);
-    expect(cubit.state.countFor(MesVentesFilter.awaiting), 1);
     expect(cubit.state.countFor(MesVentesFilter.cancelled), 1);
     expect(cubit.state.offline, isFalse);
 
-    cubit.select(MesVentesFilter.awaiting);
-    expect(cubit.state.visible.single.reservationUuid, 'w1');
+    cubit.select(MesVentesFilter.cancelled);
+    expect(cubit.state.visible.single.reservationUuid, 'c1');
 
     // Une vente notée ailleurs (le guichet) apparaît sans recharger.
     await repository.record(sale('p2'));
     await Future<void>.delayed(Duration.zero);
-    expect(cubit.state.sales, hasLength(4));
+    expect(cubit.state.sales, hasLength(3));
     await cubit.close();
   });
 

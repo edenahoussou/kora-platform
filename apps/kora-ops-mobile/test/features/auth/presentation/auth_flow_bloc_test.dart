@@ -375,7 +375,7 @@ void main() {
     );
 
     blocTest<AuthFlowBloc, AuthFlowState>(
-      'nouveau PIN accepté renvoie au tout début du parcours',
+      'nouveau PIN accepté renvoie à l’étape PIN en gardant l’identifiant',
       build: () {
         when(
           () => repository.resetPin(
@@ -397,13 +397,19 @@ void main() {
       ),
       act: (AuthFlowBloc bloc) =>
           bloc.add(const AuthFlowNewPinSubmitted('4321')),
+      // L'identifiant est conservé et le parcours repasse à l'étape PIN :
+      // l'écran de connexion sait qui se reconnecte avec son nouveau PIN,
+      // sans forcer un passage par « Modifier ».
       expect: () => <dynamic>[
         isA<AuthFlowState>().having(
           (s) => s.isSubmitting,
           'isSubmitting',
           isTrue,
         ),
-        const AuthFlowState(),
+        const AuthFlowState(
+          step: AuthFlowStep.pin,
+          identifier: 'aicha.hounkpe@kora-express.com',
+        ),
       ],
     );
   });
