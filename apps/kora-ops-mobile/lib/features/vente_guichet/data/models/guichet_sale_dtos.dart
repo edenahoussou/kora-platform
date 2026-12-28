@@ -91,7 +91,8 @@ abstract final class GuichetSaleDtos {
     // Le billet et le journal affichent le trajet (villes), pas le nom
     // commercial de la ligne (« Nord-Est ») : on garde origine → destination.
     final String originCity = _string(origin['city']) ?? originName;
-    final String destinationCity = _string(destination['city']) ?? destinationName;
+    final String destinationCity =
+        _string(destination['city']) ?? destinationName;
 
     return GuichetDeparture(
       uuid: uuid,

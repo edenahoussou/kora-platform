@@ -122,8 +122,7 @@ class MesVentesCubit extends Cubit<MesVentesState> {
         sales: _repository
             .sales()
             .where(
-              (CounterSale s) =>
-                  s.status != CounterSaleStatus.awaitingPayment,
+              (CounterSale s) => s.status != CounterSaleStatus.awaitingPayment,
             )
             .toList(growable: false),
         today: _repository.today(),
