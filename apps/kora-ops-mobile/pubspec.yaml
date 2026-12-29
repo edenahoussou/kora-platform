@@ -56,6 +56,14 @@ dependencies:
   # /auth/login et le stockage de l'empreinte dans le stockage sécurisé.
   device_info_plus: ^10.1.2
 
+  # Mise à jour via les boutiques (voir lib/core/update) — distincte de la
+  # mise à jour hors store (APK P501, features/app_update). `package_info_plus`
+  # donne à l'app sa propre version, `in_app_update` ouvre la mise à jour en
+  # place de Google Play, `url_launcher` ouvre la fiche App Store sur iOS.
+  package_info_plus: ^8.1.1
+  in_app_update: ^4.2.3
+  url_launcher: ^6.3.2
+
   # Logging
   logger: ^2.5.0
 

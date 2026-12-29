@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:phone_form_field/phone_form_field.dart';
+import '../core/update/store_update_gate.dart';
 import '../core/widgets/phone_country_picker.dart';
 import '../features/app_update/presentation/cubit/app_update_cubit.dart';
 import '../features/app_update/presentation/widgets/app_update_gate.dart';
@@ -170,9 +171,14 @@ class _AppRouterHost extends StatelessWidget {
               // bloquant, chat support compris.
               builder: (BuildContext context, Widget? child) => AppUpdateGate(
                 router: appRouter.router,
-                child: SupportChatOverlay(
-                  router: appRouter.router,
-                  child: child,
+                // StoreUpdateGate (mise à jour via les boutiques) se place
+                // sous le gate hors store : il ne bloque jamais l'écran, il
+                // propose, et se tait là où Google Play agit déjà.
+                child: StoreUpdateGate(
+                  child: SupportChatOverlay(
+                    router: appRouter.router,
+                    child: child,
+                  ),
                 ),
               ),
             );
