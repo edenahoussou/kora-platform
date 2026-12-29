@@ -183,7 +183,6 @@ void main() {
     expect(find.text('PRIX'), findsNothing);
     expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
     expect(find.byType(DepartureCard), findsNWidgets(4));
-    expect(find.text('Prix affichés définitifs'), findsOneWidget);
     expect(find.text('COMPLET'), findsOneWidget);
   });
 

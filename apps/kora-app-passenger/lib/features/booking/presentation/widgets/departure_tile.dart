@@ -96,6 +96,9 @@ class DepartureTile extends StatelessWidget {
       seatsTotal: itinerary.first.seatsTotal,
       isSoldOut: itinerary.isSoldOut,
       onTap: onTap,
+      // Bouton explicite : la carte est cliquable en entier, mais les
+      // clients ne voyaient pas où appuyer pour acheter (retour client).
+      actionLabel: context.l10n.departuresBuyTicket,
     );
   }
 
@@ -119,6 +122,7 @@ class DepartureTile extends StatelessWidget {
       ),
       price: itinerary.total.formatted,
       onTap: onTap,
+      actionLabel: l10n.departuresBuyTicket,
     );
   }
 
