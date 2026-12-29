@@ -4,6 +4,20 @@ description: "Historique des mises à jour de la documentation API KORA BUS : no
 rss: true
 ---
 
+<Update label="2026-12-30" description="Billets des ventes personnelles OPS" tags={["OPS"]}>
+
+Les agents et convoyeurs peuvent consulter [le statut](/reference/onboard-sales/status), [les billets](/reference/onboard-sales/sold-tickets) et [le PDF](/reference/onboard-sales/sold-pdf) des ventes qu’ils ont encaissées. Les droits du passager restent inchangés.
+
+Dans KORA OPS Mobile, **Vente guichet** et **Mes ventes** doivent remplacer ces trois adresses :
+
+| Adresse actuelle | Nouvelle adresse |
+| --- | --- |
+| `GET /api/v1/bookings/{uuid}` | `GET /api/v1/ops/bookings/{uuid}` |
+| `GET /api/v1/bookings/{uuid}/tickets` | `GET /api/v1/ops/bookings/{uuid}/tickets` |
+| `GET /api/v1/tickets/{uuid}/pdf` | `GET /api/v1/ops/tickets/{uuid}/pdf` |
+
+</Update>
+
 <Update label="2026-09-27" description="Inbox passager et inscription FCM" tags={["Notifications", "Firebase", "API Reference"]}>
 
 ## Notifications passager et push FCM

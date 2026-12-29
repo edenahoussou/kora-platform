@@ -1,0 +1,10 @@
+---
+title: Billets de ma vente
+api: GET /api/v1/ops/bookings/{reservation_uuid}/tickets
+---
+
+Après un paiement confirmé, utiliser cette route dans **Vente guichet** et **Mes ventes** à la place de la liste passager. Passer l’UUID de réservation, jamais la référence affichée. La réponse de paiement contient déjà les UUID et codes courts. Cette liste fournit également le QR, le nom et les segments.
+
+Lire `data[]`, `uuid`, `short_code`, `qr_code`, `passenger.first_name`, `passenger.last_name` et `segments[].seat_code`. La liste contient uniquement les billets émis ou utilisés. Une liste vide ne justifie jamais un nouvel encaissement. Limiter les tentatives de relecture et proposer une actualisation manuelle.
+
+Envoyer le jeton Bearer et `X-Terminal-Serial` de la session OPS ouverte. Sur 401, rétablir la session. Sur 403, arrêter les relances et afficher le refus. Sur 404, vérifier l’UUID. Ne jamais basculer vers les routes passager ou rejouer un paiement pour résoudre une erreur de lecture.

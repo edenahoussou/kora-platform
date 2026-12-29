@@ -462,6 +462,9 @@ $operations->items = [
 ];
 
 foreach ([
+    'status' => $spec->paths->{'/api/v1/ops/bookings/{reservation_uuid}'}->get,
+    'sold-tickets' => $spec->paths->{'/api/v1/ops/bookings/{reservation_uuid}/tickets'}->get,
+    'sold-pdf' => $spec->paths->{'/api/v1/ops/tickets/{ticket_uuid}/pdf'}->get,
     'manifest' => $spec->paths->{'/api/v1/ops/parcels/departures/{departure_uuid}/manifest'}->get,
     'scan' => $spec->paths->{'/api/v1/ops/parcels/departures/{departure_uuid}/scan'}->post,
     'sync' => $sync,
