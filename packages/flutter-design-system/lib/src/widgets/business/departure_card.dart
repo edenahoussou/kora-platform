@@ -4,6 +4,7 @@ import '../../colors/app_colors.dart';
 import '../../colors/kora_colors.dart';
 import '../../dimens/app_dimens.dart';
 import '../../icons/kora_vehicle_icon.dart';
+import '../kora_button.dart';
 import '../kora_tag.dart';
 import 'seats_badge.dart';
 
@@ -55,6 +56,7 @@ class DepartureCard extends StatelessWidget {
     this.isSoldOut = false,
     this.isSelected = false,
     this.onTap,
+    this.actionLabel,
   });
 
   final String departureTime;
@@ -99,6 +101,19 @@ class DepartureCard extends StatelessWidget {
   final bool isSoldOut;
   final bool isSelected;
   final VoidCallback? onTap;
+
+  /// Libellé d'un bouton d'action explicite en pied de carte (ex:
+  /// `'Acheter le billet'`). `null` : pas de bouton, seul le tap sur la
+  /// carte agit — c'est le comportement par défaut, conservé partout où la
+  /// carte servait déjà (sélection d'un retour, récapitulatif).
+  ///
+  /// Le bouton déclenche la **même** action que [onTap] : il ne fait que la
+  /// rendre visible. Les clients ne voyaient pas où appuyer sur une carte
+  /// pourtant entièrement cliquable — le bouton lève le doute.
+  ///
+  /// Jamais affiché sur un départ complet ([isSoldOut]) : il n'y a rien à
+  /// acheter.
+  final String? actionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -148,6 +163,10 @@ class DepartureCard extends StatelessWidget {
             price: price,
             isSoldOut: isSoldOut,
           ),
+          if (actionLabel != null && !isSoldOut) ...[
+            const SizedBox(height: AppSpacing.lg),
+            KoraButton(label: actionLabel!, onPressed: onTap),
+          ],
         ],
       ),
     );

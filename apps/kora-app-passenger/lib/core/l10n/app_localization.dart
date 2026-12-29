@@ -1459,8 +1459,6 @@ class AppLocalization {
     count > 1 ? 'home_passengers_confirm_plural' : 'home_passengers_confirm',
     {'count': count},
   );
-  String get priceAssuranceTitle => translate('price_assurance_title');
-  String get priceAssuranceText => translate('price_assurance_text');
   String get seatsTitle => translate('seats_title');
 
   /// Le titre du plan des sièges sur un aller-retour : il dit quel trajet
@@ -1884,6 +1882,7 @@ class AppLocalization {
   String get departuresEmptyTitle => translate('departures_empty_title');
   String get departuresEmptyText => translate('departures_empty_text');
   String get departuresEditSearch => translate('departures_edit_search');
+  String get departuresBuyTicket => translate('departures_buy_ticket');
   String get departuresErrorEyebrow => translate('departures_error_eyebrow');
   String get departuresErrorTitle => translate('departures_error_title');
   String get departuresErrorText => translate('departures_error_text');
