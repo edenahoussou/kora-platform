@@ -42,7 +42,7 @@ class PassengerTicketIndexTest extends TestCase
         $user = User::factory()->create();
         $scenario = $this->createTicketScenario(
             user: $user,
-            shortCode: 'KE-20260804-78342',
+            shortCode: 'KE-20260804-7834',
         );
         $token = $user->createToken('test-device', ['*'], now()->addDays(7))->plainTextToken;
 
@@ -50,7 +50,7 @@ class PassengerTicketIndexTest extends TestCase
             ->getJson(route('api.v1.tickets.index'))
             ->assertOk()
             ->assertJsonPath('meta.total', 1)
-            ->assertJsonPath('data.0.short_code', 'KE-20260804-78342')
+            ->assertJsonPath('data.0.short_code', 'KE-20260804-7834')
             ->assertJsonPath('data.0.status', 'confirmed')
             ->assertJsonPath('data.0.amount', 7000)
             ->assertJsonPath('data.0.currency', 'XOF')
