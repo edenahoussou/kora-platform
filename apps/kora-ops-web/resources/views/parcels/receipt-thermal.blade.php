@@ -99,7 +99,7 @@
             <h1>TICKET COLIS</h1>
             <dl>
                 @if ($receipt['issued_at'])
-                    <div><dt>Encaissé le</dt><dd>{{ \Illuminate\Support\Carbon::parse($receipt['issued_at'])->format('d/m/Y H:i') }}</dd></div>
+                    <div><dt>Encaissé le</dt><dd>{{ \Illuminate\Support\Carbon::parse($receipt['issued_at'])->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</dd></div>
                 @endif
                 @if (filled($receipt['parties']['registered_by']))
                     <div><dt>Enregistré par</dt><dd>{{ $receipt['parties']['registered_by'] }}</dd></div>

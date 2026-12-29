@@ -35,6 +35,7 @@ use App\Modules\KoraPoints\Models\KoraPointOrganization;
 use App\Modules\KoraPoints\Policies\KoraPointOrganizationPolicy;
 use App\Modules\KoraPoints\Policies\KoraPointPolicy;
 use App\Modules\Monitoring\Data\MonitoringPermission;
+use App\Modules\Monitoring\Services\SalesMetricObserver;
 use App\Modules\Notifications\Channels\OpsDatabaseChannel;
 use App\Modules\Notifications\Channels\OpsFirebaseChannel;
 use App\Modules\Notifications\Channels\OpsMailChannel;
@@ -47,13 +48,13 @@ use App\Modules\Notifications\Observers\PaymentRefundNotificationObserver;
 use App\Modules\Notifications\Services\Sms\SmsClientContract;
 use App\Modules\Notifications\Services\Sms\SmsClientRouter;
 use App\Modules\Parcels\Models\Parcel;
+use App\Modules\Parcels\Models\ParcelEvent;
 use App\Modules\Parcels\Policies\ParcelPolicy;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Models\PaymentRefund;
 use App\Modules\Payments\Providers\FedaPayAdapter;
 use App\Modules\Payments\Providers\KKiaPayAdapter;
 use App\Modules\Payments\Providers\MtnMomoAdapter;
-use App\Modules\Payments\Providers\StripeAdapter;
 use App\Modules\Settings\Contracts\SettingsCoordinator;
 use App\Modules\Settings\Services\DatabaseSettingsCoordinator;
 use App\Modules\Settings\Settings\IntegrationsSettings;
@@ -208,23 +209,6 @@ class AppServiceProvider extends ServiceProvider
             );
         });
 
-        $this->app->bind(StripeAdapter::class, function (): StripeAdapter {
-            $settings = app(IntegrationsSettings::class);
-
-            // OPS values win; config/env is the bootstrap fallback for CI and
-            // fresh environments where nothing was saved yet. An emptied (or
-            // never filled) secret decrypts to '' rather than null, so the
-            // fallback must use `filled()` and not `??`.
-            $opsValue = static fn (?string $value, ?string $fallback): ?string => filled($value) ? $value : $fallback;
-
-            return new StripeAdapter(
-                secretKey: (string) ($opsValue($settings->stripeSecretKey, config('services.stripe.secret_key')) ?? ''),
-                webhookSecret: $opsValue($settings->stripeWebhookSecret, config('services.stripe.webhook_secret')),
-                successUrl: $opsValue($settings->stripeSuccessUrl, config('services.stripe.success_url')),
-                cancelUrl: $opsValue($settings->stripeCancelUrl, config('services.stripe.cancel_url')),
-            );
-        });
-
         $this->app->bind(MtnMomoAdapter::class, function (): MtnMomoAdapter {
             $settings = app(IntegrationsSettings::class);
 
@@ -258,6 +242,9 @@ class AppServiceProvider extends ServiceProvider
         Notification::extend('passengerFcm', fn (): PassengerFcmChannel => app(PassengerFcmChannel::class));
         Notification::extend('opsDatabase', fn (): OpsDatabaseChannel => app(OpsDatabaseChannel::class));
         Notification::extend('sms', fn (): SmsChannel => app(SmsChannel::class));
+        foreach ([Ticket::class, Payment::class, ParcelEvent::class] as $model) {
+            $model::observe(SalesMetricObserver::class);
+        }
         FiscalInvoice::observe(FiscalInvoiceObserver::class);
         PaymentRefund::observe(PaymentRefundNotificationObserver::class);
         $this->registerPolicies();
@@ -415,6 +402,10 @@ class AppServiceProvider extends ServiceProvider
         // illimité.
         RateLimiter::for('tracking-batch', fn (Request $request) => Limit::perMinute(30)->by(
             $request->user()?->getAuthIdentifier().'|'.$request->ip(),
+        ));
+
+        RateLimiter::for('parcel-scan', fn (Request $request) => Limit::perMinute(60)->by(
+            (string) ($request->user()?->getAuthIdentifier() ?? $request->ip()),
         ));
 
         RateLimiter::for('settings-probes', fn (Request $request) => Limit::perMinute(6)->by(

@@ -11,6 +11,7 @@ use App\Modules\IdentityAccess\Services\OpsSessionAuthenticationFailureResponder
 use App\Modules\Notifications\Http\Middleware\EnsureNotificationsAccess;
 use App\Modules\Settings\Middleware\ApplyKoraSettings;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,6 +20,7 @@ use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Sentry\Laravel\Integration;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -56,6 +58,15 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Colis : un 404 ne révèle ni la classe interne ni l'identifiant en base.
+        $exceptions->render(function (NotFoundHttpException $exception, Request $request) {
+            if (! str_contains($request->path(), 'parcel') || ! $request->expectsJson()
+                || ! $exception->getPrevious() instanceof ModelNotFoundException) {
+                return null;
+            }
+
+            return response()->json(['message' => __('parcels.not_found')], 404);
+        });
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

@@ -144,7 +144,7 @@ class ParcelPayments
             }
 
             if ($counter || $method === PaymentMethod::Wallet) {
-                $this->settle($parcel, $charge, $payment, $payment->provider_reference, [], $actor, $input['depositor_name'] ?? null);
+                $this->settle($parcel, $charge, $payment, $payment->provider_reference, [], $actor, $input['depositor_name'] ?? null, $input['registration_details'] ?? []);
             }
 
             return $payment;
@@ -190,7 +190,7 @@ class ParcelPayments
     public function verify(Payment $payment, ?string $transactionId = null, array $authenticatedEvent = []): Payment
     {
         $candidate = clone $payment;
-        if (in_array($payment->provider, ['kkiapay', 'fedapay', 'stripe'], true) && filled($transactionId)) {
+        if (in_array($payment->provider, ['kkiapay', 'fedapay'], true) && filled($transactionId)) {
             $candidate->provider_transaction_id = $transactionId;
         }
 
@@ -212,7 +212,6 @@ class ParcelPayments
             'fedapay' => data_get($data, 'custom_metadata.kora_payment_uuid'),
             'kkiapay' => $data['partnerId'] ?? $authenticatedEvent['partnerId'] ?? null,
             'mtn_momo' => $data['externalId'] ?? null,
-            'stripe' => data_get($data, 'custom_metadata.kora_payment_uuid'),
             default => null,
         };
         $currency = data_get($data, 'currency.iso') ?? ($data['currency'] ?? ($payment->provider === 'kkiapay' ? app(GeneralSettings::class)->currency : null));
@@ -339,8 +338,11 @@ class ParcelPayments
                 : $intakeOpen && $parcel->status === ParcelStatus::Weighed && $parcel->expires_at->isFuture());
     }
 
-    /** @param array<string, mixed> $payload */
-    private function settle(Parcel $parcel, ParcelCharge $charge, Payment $payment, ?string $reference, array $payload, ?User $actor = null, ?string $depositorName = null): void
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>  $registrationDetails
+     */
+    private function settle(Parcel $parcel, ParcelCharge $charge, Payment $payment, ?string $reference, array $payload, ?User $actor = null, ?string $depositorName = null, array $registrationDetails = []): void
     {
         $hold = WalletHold::query()->where('payment_id', $payment->id)->lockForUpdate()->first();
         $funding = WalletPurchaseFunding::fromPayment($payment);
@@ -378,8 +380,10 @@ class ParcelPayments
             $parcel->record('registered', $actor, $hub, details: array_filter([
                 'depositor_name' => $depositorName,
                 'registered_by_name' => $actor?->name,
-            ]), channel: $actor === null ? 'payment' : 'ops');
-            $this->notifications->registrationPaid($parcel, $payment);
+            ]) + $registrationDetails, channel: $actor === null ? 'payment' : 'ops');
+            if ($registrationDetails['sender_notify'] ?? true) {
+                $this->notifications->registrationPaid($parcel, $payment);
+            }
         } else {
             $parcel->record('return_fee_paid', $actor, $hub, channel: $actor === null ? 'payment' : 'ops');
         }

@@ -33,6 +33,7 @@ import type {
 import { formatMoney } from '@/components/sale/sale-utils';
 import { SeatPicker } from '@/components/sale/seat-picker';
 import { Button } from '@/components/ui/button';
+import { searchCompleted, useSaleMetric } from '@/lib/sales-analytics';
 import { cn } from '@/lib/utils';
 import companyPortal from '@/routes/company-portal';
 
@@ -261,6 +262,7 @@ export default function CompanyPortalSalePage(props: Props) {
             ? 'seats'
             : 'search';
 
+    const trackSale = useSaleMetric();
     const onSearch = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         setSelectedOutbound(null);
@@ -278,7 +280,13 @@ export default function CompanyPortalSalePage(props: Props) {
                         : undefined,
                 service_class: search.serviceClass ?? undefined,
             },
-            { preserveState: false, preserveScroll: true },
+            {
+                onSuccess: searchCompleted,
+                onError: () =>
+                    trackSale({ event: 'sale_error', reason: 'validation' }),
+                preserveState: false,
+                preserveScroll: true,
+            },
         );
     };
 

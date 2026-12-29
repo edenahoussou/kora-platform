@@ -95,7 +95,7 @@ class ParcelLabelDocument
             'contents' => $parcel->contents,
             'weight_grams' => $parcel->weight_grams ?? $parcel->declared_grams,
             'generated_at' => now()->toIso8601String(),
-            'generated_at_label' => now()->format('d/m/Y H:i'),
+            'generated_at_label' => now()->timezone(config('app.timezone'))->format('d/m/Y H:i'),
         ];
     }
 }

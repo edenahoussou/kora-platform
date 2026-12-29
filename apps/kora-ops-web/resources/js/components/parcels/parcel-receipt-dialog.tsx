@@ -44,6 +44,7 @@ function formatDate(value: string | null): string {
     return new Intl.DateTimeFormat('fr-FR', {
         dateStyle: 'medium',
         timeStyle: 'short',
+        timeZone: 'Africa/Porto-Novo',
     }).format(new Date(value));
 }
 

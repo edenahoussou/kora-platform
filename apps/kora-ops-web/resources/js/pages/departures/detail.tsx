@@ -210,11 +210,12 @@ const BUSINESS_RULE =
 type Tab = 'exploitation' | 'passengers' | 'crew' | 'parcels';
 
 /**
- * Soute d'un départ : capacité déclarée (null tant qu'aucun budget
- * n'existe), grammes déjà réservés par les colis affectés et reste.
+ * Soute d'un départ : capacité du départ, sinon celle par défaut du bus
+ * (null sans aucune des deux), grammes déjà réservés par les colis affectés et reste.
  */
 type ParcelSoute = {
     capacity_grams: number | null;
+    capacity_source: 'departure' | 'bus' | null;
     reserved_grams: number;
     remaining_grams: number | null;
     can_configure: boolean;
@@ -1520,6 +1521,12 @@ export default function DepartureDetailPage({
                                                           parcelSoute.capacity_grams,
                                                       )}
                                             </p>
+                                            {parcelSoute.capacity_source ===
+                                                'bus' && (
+                                                <small className="text-xs text-muted-foreground">
+                                                    Par défaut du bus
+                                                </small>
+                                            )}
                                         </div>
                                         <div className="rounded-[0.9rem] border border-border/60 bg-card p-4">
                                             <span className="block text-[0.5625rem] font-black tracking-[0.13em] text-muted-foreground uppercase">

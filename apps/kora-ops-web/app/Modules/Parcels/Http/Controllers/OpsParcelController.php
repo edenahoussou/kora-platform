@@ -58,6 +58,7 @@ use App\Modules\Settings\Settings\GeneralSettings;
 use App\Modules\Support\Services\DocumentBrandingService;
 use App\Modules\Ticketing\Actions\GenerateTicketQrCodeAction;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -86,7 +87,8 @@ class OpsParcelController extends Controller
 
         return Inertia::render('parcels', [
             'canIntake' => $canIntake,
-            'canOpenCounter' => $canIntake || $this->access->usesCotonouCounterFallback($actor),
+            'canOpenCounter' => ($canIntake && ($actor->agency_id !== null || $actor->isKoraPointUser()))
+                || $this->access->usesCotonouCounterFallback($actor),
         ]);
     }
 
@@ -137,7 +139,7 @@ class OpsParcelController extends Controller
             'data' => $counts,
             'meta' => [
                 'total' => (int) $counts->sum(),
-                'awaiting_reception' => (int) ($counts['arrived'] ?? 0) + (int) ($counts['return_arrived'] ?? 0),
+                'awaiting_reception' => $this->awaitingReception(clone $query, $request->user()),
                 'available' => (int) ($counts['available'] ?? 0),
                 'returns_to_handle' => (int) ($counts['return_pending'] ?? 0)
                     + (int) ($counts['return_arrived'] ?? 0)
@@ -146,6 +148,24 @@ class OpsParcelController extends Controller
                     ->where('kind', 'withdrawn')->whereDate('observed_at', now()->toDateString()))->count(),
             ],
         ]);
+    }
+
+    /**
+     * Colis que l'agence peut réellement réceptionner : arrivés chez elle, ou
+     * revenus à son guichet de dépôt. Tout le réseau pour les profils réseau.
+     *
+     * @param  Builder<Parcel>  $query
+     */
+    private function awaitingReception(Builder $query, User $actor): int
+    {
+        $network = $actor->can('parcels.network');
+
+        return $query->where(fn (Builder $waiting) => $waiting
+            ->where(fn (Builder $arrived) => $arrived->where('status', ParcelStatus::Arrived)
+                ->when(! $network, fn (Builder $own) => $own->whereRelation('destinationHub', 'agency_id', $actor->agency_id)))
+            ->orWhere(fn (Builder $returned) => $returned->where('status', ParcelStatus::ReturnArrived)
+                ->when(! $network, fn (Builder $own) => $own->whereRelation('depositHub', 'agency_id', $actor->agency_id))))
+            ->count();
     }
 
     /**
@@ -637,12 +657,20 @@ class OpsParcelController extends Controller
     }
 
     /**
-     * Télécharger le manifeste de soute versionné.
+     * Lire le manifeste de soute d’un départ.
+     *
+     * Liste les colis affectés au départ, dans l’ordre des arrêts. Ne contient
+     * aucune donnée personnelle (ni nom, ni téléphone, ni code de retrait).
      *
      * @authenticated
      *
-     * @response 200 {"data":{}}
-     * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
+     * @header X-Terminal-Serial P501-CURL-01
+     *
+     * @urlParam departure_uuid string required UUID public du départ. Example: ab68ffbd-8eba-4e1c-97fd-e28169199899
+     *
+     * @response 200 scenario="Un colis à charger" {"data":{"departure":{"uuid":"ab68ffbd-8eba-4e1c-97fd-e28169199899","line_code":"COT-PKO","line_name":"Cotonou - Parakou","bus_registration":"BT-1234-RB","departure_date":"2026-12-22","departure_time":"12:00","status":"boarding","origin_stop":"Cotonou","destination_stop":"Parakou"},"stops":[{"sequence":1,"uuid":"1f5abe52-12db-4f6c-9fff-53b57af809e6","name":"Cotonou","city":"Cotonou"},{"sequence":2,"uuid":"375ffeaf-d760-47dc-9947-7ad6363397bb","name":"Parakou","city":"Parakou"}],"summary":{"parcels":1,"weight_grams":3000,"loaded":0,"unloaded":0},"parcels":[{"sequence":1,"reference":"KC-20261222-38616","weight_grams":3000,"status":"assigned","origin_stop_uuid":"1f5abe52-12db-4f6c-9fff-53b57af809e6","origin_stop":"Cotonou","destination_stop_uuid":"375ffeaf-d760-47dc-9947-7ad6363397bb","destination_stop":"Parakou","load_stop_uuid":"1f5abe52-12db-4f6c-9fff-53b57af809e6","load_stop":"Cotonou","unload_stop_uuid":"375ffeaf-d760-47dc-9947-7ad6363397bb","unload_stop":"Parakou","loaded_at":null,"unloaded_at":null,"qr_payload":"https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261222-38616"}],"version":"ea60e28b3884cb40d41dcb74a3f117165df676bc53a5ae5929fe6a1449b6c72b","generated_at":"2026-12-22T09:00:00+00:00"}}
+     * @response 401 scenario="Session terminal fermée" {"error":{"code":"session_not_opened","message":"Aucune session OPS n’est ouverte pour ce terminal. Ouvrez une session.","action":"open_session"}}
+     * @response 403 scenario="Départ non affecté" {"message":"Ce départ ne vous est pas affecté.","error":{"code":"departure_not_assigned","message":"Ce départ ne vous est pas affecté."}}
      */
     public function manifest(Request $request, Departure $departure, CrewDepartureScope $crew): JsonResponse
     {
@@ -652,14 +680,25 @@ class OpsParcelController extends Controller
     }
 
     /**
-     * Enregistrer un scan logistique en ligne.
+     * Enregistrer un scan de soute en ligne.
+     *
+     * Charge ou décharge un colis affecté au départ. Rejouer la même opération
+     * (même `operation_uuid`, mêmes valeurs) renvoie le statut actuel du colis sans créer de nouvel événement.
+     * Limité à 60 scans par minute et par utilisateur.
      *
      * @authenticated
      *
-     * @response 200 {"data":{"reference":"KC-20261112-12345","status":"in_transit"}}
-     * @response 403 {"message":"Droits insuffisants pour ce périmètre Colis."}
-     * @response 409 {"message":"Le scan est incompatible avec le départ, l’arrêt ou l’état de garde."}
-     * @response 422 {"message":"Les données de cette opération sont invalides."}
+     * @header X-Terminal-Serial P501-CURL-01
+     *
+     * @urlParam departure_uuid string required UUID public du départ. Example: ab68ffbd-8eba-4e1c-97fd-e28169199899
+     *
+     * @response 200 scenario="Colis chargé" {"data":{"reference":"KC-20261222-38616","status":"loaded"}}
+     * @response 401 scenario="Session terminal fermée" {"error":{"code":"session_not_opened","message":"Aucune session OPS n’est ouverte pour ce terminal. Ouvrez une session.","action":"open_session"}}
+     * @response 403 scenario="Départ non affecté" {"message":"Ce départ ne vous est pas affecté.","error":{"code":"departure_not_assigned","message":"Ce départ ne vous est pas affecté."}}
+     * @response 404 scenario="Colis inconnu" {"message":"Colis introuvable.","error":{"code":"parcel_unknown","message":"Colis introuvable."}}
+     * @response 409 scenario="Colis déjà chargé" {"message":"Ce colis est déjà chargé sur ce départ.","error":{"code":"parcel_already_loaded","message":"Ce colis est déjà chargé sur ce départ."}}
+     * @response 422 scenario="Corps invalide" {"message":"Le format du champ Référence est invalide.","errors":{"reference":["Le format du champ Référence est invalide."]}}
+     * @response 429 scenario="Trop de scans" {"message":"Trop de tentatives. Réessayez dans un instant."}
      */
     public function scan(ParcelOperationRequest $request, Departure $departure): JsonResponse
     {

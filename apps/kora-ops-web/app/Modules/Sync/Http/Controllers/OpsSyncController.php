@@ -56,9 +56,13 @@ class OpsSyncController extends Controller
      * ensemble. Les libérations de segment (seat_release, boarding.
      * no_show) sont traitées avant les embarquements.
      *
+     * Scan de soute : `parcel.load` et `parcel.unload` attendent
+     * `payload: {departure_uuid, reference, stop_uuid}`. Un refus métier rend
+     * `code: parcel_scan_conflict` et précise la cause dans `reasonCode`.
+     *
      * @authenticated
      *
-     * @header X-Terminal-Serial Numéro de série du terminal. Example: P501-000123
+     * @header X-Terminal-Serial P501-CURL-01
      *
      * @bodyParam batch_uuid string required UUID généré par le terminal pour ce lot — un rejeu du même batch_uuid renvoie le résultat déjà calculé, sans retraiter. Example: 1c9c3b2a-8f1a-4b3e-9a1a-2f4b6c8d0f01
      * @bodyParam operations array required Liste des opérations du lot (max 200). `payload` accepte librement tout champ additionnel utile à l'audit — notamment `manifest_version`, la version du manifeste que le terminal avait en cache au moment de l'action (stockée telle quelle, jamais interprétée pour bloquer le traitement). Example: [{"operation_uuid":"6f1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e99","operation_type":"boarding.scan","local_recorded_at":"2026-10-01T07:58:00Z","payload":{"departure_uuid":"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e","short_code":"AB12CD","manifest_version":"3f9a1c2e8b7d4a10"}}]

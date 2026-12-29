@@ -27,6 +27,7 @@ use App\Modules\Ticketing\Models\Ticket;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -426,6 +427,7 @@ it('issues one ticket per passenger asynchronously after payment confirmation', 
     ]);
     $scenario['segment']->update(['reservation_passenger_id' => $passenger->id]);
 
+    config(['analytics.enabled' => true, 'analytics.environment' => 'staging', 'analytics.project' => 'staging', 'analytics.region' => 'eu', 'analytics.key' => 'local-test']);
     $payment = Payment::create([
         'reservation_id' => $scenario['reservation']->id,
         'method' => 'mobile_money',
@@ -459,6 +461,9 @@ it('issues one ticket per passenger asynchronously after payment confirmation', 
     expect($scenario['reservation']->fresh()->status)->toBe(ReservationStatus::Ticketed)
         ->and($scenario['reservation']->fresh()->ticket_issuance_status)->toBe(TicketIssuanceStatus::Issued)
         ->and(Ticket::query()->where('reservation_id', $scenario['reservation']->id)->count())->toBe(1);
+    expect(DB::table('sales_metrics')->where('event', 'bus_ticket_issued')->count())->toBe(1);
+    $payment->refresh()->update(['failure_code' => 'unresolved']);
+    $this->artisan('analytics:reconcile', ['day' => now()->toDateString()])->expectsOutput('bus_ticket_issued=0')->assertSuccessful();
 });
 
 it('cancels a pending payment for its owner', function (): void {
@@ -891,3 +896,42 @@ final class CallbackBefore202Provider implements PaymentProvider
         return 'mtn_momo';
     }
 }
+
+it('reconciles one paid booking independently of payment attempts and tickets', function (): void {
+    $scenario = paymentTestScenario();
+    $day = now()->toDateString();
+    $payment = Payment::create([
+        'reservation_id' => $scenario['reservation']->id,
+        'method' => 'mobile_money', 'provider' => 'mtn_momo',
+        'mobile_money_network' => 'mtn_momo', 'provider_reference' => 'MM-RECONCILE',
+        'idempotency_key' => (string) Str::uuid(), 'amount' => 15000,
+        'currency' => 'XOF', 'status' => PaymentStatus::Pending,
+    ]);
+    $this->artisan('analytics:reconcile', ['day' => $day])->expectsOutput('bus_booking_paid=0')->assertSuccessful();
+    $payment->update(['status' => PaymentStatus::Confirmed, 'confirmed_at' => now()]);
+    $this->artisan('analytics:reconcile', ['day' => $day])
+        ->expectsOutput('bus_booking_paid=1')->expectsOutput('bus_ticket_issued=0')->assertSuccessful();
+    $this->artisan('analytics:reconcile', ['day' => now()->addDay()->toDateString()])
+        ->expectsOutput('bus_booking_paid=0')->assertSuccessful();
+    $this->artisan('analytics:reconcile', ['day' => '2026-02-31'])->assertFailed();
+});
+
+it('tracks a bus payment attempt separately from a failed payment and a paid reservation', function (): void {
+    config(['analytics.enabled' => true, 'analytics.environment' => 'staging', 'analytics.project' => 'staging', 'analytics.region' => 'eu', 'analytics.key' => 'local-test']);
+    $scenario = paymentTestScenario();
+    $payment = Payment::create([
+        'reservation_id' => $scenario['reservation']->id, 'method' => 'mobile_money', 'provider' => 'mtn_momo',
+        'mobile_money_network' => 'mtn_momo', 'provider_reference' => 'MM-METRICS',
+        'idempotency_key' => (string) Str::uuid(), 'amount' => 15000,
+        'currency' => 'XOF', 'status' => PaymentStatus::Pending,
+    ]);
+    $payment->update(['status' => PaymentStatus::Failed]);
+    $scenario['reservation']->update(['status' => ReservationStatus::Paid]);
+    $scenario['reservation']->update(['status' => ReservationStatus::Ticketed]);
+    expect(DB::table('sales_metrics')->where('event', 'bus_booking_paid')->count())->toBe(0);
+    $payment->update(['status' => PaymentStatus::Confirmed, 'confirmed_at' => now(), 'failure_code' => 'unresolved']);
+    expect(DB::table('sales_metrics')->where('event', 'payment_confirmed')->count())->toBe(0);
+    $payment->update(['failure_code' => null]);
+    $events = DB::table('sales_metrics')->pluck('event')->sort()->values()->all();
+    expect($events)->toBe(['bus_booking_paid', 'payment_attempted', 'payment_confirmed', 'payment_failed']);
+});

@@ -16,6 +16,7 @@ import type {
 import { formatMoney } from '@/components/sale/sale-utils';
 import { useHoldCountdown } from '@/components/sale/use-hold-countdown';
 import { Button } from '@/components/ui/button';
+import { usePaymentMetrics } from '@/lib/sales-analytics';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -48,6 +49,7 @@ export function CreditPaymentStep({
     onConfirm,
     onBack,
 }: Props) {
+    const selected = usePaymentMetrics(['company_credit']);
     const amount = reservation.totalAmount;
     const monthlyLimit = credit.monthlyLimit;
     const currentAvailable = credit.available;
@@ -339,7 +341,10 @@ export function CreditPaymentStep({
                         type="button"
                         variant="kora"
                         size="kora"
-                        onClick={onConfirm}
+                        onClick={() => {
+                            selected('company_credit');
+                            onConfirm();
+                        }}
                         disabled={processing || holdCountdown.isExpired}
                     >
                         <CreditCard className="size-4" />

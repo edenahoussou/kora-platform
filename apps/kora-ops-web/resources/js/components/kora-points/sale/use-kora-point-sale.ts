@@ -10,6 +10,11 @@ import type {
     SaleProps,
     SaleSearch,
 } from '@/components/sale/sale-types';
+import {
+    salesHeaders,
+    searchCompleted,
+    useSaleMetric,
+} from '@/lib/sales-analytics';
 import { uuid } from '@/lib/utils';
 import koraPoint from '@/routes/kora-point';
 import type { FinancialHealth, KoraPointProfile } from '@/types/kora-points';
@@ -166,6 +171,7 @@ export function useKoraPointSale(props: KoraPointSaleProps) {
         wallet_holder_confirmed: false,
     });
 
+    const trackSale = useSaleMetric();
     const search = (event: SyntheticEvent<HTMLFormElement>) => {
         event.preventDefault();
         router.get(
@@ -190,6 +196,9 @@ export function useKoraPointSale(props: KoraPointSaleProps) {
                     'itineraryLegSeats',
                     'reservation',
                 ],
+                onSuccess: searchCompleted,
+                onError: () =>
+                    trackSale({ event: 'sale_error', reason: 'validation' }),
                 preserveState: true,
                 preserveScroll: true,
             },
@@ -416,6 +425,7 @@ export function useKoraPointSale(props: KoraPointSaleProps) {
         paymentForm.post(
             koraPoint.sale.payment.url({ reservation: reservationUuid }),
             {
+                headers: salesHeaders(),
                 preserveScroll: true,
                 onSuccess,
                 onError: (errors) => {

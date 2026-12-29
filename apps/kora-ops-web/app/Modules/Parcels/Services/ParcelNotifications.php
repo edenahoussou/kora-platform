@@ -56,6 +56,10 @@ class ParcelNotifications
 
     public function milestone(Parcel $parcel, string $kind): void
     {
+        if ($this->declinedAtCounter($parcel, $kind)) {
+            return;
+        }
+
         [$phone, $message] = match ($kind) {
             'ready' => [$parcel->sender_phone, "Votre colis {$parcel->reference} est prêt à expédier."],
             'in_transit' => [$parcel->recipient_phone, "Votre colis {$parcel->reference} est en transit."],
@@ -66,6 +70,22 @@ class ParcelNotifications
         };
 
         $this->enqueue($parcel, $kind, $kind, $phone, $message);
+    }
+
+    /**
+     * Respecte les cases décochées au guichet. Le code de retrait et les
+     * incidents ne passent pas par ici : ils partent toujours.
+     */
+    private function declinedAtCounter(Parcel $parcel, string $kind): bool
+    {
+        $choice = match ($kind) {
+            'ready' => 'sender_notify',
+            'arrived' => 'recipient_notify',
+            default => null,
+        };
+
+        return $choice !== null
+            && ($parcel->registrationEvent()->first()?->details[$choice] ?? true) === false;
     }
 
     public function enqueue(Parcel $parcel, string $key, string $kind, string $phone, string $message, ?CarbonInterface $dueAt = null): ParcelOutbox

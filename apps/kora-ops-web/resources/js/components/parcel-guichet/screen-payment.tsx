@@ -16,6 +16,7 @@ import type {
     LiveQuote,
     PaymentMethod,
 } from '@/components/parcel-guichet/types';
+import { usePaymentMetrics } from '@/lib/sales-analytics';
 
 type ScreenPaymentProps = {
     method: PaymentMethod;
@@ -122,6 +123,9 @@ export function ScreenPayment({
     onBack,
     onValidate,
 }: Omit<ScreenPaymentProps, 'showToast'>) {
+    const selectedMetric = usePaymentMetrics(
+        canCollectPayment ? METHODS.map((m) => m.key) : [],
+    );
     const [cashOpening, setCashOpening] = useState(false);
     const openingBalance =
         method === 'cash'
@@ -239,9 +243,14 @@ export function ScreenPayment({
                                                             ? 'border-2 border-gold bg-gold/5'
                                                             : 'border border-border bg-card hover:bg-muted active:scale-[0.995]'
                                                     }`}
-                                                    onClick={() =>
-                                                        onMethodChange(tile.key)
-                                                    }
+                                                    onClick={() => {
+                                                        selectedMetric(
+                                                            tile.key,
+                                                        );
+                                                        onMethodChange(
+                                                            tile.key,
+                                                        );
+                                                    }}
                                                     type="button"
                                                 >
                                                     <div
@@ -548,7 +557,7 @@ export function ScreenPayment({
                                         />
                                         <div>
                                             <div className="text-muted-foreground">
-                                                Départ Assigné
+                                                Départ choisi
                                             </div>
                                             <div className="text-[14px] font-semibold text-foreground">
                                                 {freeDeposit || !departure

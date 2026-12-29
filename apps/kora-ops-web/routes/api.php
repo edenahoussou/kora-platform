@@ -28,6 +28,7 @@ use App\Modules\IdentityAccess\Http\Controllers\AuthSessionController;
 use App\Modules\IdentityAccess\Http\Controllers\OpsSessionController;
 use App\Modules\IdentityAccess\Http\Controllers\TerminalOpsMobileController;
 use App\Modules\IdentityAccess\Http\Controllers\UserPreferenceController;
+use App\Modules\Monitoring\Http\Controllers\PassengerAnalyticsConfigurationController;
 use App\Modules\Notifications\Http\Controllers\OpsNotificationController;
 use App\Modules\Notifications\Http\Controllers\OpsNotificationPreferenceController;
 use App\Modules\Notifications\Http\Controllers\OpsSupportChatConfigurationController;
@@ -63,18 +64,18 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->middleware('throttle:20,1')->name('store');
-            Route::get('{parcel:uuid}', 'show')->name('show');
-            Route::post('{parcel:uuid}/cancel', 'cancel')->name('cancel');
-            Route::post('{parcel:uuid}/share', 'share')->name('share');
-            Route::delete('{parcel:uuid}/share', 'revokeShare')->name('share.revoke');
-            Route::post('{parcel:uuid}/incidents', 'incident')->middleware('throttle:5,1')->name('incidents.store');
-            Route::get('{parcel:uuid}/documents', 'documents')->name('documents');
-            Route::get('{parcel:uuid}/receipt.pdf', 'receiptPdf')->middleware('throttle:20,1')->name('receipt-pdf');
-            Route::get('{parcel:uuid}/label.pdf', 'labelPdf')->middleware('throttle:20,1')->name('label-pdf');
-            Route::get('{parcel:uuid}/payment-methods', 'methods')->name('payment-methods');
-            Route::post('{parcel:uuid}/payments', 'pay')->middleware('throttle:10,1')->name('payments.store');
-            Route::get('{parcel:uuid}/payments/{payment:uuid}', 'payment')->name('payments.show');
-            Route::post('{parcel:uuid}/payments/{payment:uuid}/verify', 'verify')->middleware('throttle:10,1')->name('payments.verify');
+            Route::get('{parcel:uuid}', 'show')->whereUuid('parcel')->name('show');
+            Route::post('{parcel:uuid}/cancel', 'cancel')->whereUuid('parcel')->name('cancel');
+            Route::post('{parcel:uuid}/share', 'share')->whereUuid('parcel')->name('share');
+            Route::delete('{parcel:uuid}/share', 'revokeShare')->whereUuid('parcel')->name('share.revoke');
+            Route::post('{parcel:uuid}/incidents', 'incident')->whereUuid('parcel')->middleware('throttle:5,1')->name('incidents.store');
+            Route::get('{parcel:uuid}/documents', 'documents')->whereUuid('parcel')->name('documents');
+            Route::get('{parcel:uuid}/receipt.pdf', 'receiptPdf')->whereUuid('parcel')->middleware('throttle:20,1')->name('receipt-pdf');
+            Route::get('{parcel:uuid}/label.pdf', 'labelPdf')->whereUuid('parcel')->middleware('throttle:20,1')->name('label-pdf');
+            Route::get('{parcel:uuid}/payment-methods', 'methods')->whereUuid('parcel')->name('payment-methods');
+            Route::post('{parcel:uuid}/payments', 'pay')->whereUuid('parcel')->middleware('throttle:10,1')->name('payments.store');
+            Route::get('{parcel:uuid}/payments/{payment:uuid}', 'payment')->whereUuid(['parcel', 'payment'])->name('payments.show');
+            Route::post('{parcel:uuid}/payments/{payment:uuid}/verify', 'verify')->whereUuid(['parcel', 'payment'])->middleware('throttle:10,1')->name('payments.verify');
         });
     });
     Route::prefix('ops/cash')->name('ops.cash.')->middleware(['auth:sanctum', 'ops.session:terminal'])->controller(OpsCashController::class)->group(function (): void {
@@ -89,9 +90,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('movements', 'movement')->name('movement');
     });
     Route::prefix('ops/parcels')->name('ops.parcels.')->middleware(['auth:sanctum', 'ops.session:terminal'])->group(function (): void {
-        Route::get('departures/{departure:uuid}/manifest', [OpsParcelController::class, 'manifest'])->name('manifest');
-        Route::post('departures/{departure:uuid}/scan', [OpsParcelController::class, 'scan'])->name('scan');
-        Route::post('{parcel:uuid}/print-results', [OpsParcelController::class, 'printResult'])->name('print-results');
+        Route::get('departures/{departure:uuid}/manifest', [OpsParcelController::class, 'manifest'])->whereUuid('departure')->name('manifest');
+        Route::post('departures/{departure:uuid}/scan', [OpsParcelController::class, 'scan'])->whereUuid('departure')->middleware('throttle:parcel-scan')->name('scan');
+        Route::post('{parcel:uuid}/print-results', [OpsParcelController::class, 'printResult'])->whereUuid('parcel')->name('print-results');
         require __DIR__.'/parcels-ops.php';
     });
 
@@ -111,6 +112,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::get('passenger/firebase-configuration', [PassengerFirebaseConfigurationController::class, 'show'])
         ->middleware('throttle:firebase-config')
         ->name('passenger.firebase-configuration');
+    Route::get('passenger/analytics-configuration', [PassengerAnalyticsConfigurationController::class, 'show'])
+        ->middleware('throttle:45,1,passenger-analytics')
+        ->name('passenger.analytics-configuration');
 
     Route::prefix('auth')->name('auth.')->group(function (): void {
         Route::middleware('throttle:auth-otp')->group(function (): void {
@@ -494,9 +498,6 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         ->name('payments.webhook.mtn-momo');
     Route::post('payments/webhook/kkiapay', [PaymentController::class, 'webhookKkiapay'])
         ->name('payments.webhook.kkiapay');
-    Route::post('payments/webhook/stripe', [PaymentController::class, 'webhookStripe'])
-        ->middleware('throttle:120,1')
-        ->name('payments.webhook.stripe');
 
     // Provider callback endpoint (redirect or POST after payment processing).
     Route::match(['get', 'post'], 'payments/callback/fedapay', [PaymentController::class, 'callbackFedaPay'])

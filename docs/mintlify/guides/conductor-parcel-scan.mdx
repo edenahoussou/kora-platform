@@ -1,0 +1,34 @@
+---
+title: "Colis en soute : parcours convoyeur"
+description: "Charger, transporter et décharger un colis depuis l'app convoyeur : préparation dans OPS, scan du bordereau, travail sans réseau."
+---
+
+## Avant le scan, dans OPS
+
+1. Le colis est « Prêt au départ » et son bordereau est imprimé.
+2. L'agence **affecte le colis à un départ**, sinon le scan répond `parcel_not_assigned`.
+3. La **capacité de soute** du départ est validée, sinon le chargement répond `hold_capacity_insufficient`.
+4. Le convoyeur est dans l'équipage du départ, avec la permission `parcels.scan`.
+
+## Parcours
+
+1. Ouvrir la [session terminal](/reference/ops-session/handshake).
+2. Lire le [manifeste de soute](/reference/ops-parcels/manifest) et le garder sur le terminal.
+3. [Scanner](/reference/ops-parcels/scan) chaque colis avec `direction: load`, avant le départ du bus.
+4. Déclarer le bus parti : `POST /api/v1/ops/departures/{departure_uuid}/status` avec `departed`. Les colis chargés passent « en transit ».
+5. Scanner avec `direction: unload` à l'arrêt de déchargement. À l'arrêt final, le colis passe « arrivé ».
+6. L'agence de destination confirme la réception dans OPS. Le code de retrait est émis à ce moment, jamais dans l'app convoyeur.
+
+## Lire le QR du bordereau
+
+Le QR contient une URL de suivi. Extraire la référence avec `KC-[0-9]{8}-[0-9]{5}` et n'envoyer qu'elle, sans ouvrir l'URL. Un QR de billet ne contient pas cette référence : le refuser sur place, sans appel réseau.
+
+## Travailler sans réseau
+
+1. Au scan, générer `operation_uuid` et `observed_at` (UTC) et les **enregistrer avant l'envoi**.
+2. Sans réponse du serveur, renvoyer l'opération telle quelle par la [synchronisation](/reference/ops-sync/batches). Si elle avait déjà été reçue, elle est acceptée sans doublon.
+3. Un refus `404`, `409` ou `422` est définitif : l'afficher et ne pas le renvoyer en boucle.
+
+<Warning>
+  Sans réseau, l'app affiche « enregistré sur le terminal, à synchroniser », jamais « chargé ». Seul le serveur confirme.
+</Warning>

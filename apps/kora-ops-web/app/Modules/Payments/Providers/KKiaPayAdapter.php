@@ -51,8 +51,6 @@ final class KKiaPayAdapter implements PaymentProvider
                     'sandbox' => $this->environment !== 'production',
                     'amount' => $payment->provider_amount ?? $payment->amount,
                     'partnerId' => $payment->uuid,
-                    // Card acquiring is handled by Stripe only: the widget
-                    // must no longer offer a card option.
                     'paymentmethod' => ['momo', 'wallet'],
                     'countries' => $this->countries,
                     'callback' => $this->callbackUrl,
@@ -212,8 +210,6 @@ final class KKiaPayAdapter implements PaymentProvider
             return false;
         }
 
-        // Card payments are exclusive to Stripe; KKiaPay only collects
-        // Mobile Money and the internal wallet method.
         return in_array($method, ['mobile_money', 'wallet'], true);
     }
 

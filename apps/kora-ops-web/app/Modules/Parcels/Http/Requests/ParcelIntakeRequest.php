@@ -104,9 +104,9 @@ class ParcelIntakeRequest extends FormRequest
             'store' => [
                 ...$pricing,
                 'idempotency_key' => ['required', 'uuid'],
-                'sender_name' => ['required', 'string', 'max:120'],
+                'sender_name' => ['required', 'string', 'max:120', 'regex:/\p{L}/u'],
                 'sender_phone' => ['nullable', 'string', 'max:32'],
-                'recipient_name' => ['required', 'string', 'max:120'],
+                'recipient_name' => ['required', 'string', 'max:120', 'regex:/\p{L}/u'],
                 'recipient_phone' => ['required', 'string', 'max:32'],
                 'contents' => ['required', 'string', 'max:500'],
                 'out_of_gauge_item' => ['nullable', 'string', 'min:2', 'max:80'],

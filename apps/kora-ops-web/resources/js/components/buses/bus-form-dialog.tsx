@@ -1,5 +1,13 @@
 import { Form } from '@inertiajs/react';
-import { Activity, BusFront, Check, Layers, Sparkles, X } from 'lucide-react';
+import {
+    Activity,
+    BusFront,
+    Check,
+    Layers,
+    Package,
+    Sparkles,
+    X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { BusAmenityPicker } from '@/components/buses/bus-amenity-picker';
 import { cn } from '@/lib/utils';
@@ -13,6 +21,7 @@ export type BusRecord = {
     compositionId: number | null;
     compositionName: string | null;
     seatCount: number;
+    defaultParcelCapacityKg: number | null;
     amenityIds: number[];
     amenityLabels?: string[];
     status: string;
@@ -251,6 +260,49 @@ export function BusFormDialog({
                                         )}
                                     </label>
                                 </div>
+                            </div>
+
+                            <div className="cash-opening-row">
+                                <div className="cash-opening-row-head">
+                                    <span className="cash-opening-icon">
+                                        <Package className="size-4" />
+                                    </span>
+                                    <div>
+                                        <strong>Soute Colis</strong>
+                                        <small>
+                                            Utilisée pour chaque départ dont la
+                                            capacité n’est pas définie
+                                        </small>
+                                    </div>
+                                </div>
+                                <label className="field">
+                                    <span>Capacité Colis par défaut (kg)</span>
+                                    <input
+                                        className="control"
+                                        type="number"
+                                        name="default_parcel_capacity_kg"
+                                        min={0}
+                                        max={8000}
+                                        step={1}
+                                        defaultValue={
+                                            bus?.defaultParcelCapacityKg ?? ''
+                                        }
+                                        placeholder="ex: 500"
+                                        aria-invalid={
+                                            !!errors.default_parcel_capacity_kg
+                                        }
+                                    />
+                                    {errors.default_parcel_capacity_kg ? (
+                                        <small className="field-error-text">
+                                            {errors.default_parcel_capacity_kg}
+                                        </small>
+                                    ) : (
+                                        <small>
+                                            Laissez vide pour la définir départ
+                                            par départ.
+                                        </small>
+                                    )}
+                                </label>
                             </div>
 
                             {/* Row 2 : Statut opérationnel avec interrupteur / toggle */}

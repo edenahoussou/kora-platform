@@ -24,6 +24,7 @@ import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
 import phoneLabels from 'react-phone-number-input/locale/fr.json';
 import { toast } from 'sonner';
 import { CashOpeningDialog } from '@/components/cash/cash-opening-dialog';
+import { usePaymentMetrics } from '@/lib/sales-analytics';
 import { cn, uuid } from '@/lib/utils';
 import { SaleJourneySummary } from './sale-journey-summary';
 import type {
@@ -321,6 +322,12 @@ export function PaymentStep({
     const isCompanyCredit =
         reservation.payerType === 'company' &&
         reservation.companyAccount !== null;
+    const selected = usePaymentMetrics([
+        'cash',
+        'mobile_money',
+        ...(canDebitWallet ? ['wallet'] : []),
+        ...(isCompanyCredit ? ['company_credit'] : []),
+    ]);
     const companyCreditReady = isCompanyCredit;
     const pointValue = wallet?.settings.point_value_fcfa ?? 1;
     const maximumPoints = wallet?.settings.wallet_points_enabled
@@ -583,7 +590,10 @@ export function PaymentStep({
                     >
                         <PaymentChoice
                             active={method === 'cash'}
-                            onClick={() => setMethod('cash')}
+                            onClick={() => {
+                                selected('cash');
+                                setMethod('cash');
+                            }}
                             icon={HandCoins}
                             title="Espèces"
                             description="Encaissement au guichet"
@@ -591,7 +601,10 @@ export function PaymentStep({
                         {canDebitWallet && (
                             <PaymentChoice
                                 active={method === 'wallet'}
-                                onClick={() => setMethod('wallet')}
+                                onClick={() => {
+                                    selected('wallet');
+                                    setMethod('wallet');
+                                }}
                                 icon={WalletCards}
                                 title="Wallet KORA"
                                 description="Solde cash et points"
@@ -599,7 +612,10 @@ export function PaymentStep({
                         )}
                         <PaymentChoice
                             active={method === 'mobile_money'}
-                            onClick={() => setMethod('mobile_money')}
+                            onClick={() => {
+                                selected('mobile_money');
+                                setMethod('mobile_money');
+                            }}
                             icon={Smartphone}
                             title="Mobile Money"
                             description="Vérification manuelle"
@@ -607,7 +623,10 @@ export function PaymentStep({
                         {isCompanyCredit && (
                             <PaymentChoice
                                 active={method === 'company_credit'}
-                                onClick={() => setMethod('company_credit')}
+                                onClick={() => {
+                                    selected('company_credit');
+                                    setMethod('company_credit');
+                                }}
                                 icon={Building2}
                                 title="Crédit entreprise"
                                 description={

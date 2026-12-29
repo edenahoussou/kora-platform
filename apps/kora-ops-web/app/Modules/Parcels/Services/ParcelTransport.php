@@ -12,6 +12,7 @@ use App\Modules\IdentityAccess\Models\TerminalP501;
 use App\Modules\Parcels\Data\ParcelEventKind;
 use App\Modules\Parcels\Data\ParcelItineraryStatus;
 use App\Modules\Parcels\Data\ParcelStatus;
+use App\Modules\Parcels\Exceptions\ParcelScanException;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelAssignment;
 use App\Modules\Parcels\Models\ParcelEvent;
@@ -77,10 +78,10 @@ class ParcelTransport
 
     /**
      * Résumé lisible de la soute d'un départ, pour la fiche départ OPS :
-     * capacité configurée (null tant qu'aucun budget n'existe), grammes
+     * capacité du départ, sinon capacité par défaut du bus (null sans aucune des deux), grammes
      * déjà réservés par des colis affectés et reste disponible.
      *
-     * @return array{capacity_grams: int|null, reserved_grams: int, remaining_grams: int|null}
+     * @return array{capacity_grams: int|null, capacity_source: string|null, reserved_grams: int, remaining_grams: int|null}
      */
     public function souteSummary(Departure $departure): array
     {
@@ -90,6 +91,7 @@ class ParcelTransport
 
         return [
             'capacity_grams' => $capacity === null ? null : (int) $capacity,
+            'capacity_source' => $this->departureCapacity->source($departure, $budget),
             'reserved_grams' => $reserved,
             'remaining_grams' => $capacity === null ? null : max(0, (int) $capacity - $reserved),
         ];
@@ -154,6 +156,29 @@ class ParcelTransport
     {
         $this->access->require($actor, 'parcels.assign');
 
+        return $this->assignTo($parcel, $departureUuids, $actor);
+    }
+
+    /**
+     * Affecte le colis au départ choisi pendant la vente au guichet.
+     *
+     * L'agent n'a pas la permission `parcels.assign` (réaffectation depuis le
+     * registre) : il peut seulement affecter un colis encore « prêt » de sa
+     * propre agence, dans la même opération que l'encaissement.
+     *
+     * @param  list<string>  $departureUuids
+     */
+    public function assignAtCounter(Parcel $parcel, array $departureUuids, User $actor): Parcel
+    {
+        $this->access->atHub($actor, $parcel->depositHub, 'parcels.intake');
+        abort_unless($parcel->status === ParcelStatus::Ready, 409, __('parcels.parcel_not_ready'));
+
+        return $this->assignTo($parcel, $departureUuids, $actor);
+    }
+
+    /** @param list<string> $departureUuids */
+    private function assignTo(Parcel $parcel, array $departureUuids, User $actor): Parcel
+    {
         return DB::transaction(function () use ($parcel, $departureUuids, $actor): Parcel {
             $parcel = $this->lock($parcel);
             abort_unless(in_array($parcel->status, [ParcelStatus::Ready, ParcelStatus::Assigned, ParcelStatus::ReturnPending], true), 409);
@@ -215,30 +240,39 @@ class ParcelTransport
         CarbonInterface $observedAt,
         string $operationUuid,
     ): Parcel {
+        // Instant de référence : fuseau de stockage (celui de PHP, pas
+        // app.timezone qui sert à l'affichage) et précision à la seconde, comme
+        // en base. Sinon un rejeu légitime (millisecondes, décalage +01:00)
+        // passe pour une autre opération et l'heure enregistrée est fausse.
+        $observedAt = $observedAt->toImmutable()->setTimezone(date_default_timezone_get())->startOfSecond();
+
         return DB::transaction(function () use ($departure, $actor, $terminal, $reference, $stopUuid, $loading, $observedAt, $operationUuid): Parcel {
             $departure = Departure::query()->lockForUpdate()->findOrFail($departure->id);
             abort_unless(TerminalP501::query()->whereKey($terminal->id)->where('status', TerminalP501Status::Active)->exists(), 403);
-            abort_unless($this->crew->query($actor, 'parcels.scan')->whereKey($departure->id)->exists(), 403);
-            $parcel = Parcel::query()->where('reference', $reference)->lockForUpdate()->firstOrFail();
+            $this->ensureScan($this->crew->query($actor, 'parcels.scan')->whereKey($departure->id)->exists(), ParcelScanException::DEPARTURE_NOT_ASSIGNED);
+            $parcel = Parcel::query()->where('reference', $reference)->lockForUpdate()->first()
+                ?? throw new ParcelScanException(ParcelScanException::PARCEL_UNKNOWN);
             $kind = $loading ? 'loaded' : 'unloaded';
             $recorded = ParcelEvent::query()->where('operation_uuid', $operationUuid)->with(['assignment'])->first();
             if ($recorded !== null) {
-                abort_unless($recorded->parcel_id === $parcel->id && $recorded->kind === $kind
+                $this->ensureScan($recorded->parcel_id === $parcel->id && $recorded->kind === $kind
                     && $recorded->actor_id === $actor->id && $recorded->terminal_id === $terminal->id
                     && $recorded->assignment?->departure_id === $departure->id
                     && $recorded->observed_at->eq($observedAt)
-                    && Stop::query()->where('uuid', $stopUuid)->where('physical_stop_id', $recorded->physical_stop_id)->exists(), 409);
+                    && Stop::query()->where('uuid', $stopUuid)->where('physical_stop_id', $recorded->physical_stop_id)->exists(), ParcelScanException::OPERATION_UUID_REUSED);
 
                 return $parcel;
             }
             $assignment = $parcel->assignments()->where('departure_id', $departure->id)->whereNull('released_at')->with('itineraryLeg.itinerary.legs')->latest('id')->first();
-            abort_unless($assignment !== null && $assignment->bus_id === $departure->bus_id, 409, 'Affectation de soute invalide.');
+            if ($assignment === null || $assignment->bus_id !== $departure->bus_id) {
+                throw new ParcelScanException(ParcelScanException::PARCEL_NOT_ASSIGNED);
+            }
             $originStop = $assignment->originStop()->with('physicalStop')->firstOrFail();
             $destinationStop = $assignment->destinationStop()->with('physicalStop')->firstOrFail();
-            $physicalStop = Stop::query()->where('uuid', $stopUuid)->with('physicalStop')->firstOrFail()->physicalStop;
-            abort_unless($physicalStop !== null && ($loading
-                ? $physicalStop->id === $originStop->physical_stop_id
-                : $physicalStop->id === $destinationStop->physical_stop_id), 409, __('parcels.scan_stop_incorrect'));
+            $physicalStop = Stop::query()->where('uuid', $stopUuid)->with('physicalStop')->first()?->physicalStop;
+            if ($physicalStop === null || $physicalStop->id !== ($loading ? $originStop : $destinationStop)->physical_stop_id) {
+                throw new ParcelScanException(ParcelScanException::WRONG_STOP);
+            }
             [$origin, $destination] = $this->hubs($parcel, $assignment->return_leg);
             $itineraryLeg = $assignment->itineraryLeg;
             $legCount = $itineraryLeg?->itinerary?->legs?->count() ?? 1;
@@ -246,27 +280,32 @@ class ParcelTransport
             $isFinalLeg = $itineraryLeg === null || $itineraryLeg->leg_order === $legCount;
             $hub = $loading && $isFirstLeg ? $origin : (! $loading && $isFinalLeg ? $destination : null);
 
-            $this->ensureUnblocked($parcel);
-            abort_if($observedAt->isFuture() || $observedAt->lt($assignment->created_at->copy()->startOfSecond()), 409, __('parcels.scan_outside_window'));
+            $this->ensureScan(! $this->hasBlockingIncident($parcel), ParcelScanException::PARCEL_BLOCKED);
+            $this->ensureScan(! $observedAt->isFuture() && $observedAt->gte($assignment->created_at->copy()->startOfSecond()), ParcelScanException::SCAN_OUTSIDE_WINDOW);
             if ($loading) {
+                $this->ensureScan($assignment->loaded_at === null, ParcelScanException::PARCEL_ALREADY_LOADED);
                 if ($itineraryLeg !== null && $itineraryLeg->leg_order > 1) {
                     $previousLeg = $itineraryLeg->itinerary?->legs?->firstWhere('leg_order', $itineraryLeg->leg_order - 1);
                     $previousAssignment = $previousLeg?->assignments()->whereNull('released_at')->latest('id')->first();
-                    abort_unless($previousAssignment?->unloaded_at !== null
-                        && $previousLeg->destinationStop->physical_stop_id === $physicalStop->id, 409, 'Le colis doit être déchargé à la correspondance avant son prochain chargement.');
+                    $this->ensureScan($previousAssignment?->unloaded_at !== null
+                        && $previousLeg->destinationStop->physical_stop_id === $physicalStop->id, ParcelScanException::PREVIOUS_LEG_NOT_UNLOADED);
                 }
-                abort_unless(in_array($parcel->status, [ParcelStatus::Ready, ParcelStatus::Assigned, ParcelStatus::ReturnPending, ParcelStatus::InTransit], true)
-                    && $assignment->loaded_at === null
-                    && ($departure->departed_at === null || $observedAt->lte($departure->departed_at)), 409, 'Chargement incompatible avec le départ.');
+                $this->ensureScan(in_array($parcel->status, [ParcelStatus::Ready, ParcelStatus::Assigned, ParcelStatus::ReturnPending, ParcelStatus::InTransit], true), ParcelScanException::PARCEL_NOT_LOADABLE);
+                $this->ensureScan($departure->departed_at === null || $observedAt->lte($departure->departed_at), ParcelScanException::DEPARTURE_ALREADY_DEPARTED);
                 $budget = ParcelSouteBudget::query()->where('departure_id', $departure->id)->first();
                 $limit = $this->departureCapacity->effectiveLimit($departure, $budget);
-                abort_unless($limit !== null && $this->reservedGrams($departure) <= $limit, 409, __('parcels.hold_capacity_insufficient'));
+                $this->ensureScan($limit !== null && $this->reservedGrams($departure) <= $limit, ParcelScanException::HOLD_CAPACITY_INSUFFICIENT);
                 $assignment->update(['loaded_at' => $observedAt]);
                 $parcel->update(['custody_hub_id' => null, 'custody_physical_stop_id' => null, 'status' => ParcelStatus::Loaded]);
             } else {
-                abort_unless($assignment->loaded_at !== null && $assignment->unloaded_at === null
-                    && $departure->departed_at !== null
-                    && $observedAt->gte($departure->departed_at) && $observedAt->gte($assignment->loaded_at), 409, 'Déchargement incompatible avec le chargement.');
+                if ($assignment->loaded_at === null) {
+                    throw new ParcelScanException(ParcelScanException::PARCEL_NOT_LOADED);
+                }
+                $this->ensureScan($assignment->unloaded_at === null, ParcelScanException::PARCEL_ALREADY_UNLOADED);
+                if ($departure->departed_at === null) {
+                    throw new ParcelScanException(ParcelScanException::DEPARTURE_NOT_DEPARTED);
+                }
+                $this->ensureScan($observedAt->gte($departure->departed_at) && $observedAt->gte($assignment->loaded_at), ParcelScanException::UNLOAD_BEFORE_DEPARTURE);
                 $assignment->update(['unloaded_at' => $observedAt]);
                 $parcel->update([
                     'custody_hub_id' => $isFinalLeg ? $destination->id : null,
@@ -380,7 +419,19 @@ class ParcelTransport
 
     private function ensureUnblocked(Parcel $parcel): void
     {
-        abort_if($parcel->incidents()->where('blocking', true)->whereNull('resolved_at')->exists(), 409, __('parcels.parcel_blocked_by_incident'));
+        abort_if($this->hasBlockingIncident($parcel), 409, __('parcels.parcel_blocked_by_incident'));
+    }
+
+    private function hasBlockingIncident(Parcel $parcel): bool
+    {
+        return $parcel->incidents()->where('blocking', true)->whereNull('resolved_at')->exists();
+    }
+
+    private function ensureScan(bool $allowed, string $errorCode): void
+    {
+        if (! $allowed) {
+            throw new ParcelScanException($errorCode);
+        }
     }
 
     /** @return array{ParcelHub, ParcelHub} */

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Sync\Data\SyncOperationType;
 use Symfony\Component\Yaml\Yaml;
 
 require dirname(__DIR__).'/vendor/autoload.php';
@@ -387,23 +388,98 @@ if (is_file($schemasPath)) {
     }
 }
 
-// Preserve distinct hub examples after global UUID normalization. Scribe also
-// promotes the nested itinerary rule to a required field on passenger intake.
-foreach (['/api/v1/parcels/quote', '/api/v1/parcels'] as $path) {
-    $media = $spec->paths->{$path}->post->requestBody->content->{'application/json'} ?? null;
-    if (! is_object($media)) {
-        continue;
+// Scribe infers non-null types from individual examples. Share the resource contract on private reads only.
+foreach (['/api/v1/parcels', '/api/v1/parcels/{uuid}'] as $path) {
+    $data = $spec->paths->{$path}->get->responses->{'200'}->content->{'application/json'}->schema->properties->data;
+    $fields = ($data->items ?? $data)->properties;
+    foreach (['timeline', 'last_seen_city', 'active_payment'] as $field) {
+        $fields->{$field} = $spec->components->schemas->Parcel->properties->{$field};
     }
+}
 
+// Keep the standard domestic example independent of optional catalogue and departure data.
+foreach (['/api/v1/parcels/quote', '/api/v1/parcels'] as $path) {
+    $media = $spec->paths->{$path}->post->requestBody->content->{'application/json'};
     $schema = $media->schema;
     $schema->required = array_values(array_diff($schema->required, ['itinerary_departure_uuids']));
-    foreach (['deposit_hub_uuid' => '002', 'destination_hub_uuid' => '003', 'idempotency_key' => '099'] as $key => $suffix) {
-        if (isset($schema->properties->{$key})) {
-            $schema->properties->{$key}->example = '00000000-0000-4000-8000-000000000'.$suffix;
-            $media->example->{$key} = $schema->properties->{$key}->example;
+    $example = [
+        'deposit_hub_uuid' => '00000000-0000-4000-8000-000000000002',
+        'destination_hub_uuid' => '00000000-0000-4000-8000-000000000003',
+        'weight_grams' => 5000,
+    ];
+    if ($path === '/api/v1/parcels') {
+        $example += [
+            'idempotency_key' => '00000000-0000-4000-8000-000000000099',
+            'sender_name' => 'Expéditeur Exemple',
+            'recipient_name' => 'Destinataire Exemple',
+            'recipient_phone' => '+22900000001',
+            'contents' => 'Documents',
+        ];
+    }
+    foreach ($example as $field => $value) {
+        $schema->properties->{$field}->example = $value;
+    }
+    $schema->properties->goods_category->description = 'Code actif du catalogue de biens pour un envoi international. Omettre pour cet exemple national.';
+    unset($schema->properties->goods_category->example);
+    $media->example = (object) $example;
+}
+
+foreach ([
+    '/api/v1/parcels/tracking/{reference}' => '^KC-[0-9]{8}-[0-9]{5}$',
+    '/api/v1/parcels/shared/{token}' => '^[A-Za-z0-9]{48}$',
+] as $path => $pattern) {
+    $spec->paths->{$path}->parameters[0]->schema->pattern = $pattern;
+}
+
+foreach (['receipt', 'label'] as $document) {
+    $path = '/api/v1/parcels/{parcel_uuid}/'.$document.'.pdf';
+    $download = $spec->paths->{$path}->get->responses->{'200'};
+    $download->headers ??= new stdClass;
+    $download->headers->{'Content-Disposition'} = [
+        'description' => 'Téléchargement en pièce jointe avec le nom du fichier PDF.',
+        'schema' => ['type' => 'string'],
+    ];
+    $download->headers->{'Cache-Control'} = [
+        'description' => 'Document privé à ne pas mettre en cache.',
+        'schema' => ['type' => 'string', 'example' => 'private, no-store'],
+    ];
+}
+
+// Scribe infers string items from the array annotation despite the nested request rules.
+$sync = $spec->paths->{'/api/v1/ops/sync/batches'}->post;
+$operations = $sync->requestBody->content->{'application/json'}->schema->properties->operations;
+$operations->minItems = 1;
+$operations->maxItems = 200;
+$operations->items = [
+    'type' => 'object',
+    'required' => ['operation_uuid', 'operation_type', 'local_recorded_at', 'payload'],
+    'properties' => [
+        'operation_uuid' => ['type' => 'string', 'format' => 'uuid'],
+        'operation_type' => ['type' => 'string', 'enum' => array_column(SyncOperationType::cases(), 'value')],
+        'local_recorded_at' => ['type' => 'string', 'format' => 'date-time'],
+        'payload' => ['type' => 'object', 'additionalProperties' => true],
+    ],
+];
+
+foreach ([
+    'manifest' => $spec->paths->{'/api/v1/ops/parcels/departures/{departure_uuid}/manifest'}->get,
+    'scan' => $spec->paths->{'/api/v1/ops/parcels/departures/{departure_uuid}/scan'}->post,
+    'sync' => $sync,
+] as $action => $operation) {
+    foreach ($operation->parameters as $header) {
+        if ($header->name === 'X-Terminal-Serial') {
+            $header->required = true;
+            $header->description = 'Numéro de série du terminal associé à la session OPS.';
         }
     }
-    unset($media->example->itinerary_departure_uuids, $media->example->out_of_gauge_item);
+
+    if ($action === 'scan') {
+        $media = $operation->requestBody->content->{'application/json'};
+        foreach (['stop_uuid' => '002', 'operation_uuid' => '099'] as $key => $suffix) {
+            $media->example->{$key} = '00000000-0000-4000-8000-000000000'.$suffix;
+            $media->schema->properties->{$key}->example = $media->example->{$key};
+        }
+    }
 }
 
 $normalizedOpenApi = Yaml::dump($spec, 20, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | Yaml::DUMP_OBJECT_AS_MAP);

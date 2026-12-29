@@ -1,3 +1,4 @@
+import { salesHeaders } from '@/lib/sales-analytics';
 import type {
     ApiItinerary,
     DirectSalePayload,
@@ -55,6 +56,7 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
         ?.split('=')[1];
 
     const response = await fetch(url, {
+        ...init,
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
@@ -63,7 +65,6 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
             ...(xsrf ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) } : {}),
             ...init.headers,
         },
-        ...init,
     });
 
     const payload = await response.json().catch(() => ({}));
@@ -147,6 +148,7 @@ export async function executeDirectCounterSale(
     const res = await request<{ data: DirectSaleResponse }>(
         '/parcels/data/direct-sale',
         {
+            headers: salesHeaders(),
             method: 'POST',
             body: JSON.stringify(payload),
         },
@@ -208,6 +210,8 @@ export function computeChangeBreakdown(change: number): string {
     return parts.join(' + ') || 'Aucune monnaie';
 }
 
+const COUNTER_TIMEZONE = 'Africa/Porto-Novo';
+
 export function clockLabel(iso: string | null): string {
     if (!iso) {
         return 'À confirmer';
@@ -217,7 +221,18 @@ export function clockLabel(iso: string | null): string {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
+        timeZone: COUNTER_TIMEZONE,
     }).format(new Date(iso));
+}
+
+/** Jour civil au Bénin (AAAA-MM-JJ), quel que soit le fuseau du poste. */
+export function counterDay(date: Date): string {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: COUNTER_TIMEZONE,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(date);
 }
 
 export function elapsedLabel(start: string, end: string): string {

@@ -84,7 +84,7 @@ class ParcelDocuments
             'Exp. '.$parcel->sender_name,
             'Dest. '.$parcel->recipient_name,
             $parcel->weight_grams.' g',
-            'Remis le '.$delivered->observed_at->format('d/m/Y H:i'),
+            'Remis le '.$delivered->observed_at->timezone(config('app.timezone'))->format('d/m/Y H:i'),
             'Par '.$delivered->actor->name,
             $identityType !== null ? 'Verification: piece identite' : 'Verification: code retrait',
             'Retrait effectue a '.$delivered->hub->stop?->name,

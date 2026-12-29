@@ -8,6 +8,7 @@ use App\Modules\Cash\Services\CashSupervision;
 use App\Modules\CompanyAccounts\Actions\ResolveReferentCompanyAccountAction;
 use App\Modules\Dashboard\Data\FestiveSeason;
 use App\Modules\IdentityAccess\Models\UserPreference;
+use App\Modules\Monitoring\Services\SalesAnalytics;
 use App\Modules\Notifications\Actions\BuildSupportChatVisitorAction;
 use App\Modules\Settings\Settings\IntegrationsSettings;
 use App\Modules\Settings\Settings\WalletSettings;
@@ -17,6 +18,7 @@ use App\Modules\Wallet\Models\WalletLoyaltyRuleVersion;
 use App\Modules\Wallet\Models\WalletRestitution;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -63,6 +65,7 @@ class HandleInertiaRequests extends Middleware
         ];
 
         return [
+            'salesContext' => Inertia::always(fn () => $user ? app(SalesAnalytics::class)->context($user, $request->route()?->getName()) : null),
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [

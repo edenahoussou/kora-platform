@@ -1,0 +1,19 @@
+---
+title: Configuration PostHog mobile
+description: "Initialiser la mesure des parcours passager sur Android et iOS avant la connexion."
+api: GET /api/v1/passenger/analytics-configuration
+---
+
+Appeler cette route publique au démarrage sans paramètre ni jeton de session. Le serveur choisit le projet de son environnement. Limite de 45 requêtes par minute par adresse IP.
+
+Si `data.enabled` vaut `false`, ne pas initialiser le SDK. Appliquer le même comportement en cas de délai dépassé, de réponse invalide, de limitation ou si `environment_name` ne correspond pas à l’environnement de l’application. Le parcours de vente reste disponible. Ne pas réutiliser une clé d’un autre environnement.
+
+| Champ de data | Champ mobile |
+| --- | --- |
+| project_api_key | projectApiKey |
+| host | host |
+| environment_name | environmentName |
+| session_replay_enabled | sessionReplayEnabled |
+| session_replay_sample_rate | sessionReplaySampleRate |
+
+Seul le jeton public du projet est distribué. Les replays restent désactivés et le taux vaut `null`. Utiliser une identité opaque et exclure les données de contact et références de billets ou colis.

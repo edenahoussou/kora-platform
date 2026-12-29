@@ -6,12 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Modules\IdentityAccess\Exceptions\AuthSuspendedException;
 use App\Modules\IdentityAccess\Exceptions\OAuthEmailRequiredException;
 use App\Modules\IdentityAccess\Exceptions\OAuthProviderNotConfiguredException;
+use App\Modules\IdentityAccess\Exceptions\OAuthTokenRejectedException;
 use App\Modules\IdentityAccess\Http\Requests\OAuthTokenRequest;
 use App\Modules\IdentityAccess\Http\Resources\AuthUserResource;
 use App\Modules\IdentityAccess\Http\Resources\UserDeviceResource;
 use App\Modules\IdentityAccess\Services\AuthSocialService;
 use Illuminate\Http\JsonResponse;
-use Throwable;
 
 /**
  * @group Auth
@@ -30,10 +30,19 @@ class AuthOAuthController extends Controller
      *
      * Le client mobile authentifie l'utilisateur via le SDK natif du
      * provider (Google Sign-In, Facebook SDK, TikTok Login Kit), récupère
-     * un access token, puis l'envoie à cet endpoint. Le backend valide
+     * un jeton, puis l'envoie à cet endpoint. Pour Google, envoyer le
+     * jeton d'identité (`idToken`) demandé avec le Client ID Web de KORA :
+     * un jeton d'accès Google est refusé. Le backend valide
      * le jeton via Socialite, retrouve ou crée le compte KORA, lie le
      * compte social, télécharge l'avatar via Spatie Media Library et
      * émet un token Sanctum.
+     *
+     * Quand le fournisseur ne transmet pas d'email (toujours le cas de
+     * TikTok), la première connexion répond `email_required`. L'app vérifie
+     * alors un téléphone ou un email avec `otp/request` et `otp/verify`
+     * (motif `registration`), puis rappelle cet endpoint avec le même jeton,
+     * `otp_challenge_uuid` et `verification_token`. Les connexions suivantes
+     * n'en ont plus besoin.
      *
      * @unauthenticated
      *
@@ -90,7 +99,7 @@ class AuthOAuthController extends Controller
      *   }
      * }
      * @response 422 {"error": {"code": "invalid_oauth_token", "message": "Le jeton OAuth fourni n'est pas valide ou a expiré."}}
-     * @response 422 {"error": {"code": "email_required", "message": "Le fournisseur OAuth n'a pas retourné d'adresse email. Un email est obligatoire pour créer un compte KORA."}}
+     * @response 422 {"error": {"code": "email_required", "message": "Votre compte social ne nous a pas transmis d'adresse email. Vérifiez votre numéro de téléphone ou votre email pour continuer.", "next_action": "verify_contact"}}
      * @response 403 {"error": {"code": "account_suspended", "message": "Le compte est suspendu. Contactez le support."}}
      * @response 503 {"error": {"code": "provider_not_configured", "message": "La connexion avec TikTok n'est pas configurée sur cet environnement."}}
      */
@@ -118,13 +127,14 @@ class AuthOAuthController extends Controller
                 'error' => [
                     'code' => 'email_required',
                     'message' => $e->getMessage(),
+                    'next_action' => 'verify_contact',
                 ],
             ], 422);
-        } catch (Throwable $e) {
+        } catch (OAuthTokenRejectedException $e) {
             return response()->json([
                 'error' => [
                     'code' => 'invalid_oauth_token',
-                    'message' => "Le jeton OAuth fourni n'est pas valide ou a expiré.",
+                    'message' => $e->getMessage(),
                 ],
             ], 422);
         }

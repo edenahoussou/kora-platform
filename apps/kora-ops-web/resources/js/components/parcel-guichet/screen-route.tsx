@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { clockLabel } from '@/components/parcel-guichet/api';
+import { clockLabel, counterDay } from '@/components/parcel-guichet/api';
 import { Mi } from '@/components/parcel-guichet/material-icon';
 import type {
     ApiItinerary,
@@ -37,6 +37,64 @@ type ScreenRouteProps = {
 
 const WINDOWS = ["Aujourd'hui", 'Demain', 'Tous'] as const;
 const VISIBLE_LIMIT = 6;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type DepartureWindow = (typeof WINDOWS)[number];
+
+function itinerariesIn(
+    itineraries: ApiItinerary[],
+    departureWindow: DepartureWindow,
+): ApiItinerary[] {
+    if (departureWindow === 'Tous') {
+        return itineraries;
+    }
+
+    const day = counterDay(
+        new Date(Date.now() + (departureWindow === 'Demain' ? DAY_MS : 0)),
+    );
+
+    return itineraries.filter(
+        (itin) => counterDay(new Date(itin.departure_at)) === day,
+    );
+}
+
+function dayLabel(iso: string): string {
+    const day = counterDay(new Date(iso));
+
+    if (day === counterDay(new Date())) {
+        return "Aujourd'hui";
+    }
+
+    if (day === counterDay(new Date(Date.now() + DAY_MS))) {
+        return 'Demain';
+    }
+
+    return `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+}
+
+/** Soute la plus chargée du trajet ; null tant qu'une capacité n'est pas réglée. */
+function holdOf(
+    itinerary: ApiItinerary,
+): { availableKg: number; totalKg: number } | null {
+    let tightest: { availableKg: number; totalKg: number } | null = null;
+
+    for (const leg of itinerary.legs) {
+        if (leg.available_grams === null || leg.capacity_grams === null) {
+            return null;
+        }
+
+        const availableKg = Math.floor(leg.available_grams / 1000);
+
+        if (tightest === null || availableKg < tightest.availableKg) {
+            tightest = {
+                availableKg,
+                totalKg: Math.floor(leg.capacity_grams / 1000),
+            };
+        }
+    }
+
+    return tightest;
+}
 
 export function ScreenRoute({
     depositHub,
@@ -54,8 +112,7 @@ export function ScreenRoute({
     onChange,
     onContinue,
 }: ScreenRouteProps) {
-    const [windowPill, setWindowPill] =
-        useState<(typeof WINDOWS)[number]>("Aujourd'hui");
+    const [windowPill, setWindowPill] = useState<DepartureWindow>('Tous');
     const [destOpen, setDestOpen] = useState(false);
     const [destFilter, setDestFilter] = useState('');
     const [expandedFor, setExpandedFor] = useState<string | null>(null);
@@ -94,28 +151,21 @@ export function ScreenRoute({
     }, [onQueueFocusHandled, queueFocusRequest]);
 
     const windowedItineraries = useMemo(() => {
-        if (windowPill === 'Tous') {
-            return itineraries;
-        }
-
-        const today = new Date();
-        const start = new Date(
-            today.getFullYear(),
-            today.getMonth(),
-            today.getDate() + (windowPill === 'Demain' ? 1 : 0),
-        );
-        const end = new Date(
-            start.getFullYear(),
-            start.getMonth(),
-            start.getDate() + 1,
-        );
-
-        return itineraries.filter((itin) => {
-            const at = new Date(itin.departure_at);
-
-            return at >= start && at < end;
-        });
+        return itinerariesIn(itineraries, windowPill);
     }, [itineraries, windowPill]);
+
+    const changeWindow = (next: DepartureWindow) => {
+        setWindowPill(next);
+
+        const kept = itinerariesIn(itineraries, next);
+
+        if (
+            selection.departure &&
+            !kept.some((itin) => itin.uuid === selection.departure?.uuid)
+        ) {
+            onChange({ ...selection, departure: null });
+        }
+    };
 
     const showAll = expandedFor === selection.destination.uuid;
     const visibleItineraries = showAll
@@ -142,6 +192,7 @@ export function ScreenRoute({
             ...selection,
             destination: dest,
             departure: null,
+            freeDeposit: false,
         });
         setDestFilter('');
         setDestOpen(false);
@@ -294,7 +345,7 @@ export function ScreenRoute({
                                                     ? 'bg-gold text-kora'
                                                     : 'border border-border bg-muted text-muted-foreground hover:text-foreground'
                                             }`}
-                                            onClick={() => setWindowPill(w)}
+                                            onClick={() => changeWindow(w)}
                                             type="button"
                                         >
                                             {w}
@@ -376,32 +427,16 @@ export function ScreenRoute({
                                         const firstLeg = itin.legs[0];
                                         const lastLeg =
                                             itin.legs[itin.legs.length - 1];
-                                        const availableKg = Math.min(
-                                            ...itin.legs.map((leg) =>
-                                                leg.available_grams === null
-                                                    ? 999
-                                                    : Math.floor(
-                                                          leg.available_grams /
-                                                              1000,
-                                                      ),
-                                            ),
-                                        );
-                                        const totalKg = Math.max(
-                                            ...itin.legs.map((leg) =>
-                                                leg.capacity_grams === null
-                                                    ? 200
-                                                    : Math.floor(
-                                                          leg.capacity_grams /
-                                                              1000,
-                                                      ),
-                                            ),
-                                        );
-                                        const isLow = availableKg < 40;
+                                        const hold = holdOf(itin);
+                                        const isLow =
+                                            hold !== null &&
+                                            hold.availableKg < 40;
 
                                         return (
                                             <button
                                                 key={itin.uuid}
-                                                className={`flex w-full cursor-pointer flex-col justify-between gap-3 rounded-xl p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.995] md:flex-row md:items-center ${
+                                                disabled={!itin.assignable}
+                                                className={`flex w-full cursor-pointer flex-col justify-between gap-3 rounded-xl p-4 text-left transition-all duration-150 enabled:hover:-translate-y-0.5 enabled:hover:shadow-sm enabled:active:scale-[0.995] disabled:cursor-not-allowed disabled:opacity-70 md:flex-row md:items-center ${
                                                     isSelected
                                                         ? 'border-2 border-gold bg-muted/60'
                                                         : 'border border-border bg-card hover:bg-muted'
@@ -428,6 +463,9 @@ export function ScreenRoute({
                                                     <div className="flex flex-col gap-1">
                                                         <div className="flex flex-wrap items-center gap-2">
                                                             <span className="text-[14px] font-semibold text-foreground tabular-nums">
+                                                                {dayLabel(
+                                                                    itin.departure_at,
+                                                                )}{' '}
                                                                 {clockLabel(
                                                                     itin.departure_at,
                                                                 )}{' '}
@@ -469,16 +507,17 @@ export function ScreenRoute({
                                                                 Soute restante :{' '}
                                                                 <strong
                                                                     className={
-                                                                        isLow
+                                                                        isLow ||
+                                                                        hold ===
+                                                                            null
                                                                             ? 'text-amber-600 dark:text-amber-400'
                                                                             : 'text-emerald-600 dark:text-emerald-400'
                                                                     }
                                                                 >
-                                                                    {
-                                                                        availableKg
-                                                                    }{' '}
-                                                                    kg /{' '}
-                                                                    {totalKg} kg
+                                                                    {hold ===
+                                                                    null
+                                                                        ? 'capacité à définir'
+                                                                        : `${hold.availableKg} kg / ${hold.totalKg} kg`}
                                                                 </strong>
                                                             </span>
                                                             {lastLeg?.arrival_at && (
@@ -508,7 +547,11 @@ export function ScreenRoute({
                                                     >
                                                         {isSelected
                                                             ? 'Sélectionné'
-                                                            : 'Disponible'}
+                                                            : itin.assignable
+                                                              ? 'Disponible'
+                                                              : hold === null
+                                                                ? 'Capacité à définir'
+                                                                : 'Soute pleine'}
                                                     </span>
                                                 </div>
                                             </button>
@@ -675,12 +718,12 @@ export function ScreenRoute({
                                 </span>
                             </div>
                             <div className="flex items-center justify-between border-t border-white/15 pt-2 text-[12px] text-blue-300">
-                                <span>Départ assigné :</span>
+                                <span>Départ choisi :</span>
                                 <span className="font-semibold text-white tabular-nums">
                                     {selection.freeDeposit
                                         ? 'Dépôt libre (prochain car)'
                                         : selection.departure
-                                          ? `${selection.departure.legs[0]?.line_code ?? 'CAR'} (${clockLabel(selection.departure.departure_at)})`
+                                          ? `${selection.departure.legs[0]?.line_code ?? 'CAR'} (${dayLabel(selection.departure.departure_at)} ${clockLabel(selection.departure.departure_at)})`
                                           : 'Aucun départ choisi'}
                                 </span>
                             </div>

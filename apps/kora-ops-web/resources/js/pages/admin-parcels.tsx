@@ -832,8 +832,15 @@ export default function AdminParcelsPage() {
                         À définir
                     </span>
                 ) : (
-                    <span className="font-mono text-xs font-bold text-foreground">
-                        {formatWeightGrams(departure.capacity_grams)}
+                    <span className="grid gap-0.5">
+                        <span className="font-mono text-xs font-bold text-foreground">
+                            {formatWeightGrams(departure.capacity_grams)}
+                        </span>
+                        {departure.capacity_source === 'bus' && (
+                            <small className="text-[0.6875rem] leading-4 text-muted-foreground">
+                                Par défaut du bus
+                            </small>
+                        )}
                     </span>
                 ),
         },
@@ -869,7 +876,10 @@ export default function AdminParcelsPage() {
             key: 'state',
             header: 'État',
             render: (departure) => {
-                if (departure.empty_weight_grams === null) {
+                if (
+                    departure.empty_weight_grams === null &&
+                    departure.capacity_source !== 'bus'
+                ) {
                     return (
                         <span className="grid justify-items-start gap-1">
                             <KoraStatusBadge
@@ -889,7 +899,9 @@ export default function AdminParcelsPage() {
                             <KoraStatusBadge tone="amber" label="À revoir" />
                             <small className="max-w-56 text-[0.6875rem] leading-4 font-semibold text-amber-700">
                                 {departure.reserved_grams >
-                                (departure.estimated_maximum_grams ?? 0)
+                                (departure.estimated_maximum_grams ??
+                                    departure.capacity_grams ??
+                                    0)
                                     ? 'Poids affecté au-dessus de l’estimation'
                                     : 'Charge ou plafond à revoir'}
                             </small>
@@ -933,7 +945,7 @@ export default function AdminParcelsPage() {
                         }}
                     >
                         <Gauge className="size-3.5" />
-                        {departure.capacity_grams === null
+                        {departure.capacity_source !== 'departure'
                             ? 'Définir'
                             : 'Modifier'}
                     </ParcelButton>

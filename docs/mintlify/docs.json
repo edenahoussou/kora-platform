@@ -65,6 +65,13 @@
                 ]
               },
               {
+                "group": "Colis en soute (convoyeur)",
+                "icon": "box",
+                "pages": [
+                  "guides/conductor-parcel-scan"
+                ]
+              },
+              {
                 "group": "Compte & sécurité",
                 "icon": "shield",
                 "pages": [
@@ -176,6 +183,15 @@
                 ]
               },
               {
+                "group": "Colis en soute (mobile OPS)",
+                "icon": "box",
+                "pages": [
+                  "reference/ops-parcels/manifest",
+                  "reference/ops-parcels/scan",
+                  "reference/ops-sync/batches"
+                ]
+              },
+              {
                 "group": "Vente convoyeur (mobile OPS)",
                 "icon": "ticket",
                 "pages": [
@@ -251,6 +267,7 @@
                   "reference/notifications/read",
                   "reference/notifications/read-all",
                   "reference/notifications/firebase-configuration",
+                  "reference/analytics/analytics-configuration",
                   "reference/notifications/support-chat-configuration"
                 ]
               }

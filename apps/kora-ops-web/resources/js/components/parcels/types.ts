@@ -103,6 +103,7 @@ export type CapacityDeparture = {
     estimated_loaded_weight_grams: number | null;
     estimated_maximum_grams: number | null;
     capacity_grams: number | null;
+    capacity_source: 'departure' | 'bus' | null;
     reserved_grams: number;
     available_grams: number | null;
     review_required: boolean;

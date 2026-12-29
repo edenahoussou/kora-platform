@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Monitoring\Services\SentryQueryScrubber;
+
 /**
  * Sentry Laravel SDK configuration file.
  *
@@ -55,6 +57,10 @@ return [
 
     // Configures which data is collected automatically, `null` keeps collecting data based on `send_default_pii`
     'data_collection' => null,
+
+    // Les URL sortantes peuvent contenir des identifiants et des codes OTP (SMS Moov).
+    'before_breadcrumb' => [SentryQueryScrubber::class, 'breadcrumb'],
+    'before_send_transaction' => [SentryQueryScrubber::class, 'transaction'],
 
     // @see: https://docs.sentry.io/platforms/php/guides/laravel/configuration/options/#ignore_exceptions
     // 'ignore_exceptions' => [],

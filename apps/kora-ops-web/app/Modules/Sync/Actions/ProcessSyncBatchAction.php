@@ -15,6 +15,7 @@ use App\Modules\Departures\Models\Departure;
 use App\Modules\IdentityAccess\Actions\RecordTerminalSyncAction;
 use App\Modules\IdentityAccess\Models\TerminalP501;
 use App\Modules\Notifications\Services\OpsNotifier;
+use App\Modules\Parcels\Exceptions\ParcelScanException;
 use App\Modules\Parcels\Services\ParcelTransport;
 use App\Modules\Sync\Data\SyncBatchStatus;
 use App\Modules\Sync\Data\SyncOperationStatus;
@@ -26,6 +27,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
@@ -222,7 +224,7 @@ class ProcessSyncBatchAction
     {
         $reference = $payload['reference'] ?? null;
         $stopUuid = $payload['stop_uuid'] ?? null;
-        if (! is_string($reference) || ! preg_match('/^KC-[0-9]{8}-[0-9]{5}$/', $reference) || ! is_string($stopUuid)) {
+        if (! is_string($reference) || ! preg_match('/^KC-[0-9]{8}-[0-9]{5}$/', $reference) || ! is_string($stopUuid) || ! Str::isUuid($stopUuid)) {
             return $this->genericRejection('invalid_parcel_scan', 'Référence Colis ou arrêt invalide.', 'Vérifiez le manifeste de soute.');
         }
 
@@ -232,9 +234,13 @@ class ProcessSyncBatchAction
         } catch (ModelNotFoundException) {
             return $this->genericRejection('parcel_unknown', 'Colis introuvable.', 'Vérifiez le manifeste de soute.');
         } catch (HttpExceptionInterface $exception) {
+            if ($exception->getStatusCode() === 404) {
+                return $this->genericRejection('parcel_unknown', 'Colis introuvable.', 'Vérifiez le manifeste de soute.');
+            }
             if ($exception->getStatusCode() === 409) {
                 return array_replace($this->genericRejection('parcel_scan_conflict', $exception->getMessage(), 'Actualisez le manifeste et contactez le hub.'), [
                     'status' => SyncOperationStatus::Conflict->value,
+                    'reasonCode' => $exception instanceof ParcelScanException ? $exception->errorCode() : null,
                 ]);
             }
             if ($exception->getStatusCode() !== 403) {

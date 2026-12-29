@@ -33,6 +33,7 @@ class ParcelTrackingMap
             'events.hub.stop',
             'events.physicalStop',
             'assignments.departure.bus',
+            'assignments.itineraryLeg',
             'assignments.departure.line.stops',
             'assignments.departure.latestTrackingSession',
             'itineraries.legs.departure.line',
@@ -384,10 +385,8 @@ class ParcelTrackingMap
     private function eta(Parcel $parcel): ?string
     {
         $assignment = $parcel->assignments->sortByDesc('id')->first(fn (ParcelAssignment $candidate): bool => $candidate->departure !== null);
-        $departure = $assignment?->departure;
 
-        return $assignment?->unloaded_at?->toIso8601String()
-            ?? $departure?->estimated_arrival_at?->copy()->addMinutes($departure->delay_minutes)->toIso8601String();
+        return $assignment?->expectedArrivalAt()?->toIso8601String();
     }
 
     /**

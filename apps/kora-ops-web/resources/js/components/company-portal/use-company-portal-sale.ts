@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { useRef } from 'react';
 import { toast } from 'sonner';
 import type { SaleSearch } from '@/components/sale/sale-types';
+import { salesHeaders } from '@/lib/sales-analytics';
 import { uuid } from '@/lib/utils';
 import companyPortal from '@/routes/company-portal';
 import type { CompanyPortalPassengerSelection } from './roster-passenger-picker';
@@ -200,6 +201,7 @@ export function useCompanyPortalSale() {
                 reservation: reservationUuid,
             }),
             {
+                headers: salesHeaders(),
                 preserveScroll: true,
                 onSuccess: () => {
                     paymentIdempotencyKey.current = null;

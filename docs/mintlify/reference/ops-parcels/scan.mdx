@@ -1,0 +1,166 @@
+---
+title: Scanner un colis en soute
+description: "POST /api/v1/ops/parcels/departures/{departure_uuid}/scan enregistre le chargement ou le déchargement d'un colis, de façon idempotente."
+api: POST /api/v1/ops/parcels/departures/{departure_uuid}/scan
+---
+
+Le serveur vérifie l'équipage, le terminal, l'affectation du colis, l'arrêt, l'heure et la capacité, puis met à jour le statut.
+
+L'appel est **idempotent** : renvoyer la même opération (même `operation_uuid`, mêmes valeurs) rend `200` sans second enregistrement. Sans réseau, le même scan passe par la [synchronisation](/reference/ops-sync/batches).
+
+## Paramètres
+
+<ParamField path="departure_uuid" type="UUID" required>
+  UUID public du départ.
+</ParamField>
+
+<ParamField header="X-Terminal-Serial" type="string" required>
+  Numéro de série du terminal dont la session est ouverte.
+</ParamField>
+
+<ParamField body="reference" type="string" required>
+  Référence `KC-AAAAMMJJ-NNNNN`, à extraire de l’URL contenue dans le QR du bordereau.
+</ParamField>
+
+<ParamField body="stop_uuid" type="UUID" required>
+  Arrêt où se trouve réellement le bus, pris dans `stops` et confirmé par le convoyeur.
+</ParamField>
+
+<ParamField body="direction" type="string" required>
+  `load` pour charger, `unload` pour décharger.
+</ParamField>
+
+<ParamField body="operation_uuid" type="UUID" required>
+  Généré une seule fois par scan, enregistré sur le terminal avant l’envoi.
+</ParamField>
+
+<ParamField body="observed_at" type="string" required>
+  Heure du scan, ISO 8601 **en UTC**. Une heure locale sans fuseau est lue comme de l’UTC, donc dans le futur, et refusée.
+</ParamField>
+
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://staging.koraexpress.app/api/v1/ops/parcels/departures/ab68ffbd-8eba-4e1c-97fd-e28169199899/scan \
+  -H 'Authorization: Bearer 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdef' \
+  -H 'X-Terminal-Serial: P501-CURL-01' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{
+  "reference": "KC-20261222-38616",
+  "stop_uuid": "1f5abe52-12db-4f6c-9fff-53b57af809e6",
+  "direction": "load",
+  "operation_uuid": "f6864025-217e-4789-820a-fcb977be1f8d",
+  "observed_at": "2026-12-22T09:00:00Z"
+}'
+```
+
+```dart Dart
+final reference = RegExp(r'KC-[0-9]{8}-[0-9]{5}').firstMatch(qr)?.group(0);
+
+await dio.post(
+  '/api/v1/ops/parcels/departures/$departureUuid/scan',
+  data: {
+    'reference': reference,
+    'stop_uuid': stopUuid,
+    'direction': 'load',
+    'operation_uuid': operation.uuid,
+    'observed_at': operation.observedAt.toUtc().toIso8601String(),
+  },
+);
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": {
+    "reference": "KC-20261222-38616",
+    "status": "loaded"
+  }
+}
+```
+
+```json 409
+{
+  "message": "Ce colis est déjà chargé sur ce départ.",
+  "error": {
+    "code": "parcel_already_loaded",
+    "message": "Ce colis est déjà chargé sur ce départ."
+  }
+}
+```
+
+```json 404
+{
+  "message": "Colis introuvable.",
+  "error": {
+    "code": "parcel_unknown",
+    "message": "Colis introuvable."
+  }
+}
+```
+
+```json 422
+{
+  "message": "Le format du champ Référence est invalide.",
+  "errors": {
+    "reference": [
+      "Le format du champ Référence est invalide."
+    ]
+  }
+}
+```
+
+```json 429
+{
+  "message": "Trop de tentatives. Réessayez dans un instant."
+}
+```
+
+</ResponseExample>
+
+## Statut retourné
+
+| `status` | Quand |
+|---|---|
+| `loaded` | Colis chargé, bus pas encore parti. |
+| `in_transit` | Chargement synchronisé après le départ, ou déchargement à une correspondance. |
+| `arrived` | Déchargé à l'arrêt final. L'agence confirme ensuite la réception dans OPS, ce qui émet le code de retrait. |
+| `return_arrived` | Déchargé à l'arrêt final d'un retour. |
+
+## Refus métier
+
+| Code | `error.code` | Cause | Conduite à tenir |
+|------|------|------|------|
+| `404` | `parcel_unknown` | Référence inexistante. | Vérifier le bordereau. |
+| `409` | `parcel_not_assigned` | Colis non affecté à ce départ. | Ne pas charger, prévenir l’agence. |
+| `409` | `wrong_stop` | Arrêt différent de celui prévu. | Vérifier l’arrêt choisi. |
+| `409` | `parcel_already_loaded` | Déjà chargé. | Actualiser le manifeste. |
+| `409` | `parcel_already_unloaded` | Déjà déchargé. | Actualiser le manifeste. |
+| `409` | `parcel_not_loaded` | Déchargement sans chargement scanné. | Contacter l’agence. |
+| `409` | `parcel_not_loadable` | Statut incompatible avec un chargement. | Contacter l’agence. |
+| `409` | `parcel_blocked` | Incident bloquant ouvert. | Ne pas déplacer le colis, contacter l’agence. |
+| `409` | `hold_capacity_insufficient` | Capacité de soute non validée ou dépassée. | L’agence valide la capacité dans OPS. |
+| `409` | `departure_already_departed` | Chargement observé après le départ. | Ne plus charger sur ce départ. |
+| `409` | `departure_not_departed` | Bus pas encore déclaré « parti ». | Déclarer le départ, puis scanner à nouveau. |
+| `409` | `unload_before_departure` | Heure antérieure au départ ou au chargement. | Vérifier l’heure du terminal. |
+| `409` | `scan_outside_window` | Heure future, ou antérieure à l’affectation. | Vérifier l’heure du terminal et l’envoi en UTC. |
+| `409` | `previous_leg_not_unloaded` | Correspondance : bus précédent non déchargé. | Contacter l’agence. |
+| `409` | `operation_uuid_reused` | Identifiant déjà utilisé pour un autre scan. | Générer un nouvel identifiant. |
+
+## Autres codes de réponse
+
+| Code | `error.code` | Signification |
+|------|------|-------------|
+| `401` | `session_not_opened`, `session_expired`, `session_revoked`, `session_invalid` | Session terminal absente ou fermée. Suivre `error.action`. |
+| `403` | `terminal_mismatch`, `terminal_not_assigned`, `terminal_inactive`, `terminal_maintenance`, `terminal_lost` | Terminal non utilisable pour cette session. |
+| `403` | `role_not_authorized`, `permission_denied`, `account_suspended`, `account_locked` | Compte ou rôle non habilité. |
+| `404` | `terminal_unknown` | Numéro de série inconnu. |
+| `403` | `departure_not_assigned` | Départ non affecté à ce convoyeur. |
+| `404` | — | Départ inexistant. |
+| `422` | — | Corps invalide, détail dans `errors`. |
+| `429` | — | Plus de 60 scans par minute. Respecter `Retry-After`, puis renvoyer la même opération. |

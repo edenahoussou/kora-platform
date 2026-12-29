@@ -22,6 +22,7 @@ class Bus extends KoraModel
         'brand',
         'model',
         'seat_count',
+        'default_parcel_capacity_grams',
         'status',
     ];
 
@@ -67,6 +68,6 @@ class Bus extends KoraModel
 
     protected function casts(): array
     {
-        return ['status' => BusStatus::class];
+        return ['status' => BusStatus::class, 'default_parcel_capacity_grams' => 'integer'];
     }
 }

@@ -27,6 +27,12 @@ tags:
     name: 'KORA App Colis'
     description: ''
   -
+    name: 'KORA OPS Colis'
+    description: ''
+  -
+    name: 'OPS Mobile — Sync'
+    description: "\nContrat de synchronisation pour le convoyeur en réseau dégradé ou hors\nligne : vérification de version de manifeste et soumission par lot des\nopérations enregistrées localement (embarquement, no-show, libération\nde siège). Idempotent à deux niveaux (lot et opération) — un lot\nrejoué, en tout ou partie, ne crée jamais de doublon."
+  -
     name: 'OPS Mobile — Terminal'
     description: "\nHandshake et opérations liées au terminal P501 pour l'application OPS\nMobile. L'authentification de l'utilisateur (login, PIN, OTP) reste celle\nde l'app KORA existante (auth:sanctum) ; ces endpoints ajoutent le\ncontrôle du terminal par-dessus une session déjà ouverte.\n\nDistribution hors store (MEZ-150) : handshake, sync et activity\nrenvoient en plus un bloc `update` (dernière version publiée, mise à jour\nobligatoire ou non, URL de téléchargement, sha256), calculé à partir de\nl'`app_version` remontée par le terminal. Champ additionnel uniquement."
   -
@@ -37,6 +43,9 @@ tags:
     description: "\nVente de billets par le convoyeur sur SON départ en cours (MEZ-196 /\nMEZ-197). Le départ sert de périmètre : pas de recherche d'itinéraire,\nle convoyeur est déjà dessus. La chaîne réutilise le moteur de vente\nexistant (devis → hold → passagers) avec le canal `onboard` ; la\nfenêtre de vente en ligne ne s'applique pas, les gardes propres au\ncanal sont dans OnboardSaleGuard.\n\nL'encaissement (payment + émission du billet) n'est pas exposé dans ce\nlot : il attend les arbitrages d'exploitation (modes acceptés, circuit\nde caisse, fiscalisation).\n\nAuthentification : auth:sanctum (login existant) + terminal enregistré\net actif. Erreurs fonctionnelles : `{ \"error\": { \"code\", \"message\" } }`,\nle mobile s'appuie sur le code."
   -
     name: 'OPS — Créances vente convoyeur'
+    description: ''
+  -
+    name: Passager
     description: ''
   -
     name: 'Passager — Notifications'
@@ -402,15 +411,51 @@ components:
             tariff_version:
               type: integer
               example: 2
+        last_seen_city:
+          type: string
+          nullable: true
+          description: 'Dernière ville observée, ou null sans jalon localisé.'
+        active_payment:
+          type: object
+          nullable: true
+          description: 'Tentative en attente sur le devis courant du détail. Toujours null dans la liste.'
+          properties:
+            uuid:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum:
+                - pending
+            provider:
+              type: string
+            method:
+              type: string
+              nullable: true
+            amount:
+              type: integer
+            currency:
+              type: string
+            created_at:
+              type: string
+              format: date-time
+              nullable: true
+            expires_at:
+              type: string
+              format: date-time
+              nullable: true
         timeline:
           type: array
-          description: 'Présent uniquement lorsque la relation events est chargée.'
+          description: 'Jalons publics de la liste et du détail. Tableau vide en l’absence de jalon public.'
           items:
             type: object
             properties:
               kind:
                 type: string
-                example: registered
+                example: weighed
+              city:
+                type: string
+                nullable: true
               observed_at:
                 type: string
                 format: date-time
@@ -4930,7 +4975,7 @@ paths:
     post:
       summary: 'Échange un jeton OAuth provider contre une session KORA.'
       operationId: changeUnJetonOAuthProviderContreUneSessionKORA
-      description: "Le client mobile authentifie l'utilisateur via le SDK natif du\nprovider (Google Sign-In, Facebook SDK, TikTok Login Kit), récupère\nun access token, puis l'envoie à cet endpoint. Le backend valide\nle jeton via Socialite, retrouve ou crée le compte KORA, lie le\ncompte social, télécharge l'avatar via Spatie Media Library et\német un token Sanctum."
+      description: "Le client mobile authentifie l'utilisateur via le SDK natif du\nprovider (Google Sign-In, Facebook SDK, TikTok Login Kit), récupère\nun jeton, puis l'envoie à cet endpoint. Pour Google, envoyer le\njeton d'identité (`idToken`) demandé avec le Client ID Web de KORA :\nun jeton d'accès Google est refusé. Le backend valide\nle jeton via Socialite, retrouve ou crée le compte KORA, lie le\ncompte social, télécharge l'avatar via Spatie Media Library et\német un token Sanctum.\n\nQuand le fournisseur ne transmet pas d'email (toujours le cas de\nTikTok), la première connexion répond `email_required`. L'app vérifie\nalors un téléphone ou un email avec `otp/request` et `otp/verify`\n(motif `registration`), puis rappelle cet endpoint avec le même jeton,\n`otp_challenge_uuid` et `verification_token`. Les connexions suivantes\nn'en ont plus besoin."
       parameters: []
       responses:
         '200':
@@ -5238,7 +5283,8 @@ paths:
                     example:
                       error:
                         code: email_required
-                        message: "Le fournisseur OAuth n'a pas retourné d'adresse email. Un email est obligatoire pour créer un compte KORA."
+                        message: "Votre compte social ne nous a pas transmis d'adresse email. Vérifiez votre numéro de téléphone ou votre email pour continuer."
+                        next_action: verify_contact
                     properties:
                       error:
                         type: object
@@ -5248,7 +5294,10 @@ paths:
                             example: email_required
                           message:
                             type: string
-                            example: "Le fournisseur OAuth n'a pas retourné d'adresse email. Un email est obligatoire pour créer un compte KORA."
+                            example: "Votre compte social ne nous a pas transmis d'adresse email. Vérifiez votre numéro de téléphone ou votre email pour continuer."
+                          next_action:
+                            type: string
+                            example: verify_contact
         '503':
           description: ''
           content:
@@ -5280,7 +5329,7 @@ paths:
               properties:
                 provider:
                   type: string
-                  description: 'Fournisseur OAuth ou de paiement.'
+                  description: 'Fournisseur OAuth : google, facebook ou tiktok.'
                   example: google
                   enum:
                     - google
@@ -5288,7 +5337,7 @@ paths:
                     - tiktok
                 provider_token:
                   type: string
-                  description: 'Jeton OAuth fourni par le fournisseur. Le champ value ne doit pas dépasser 4096 caractères.'
+                  description: 'Jeton obtenu par le SDK du fournisseur. Pour Google, le jeton d’identité (idToken) ; pour Facebook et TikTok, le jeton d’accès. Le champ value ne doit pas dépasser 4096 caractères.'
                   example: b
                 device_name:
                   type: string
@@ -5312,6 +5361,16 @@ paths:
                   description: 'Jeton de notification push de l’appareil. Le champ value ne doit pas dépasser 512 caractères.'
                   example: z
                   nullable: true
+                otp_challenge_uuid:
+                  type: string
+                  description: 'Vérification OTP (motif registration), à fournir après une réponse email_required. This field is required when <code>verification_token</code> is present. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000000
+                  nullable: true
+                verification_token:
+                  type: string
+                  description: 'Jeton de vérification rendu par otp/verify, à fournir avec otp_challenge_uuid. This field is required when <code>otp_challenge_uuid</code> is present. Le champ value ne doit pas dépasser 255 caractères.'
+                  example: jeton-rendu-par-otp-verify
+                  nullable: true
               required:
                 - provider
                 - provider_token
@@ -5325,6 +5384,8 @@ paths:
               platform: android
               device_fingerprint: g
               push_token: z
+              otp_challenge_uuid: 00000000-0000-4000-8000-000000000000
+              verification_token: jeton-rendu-par-otp-verify
       security: []
   /api/v1/auth/me:
     get:
@@ -6883,8 +6944,7 @@ paths:
                   nullable: true
                 goods_category:
                   type: string
-                  description: 'Active code from meta.goods_categories. Required for international routes. Must match an existing stored value.'
-                  example: personal_goods
+                  description: 'Code actif du catalogue de biens pour un envoi international. Omettre pour cet exemple national.'
                   nullable: true
                 is_out_of_gauge:
                   type: boolean
@@ -6928,9 +6988,6 @@ paths:
               deposit_hub_uuid: 00000000-0000-4000-8000-000000000002
               destination_hub_uuid: 00000000-0000-4000-8000-000000000003
               weight_grams: 5000
-              declared_value: 75000
-              goods_category: personal_goods
-              is_out_of_gauge: false
       security: []
   '/api/v1/parcels/tracking/{reference}':
     get:
@@ -7090,6 +7147,7 @@ paths:
         required: true
         schema:
           type: string
+          pattern: '^KC-[0-9]{8}-[0-9]{5}$'
   '/api/v1/parcels/shared/{token}':
     get:
       summary: 'Suivre un colis via un lien partagé révocable.'
@@ -7228,6 +7286,7 @@ paths:
         required: true
         schema:
           type: string
+          pattern: '^[A-Za-z0-9]{48}$'
   /api/v1/parcels:
     get:
       summary: 'Liste paginée (25 par page) des colis où l’utilisateur est expéditeur ou destinataire vérifié.'
@@ -7247,21 +7306,22 @@ paths:
                       uuid: 00000000-0000-4000-8000-000000000010
                       reference: KC-20261119-95262
                       tracking_url: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262'
-                      status: registered
+                      status: weighed
                       direction: outgoing
                       origin: Cotonou
                       destination: Parakou
                       recipient_name: 'Destinataire privé'
                       weight_grams: 5000
                       can_pay: false
-                      can_receipt: true
+                      can_receipt: false
                       line_name: null
-                      last_seen_city: Parakou
+                      last_seen_city: Cotonou
                       timeline:
                         -
-                          kind: available
-                          observed_at: '2026-12-07T11:20:00+01:00'
-                          city: Parakou
+                          kind: weighed
+                          observed_at: '2026-11-20T09:15:00+01:00'
+                          city: Cotonou
+                      active_payment: null
                   links:
                     first: 'https://staging.koraexpress.app/api/v1/parcels?page=1'
                     last: null
@@ -7279,21 +7339,22 @@ paths:
                         uuid: 00000000-0000-4000-8000-000000000010
                         reference: KC-20261119-95262
                         tracking_url: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262'
-                        status: registered
+                        status: weighed
                         direction: outgoing
                         origin: Cotonou
                         destination: Parakou
                         recipient_name: 'Destinataire privé'
                         weight_grams: 5000
                         can_pay: false
-                        can_receipt: true
+                        can_receipt: false
                         line_name: null
-                        last_seen_city: Parakou
+                        last_seen_city: Cotonou
                         timeline:
                           -
-                            kind: available
-                            observed_at: '2026-12-07T11:20:00+01:00'
-                            city: Parakou
+                            kind: weighed
+                            observed_at: '2026-11-20T09:15:00+01:00'
+                            city: Cotonou
+                        active_payment: null
                     items:
                       type: object
                       properties:
@@ -7308,7 +7369,7 @@ paths:
                           example: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262'
                         status:
                           type: string
-                          example: registered
+                          example: weighed
                         direction:
                           type: string
                           example: outgoing
@@ -7336,26 +7397,53 @@ paths:
                           nullable: true
                         last_seen_city:
                           type: string
-                          example: Parakou
+                          nullable: true
+                          description: 'Dernière ville observée, ou null sans jalon localisé.'
                         timeline:
                           type: array
-                          example:
-                            -
-                              kind: available
-                              observed_at: '2026-12-07T11:20:00+01:00'
-                              city: Parakou
+                          description: 'Jalons publics de la liste et du détail. Tableau vide en l’absence de jalon public.'
                           items:
                             type: object
                             properties:
                               kind:
                                 type: string
-                                example: available
-                              observed_at:
-                                type: string
-                                example: '2026-01-01T00:00:00+00:00'
+                                example: weighed
                               city:
                                 type: string
-                                example: Parakou
+                                nullable: true
+                              observed_at:
+                                type: string
+                                format: date-time
+                                example: '2026-11-20T09:15:00+00:00'
+                        active_payment:
+                          type: object
+                          nullable: true
+                          description: 'Tentative en attente sur le devis courant du détail. Toujours null dans la liste.'
+                          properties:
+                            uuid:
+                              type: string
+                              format: uuid
+                            status:
+                              type: string
+                              enum:
+                                - pending
+                            provider:
+                              type: string
+                            method:
+                              type: string
+                              nullable: true
+                            amount:
+                              type: integer
+                            currency:
+                              type: string
+                            created_at:
+                              type: string
+                              format: date-time
+                              nullable: true
+                            expires_at:
+                              type: string
+                              format: date-time
+                              nullable: true
                   links:
                     type: object
                     properties:
@@ -7395,21 +7483,22 @@ paths:
                     uuid: 00000000-0000-4000-8000-000000000010
                     reference: KC-20261119-95262
                     tracking_url: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261119-95262'
-                    status: registered
+                    status: weighed
                     direction: outgoing
                     origin: Cotonou
                     destination: Parakou
                     recipient_name: 'Destinataire privé'
                     weight_grams: 5000
                     can_pay: false
-                    can_receipt: true
+                    can_receipt: false
                     line_name: null
-                    last_seen_city: Parakou
+                    last_seen_city: Cotonou
                     timeline:
                       -
-                        kind: available
-                        observed_at: '2026-12-07T11:20:00+01:00'
-                        city: Parakou
+                        kind: weighed
+                        observed_at: '2026-11-20T09:15:00+01:00'
+                        city: Cotonou
+                    active_payment: null
                 links:
                   first: 'https://staging.koraexpress.app/api/v1/parcels?page=1'
                   last: null
@@ -7463,7 +7552,7 @@ paths:
                     reference: null
                     status: preregistered
                     origin: Cotonou
-                    destination: Parakou
+                    destination: Porto-Novo
                     declared_grams: 5000
                     inspection_state: pending_inspection
                     can_pay: false
@@ -7490,7 +7579,7 @@ paths:
                         description: 'Ville du hub de départ.'
                       destination:
                         type: string
-                        example: Parakou
+                        example: Porto-Novo
                         description: 'Ville du hub d’arrivée.'
                       declared_grams:
                         type: integer
@@ -7513,7 +7602,7 @@ paths:
                   reference: null
                   status: preregistered
                   origin: Cotonou
-                  destination: Parakou
+                  destination: Porto-Novo
                   declared_grams: 5000
                   inspection_state: pending_inspection
                   can_pay: false
@@ -7532,12 +7621,12 @@ paths:
                     qr_payload: null
                     status: preregistered
                     origin: Cotonou
-                    destination: Parakou
-                    recipient_name: 'Destinataire privé'
+                    destination: Porto-Novo
+                    recipient_name: 'Destinataire Exemple'
                     weight_grams: null
                     declared_grams: 5000
-                    declared_value: 75000
-                    goods_category: personal_goods
+                    declared_value: null
+                    goods_category: null
                     pricing_zone: null
                     out_of_gauge:
                       is_out_of_gauge: false
@@ -7576,11 +7665,11 @@ paths:
                         description: 'Ville du hub de départ.'
                       destination:
                         type: string
-                        example: Parakou
+                        example: Porto-Novo
                         description: 'Ville du hub d’arrivée.'
                       recipient_name:
                         type: string
-                        example: 'Destinataire privé'
+                        example: 'Destinataire Exemple'
                         description: 'Nom du destinataire, tel que saisi au guichet.'
                       weight_grams:
                         type: string
@@ -7591,12 +7680,12 @@ paths:
                         example: 5000
                         description: 'Poids déclaré par l’expéditeur, en grammes.'
                       declared_value:
-                        type: integer
-                        example: 75000
+                        type: string
+                        example: null
                         description: 'Valeur déclarée des biens en francs CFA. Null si non renseignée ; sert de plafond d’indemnisation.'
                       goods_category:
                         type: string
-                        example: personal_goods
+                        example: null
                         description: 'Nature déclarée des biens (staple_food, personal_goods, electronics_valuables). Null si non renseignée.'
                       pricing_zone:
                         type: string
@@ -7636,12 +7725,12 @@ paths:
                   qr_payload: null
                   status: preregistered
                   origin: Cotonou
-                  destination: Parakou
-                  recipient_name: 'Destinataire privé'
+                  destination: Porto-Novo
+                  recipient_name: 'Destinataire Exemple'
                   weight_grams: null
                   declared_grams: 5000
-                  declared_value: 75000
-                  goods_category: personal_goods
+                  declared_value: null
+                  goods_category: null
                   pricing_zone: null
                   out_of_gauge:
                     is_out_of_gauge: false
@@ -7738,8 +7827,7 @@ paths:
                   nullable: true
                 goods_category:
                   type: string
-                  description: 'Nature des biens déclarée : staple_food, personal_goods ou electronics_valuables.'
-                  example: personal_goods
+                  description: 'Code actif du catalogue de biens pour un envoi international. Omettre pour cet exemple national.'
                   nullable: true
                 is_out_of_gauge:
                   type: boolean
@@ -7781,8 +7869,8 @@ paths:
                   example: 00000000-0000-4000-8000-000000000099
                 sender_name:
                   type: string
-                  description: 'Nom complet de l’expéditeur, 120 caractères maximum. Le champ value ne doit pas dépasser 120 caractères.'
-                  example: 'Expéditeur test'
+                  description: 'Nom complet de l’expéditeur, 120 caractères maximum. Must match the regex /\p{L}/u. Le champ value ne doit pas dépasser 120 caractères.'
+                  example: 'Expéditeur Exemple'
                 sender_phone:
                   type: string
                   description: 'Téléphone de l’expéditeur, 32 caractères maximum. Facultatif. Le champ value ne doit pas dépasser 32 caractères.'
@@ -7790,16 +7878,16 @@ paths:
                   nullable: true
                 recipient_name:
                   type: string
-                  description: 'Nom complet du destinataire, 120 caractères maximum. Le champ value ne doit pas dépasser 120 caractères.'
-                  example: 'Destinataire test'
+                  description: 'Nom complet du destinataire, 120 caractères maximum. Must match the regex /\p{L}/u. Le champ value ne doit pas dépasser 120 caractères.'
+                  example: 'Destinataire Exemple'
                 recipient_phone:
                   type: string
                   description: 'Téléphone du destinataire, requis pour la notification d’arrivée. Le champ value ne doit pas dépasser 32 caractères.'
-                  example: '+22991111111'
+                  example: '+22900000001'
                 contents:
                   type: string
                   description: 'Description factuelle du contenu, 500 caractères maximum. Ne jamais y mettre de secret. Le champ value ne doit pas dépasser 500 caractères.'
-                  example: 'Documents administratifs'
+                  example: Documents
                 out_of_gauge_item:
                   type: string
                   description: 'Désignation de l’objet hors gabarit, obligatoire quand is_out_of_gauge est vrai.'
@@ -7825,15 +7913,11 @@ paths:
               deposit_hub_uuid: 00000000-0000-4000-8000-000000000002
               destination_hub_uuid: 00000000-0000-4000-8000-000000000003
               weight_grams: 5000
-              declared_value: 75000
-              goods_category: personal_goods
-              is_out_of_gauge: false
               idempotency_key: 00000000-0000-4000-8000-000000000099
-              sender_name: 'Expéditeur test'
-              sender_phone: '+22990000000'
-              recipient_name: 'Destinataire test'
-              recipient_phone: '+22991111111'
-              contents: 'Documents administratifs'
+              sender_name: 'Expéditeur Exemple'
+              recipient_name: 'Destinataire Exemple'
+              recipient_phone: '+22900000001'
+              contents: Documents
   '/api/v1/parcels/{uuid}':
     get:
       summary: 'Détail d’un colis du titulaire ou d’un destinataire vérifié.'
@@ -7851,23 +7935,32 @@ paths:
                   data:
                     uuid: 00000000-0000-4000-8000-000000000010
                     reference: KC-20261119-95262
-                    status: registered
+                    status: weighed
                     direction: outgoing
                     origin: Cotonou
                     destination: Parakou
                     recipient_name: 'Destinataire privé'
                     weight_grams: 5000
                     can_pay: false
-                    can_receipt: true
+                    can_receipt: false
                     withdraw_by: null
-                    line_name: 'Cotonou — Parakou'
+                    line_name: null
                     last_seen_city: Cotonou
-                    eta: '2026-11-20T18:30:00+01:00'
+                    eta: null
                     timeline:
                       -
-                        kind: registered
+                        kind: weighed
                         observed_at: '2026-11-20T09:15:00+01:00'
                         city: Cotonou
+                    active_payment:
+                      uuid: 00000000-0000-4000-8000-000000000021
+                      status: pending
+                      provider: fedapay
+                      method: mobile_money
+                      amount: 1500
+                      currency: XOF
+                      created_at: '2026-11-20T09:20:00+01:00'
+                      expires_at: '2026-11-20T09:35:00+01:00'
                 properties:
                   data:
                     type: object
@@ -7882,7 +7975,7 @@ paths:
                         description: 'Référence logistique publique.'
                       status:
                         type: string
-                        example: registered
+                        example: weighed
                         description: 'Statut métier courant du colis.'
                       direction:
                         type: string
@@ -7918,56 +8011,91 @@ paths:
                         description: 'Date limite de retrait. Null si non encore calculée.'
                       line_name:
                         type: string
-                        example: 'Cotonou — Parakou'
+                        example: null
                         description: 'Libellé de la ligne de transport du départ affecté. Null avant affectation.'
                       last_seen_city:
                         type: string
-                        example: Cotonou
-                        description: 'Dernière ville observée sur un jalon. Null sans jalon localisé.'
+                        nullable: true
+                        description: 'Dernière ville observée, ou null sans jalon localisé.'
                       eta:
                         type: string
-                        example: '2026-01-01T00:00:00+00:00'
+                        example: null
                         description: 'Arrivée estimée au hub d’arrivée.'
                       timeline:
                         type: array
-                        example:
-                          -
-                            kind: registered
-                            observed_at: '2026-11-20T09:15:00+01:00'
-                            city: Cotonou
+                        description: 'Jalons publics de la liste et du détail. Tableau vide en l’absence de jalon public.'
                         items:
                           type: object
                           properties:
                             kind:
                               type: string
-                              example: registered
-                            observed_at:
-                              type: string
-                              example: '2026-01-01T00:00:00+00:00'
+                              example: weighed
                             city:
                               type: string
-                              example: Cotonou
+                              nullable: true
+                            observed_at:
+                              type: string
+                              format: date-time
+                              example: '2026-11-20T09:15:00+00:00'
+                      active_payment:
+                        type: object
+                        nullable: true
+                        description: 'Tentative en attente sur le devis courant du détail. Toujours null dans la liste.'
+                        properties:
+                          uuid:
+                            type: string
+                            format: uuid
+                          status:
+                            type: string
+                            enum:
+                              - pending
+                          provider:
+                            type: string
+                          method:
+                            type: string
+                            nullable: true
+                          amount:
+                            type: integer
+                          currency:
+                            type: string
+                          created_at:
+                            type: string
+                            format: date-time
+                            nullable: true
+                          expires_at:
+                            type: string
+                            format: date-time
+                            nullable: true
               example:
                 data:
                   uuid: 00000000-0000-4000-8000-000000000010
                   reference: KC-20261119-95262
-                  status: registered
+                  status: weighed
                   direction: outgoing
                   origin: Cotonou
                   destination: Parakou
                   recipient_name: 'Destinataire privé'
                   weight_grams: 5000
                   can_pay: false
-                  can_receipt: true
+                  can_receipt: false
                   withdraw_by: null
-                  line_name: 'Cotonou — Parakou'
+                  line_name: null
                   last_seen_city: Cotonou
-                  eta: '2026-11-20T18:30:00+01:00'
+                  eta: null
                   timeline:
                     -
-                      kind: registered
+                      kind: weighed
                       observed_at: '2026-11-20T09:15:00+01:00'
                       city: Cotonou
+                  active_payment:
+                    uuid: 00000000-0000-4000-8000-000000000021
+                    status: pending
+                    provider: fedapay
+                    method: mobile_money
+                    amount: 1500
+                    currency: XOF
+                    created_at: '2026-11-20T09:20:00+01:00'
+                    expires_at: '2026-11-20T09:35:00+01:00'
         '403':
           description: 'Permission Colis client manquante'
           content:
@@ -8595,6 +8723,16 @@ paths:
               schema:
                 type: string
                 format: binary
+          headers:
+            Content-Disposition:
+              description: 'Téléchargement en pièce jointe avec le nom du fichier PDF.'
+              schema:
+                type: string
+            Cache-Control:
+              description: 'Document privé à ne pas mettre en cache.'
+              schema:
+                type: string
+                example: 'private, no-store'
         '403':
           description: 'Compte non expéditeur du colis'
           content:
@@ -8696,6 +8834,16 @@ paths:
               schema:
                 type: string
                 format: binary
+          headers:
+            Content-Disposition:
+              description: 'Téléchargement en pièce jointe avec le nom du fichier PDF.'
+              schema:
+                type: string
+            Cache-Control:
+              description: 'Document privé à ne pas mettre en cache.'
+              schema:
+                type: string
+                example: 'private, no-store'
         '403':
           description: 'Compte non expéditeur du colis'
           content:
@@ -9742,6 +9890,803 @@ paths:
         required: true
         schema:
           type: string
+  '/api/v1/ops/parcels/departures/{departure_uuid}/manifest':
+    get:
+      summary: 'Lire le manifeste de soute d’un départ.'
+      operationId: lireLeManifesteDeSouteDunDpart
+      description: "Liste les colis affectés au départ, dans l’ordre des arrêts. Ne contient\naucune donnée personnelle (ni nom, ni téléphone, ni code de retrait)."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: 'Numéro de série du terminal associé à la session OPS.'
+          example: P501-CURL-01
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: 'Un colis à charger'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    departure:
+                      uuid: ab68ffbd-8eba-4e1c-97fd-e28169199899
+                      line_code: COT-PKO
+                      line_name: 'Cotonou - Parakou'
+                      bus_registration: BT-1234-RB
+                      departure_date: '2026-12-22'
+                      departure_time: '12:00'
+                      status: boarding
+                      origin_stop: Cotonou
+                      destination_stop: Parakou
+                    stops:
+                      -
+                        sequence: 1
+                        uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                        name: Cotonou
+                        city: Cotonou
+                      -
+                        sequence: 2
+                        uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                        name: Parakou
+                        city: Parakou
+                    summary:
+                      parcels: 1
+                      weight_grams: 3000
+                      loaded: 0
+                      unloaded: 0
+                    parcels:
+                      -
+                        sequence: 1
+                        reference: KC-20261222-38616
+                        weight_grams: 3000
+                        status: assigned
+                        origin_stop_uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                        origin_stop: Cotonou
+                        destination_stop_uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                        destination_stop: Parakou
+                        load_stop_uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                        load_stop: Cotonou
+                        unload_stop_uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                        unload_stop: Parakou
+                        loaded_at: null
+                        unloaded_at: null
+                        qr_payload: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261222-38616'
+                    version: ea60e28b3884cb40d41dcb74a3f117165df676bc53a5ae5929fe6a1449b6c72b
+                    generated_at: '2026-12-22T09:00:00+00:00'
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      departure:
+                        type: object
+                        properties:
+                          uuid:
+                            type: string
+                            example: 00000000-0000-4000-8000-000000000000
+                          line_code:
+                            type: string
+                            example: COT-PKO
+                          line_name:
+                            type: string
+                            example: 'Cotonou - Parakou'
+                          bus_registration:
+                            type: string
+                            example: BT-1234-RB
+                          departure_date:
+                            type: string
+                            example: '2026-12-22'
+                          departure_time:
+                            type: string
+                            example: '12:00'
+                          status:
+                            type: string
+                            example: boarding
+                          origin_stop:
+                            type: string
+                            example: Cotonou
+                          destination_stop:
+                            type: string
+                            example: Parakou
+                      stops:
+                        type: array
+                        example:
+                          -
+                            sequence: 1
+                            uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                            name: Cotonou
+                            city: Cotonou
+                          -
+                            sequence: 2
+                            uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                            name: Parakou
+                            city: Parakou
+                        items:
+                          type: object
+                          properties:
+                            sequence:
+                              type: integer
+                              example: 1
+                            uuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            name:
+                              type: string
+                              example: Cotonou
+                            city:
+                              type: string
+                              example: Cotonou
+                      summary:
+                        type: object
+                        properties:
+                          parcels:
+                            type: integer
+                            example: 1
+                          weight_grams:
+                            type: integer
+                            example: 3000
+                          loaded:
+                            type: integer
+                            example: 0
+                          unloaded:
+                            type: integer
+                            example: 0
+                      parcels:
+                        type: array
+                        example:
+                          -
+                            sequence: 1
+                            reference: KC-20261222-38616
+                            weight_grams: 3000
+                            status: assigned
+                            origin_stop_uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                            origin_stop: Cotonou
+                            destination_stop_uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                            destination_stop: Parakou
+                            load_stop_uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                            load_stop: Cotonou
+                            unload_stop_uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                            unload_stop: Parakou
+                            loaded_at: null
+                            unloaded_at: null
+                            qr_payload: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261222-38616'
+                        items:
+                          type: object
+                          properties:
+                            sequence:
+                              type: integer
+                              example: 1
+                            reference:
+                              type: string
+                              example: KC-20261222-38616
+                            weight_grams:
+                              type: integer
+                              example: 3000
+                            status:
+                              type: string
+                              example: assigned
+                            origin_stop_uuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            origin_stop:
+                              type: string
+                              example: Cotonou
+                            destination_stop_uuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            destination_stop:
+                              type: string
+                              example: Parakou
+                            load_stop_uuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            load_stop:
+                              type: string
+                              example: Cotonou
+                            unload_stop_uuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            unload_stop:
+                              type: string
+                              example: Parakou
+                            loaded_at:
+                              type: string
+                              example: null
+                              nullable: true
+                            unloaded_at:
+                              type: string
+                              example: null
+                              nullable: true
+                            qr_payload:
+                              type: string
+                              example: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261222-38616'
+                      version:
+                        type: string
+                        example: ea60e28b3884cb40d41dcb74a3f117165df676bc53a5ae5929fe6a1449b6c72b
+                      generated_at:
+                        type: string
+                        example: '2026-01-01T00:00:00+00:00'
+              example:
+                data:
+                  departure:
+                    uuid: ab68ffbd-8eba-4e1c-97fd-e28169199899
+                    line_code: COT-PKO
+                    line_name: 'Cotonou - Parakou'
+                    bus_registration: BT-1234-RB
+                    departure_date: '2026-12-22'
+                    departure_time: '12:00'
+                    status: boarding
+                    origin_stop: Cotonou
+                    destination_stop: Parakou
+                  stops:
+                    -
+                      sequence: 1
+                      uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                      name: Cotonou
+                      city: Cotonou
+                    -
+                      sequence: 2
+                      uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                      name: Parakou
+                      city: Parakou
+                  summary:
+                    parcels: 1
+                    weight_grams: 3000
+                    loaded: 0
+                    unloaded: 0
+                  parcels:
+                    -
+                      sequence: 1
+                      reference: KC-20261222-38616
+                      weight_grams: 3000
+                      status: assigned
+                      origin_stop_uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                      origin_stop: Cotonou
+                      destination_stop_uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                      destination_stop: Parakou
+                      load_stop_uuid: 1f5abe52-12db-4f6c-9fff-53b57af809e6
+                      load_stop: Cotonou
+                      unload_stop_uuid: 375ffeaf-d760-47dc-9947-7ad6363397bb
+                      unload_stop: Parakou
+                      loaded_at: null
+                      unloaded_at: null
+                      qr_payload: 'https://staging.koraexpress.app/api/v1/parcels/tracking/KC-20261222-38616'
+                  version: ea60e28b3884cb40d41dcb74a3f117165df676bc53a5ae5929fe6a1449b6c72b
+                  generated_at: '2026-12-22T09:00:00+00:00'
+        '401':
+          description: 'Session terminal fermée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: session_not_opened
+                    message: 'Aucune session OPS n’est ouverte pour ce terminal. Ouvrez une session.'
+                    action: open_session
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: session_not_opened
+                      message:
+                        type: string
+                        example: 'Aucune session OPS n’est ouverte pour ce terminal. Ouvrez une session.'
+                      action:
+                        type: string
+                        example: open_session
+        '403':
+          description: 'Départ non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'This action is unauthorized.'
+                  error:
+                    code: departure_not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  message:
+                    type: string
+                    example: 'This action is unauthorized.'
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: departure_not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+      tags:
+        - 'KORA OPS Colis'
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/parcels/departures/{departure_uuid}/scan':
+    post:
+      summary: 'Enregistrer un scan de soute en ligne.'
+      operationId: enregistrerUnScanDeSouteEnLigne
+      description: "Charge ou décharge un colis affecté au départ. Rejouer la même opération\n(même `operation_uuid`, mêmes valeurs) renvoie le statut actuel du colis sans créer de nouvel événement.\nLimité à 60 scans par minute et par utilisateur."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: 'Numéro de série du terminal associé à la session OPS.'
+          example: P501-CURL-01
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: 'Colis chargé'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    reference: KC-20261222-38616
+                    status: loaded
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      reference:
+                        type: string
+                        example: KC-20261222-38616
+                      status:
+                        type: string
+                        example: loaded
+              example:
+                data:
+                  reference: KC-20261222-38616
+                  status: loaded
+        '401':
+          description: 'Session terminal fermée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: session_not_opened
+                    message: 'Aucune session OPS n’est ouverte pour ce terminal. Ouvrez une session.'
+                    action: open_session
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: session_not_opened
+                      message:
+                        type: string
+                        example: 'Aucune session OPS n’est ouverte pour ce terminal. Ouvrez une session.'
+                      action:
+                        type: string
+                        example: open_session
+        '403':
+          description: 'Départ non affecté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'This action is unauthorized.'
+                  error:
+                    code: departure_not_assigned
+                    message: 'Ce départ ne vous est pas affecté.'
+                properties:
+                  message:
+                    type: string
+                    example: 'This action is unauthorized.'
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: departure_not_assigned
+                      message:
+                        type: string
+                        example: 'Ce départ ne vous est pas affecté.'
+        '404':
+          description: 'Colis inconnu'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Colis introuvable.'
+                  error:
+                    code: parcel_unknown
+                    message: 'Colis introuvable.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Colis introuvable.'
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: parcel_unknown
+                      message:
+                        type: string
+                        example: 'Colis introuvable.'
+        '409':
+          description: 'Colis déjà chargé'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Ce colis est déjà chargé sur ce départ.'
+                  error:
+                    code: parcel_already_loaded
+                    message: 'Ce colis est déjà chargé sur ce départ.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Ce colis est déjà chargé sur ce départ.'
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: parcel_already_loaded
+                      message:
+                        type: string
+                        example: 'Ce colis est déjà chargé sur ce départ.'
+        '422':
+          description: 'Corps invalide'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Le format du champ Référence est invalide.'
+                  errors:
+                    reference:
+                      - 'Le format du champ Référence est invalide.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Le format du champ Référence est invalide.'
+                  errors:
+                    type: object
+                    properties:
+                      reference:
+                        type: array
+                        example:
+                          - 'Le format du champ Référence est invalide.'
+                        items:
+                          type: string
+        '429':
+          description: 'Trop de scans'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Trop de tentatives. Réessayez dans un instant.'
+                properties:
+                  message:
+                    type: string
+                    example: 'Trop de tentatives. Réessayez dans un instant.'
+      tags:
+        - 'KORA OPS Colis'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reference:
+                  type: string
+                  description: 'Référence du colis, extraite du QR du bordereau (format KC-AAAAMMJJ-NNNNN). Le QR contient l’URL de suivi : n’envoyer que la référence. Must match the regex /^KC-[0-9]{8}-[0-9]{5}$/.'
+                  example: KC-20261222-38616
+                stop_uuid:
+                  type: string
+                  description: 'UUID de l’arrêt où se trouve réellement le bus, pris dans `stops` du manifeste et confirmé par le convoyeur. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000002
+                direction:
+                  type: string
+                  description: 'load au chargement en soute, unload au déchargement.'
+                  example: load
+                  enum:
+                    - load
+                    - unload
+                operation_uuid:
+                  type: string
+                  description: 'UUID généré une seule fois par scan sur le terminal, puis renvoyé à l’identique à chaque nouvel essai. Le champ value doit être un UUID valide.'
+                  example: 00000000-0000-4000-8000-000000000099
+                observed_at:
+                  type: string
+                  description: 'Heure du scan sur le terminal, ISO 8601 en UTC (suffixe Z). Renvoyée à l’identique à chaque nouvel essai. Le champ value doit être une date valide.'
+                  example: '2026-01-01T00:00:00+00:00'
+              required:
+                - reference
+                - stop_uuid
+                - direction
+                - operation_uuid
+                - observed_at
+            example:
+              reference: KC-20261222-38616
+              stop_uuid: 00000000-0000-4000-8000-000000000002
+              direction: load
+              operation_uuid: 00000000-0000-4000-8000-000000000099
+              observed_at: '2026-01-01T00:00:00+00:00'
+    parameters:
+      -
+        in: path
+        name: departure_uuid
+        description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  /api/v1/ops/sync/batches:
+    post:
+      summary: "Soumet un lot d'opérations enregistrées localement. Chaque\nopération reçoit un résultat indépendant (accepté, pending, conflit\nou rejeté) — un lot partiellement réussi n'échoue jamais dans son\nensemble. Les libérations de segment (seat_release, boarding."
+      operationId: soumetUnLotDoprationsEnregistresLocalementChaqueOprationReoitUnRsultatIndpendantacceptPendingConflitOuRejetUnLotPartiellementRussiNchoueJamaisDansSonEnsembleLesLibrationsDeSegmentseatReleaseBoarding
+      description: "no_show) sont traitées avant les embarquements.\n\nScan de soute : `parcel.load` et `parcel.unload` attendent\n`payload: {departure_uuid, reference, stop_uuid}`. Un refus métier rend\n`code: parcel_scan_conflict` et précise la cause dans `reasonCode`."
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: 'Numéro de série du terminal associé à la session OPS.'
+          example: P501-CURL-01
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: 'Lot partiellement accepté'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: 1c9c3b2a-8f1a-4b3e-9a1a-2f4b6c8d0f01
+                    status: completed
+                    submittedAt: '2026-10-01T08:00:00.000Z'
+                    processedAt: '2026-10-01T08:00:00.400Z'
+                    summary:
+                      accepted: 1
+                      pending: 0
+                      conflict: 0
+                      rejected: 1
+                    operations:
+                      -
+                        operationUuid: 6f1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e99
+                        operationType: boarding.scan
+                        status: accepted
+                        result:
+                          status: accepted
+                          code: null
+                          message: null
+                          recommendedAction: null
+                          entityType: boarding_event
+                          entityUuid: 4b1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e61
+                      -
+                        operationUuid: 7f1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e77
+                        operationType: seat_release
+                        status: rejected
+                        result:
+                          status: rejected
+                          code: ticket_cancelled
+                          message: 'Ce billet a été annulé.'
+                          recommendedAction: 'Aucune action — le billet est annulé.'
+                          entityType: seat_release_event
+                          entityUuid: 8a1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e88
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: 00000000-0000-4000-8000-000000000000
+                      status:
+                        type: string
+                        example: completed
+                      submittedAt:
+                        type: string
+                        example: '2026-01-01T00:00:00+00:00'
+                      processedAt:
+                        type: string
+                        example: '2026-01-01T00:00:00+00:00'
+                      summary:
+                        type: object
+                        properties:
+                          accepted:
+                            type: integer
+                            example: 1
+                          pending:
+                            type: integer
+                            example: 0
+                          conflict:
+                            type: integer
+                            example: 0
+                          rejected:
+                            type: integer
+                            example: 1
+                      operations:
+                        type: array
+                        example:
+                          -
+                            operationUuid: 6f1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e99
+                            operationType: boarding.scan
+                            status: accepted
+                            result:
+                              status: accepted
+                              code: null
+                              message: null
+                              recommendedAction: null
+                              entityType: boarding_event
+                              entityUuid: 4b1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e61
+                          -
+                            operationUuid: 7f1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e77
+                            operationType: seat_release
+                            status: rejected
+                            result:
+                              status: rejected
+                              code: ticket_cancelled
+                              message: 'Ce billet a été annulé.'
+                              recommendedAction: 'Aucune action — le billet est annulé.'
+                              entityType: seat_release_event
+                              entityUuid: 8a1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e88
+                        items:
+                          type: object
+                          properties:
+                            operationUuid:
+                              type: string
+                              example: 00000000-0000-4000-8000-000000000000
+                            operationType:
+                              type: string
+                              example: boarding.scan
+                            status:
+                              type: string
+                              example: accepted
+                            result:
+                              type: object
+                              properties:
+                                status:
+                                  type: string
+                                  example: accepted
+                                code:
+                                  type: string
+                                  example: null
+                                  nullable: true
+                                message:
+                                  type: string
+                                  example: null
+                                  nullable: true
+                                recommendedAction:
+                                  type: string
+                                  example: null
+                                  nullable: true
+                                entityType:
+                                  type: string
+                                  example: boarding_event
+                                entityUuid:
+                                  type: string
+                                  example: 00000000-0000-4000-8000-000000000000
+              example:
+                data:
+                  uuid: 1c9c3b2a-8f1a-4b3e-9a1a-2f4b6c8d0f01
+                  status: completed
+                  submittedAt: '2026-10-01T08:00:00.000Z'
+                  processedAt: '2026-10-01T08:00:00.400Z'
+                  summary:
+                    accepted: 1
+                    pending: 0
+                    conflict: 0
+                    rejected: 1
+                  operations:
+                    -
+                      operationUuid: 6f1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e99
+                      operationType: boarding.scan
+                      status: accepted
+                      result:
+                        status: accepted
+                        code: null
+                        message: null
+                        recommendedAction: null
+                        entityType: boarding_event
+                        entityUuid: 4b1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e61
+                    -
+                      operationUuid: 7f1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e77
+                      operationType: seat_release
+                      status: rejected
+                      result:
+                        status: rejected
+                        code: ticket_cancelled
+                        message: 'Ce billet a été annulé.'
+                        recommendedAction: 'Aucune action — le billet est annulé.'
+                        entityType: seat_release_event
+                        entityUuid: 8a1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e88
+      tags:
+        - 'OPS Mobile — Sync'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                batch_uuid:
+                  type: string
+                  description: 'UUID généré par le terminal pour ce lot — un rejeu du même batch_uuid renvoie le résultat déjà calculé, sans retraiter.'
+                  example: 00000000-0000-4000-8000-000000000000
+                operations:
+                  type: array
+                  description: "Liste des opérations du lot (max 200). `payload` accepte librement tout champ additionnel utile à l'audit — notamment `manifest_version`, la version du manifeste que le terminal avait en cache au moment de l'action (stockée telle quelle, jamais interprétée pour bloquer le traitement)."
+                  example:
+                    -
+                      operation_uuid: 6f1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e99
+                      operation_type: boarding.scan
+                      local_recorded_at: '2026-10-01T07:58:00Z'
+                      payload:
+                        departure_uuid: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+                        short_code: AB12CD
+                        manifest_version: 3f9a1c2e8b7d4a10
+                  items:
+                    type: object
+                    required:
+                      - operation_uuid
+                      - operation_type
+                      - local_recorded_at
+                      - payload
+                    properties:
+                      operation_uuid:
+                        type: string
+                        format: uuid
+                      operation_type:
+                        type: string
+                        enum:
+                          - boarding.scan
+                          - boarding.no_show
+                          - seat_release
+                          - parcel.load
+                          - parcel.unload
+                      local_recorded_at:
+                        type: string
+                        format: date-time
+                      payload:
+                        type: object
+                        additionalProperties: true
+                  minItems: 1
+                  maxItems: 200
+              required:
+                - batch_uuid
+                - operations
+            example:
+              batch_uuid: 00000000-0000-4000-8000-000000000000
+              operations:
+                -
+                  operation_uuid: 6f1e4b2a-8f1a-4b3e-9a1a-2f4b6c8d0e99
+                  operation_type: boarding.scan
+                  local_recorded_at: '2026-10-01T07:58:00Z'
+                  payload:
+                    departure_uuid: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e
+                    short_code: AB12CD
+                    manifest_version: 3f9a1c2e8b7d4a10
   /api/v1/ops-mobile/terminal/handshake:
     post:
       summary: "Ouverture de session OPS : à appeler juste après le login pour lier la\nsession (jeton Sanctum) au terminal physique utilisé."
@@ -12391,6 +13336,89 @@ paths:
         required: true
         schema:
           type: string
+  /api/v1/passenger/analytics-configuration:
+    get:
+      summary: "Configuration PostHog de l'application passager"
+      operationId: configurationPostHogDeLapplicationPassager
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  -
+                    description: 'Collecte disponible'
+                    type: object
+                    example:
+                      data:
+                        enabled: true
+                        project_api_key: phc_example
+                        host: 'https://eu.i.posthog.com'
+                        environment_name: staging
+                        session_replay_enabled: false
+                        session_replay_sample_rate: null
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                            example: false
+                          project_api_key:
+                            type: string
+                            example: phc_example
+                          host:
+                            type: string
+                            example: 'https://eu.i.posthog.com'
+                          environment_name:
+                            type: string
+                            example: staging
+                          session_replay_enabled:
+                            type: boolean
+                            example: false
+                          session_replay_sample_rate:
+                            type: string
+                            example: null
+                            nullable: true
+                  -
+                    description: 'Collecte désactivée'
+                    type: object
+                    example:
+                      data:
+                        enabled: false
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                            example: false
+              example:
+                data:
+                  enabled: true
+                  project_api_key: phc_example
+                  host: 'https://eu.i.posthog.com'
+                  environment_name: staging
+                  session_replay_enabled: false
+                  session_replay_sample_rate: null
+        '429':
+          description: 'Limite de débit dépassée'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Too Many Requests'
+                properties:
+                  message:
+                    type: string
+                    example: 'Too Many Requests'
+      tags:
+        - Passager
+      security: []
   /api/v1/passenger/firebase-configuration:
     get:
       summary: 'Retourne la configuration Firebase publique correspondant à la plateforme.'
@@ -15055,7 +16083,6 @@ paths:
                     - fedapay
                     - mtn_momo
                     - kkiapay
-                    - stripe
                 idempotency_key:
                   type: string
                   description: 'Clé d’idempotence de la recharge. Le champ value ne doit pas dépasser 255 caractères.'
