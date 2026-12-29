@@ -258,7 +258,16 @@ class AuthFlowBloc extends Bloc<AuthFlowEvent, AuthFlowState> {
     );
 
     emit(
-      result.when(onSuccess: (_) => const AuthFlowState(), onFailure: _failed),
+      result.when(
+        // On garde l'identifiant et on repasse à l'étape PIN : l'écran de
+        // connexion sait ainsi QUI se reconnecte et affiche son
+        // identifiant, sans forcer l'utilisateur à le ressaisir via
+        // « Modifier » (sur un appareil jamais connecté, AuthCubit n'a
+        // aucun identifiant en stockage à reprendre).
+        onSuccess: (_) =>
+            AuthFlowState(identifier: state.identifier, step: AuthFlowStep.pin),
+        onFailure: _failed,
+      ),
     );
   }
 

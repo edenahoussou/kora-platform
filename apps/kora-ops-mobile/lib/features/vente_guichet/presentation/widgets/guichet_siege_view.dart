@@ -54,7 +54,7 @@ class GuichetSiegeView extends StatelessWidget {
                     'choisissez $chosen/${state.seatCount} place(s)'
               : 'Choisissez $chosen/${state.seatCount} place(s)',
           style: AppTextStyles.body(
-            AppColors.kora,
+            koraColors.textPrimary,
           ).copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: AppSpacing.sm),

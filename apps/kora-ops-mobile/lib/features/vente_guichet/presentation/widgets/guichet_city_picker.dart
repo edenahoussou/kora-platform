@@ -125,7 +125,10 @@ class _Header extends StatelessWidget {
                   style: AppTextStyles.eyebrow(koraColors.textMuted),
                 ),
                 const SizedBox(height: 3),
-                Text(title, style: AppTextStyles.heading1(AppColors.kora)),
+                Text(
+                  title,
+                  style: AppTextStyles.heading1(koraColors.textPrimary),
+                ),
               ],
             ),
           ),
@@ -206,10 +209,13 @@ class _CityTile extends StatelessWidget {
                 color: isSelected ? AppColors.gold : koraColors.background,
                 borderRadius: BorderRadius.circular(AppRadius.base),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.location_city_rounded,
                 size: 17,
-                color: AppColors.kora,
+                // Sur la pastille dorée (sélectionnée), le bleu nuit ressort ;
+                // sinon la pastille suit le thème, donc l'icône aussi — sans
+                // quoi elle disparaît sur fond sombre.
+                color: isSelected ? AppColors.kora : koraColors.textPrimary,
               ),
             ),
             const SizedBox(width: AppSpacing.sm + 2),
@@ -222,8 +228,8 @@ class _CityTile extends StatelessWidget {
                     city.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.kora,
+                    style: TextStyle(
+                      color: koraColors.textPrimary,
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
                     ),

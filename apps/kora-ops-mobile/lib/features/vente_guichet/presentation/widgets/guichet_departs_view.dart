@@ -196,7 +196,7 @@ class _TrajetRappel extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyles.body(
-                AppColors.kora,
+                koraColors.textPrimary,
               ).copyWith(fontWeight: FontWeight.w800),
             ),
           ),

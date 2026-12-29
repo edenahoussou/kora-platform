@@ -250,6 +250,8 @@ class _ViewSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final KoraColors koraColors = context.koraColors;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -263,7 +265,7 @@ class _ViewSwitch extends StatelessWidget {
                 label,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.titleMedium(AppColors.kora),
+                style: AppTextStyles.titleMedium(koraColors.textPrimary),
               ),
             ),
             const SizedBox(width: 4),
@@ -271,7 +273,7 @@ class _ViewSwitch extends StatelessWidget {
               expanded
                   ? Icons.arrow_drop_up_rounded
                   : Icons.arrow_drop_down_rounded,
-              color: AppColors.kora,
+              color: koraColors.textPrimary,
             ),
           ],
         ),

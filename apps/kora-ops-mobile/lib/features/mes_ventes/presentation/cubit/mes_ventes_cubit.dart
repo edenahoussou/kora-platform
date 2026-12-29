@@ -10,7 +10,6 @@ import '../../domain/entities/counter_sale.dart';
 enum MesVentesFilter {
   all('Toutes'),
   paid('Payées'),
-  awaiting('En attente'),
   cancelled('Annulées');
 
   const MesVentesFilter(this.label);
@@ -20,7 +19,6 @@ enum MesVentesFilter {
   bool accepts(CounterSale sale) => switch (this) {
     all => true,
     paid => sale.status.isCollected,
-    awaiting => sale.status == CounterSaleStatus.awaitingPayment,
     cancelled =>
       sale.status == CounterSaleStatus.cancelled ||
           sale.status == CounterSaleStatus.expired,
@@ -117,7 +115,18 @@ class MesVentesCubit extends Cubit<MesVentesState> {
   void _read() {
     if (isClosed) return;
     emit(
-      state.copyWith(sales: _repository.sales(), today: _repository.today()),
+      state.copyWith(
+        // Les ventes « en attente de paiement » ne sont pas montrées : on ne
+        // peut pas poursuivre l'encaissement depuis le journal, seules les
+        // ventes encaissées (ou annulées/expirées) restent affichées.
+        sales: _repository
+            .sales()
+            .where(
+              (CounterSale s) => s.status != CounterSaleStatus.awaitingPayment,
+            )
+            .toList(growable: false),
+        today: _repository.today(),
+      ),
     );
   }
 

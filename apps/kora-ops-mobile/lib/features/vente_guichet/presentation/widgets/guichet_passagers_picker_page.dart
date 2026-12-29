@@ -66,7 +66,7 @@ class _GuichetPassagersPickerPageState
                                 Text(
                                   'Voyageurs',
                                   style: AppTextStyles.titleMedium(
-                                    AppColors.kora,
+                                    koraColors.textPrimary,
                                   ),
                                 ),
                                 const SizedBox(height: 3),
@@ -161,7 +161,10 @@ class _Header extends StatelessWidget {
                   style: AppTextStyles.eyebrow(koraColors.textMuted),
                 ),
                 const SizedBox(height: 3),
-                Text(title, style: AppTextStyles.heading1(AppColors.kora)),
+                Text(
+                  title,
+                  style: AppTextStyles.heading1(koraColors.textPrimary),
+                ),
               ],
             ),
           ),
@@ -184,6 +187,8 @@ class _Stepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final KoraColors koraColors = context.koraColors;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
@@ -200,10 +205,10 @@ class _Stepper extends StatelessWidget {
           child: Text(
             '$count',
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w900,
-              color: AppColors.kora,
+              color: koraColors.textPrimary,
             ),
           ),
         ),

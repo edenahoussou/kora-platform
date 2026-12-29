@@ -296,9 +296,9 @@ class GuichetTicketTile extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(
+              Icon(
                 Icons.confirmation_number_rounded,
-                color: AppColors.kora,
+                color: colors.textPrimary,
                 size: 20,
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -323,7 +323,7 @@ class GuichetTicketTile extends StatelessWidget {
                   child: Text(
                     'Siège ${ticket.seatCode}',
                     style: AppTextStyles.caption(
-                      AppColors.kora,
+                      colors.textPrimary,
                     ).copyWith(fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -448,7 +448,7 @@ class _Line extends StatelessWidget {
             value,
             textAlign: TextAlign.right,
             style: AppTextStyles.body(
-              strong ? AppColors.kora : colors.textPrimary,
+              colors.textPrimary,
             ).copyWith(fontWeight: strong ? FontWeight.w800 : FontWeight.w700),
           ),
         ),

@@ -153,8 +153,13 @@ class _GuichetPaiementViewState extends State<GuichetPaiementView> {
                       : state.travellers
                             .map((GuichetTraveller t) => t.seatCode)
                             .toList(),
-                  origin: departure.originName,
-                  destination: departure.destinationName,
+                  // La ville, pas l'adresse complète de l'arrêt : le gros
+                  // « ville → ville » du récap reste lisible, comme la carte
+                  // de départ (`GuichetDepartsView`). Donner l'arrêt entier
+                  // (« Cotonou · Saint Michel, Rue… ») débordait et mangeait
+                  // toute la carte.
+                  origin: _city(departure.originName),
+                  destination: _city(departure.destinationName),
                   whenLabel: saleWhenLabel(departure.departsAt),
                   boardingLabel: state.isRoundTrip ? 'Aller' : 'Vente guichet',
                 ),
@@ -165,8 +170,8 @@ class _GuichetPaiementViewState extends State<GuichetPaiementView> {
                   SaleTripCard(
                     tagLabel: returnDeparture.comfortLabel,
                     seatCodes: state.returnSeatCodes,
-                    origin: returnDeparture.originName,
-                    destination: returnDeparture.destinationName,
+                    origin: _city(returnDeparture.originName),
+                    destination: _city(returnDeparture.destinationName),
                     whenLabel: saleWhenLabel(returnDeparture.departsAt),
                     boardingLabel: 'Retour',
                   ),
@@ -377,6 +382,11 @@ String guichetMoney(int amount, String currency) {
   return '$out $currency';
 }
 
+/// La ville d'un libellé d'arrêt (« Cotonou · Saint Michel, Rue… » →
+/// « Cotonou ») : on ne garde que la partie avant le « · ». Sans séparateur,
+/// le libellé est rendu tel quel. Même règle que `GuichetDepartsView`.
+String _city(String stopName) => stopName.split(' · ').first;
+
 /// Les marques d'opérateur d'une passerelle, chacune une fois : le serveur
 /// suffixe le pays (`moov_flooz_tg`), le payeur reconnaît sa marque.
 List<String> _brandsOf(GuichetPaymentOption option) {
@@ -446,7 +456,7 @@ class _SectionTitle extends StatelessWidget {
       child: Text(
         title,
         style: AppTextStyles.titleMedium(
-          AppColors.kora,
+          context.koraColors.textPrimary,
         ).copyWith(fontWeight: FontWeight.w800),
       ),
     );
@@ -526,7 +536,9 @@ class _HoldReminderState extends State<_HoldReminder> {
     final Duration left = _remaining();
     final bool expired = left == Duration.zero;
     final bool urgent = !expired && left <= _HoldReminder.urgency;
-    final Color accent = expired || urgent ? AppColors.danger : AppColors.kora;
+    final Color accent = expired || urgent
+        ? AppColors.danger
+        : koraColors.textPrimary;
     final String clock =
         '${left.inMinutes}:'
         '${(left.inSeconds % 60).toString().padLeft(2, '0')}';
@@ -678,7 +690,7 @@ class _GatewayTile extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       option.label,
-                      style: AppTextStyles.titleMedium(AppColors.kora),
+                      style: AppTextStyles.titleMedium(koraColors.textPrimary),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -856,7 +868,7 @@ class _OperatorTile extends StatelessWidget {
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.titleMedium(AppColors.kora),
+                style: AppTextStyles.titleMedium(koraColors.textPrimary),
               ),
             ],
           ),
@@ -875,13 +887,15 @@ class _LabelledField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final KoraColors koraColors = context.koraColors;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
           label,
-          style: const TextStyle(
-            color: AppColors.kora,
+          style: TextStyle(
+            color: koraColors.textPrimary,
             fontSize: 13,
             fontWeight: FontWeight.w800,
           ),
@@ -941,12 +955,12 @@ class _SecurityNotice extends StatelessWidget {
                   style: AppTextStyles.eyebrow(koraColors.textMuted),
                 ),
                 const SizedBox(height: 3),
-                const Text(
+                Text(
                   'Une demande de confirmation apparaîtra sur le téléphone '
                   'du payeur. Il compose lui-même son code secret : ne le '
                   'lui demandez jamais.',
                   style: TextStyle(
-                    color: AppColors.kora,
+                    color: koraColors.textPrimary,
                     fontSize: 12,
                     height: 1.4,
                     fontWeight: FontWeight.w700,
@@ -1052,10 +1066,10 @@ class _PendingViewState extends State<_PendingView> {
               color: AppColors.gold.withValues(alpha: 0.18),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.autorenew_rounded,
               size: 34,
-              color: AppColors.kora,
+              color: koraColors.textPrimary,
             ),
           ),
         ),
@@ -1063,7 +1077,7 @@ class _PendingViewState extends State<_PendingView> {
         Text(
           'Paiement en cours de vérification…',
           textAlign: TextAlign.center,
-          style: AppTextStyles.heading2(AppColors.kora),
+          style: AppTextStyles.heading2(koraColors.textPrimary),
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(

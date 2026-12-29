@@ -85,14 +85,18 @@ abstract final class GuichetSaleDtos {
       return null;
     }
 
-    final Map<dynamic, dynamic> line = _map(leg['line']);
     final Map<dynamic, dynamic> bus = _map(leg['bus']);
     final String originName = _placeName(origin);
     final String destinationName = _placeName(destination);
+    // Le billet et le journal affichent le trajet (villes), pas le nom
+    // commercial de la ligne (« Nord-Est ») : on garde origine → destination.
+    final String originCity = _string(origin['city']) ?? originName;
+    final String destinationCity =
+        _string(destination['city']) ?? destinationName;
 
     return GuichetDeparture(
       uuid: uuid,
-      lineLabel: _string(line['name']) ?? '$originName → $destinationName',
+      lineLabel: '$originCity → $destinationCity',
       comfortLabel: _string(leg['service_class_name']) ?? 'KORA',
       departsAt: departsAt,
       arrivesAt: _dateTime(leg['arrival_at']),

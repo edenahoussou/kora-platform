@@ -135,7 +135,7 @@ class _GuichetComptoirSectionState extends State<GuichetComptoirSection> {
         Text(
           'Comment le voyageur paie-t-il ?',
           style: AppTextStyles.titleMedium(
-            AppColors.kora,
+            colors.textPrimary,
           ).copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -226,7 +226,7 @@ class _GuichetComptoirSectionState extends State<GuichetComptoirSection> {
                     _money((received - widget.totalAmount).abs()),
                     style: AppTextStyles.titleMedium(
                       received >= widget.totalAmount
-                          ? AppColors.kora
+                          ? colors.textPrimary
                           : AppColors.danger,
                     ).copyWith(fontWeight: FontWeight.w800),
                   ),
@@ -341,13 +341,15 @@ class _Field extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final KoraColors koraColors = context.koraColors;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
           label,
-          style: const TextStyle(
-            color: AppColors.kora,
+          style: TextStyle(
+            color: koraColors.textPrimary,
             fontSize: 13,
             fontWeight: FontWeight.w800,
           ),
@@ -374,17 +376,19 @@ class _MethodChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color foreground = selected ? AppColors.white : AppColors.kora;
+    // Option choisie = pastille blanche (texte navy) ; option non choisie =
+    // fond navy (texte blanc).
+    final Color foreground = selected ? AppColors.kora : AppColors.white;
 
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? AppColors.kora : AppColors.white,
+        color: selected ? AppColors.white : AppColors.kora,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
-            color: selected ? AppColors.kora : context.koraColors.line,
+            color: selected ? context.koraColors.line : AppColors.kora,
           ),
         ),
         child: InkWell(
@@ -456,7 +460,11 @@ class _AccountTile extends StatelessWidget {
                   selected
                       ? Icons.radio_button_checked_rounded
                       : Icons.radio_button_off_rounded,
-                  color: selected ? AppColors.gold : colors.textMuted,
+                  // Carte à fond blanc fixe : garder une teinte fixe, sinon
+                  // l'icône non sélectionnée disparaît en mode sombre.
+                  color: selected
+                      ? AppColors.gold
+                      : AppColors.kora.withValues(alpha: 0.45),
                 ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
@@ -465,6 +473,8 @@ class _AccountTile extends StatelessWidget {
                     children: <Widget>[
                       Text(
                         account.label,
+                        // Fond blanc fixe : texte navy fixe, sinon invisible
+                        // (blanc sur blanc) en mode sombre.
                         style: AppTextStyles.titleMedium(
                           AppColors.kora,
                         ).copyWith(fontWeight: FontWeight.w800),
@@ -472,7 +482,9 @@ class _AccountTile extends StatelessWidget {
                       if (account.maskedIdentifier != null)
                         Text(
                           account.maskedIdentifier!,
-                          style: AppTextStyles.caption(colors.textMuted),
+                          style: AppTextStyles.caption(
+                            AppColors.kora.withValues(alpha: 0.6),
+                          ),
                         ),
                     ],
                   ),
