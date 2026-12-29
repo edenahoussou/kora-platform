@@ -19,6 +19,9 @@ import '../cubit/support_chat_cubit.dart';
 ///     du terminal ;
 ///   * masqué sur la page du chat elle-même ;
 ///   * masqué quand le clavier est ouvert (il couvrirait les champs) ;
+///   * masqué sur l'accueil et les formulaires dont il couvrirait le contenu
+///     ([_hiddenRoutes]), remonté au-dessus d'une action pleine largeur
+///     ([_liftedRoutes]) ;
 ///   * en bas à gauche, pour ne pas chevaucher les boutons flottants des
 ///     pages (Filtrer, menu d'actions du Manifeste), tous à droite.
 ///
@@ -57,12 +60,22 @@ class SupportChatOverlay extends StatelessWidget {
     AppRoutes.venteDetail,
     AppRoutes.ventesTab,
     AppRoutes.caisseTab,
+    // Accueil : le bouton recouvrirait une tuile des « Accès rapides ». Il
+    // reste sur les autres onglets, à un geste d'ici.
+    AppRoutes.home,
+    // Dépense de voyage : long formulaire terminé par « Envoyer au bureau » —
+    // remonté, le bouton recouvrirait un champ.
+    AppRoutes.tripExpenseForm,
   };
+
+  /// Écrans qui gardent le bouton mais se terminent par une action pleine
+  /// largeur : il se place au-dessus d'elle. Un incident est justement le
+  /// moment où l'on peut avoir besoin d'aide.
+  static const Set<String> _liftedRoutes = <String>{AppRoutes.incidentReport};
 
   /// Onglets de la barre de navigation flottante : le bouton se place
   /// au-dessus d'elle. Ailleurs (écrans empilés), il se colle en bas.
   static const Set<String> _tabRoutes = <String>{
-    AppRoutes.home,
     AppRoutes.tournee,
     AppRoutes.scanBoarding,
     AppRoutes.descenteAnticipee,
@@ -73,7 +86,23 @@ class SupportChatOverlay extends StatelessWidget {
   /// `_ScaffoldWithBottomNav`), même décalage que l'ancien bouton du Profil.
   static const double _aboveBottomNav = 88;
   static const double _aboveScreenEdge = 16;
+
+  /// Hauteur d'un `KoraButton` et de sa marge, plus l'espace qui sépare les
+  /// deux boutons (même valeur que l'app passager).
+  static const double _aboveBottomAction = 84;
   static const double _sideMargin = 16;
+
+  /// Le bouton se montre-t-il sur l'écran [path] ?
+  @visibleForTesting
+  static bool showsOn(String path) => !_hiddenRoutes.contains(path);
+
+  /// Marge basse du bouton sur l'écran [path], hors zone système.
+  @visibleForTesting
+  static double bottomOn(String path) {
+    if (_tabRoutes.contains(path)) return _aboveBottomNav;
+    if (_liftedRoutes.contains(path)) return _aboveBottomAction;
+    return _aboveScreenEdge;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -98,16 +127,11 @@ class SupportChatOverlay extends StatelessWidget {
                 final String path =
                     config.lastOrNull?.matchedLocation ?? config.uri.path;
                 final MediaQueryData media = MediaQuery.of(context);
-                if (_hiddenRoutes.contains(path) ||
-                    media.viewInsets.bottom > 0) {
+                if (!showsOn(path) || media.viewInsets.bottom > 0) {
                   return const SizedBox.shrink();
                 }
 
-                final double bottom =
-                    media.padding.bottom +
-                    (_tabRoutes.contains(path)
-                        ? _aboveBottomNav
-                        : _aboveScreenEdge);
+                final double bottom = media.padding.bottom + bottomOn(path);
 
                 // `Align` plutôt que `Positioned` (interdit sous un builder) ;
                 // hors du bouton, les touches traversent jusqu'à la page.
