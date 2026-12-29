@@ -178,6 +178,7 @@ it('never confirms a successful transaction that does not match the payment', fu
 
 it('alerts the administrators in the application and by e-mail without exposing the amount', function (): void {
     $payment = safetyPayment(safetyReservation(safetyWorld()));
+    $payment->forceFill(['uuid' => '00000000-0000-4000-8000-000000000137'])->save();
     kkiapayKnows(['tx-1' => kkiapaySuccess($payment, ['amount' => 137])]);
 
     kkiapayWebhook($payment, 'tx-1');
@@ -185,7 +186,14 @@ it('alerts the administrators in the application and by e-mail without exposing 
     $event = OpsNotificationEvent::query()->where('type', OpsNotificationType::PaymentNeedsSettlement->value)->sole();
     expect($event->severity->value)->toBe('critical')
         ->and($event->message)->toContain($payment->reservation->reference)
-        ->and(json_encode($event->data).$event->message)->not->toContain('137')
+        ->and($event->data)->toEqual([
+            'reservation_uuid' => $payment->reservation->uuid,
+            'reference' => $payment->reservation->reference,
+            'payment_uuid' => $payment->uuid,
+            'departure_uuid' => $payment->reservation->primaryDeparture()->uuid,
+            'reason' => 'amount_mismatch',
+        ])
+        ->and(str_replace($payment->reservation->reference, '', $event->message))->not->toContain('137', '15000', '15 000')
         ->and(OpsNotification::query()->where('event_id', $event->id)->count())->toBe(1)
         ->and(OpsNotificationDelivery::query()->where('event_id', $event->id)->where('channel', 'mail')->count())->toBe(1);
 });
