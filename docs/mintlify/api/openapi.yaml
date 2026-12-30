@@ -30,6 +30,9 @@ tags:
     name: 'KORA OPS Colis'
     description: ''
   -
+    name: 'OPS - Billets vendus'
+    description: ''
+  -
     name: 'OPS Mobile — Sync'
     description: "\nContrat de synchronisation pour le convoyeur en réseau dégradé ou hors\nligne : vérification de version de manifeste et soumission par lot des\nopérations enregistrées localement (embarquement, no-show, libération\nde siège). Idempotent à deux niveaux (lot et opération) — un lot\nrejoué, en tout ou partie, ne crée jamais de doublon."
   -
@@ -10436,6 +10439,301 @@ paths:
         in: path
         name: departure_uuid
         description: 'UUID public du départ.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/bookings/{reservation_uuid}':
+    get:
+      summary: 'Statut de ma vente'
+      operationId: statutDeMaVente
+      description: ''
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: 'Numéro de série du terminal associé à la session OPS.'
+          example: P501-EXAMPLE
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    uuid: 00000000-0000-4000-8000-000000000001
+                    status: ticketed
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        example: 00000000-0000-4000-8000-000000000000
+                      status:
+                        type: string
+                        example: ticketed
+              example:
+                data:
+                  uuid: 00000000-0000-4000-8000-000000000001
+                  status: ticketed
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'This action is unauthorized.'
+                properties:
+                  message:
+                    type: string
+                    example: 'This action is unauthorized.'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS - Billets vendus'
+    parameters:
+      -
+        in: path
+        name: reservation_uuid
+        description: 'UUID de réservation.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/bookings/{reservation_uuid}/tickets':
+    get:
+      summary: 'Billets de ma vente'
+      operationId: billetsDeMaVente
+      description: ''
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: 'Numéro de série du terminal associé à la session OPS.'
+          example: P501-EXAMPLE
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    -
+                      uuid: 00000000-0000-4000-8000-000000000002
+                      short_code: KABCDEF1
+                      qr_code: example
+                      issued_at: '2026-12-30T09:00:00+01:00'
+                      reservation_uuid: 00000000-0000-4000-8000-000000000001
+                      status: issued
+                      passenger:
+                        first_name: Ada
+                        last_name: Exemple
+                      segments:
+                        -
+                          seat_code: 4B
+                properties:
+                  data:
+                    type: array
+                    example:
+                      -
+                        uuid: 00000000-0000-4000-8000-000000000002
+                        short_code: KABCDEF1
+                        qr_code: example
+                        issued_at: '2026-12-30T09:00:00+01:00'
+                        reservation_uuid: 00000000-0000-4000-8000-000000000001
+                        status: issued
+                        passenger:
+                          first_name: Ada
+                          last_name: Exemple
+                        segments:
+                          -
+                            seat_code: 4B
+                    items:
+                      type: object
+                      properties:
+                        uuid:
+                          type: string
+                          example: 00000000-0000-4000-8000-000000000000
+                        short_code:
+                          type: string
+                          example: KABCDEF1
+                        qr_code:
+                          type: string
+                          example: example
+                        issued_at:
+                          type: string
+                          example: '2026-01-01T00:00:00+00:00'
+                        reservation_uuid:
+                          type: string
+                          example: 00000000-0000-4000-8000-000000000000
+                        status:
+                          type: string
+                          example: issued
+                        passenger:
+                          type: object
+                          properties:
+                            first_name:
+                              type: string
+                              example: Ada
+                            last_name:
+                              type: string
+                              example: Exemple
+                        segments:
+                          type: array
+                          example:
+                            -
+                              seat_code: 4B
+                          items:
+                            type: object
+                            properties:
+                              seat_code:
+                                type: string
+                                example: 4B
+              example:
+                data:
+                  -
+                    uuid: 00000000-0000-4000-8000-000000000002
+                    short_code: KABCDEF1
+                    qr_code: example
+                    issued_at: '2026-12-30T09:00:00+01:00'
+                    reservation_uuid: 00000000-0000-4000-8000-000000000001
+                    status: issued
+                    passenger:
+                      first_name: Ada
+                      last_name: Exemple
+                    segments:
+                      -
+                        seat_code: 4B
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'This action is unauthorized.'
+                properties:
+                  message:
+                    type: string
+                    example: 'This action is unauthorized.'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS - Billets vendus'
+    parameters:
+      -
+        in: path
+        name: reservation_uuid
+        description: 'UUID de réservation.'
+        example: 00000000-0000-4000-8000-000000000000
+        required: true
+        schema:
+          type: string
+  '/api/v1/ops/tickets/{ticket_uuid}/pdf':
+    get:
+      summary: 'Télécharger un billet vendu'
+      operationId: tlchargerUnBilletVendu
+      description: ''
+      parameters:
+        -
+          in: header
+          name: X-Terminal-Serial
+          description: 'Numéro de série du terminal associé à la session OPS.'
+          example: P501-EXAMPLE
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: application/pdf
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'This action is unauthorized.'
+                properties:
+                  message:
+                    type: string
+                    example: 'This action is unauthorized.'
+        '422':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  error:
+                    code: ticket_pdf_unavailable
+                    message: "Le PDF de ce billet n'est pas disponible."
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        example: ticket_pdf_unavailable
+                      message:
+                        type: string
+                        example: "Le PDF de ce billet n'est pas disponible."
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+      tags:
+        - 'OPS - Billets vendus'
+    parameters:
+      -
+        in: path
+        name: ticket_uuid
+        description: 'UUID du billet.'
         example: 00000000-0000-4000-8000-000000000000
         required: true
         schema:

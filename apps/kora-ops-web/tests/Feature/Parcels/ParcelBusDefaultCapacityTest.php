@@ -24,7 +24,7 @@ it('uses the bus default until the departure has its own capacity', function ():
         ->where('parcelSoute.capacity_source', 'bus')
         ->where('parcelSoute.remaining_grams', 500_000));
 
-    $row = collect($this->getJson('/parcels/data/capacity')->assertOk()->json('data.departures'))
+    $row = collect($this->getJson('/parcels/data/capacity?date='.$departure->departure_date->toDateString())->assertOk()->json('data.departures'))
         ->firstWhere('uuid', $departure->uuid);
     expect($row)->toMatchArray(['capacity_grams' => 500_000, 'capacity_source' => 'bus', 'available_grams' => 500_000, 'review_required' => false]);
 

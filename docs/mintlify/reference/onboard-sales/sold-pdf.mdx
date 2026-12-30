@@ -1,0 +1,10 @@
+---
+title: PDF d’un billet vendu
+api: GET /api/v1/ops/tickets/{ticket_uuid}/pdf
+---
+
+Utiliser `data[].uuid` obtenu dans [Billets de ma vente](/reference/onboard-sales/sold-tickets). Télécharger le corps binaire `application/pdf` pour impression. Respecter `Cache-Control: private, no-store`. Supprimer toute copie temporaire après usage.
+
+Un billet non émis, annulé ou remboursé renvoie 422 si la vente reste autorisée. Une génération impossible renvoie 500. La limite est de 20 téléchargements par minute par utilisateur. Respecter `Retry-After` sur 429.
+
+Envoyer le jeton Bearer et `X-Terminal-Serial` de la session OPS ouverte. Sur 401, rétablir la session. Sur 403, arrêter les relances et afficher le refus. Sur 404, vérifier l’UUID. Ne jamais basculer vers les routes passager ou rejouer un paiement pour résoudre une erreur de lecture.

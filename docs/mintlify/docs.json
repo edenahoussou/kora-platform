@@ -201,7 +201,10 @@
                   "reference/onboard-sales/hold",
                   "reference/onboard-sales/passengers",
                   "reference/onboard-sales/payment",
-                  "reference/onboard-sales/sales"
+                  "reference/onboard-sales/sales",
+                  "reference/onboard-sales/status",
+                  "reference/onboard-sales/sold-tickets",
+                  "reference/onboard-sales/sold-pdf"
                 ]
               },
               {

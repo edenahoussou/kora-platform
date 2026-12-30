@@ -42,6 +42,7 @@ use App\Modules\Passengers\Http\Controllers\AccountErasureApiController;
 use App\Modules\Payments\Http\Controllers\PaymentController;
 use App\Modules\Support\Http\Controllers\HealthController;
 use App\Modules\Sync\Http\Controllers\OpsSyncController;
+use App\Modules\Ticketing\Http\Controllers\OpsSoldTicketController;
 use App\Modules\Ticketing\Http\Controllers\TicketController;
 use App\Modules\Tracking\Http\Controllers\FleetTrackingController;
 use App\Modules\Tracking\Http\Controllers\OpsTrackingController;
@@ -77,6 +78,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::get('{parcel:uuid}/payments/{payment:uuid}', 'payment')->whereUuid(['parcel', 'payment'])->name('payments.show');
             Route::post('{parcel:uuid}/payments/{payment:uuid}/verify', 'verify')->whereUuid(['parcel', 'payment'])->middleware('throttle:10,1')->name('payments.verify');
         });
+    });
+    Route::prefix('ops')->name('ops.sold.')->middleware(['auth:sanctum', 'ops.session:terminal'])->controller(OpsSoldTicketController::class)->group(function (): void {
+        Route::get('bookings/{reservation:uuid}', 'status')->whereUuid('reservation')->name('status');
+        Route::get('bookings/{reservation:uuid}/tickets', 'tickets')->whereUuid('reservation')->name('tickets');
+        Route::get('tickets/{ticket:uuid}/pdf', 'pdf')->whereUuid('ticket')->middleware('throttle:20,1,ops-ticket-pdf')->name('pdf');
     });
     Route::prefix('ops/cash')->name('ops.cash.')->middleware(['auth:sanctum', 'ops.session:terminal'])->controller(OpsCashController::class)->group(function (): void {
         Route::get('context', 'context')->name('context');

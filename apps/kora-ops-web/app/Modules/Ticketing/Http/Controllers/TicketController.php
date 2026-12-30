@@ -5,17 +5,15 @@ namespace App\Modules\Ticketing\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Booking\Data\ReservationChannel;
 use App\Modules\Booking\Models\Reservation;
-use App\Modules\Ticketing\Actions\GenerateTicketPdfAction;
-use App\Modules\Ticketing\Data\TicketStatus;
 use App\Modules\Ticketing\Http\Resources\PassengerTicketResource;
 use App\Modules\Ticketing\Http\Resources\TicketResource;
 use App\Modules\Ticketing\Models\Ticket;
+use App\Modules\Ticketing\Services\TicketPdfResponder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Throwable;
 
 /**
  * @group Tickets
@@ -279,40 +277,12 @@ class TicketController extends Controller
     public function downloadPdf(
         Ticket $ticket,
         Request $request,
-        GenerateTicketPdfAction $generatePdf,
+        TicketPdfResponder $pdf,
     ): Response|JsonResponse {
         $ticket->loadMissing(['reservation', 'reservationPassenger']);
         $this->ensureTicketAccess($ticket, $request);
 
-        if ($ticket->issued_at === null || ! in_array($ticket->status, [TicketStatus::Issued, TicketStatus::Used], true)) {
-            return response()->json([
-                'error' => [
-                    'code' => 'ticket_pdf_unavailable',
-                    'message' => "Le PDF de ce billet n'est pas disponible.",
-                ],
-            ], 422);
-        }
-
-        try {
-            $pdf = $generatePdf->execute($ticket);
-        } catch (Throwable $exception) {
-            report($exception);
-
-            return response()->json([
-                'error' => [
-                    'code' => 'ticket_pdf_generation_failed',
-                    'message' => "Le PDF du billet n'a pas pu être généré.",
-                ],
-            ], 500);
-        }
-
-        return response($pdf['content'], Response::HTTP_OK, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$pdf['filename'].'"',
-            'Content-Length' => (string) strlen($pdf['content']),
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return $pdf->download($ticket);
     }
 
     private function ensureTicketAccess(Ticket $ticket, Request $request): void

@@ -49,6 +49,7 @@ use Illuminate\Support\Str;
  * @property PurchaseType $purchase_type
  * @property int|null $payer_user_id
  * @property int|null $company_account_id
+ * @property int|null $sale_terminal_id
  * @property int|null $created_by_user_id
  * @property int $promotion_discount_amount
  */

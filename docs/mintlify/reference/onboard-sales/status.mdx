@@ -1,0 +1,10 @@
+---
+title: État de ma vente
+api: GET /api/v1/ops/bookings/{reservation_uuid}
+---
+
+Dans **Mes ventes**, remplacer la lecture du statut passager par cet appel OPS. Lire uniquement `data.uuid` et `data.status`. Les valeurs sont celles de la réservation, notamment `held`, `paid`, `ticketed`, `boarded`, `expired` et `cancelled`.
+
+Avant encaissement, seul le créateur sur le terminal d’origine peut suivre sa réservation en attente ou expirée. Cette lecture ne donne aucun droit sur les billets. Après encaissement, le vendeur doit justifier de la vente confirmée dans son agence actuelle.
+
+Envoyer le jeton Bearer et `X-Terminal-Serial` de la session OPS ouverte. Sur 401, rétablir la session. Sur 403, arrêter les relances et afficher le refus. Sur 404, vérifier l’UUID. Ne jamais basculer vers les routes passager ou rejouer un paiement pour résoudre une erreur de lecture.
