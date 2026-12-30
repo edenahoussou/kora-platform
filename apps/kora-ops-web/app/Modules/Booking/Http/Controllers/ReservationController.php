@@ -11,10 +11,13 @@ use App\Modules\Booking\Http\Requests\UpdateReservationPromoCodeRequest;
 use App\Modules\Booking\Http\Resources\ReservationResource;
 use App\Modules\Booking\Models\Reservation;
 use App\Modules\Booking\Models\ReservationPassenger;
+use App\Modules\Ticketing\Services\LegacySellerTicketAccess;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * @group Bus
@@ -53,9 +56,13 @@ class ReservationController extends Controller
      *   "message": "This action is unauthorized."
      * }
      */
-    public function show(Request $request, Reservation $reservation): JsonResponse
+    public function show(Request $request, Reservation $reservation, LegacySellerTicketAccess $sellers): SymfonyResponse
     {
-        Gate::forUser($request->user())->authorize('view', $reservation);
+        $access = Gate::forUser($request->user())->inspect('view', $reservation);
+
+        if ($access->denied()) {
+            return $sellers->status($request, $reservation) ?? throw new AuthorizationException($access->message());
+        }
 
         $reservation->load([
             'segments.departure.line',

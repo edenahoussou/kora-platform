@@ -8,12 +8,13 @@ use App\Modules\Booking\Models\Reservation;
 use App\Modules\Ticketing\Http\Resources\PassengerTicketResource;
 use App\Modules\Ticketing\Http\Resources\TicketResource;
 use App\Modules\Ticketing\Models\Ticket;
+use App\Modules\Ticketing\Services\LegacySellerTicketAccess;
 use App\Modules\Ticketing\Services\TicketPdfResponder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * @group Tickets
@@ -167,13 +168,14 @@ class TicketController extends Controller
      *   "message": "Vous n'avez pas accès à ce billet."
      * }
      */
-    public function index(Reservation $reservation, Request $request): JsonResponse
+    public function index(Reservation $reservation, Request $request, LegacySellerTicketAccess $sellers): SymfonyResponse
     {
         $userId = $request->user()->getKey();
         $isReservationOwner = $this->reservationBelongsToUser($reservation, $userId);
 
         if (! $isReservationOwner && ! $reservation->passengers()->where('user_id', $userId)->exists()) {
-            throw new AuthorizationException('Vous n’avez pas accès à ce billet.');
+            return $sellers->tickets($request, $reservation)
+                ?? throw new AuthorizationException('Vous n’avez pas accès à ce billet.');
         }
 
         $tickets = $reservation->tickets()
@@ -278,20 +280,31 @@ class TicketController extends Controller
         Ticket $ticket,
         Request $request,
         TicketPdfResponder $pdf,
-    ): Response|JsonResponse {
+        LegacySellerTicketAccess $sellers,
+    ): SymfonyResponse {
         $ticket->loadMissing(['reservation', 'reservationPassenger']);
-        $this->ensureTicketAccess($ticket, $request);
+
+        if (! $this->canAccessTicket($ticket, $request)) {
+            return $sellers->pdf($request, $ticket)
+                ?? throw new AuthorizationException('Vous n’avez pas accès à ce billet.');
+        }
 
         return $pdf->download($ticket);
     }
 
     private function ensureTicketAccess(Ticket $ticket, Request $request): void
     {
-        $userId = $request->user()->getKey();
-        if (! $this->reservationBelongsToUser($ticket->reservation, $userId)
-            && $ticket->reservationPassenger?->user_id !== $userId) {
+        if (! $this->canAccessTicket($ticket, $request)) {
             throw new AuthorizationException('Vous n’avez pas accès à ce billet.');
         }
+    }
+
+    private function canAccessTicket(Ticket $ticket, Request $request): bool
+    {
+        $userId = $request->user()->getKey();
+
+        return $this->reservationBelongsToUser($ticket->reservation, $userId)
+            || $ticket->reservationPassenger?->user_id === $userId;
     }
 
     private function reservationBelongsToUser(Reservation $reservation, int $userId): bool
