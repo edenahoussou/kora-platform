@@ -142,7 +142,7 @@ enum SystemRole: string
                 'wallet.debit-counter',
             ],
             self::OperationsDirector => [
-                'parcels.view', 'parcels.network', 'parcels.assign', 'parcels.configure', 'parcels.override', 'parcels.intake', 'parcels.manifest',
+                'parcels.view', 'parcels.network', 'parcels.assign', 'parcels.configure', 'parcels.hubs.delete', 'parcels.override', 'parcels.intake', 'parcels.manifest',
                 'notifications.view',
                 'tickets.view-network',
                 'tickets.regularize',
@@ -301,7 +301,7 @@ enum SystemRole: string
     public static function allPermissions(): array
     {
         return [
-            'parcels.assign', 'parcels.configure', 'parcels.customer', 'parcels.finance', 'parcels.handoff', 'parcels.intake', 'parcels.manifest', 'parcels.network', 'parcels.override', 'parcels.scan', 'parcels.tariffs', 'parcels.view',
+            'parcels.assign', 'parcels.configure', 'parcels.customer', 'parcels.finance', 'parcels.handoff', 'parcels.hubs.delete', 'parcels.intake', 'parcels.manifest', 'parcels.network', 'parcels.override', 'parcels.scan', 'parcels.tariffs', 'parcels.view',
             'kora-points.view', 'kora-points.manage', 'kora-points.terms', 'kora-points.documents.upload', 'kora-points.remit', 'kora-points.refund-request', 'kora-points.finance', 'kora-points.visits.actions.update',
             'departures.progress',
             'incidents.report',

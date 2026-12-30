@@ -19,8 +19,10 @@ Route::controller(ParcelConfigurationController::class)->whereUuid(['hub', 'depa
     Route::post('tariff-policy/out-of-gauge-items', 'createOutOfGaugeItem')->middleware('can:parcels.configure')->name('tariff-policy.out-of-gauge-items.store');
     Route::post('tariff-policy/out-of-gauge-items/{code}/archive', 'archiveOutOfGaugeItem')->middleware('can:parcels.configure')->name('tariff-policy.out-of-gauge-items.archive');
     Route::get('goods-categories', 'goodsCategories')->middleware('can:parcels.view')->name('goods-categories.index');
-    Route::put('hubs', 'hub')->middleware(['can:parcels.network', 'can:parcels.configure'])->name('hubs.update');
-    Route::post('hubs/{hub:uuid}/archive', 'archive')->middleware(['can:parcels.network', 'can:parcels.configure'])->name('hubs.archive');
+    // Create or update: ParcelConfigurationRequest asks ParcelHubPolicy which one applies.
+    Route::put('hubs', 'hub')->name('hubs.update');
+    Route::post('hubs/{hub:uuid}/archive', 'archive')->middleware('can:archive,hub')->name('hubs.archive');
+    Route::delete('hubs/{hub:uuid}', 'destroy')->middleware('can:delete,hub')->name('hubs.destroy');
     Route::get('routing/departures', 'routing')->middleware('can:parcels.view')->name('routing.departures');
     Route::get('capacity', 'capacityIndex')->middleware('can:parcels.network')->name('capacity.index');
     Route::put('departures/{departure:uuid}/capacity', 'capacity')->middleware('can:parcels.configure')->name('capacity.update');

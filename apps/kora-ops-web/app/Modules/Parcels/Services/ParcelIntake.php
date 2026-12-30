@@ -53,6 +53,14 @@ class ParcelIntake
                 $this->access->require($actor, 'parcels.customer');
             }
 
+            // Re-read under a shared lock: a stop change in progress must commit before we attach the parcel.
+            $locked = ParcelHub::query()->whereKey([$depositHub->id, $destinationHub->id])
+                ->orderBy('id')->sharedLock()->get()->keyBy('id');
+            $depositHub = $locked->get($depositHub->id);
+            $destinationHub = $locked->get($destinationHub->id);
+            abort_if($depositHub === null || $destinationHub === null, 409, __('parcels.deposit_unavailable'));
+
+            abort_if($depositHub->isReplaced() || $destinationHub->isReplaced(), 409, __('parcels.deposit_replaced'));
             $this->pricing->ensureLocationsOpen($depositHub, $destinationHub);
             abort_if(! $depositHub->isActive(), 409, __('parcels.deposit_not_open_intake'));
             abort_if(! $destinationHub->isActive(), 409, __('parcels.destination_not_open_intake'));

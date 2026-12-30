@@ -27,6 +27,7 @@ test('the seeded system administrator holds every parcel permission', function (
         'parcels.customer',
         'parcels.finance',
         'parcels.handoff',
+        'parcels.hubs.delete',
         'parcels.intake',
         'parcels.network',
         'parcels.override',

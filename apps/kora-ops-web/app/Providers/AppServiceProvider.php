@@ -49,6 +49,8 @@ use App\Modules\Notifications\Services\Sms\SmsClientContract;
 use App\Modules\Notifications\Services\Sms\SmsClientRouter;
 use App\Modules\Parcels\Models\Parcel;
 use App\Modules\Parcels\Models\ParcelEvent;
+use App\Modules\Parcels\Models\ParcelHub;
+use App\Modules\Parcels\Policies\ParcelHubPolicy;
 use App\Modules\Parcels\Policies\ParcelPolicy;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Models\PaymentRefund;
@@ -332,6 +334,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Role::class, RolePolicy::class);
         Gate::policy(Payment::class, PassengerPaymentPolicy::class);
         Gate::policy(Parcel::class, ParcelPolicy::class);
+        Gate::policy(ParcelHub::class, ParcelHubPolicy::class);
         Gate::policy(Wallet::class, WalletPolicy::class);
         Gate::policy(WalletTransaction::class, WalletTransactionPolicy::class);
         Gate::policy(WalletRestitution::class, WalletRestitutionPolicy::class);

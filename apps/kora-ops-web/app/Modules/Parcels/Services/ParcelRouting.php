@@ -199,7 +199,8 @@ class ParcelRouting
     /** @return Collection<int, array{departure: Departure, budget: ParcelSouteBudget|null, capacity_grams: int|null, reserved_grams: int}> */
     public function activeHubDepartures(string $date): Collection
     {
-        $physicalStopIds = ParcelHub::query()->active()->with('stop')->get()
+        // Replaced versions are included: their parcels still travel to the old stop.
+        $physicalStopIds = ParcelHub::query()->where('enabled', true)->whereNull('archived_at')->with('stop')->get()
             ->pluck('stop.physical_stop_id')->filter()->unique()->values();
 
         if ($physicalStopIds->isEmpty()) {
