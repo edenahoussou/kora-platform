@@ -24,6 +24,11 @@ type ScreenRouteProps = {
     selection: RouteSelection;
     itineraries: ApiItinerary[];
     loadingItineraries: boolean;
+    routeReady: boolean;
+    routeFailed: boolean;
+    onRetryRoute: () => void;
+    preregFailed: boolean;
+    onRetryPreregs: () => void;
     preregistrations: PreregisteredItem[];
     loadingPreregs: boolean;
     preregSearch: string;
@@ -102,6 +107,11 @@ export function ScreenRoute({
     selection,
     itineraries,
     loadingItineraries,
+    routeReady,
+    routeFailed,
+    onRetryRoute,
+    preregFailed,
+    onRetryPreregs,
     preregistrations,
     loadingPreregs,
     preregSearch,
@@ -396,6 +406,17 @@ export function ScreenRoute({
                                         Recherche des départs en cours...
                                     </p>
                                 </div>
+                            ) : routeFailed ? (
+                                <p role="alert">
+                                    Impossible de charger les départs.{' '}
+                                    <button
+                                        type="button"
+                                        className="underline"
+                                        onClick={onRetryRoute}
+                                    >
+                                        Réessayer
+                                    </button>
+                                </p>
                             ) : itineraries.length === 0 ? (
                                 <div className="rounded-lg border border-dashed border-border p-6 text-center text-muted-foreground">
                                     <p className="text-[14px] font-medium">
@@ -652,6 +673,18 @@ export function ScreenRoute({
                                     <p className="py-3 text-[12px] text-muted-foreground">
                                         Chargement des pré-enregistrements...
                                     </p>
+                                ) : preregFailed ? (
+                                    <p role="alert">
+                                        Impossible de charger les
+                                        pré-enregistrements.{' '}
+                                        <button
+                                            type="button"
+                                            className="underline"
+                                            onClick={onRetryPreregs}
+                                        >
+                                            Réessayer
+                                        </button>
+                                    </p>
                                 ) : preregistrations.length === 0 ? (
                                     <p className="py-3 text-[12px] text-muted-foreground">
                                         Aucun pré-enregistrement en attente.
@@ -724,7 +757,7 @@ export function ScreenRoute({
                                         ? 'Dépôt libre (prochain car)'
                                         : selection.departure
                                           ? `${selection.departure.legs[0]?.line_code ?? 'CAR'} (${dayLabel(selection.departure.departure_at)} ${clockLabel(selection.departure.departure_at)})`
-                                          : 'Aucun départ choisi'}
+                                          : 'Choisissez un départ ou cochez le dépôt libre'}
                                 </span>
                             </div>
                         </section>
@@ -742,7 +775,8 @@ export function ScreenRoute({
                         </span>
                     </div>
                     <button
-                        className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-gold px-6 py-3 text-[13px] leading-[18px] font-semibold text-kora transition-all duration-150 hover:bg-gold/80 active:scale-95 sm:w-auto"
+                        className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-gold px-6 py-3 text-[13px] leading-[18px] font-semibold text-kora transition-all duration-150 hover:bg-gold/80 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                        disabled={!routeReady}
                         onClick={onContinue}
                         type="button"
                     >
