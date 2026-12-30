@@ -18,6 +18,10 @@ import '../core/network/session_expiry_interceptor.dart';
 import '../core/network/terminal_header_interceptor.dart';
 import '../core/services/push/push_token_store.dart';
 import '../core/services/push_notification_service.dart';
+import '../core/update/installed_version.dart';
+import '../core/update/release_catalog.dart';
+import '../core/update/store_update.dart';
+import '../core/update/update_gateway.dart';
 import '../features/app_update/data/datasources/app_update_local_datasource.dart';
 import '../features/app_update/data/datasources/app_update_remote_datasource.dart';
 import '../features/app_update/data/repositories/app_update_repository_impl.dart';
@@ -247,6 +251,35 @@ Future<void> configureDependencies() async {
       // Installe des APK : sans objet sur iOS, et interdit par les stores.
       enabled:
           !AppConfig.isPlayStore && defaultTargetPlatform != TargetPlatform.iOS,
+    ),
+  );
+
+  // --- Mise à jour via les boutiques (voir lib/core/update) ---
+  //
+  // Complément du bloc ci-dessus (hors store) : sur un build Play Store on
+  // s'en remet à Google Play (in_app_update), et sur iOS on compare à la
+  // fiche App Store. Aucun serveur KORA ici — la couche « version
+  // obligatoire » viendra le jour où le backend ouvrira un canal store pour
+  // ops_mobile. Chaque catalogue se tait là où l'autre boutique agit.
+  getIt.registerLazySingleton<UpdateGateway>(
+    () => const PlayStoreUpdateGateway(),
+  );
+  getIt.registerLazySingleton<InstalledVersion>(
+    () => const PackageInstalledVersion(),
+  );
+  getIt.registerLazySingleton<ReleaseCatalog>(
+    () => defaultTargetPlatform == TargetPlatform.iOS
+        ? AppStoreReleaseCatalog(
+            bundleId: 'com.koraexpress.opsmobile',
+            country: 'bj',
+          )
+        : const SilentReleaseCatalog(),
+  );
+  getIt.registerLazySingleton<StoreUpdate>(
+    () => StoreUpdate(
+      getIt<UpdateGateway>(),
+      getIt<ReleaseCatalog>(),
+      getIt<InstalledVersion>(),
     ),
   );
 
