@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/analytics/analytics_service.dart';
+import '../../../../core/analytics/noop_analytics_service.dart';
 import '../../../../core/network/session_expiry.dart';
 
 import '../../domain/entities/auth_session.dart';
@@ -20,7 +22,9 @@ part 'auth_state.dart';
 /// pas : elle est dans [AuthFlowBloc], et ne lui parle qu'une fois la
 /// session ouverte, par [AuthSessionOpened].
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
-  AuthBloc(this._repository) : super(const AuthState()) {
+  AuthBloc(this._repository, {AnalyticsService? analytics})
+    : _analytics = analytics ?? const NoopAnalyticsService(),
+      super(const AuthState()) {
     on<AuthStarted>(_onStarted);
     on<AuthSessionOpened>(_onSessionOpened);
     on<AuthUserRefreshed>(_onUserRefreshed);
@@ -30,6 +34,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   }
 
   final AuthRepository _repository;
+
+  /// Lie/délie l'identité analytique au cycle de session (MEZ-184). Optionnel
+  /// pour les tests : Noop par défaut.
+  final AnalyticsService _analytics;
 
   StreamSubscription<void>? _expiry;
 
@@ -52,20 +60,30 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   Future<void> _onStarted(AuthStarted event, Emitter<AuthState> emit) async {
     final result = await _repository.currentSession();
 
+    final session = result.fold<AuthSession?>(
+      (failure) => null,
+      (session) => session,
+    );
+
+    // Session restaurée au démarrage : on relie l'identité analytique au
+    // compte (identifiant opaque, jamais e-mail/téléphone).
+    if (session != null) {
+      unawaited(_analytics.identify(session.user.uuid));
+    }
+
     emit(
-      result.fold(
-        // Même en cas d'échec de lecture, on tranche : « on ne sait pas »
-        // n'est pas un état dans lequel l'app peut rester, le routeur
-        // attend une réponse.
-        (failure) => const AuthState(status: AuthStatus.unauthenticated),
-        (session) => session == null
-            ? const AuthState(status: AuthStatus.unauthenticated)
-            : AuthState(status: AuthStatus.authenticated, session: session),
-      ),
+      // Même en cas d'échec de lecture, on tranche : « on ne sait pas »
+      // n'est pas un état dans lequel l'app peut rester, le routeur
+      // attend une réponse.
+      session == null
+          ? const AuthState(status: AuthStatus.unauthenticated)
+          : AuthState(status: AuthStatus.authenticated, session: session),
     );
   }
 
   void _onSessionOpened(AuthSessionOpened event, Emitter<AuthState> emit) {
+    // Connexion : on relie l'identité analytique au compte.
+    unawaited(_analytics.identify(event.session.user.uuid));
     emit(AuthState(status: AuthStatus.authenticated, session: event.session));
   }
 
@@ -129,6 +147,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     // l'écran mort une fraction de seconde de plus.
     emit(const AuthState(status: AuthStatus.unauthenticated));
 
+    // Identité analytique réinitialisée : les événements suivants repartent
+    // anonymes (MEZ-184).
+    unawaited(_analytics.reset());
+
     await _repository.logout();
   }
 
@@ -143,6 +165,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     emit(state.copyWith(isLoggingOut: true, errorMessage: ''));
 
     final result = await _repository.logout();
+
+    // Identité analytique réinitialisée au changement d'état de compte.
+    unawaited(_analytics.reset());
 
     // Déconnecté dans les deux cas : le repository purge le stockage même
     // quand le serveur ne répond pas. Rester « connecté » ici afficherait

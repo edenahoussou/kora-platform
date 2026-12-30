@@ -77,6 +77,10 @@ import '../../features/wallet/data/repositories/wallet_repository_impl.dart';
 import '../../features/wallet/domain/repositories/wallet_repository.dart';
 import '../../features/wallet/presentation/bloc/wallet_refresh.dart';
 import '../../features/welcome/data/onboarding_store.dart';
+import '../analytics/analytics_config.dart';
+import '../analytics/analytics_service.dart';
+import '../analytics/noop_analytics_service.dart';
+import '../analytics/posthog_analytics_service.dart';
 import '../constants/api_constants.dart';
 import '../constants/storage_keys.dart';
 import '../env/app_env.dart';
@@ -186,6 +190,20 @@ void _registerCore() {
   // signale, `AuthBloc` la traduit en déconnexion, et le garde de
   // navigation ramène à la connexion.
   getIt.registerLazySingleton<SessionExpiry>(SessionExpiry.new);
+
+  // --- Analytics (PostHog, MEZ-184) ---
+  //
+  // Une seule porte vers PostHog (voir core/analytics). Le choix de
+  // l'implémentation se fait ici, au démarrage, selon la config résolue : si
+  // aucune clé n'est fournie, c'est l'implémentation inerte (Noop) — analytics
+  // éteint par défaut. `init()` est appelé plus tard, dans `bootstrap()`.
+  final analyticsConfig = AnalyticsConfig.resolve(AppEnv.current);
+  getIt.registerSingleton<AnalyticsConfig>(analyticsConfig);
+  getIt.registerSingleton<AnalyticsService>(
+    analyticsConfig.enabled
+        ? PostHogAnalyticsService(analyticsConfig)
+        : const NoopAnalyticsService(),
+  );
 
   // --- Mise à jour de l'application ---
   //
@@ -503,6 +521,8 @@ void _registerAuthFeature() {
     () => AuthRepositoryImpl(getIt(), getIt(), getIt()),
   );
 
-  getIt.registerLazySingleton<AuthBloc>(() => AuthBloc(getIt()));
+  getIt.registerLazySingleton<AuthBloc>(
+    () => AuthBloc(getIt(), analytics: getIt<AnalyticsService>()),
+  );
   getIt.registerFactory<AuthFlowBloc>(() => AuthFlowBloc(getIt()));
 }
