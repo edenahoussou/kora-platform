@@ -12709,6 +12709,19 @@ paths:
                       -
                         uuid: …
                         short_code: KABCDEF1
+                        qr_code: example
+                        status: issued
+                        issued_at: '2026-12-30T09:00:00+01:00'
+                        reservation_uuid: …
+                        passenger:
+                          uuid: …
+                          first_name: Awa
+                          last_name: Bio
+                        segments:
+                          -
+                            leg_order: 1
+                            seat_code: 4B
+                            status: active
                     receivable:
                       uuid: …
                       kind: cash_due
@@ -12741,6 +12754,19 @@ paths:
                           -
                             uuid: …
                             short_code: KABCDEF1
+                            qr_code: example
+                            status: issued
+                            issued_at: '2026-12-30T09:00:00+01:00'
+                            reservation_uuid: …
+                            passenger:
+                              uuid: …
+                              first_name: Awa
+                              last_name: Bio
+                            segments:
+                              -
+                                leg_order: 1
+                                seat_code: 4B
+                                status: active
                         items:
                           type: object
                           properties:
@@ -12750,6 +12776,49 @@ paths:
                             short_code:
                               type: string
                               example: KABCDEF1
+                            qr_code:
+                              type: string
+                              example: example
+                            status:
+                              type: string
+                              example: issued
+                            issued_at:
+                              type: string
+                              example: '2026-01-01T00:00:00+00:00'
+                            reservation_uuid:
+                              type: string
+                              example: …
+                            passenger:
+                              type: object
+                              properties:
+                                uuid:
+                                  type: string
+                                  example: …
+                                first_name:
+                                  type: string
+                                  example: Awa
+                                last_name:
+                                  type: string
+                                  example: Bio
+                            segments:
+                              type: array
+                              example:
+                                -
+                                  leg_order: 1
+                                  seat_code: 4B
+                                  status: active
+                              items:
+                                type: object
+                                properties:
+                                  leg_order:
+                                    type: integer
+                                    example: 1
+                                  seat_code:
+                                    type: string
+                                    example: 4B
+                                  status:
+                                    type: string
+                                    example: active
                       receivable:
                         type: object
                         properties:
@@ -12774,6 +12843,19 @@ paths:
                     -
                       uuid: …
                       short_code: KABCDEF1
+                      qr_code: example
+                      status: issued
+                      issued_at: '2026-12-30T09:00:00+01:00'
+                      reservation_uuid: …
+                      passenger:
+                        uuid: …
+                        first_name: Awa
+                        last_name: Bio
+                      segments:
+                        -
+                          leg_order: 1
+                          seat_code: 4B
+                          status: active
                   receivable:
                     uuid: …
                     kind: cash_due

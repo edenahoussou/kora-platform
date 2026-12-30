@@ -145,3 +145,21 @@ it('leaves the passenger untouched, without terminal, audit nor quota', function
     $this->getJson($urls['tickets'], onboardSaleHeaders($stranger))->assertForbidden();
     $this->getJson($urls['status'], onboardSaleHeaders($stranger))->assertForbidden();
 });
+
+it('returns the same complete ticket at payment and when it is read again', function (string $role): void {
+    [$seller, $booking, $urls] = legacySale($role);
+    $payment = $booking->payments()->sole();
+    // Replaying the payment returns the stored sale, as a device would after a network loss.
+    $paid = onboardPay($booking->segments()->firstOrFail()->departure, $seller, $booking->uuid, ['idempotency_key' => $payment->idempotency_key])
+        ->assertCreated()->json('data.tickets');
+    $ticket = $booking->tickets()->sole();
+
+    expect($paid)->toHaveCount(1)
+        ->and($paid[0]['uuid'])->toBe($ticket->uuid)
+        ->and($paid[0]['short_code'])->toBe($ticket->short_code)
+        ->and($paid[0]['status'])->toBe('issued')
+        ->and($paid[0]['qr_code'])->toBe($ticket->qr_code)->not->toBeEmpty()
+        ->and($paid[0]['passenger']['first_name'])->not->toBeEmpty()
+        ->and($paid[0]['segments'][0]['seat_code'])->not->toBeEmpty()
+        ->and($this->getJson($urls['tickets'], sellerDevice($seller, $booking))->assertOk()->json('data'))->toEqual($paid);
+})->with(['agency_agent', 'agency_manager', 'conductor']);

@@ -32,6 +32,7 @@ use App\Modules\DynamicPricing\Actions\CalculateQuoteAction;
 use App\Modules\Payments\Actions\RecordCounterSalePaymentAction;
 use App\Modules\SeatInventory\Actions\BuildSeatAvailabilityAction;
 use App\Modules\Ticketing\Data\TicketIssuanceStatus;
+use App\Modules\Ticketing\Http\Resources\TicketResource;
 use App\Modules\Ticketing\Jobs\IssueReservationTicketsJob;
 use App\Modules\Ticketing\Models\Ticket;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -395,7 +396,7 @@ class OpsDepartureSaleController extends Controller
      * @bodyParam payer_phone string Téléphone du payeur (requis si `mobile_money`). Example: +22997000000
      * @bodyParam payer_name string Nom du payeur. Example: Awa Diallo
      *
-     * @response 201 scenario="Encaissement enregistré" { "data": { "payment": { "uuid": "…", "status": "confirmed", "method": "cash", "amount": 5000, "change_amount": 500 }, "tickets": [ { "uuid": "…", "short_code": "KABCDEF1" } ], "receivable": { "uuid": "…", "kind": "cash_due", "status": "pending" } } }
+     * @response 201 scenario="Encaissement enregistré" { "data": { "payment": { "uuid": "…", "status": "confirmed", "method": "cash", "amount": 5000, "change_amount": 500 }, "tickets": [ { "uuid": "…", "short_code": "KABCDEF1", "qr_code": "example", "status": "issued", "issued_at": "2026-12-30T09:00:00+01:00", "reservation_uuid": "…", "passenger": { "uuid": "…", "first_name": "Awa", "last_name": "Bio" }, "segments": [ { "leg_order": 1, "seat_code": "4B", "status": "active" } ] } ], "receivable": { "uuid": "…", "kind": "cash_due", "status": "pending" } } }
      * @response 403 scenario="Convoyeur non affecté" { "error": { "code": "not_assigned", "message": "Ce départ ne vous est pas affecté." } }
      * @response 503 scenario="Billets incomplets" { "message": "Émission des billets incomplète. Réessayez avec la même clé de paiement." }
      * @response 422 scenario="Montant incorrect" { "message": "Le montant du paiement doit correspondre au total calculé par le serveur.", "errors": { "amount": ["Le montant du paiement doit correspondre au total calculé par le serveur."] } }
@@ -436,7 +437,9 @@ class OpsDepartureSaleController extends Controller
 
         $paid->refresh();
         $passengers = $paid->passengers()->where('status', 'active')->pluck('id');
-        $tickets = $paid->tickets()->whereIn('reservation_passenger_id', $passengers)->orderBy('id')->get();
+        $tickets = $paid->tickets()->whereIn('reservation_passenger_id', $passengers)
+            ->with(['reservation', 'reservationPassenger.segments.departure', 'reservationPassenger.segments.seat', 'reservationPassenger.segments.originStop', 'reservationPassenger.segments.destinationStop'])
+            ->orderBy('id')->get();
         if ($paid->ticket_issuance_status !== TicketIssuanceStatus::Issued
             || $passengers->isEmpty() || $tickets->count() !== $passengers->count()
             || $passengers->diff($tickets->pluck('reservation_passenger_id'))->isNotEmpty()) {
@@ -456,11 +459,7 @@ class OpsDepartureSaleController extends Controller
                     'mobile_money_network' => $result['payment']->mobile_money_network?->value,
                     'provider_reference' => $result['payment']->provider_reference,
                 ],
-                'tickets' => $tickets->map(fn (Ticket $ticket): array => [
-                    'uuid' => $ticket->uuid,
-                    'short_code' => $ticket->short_code,
-                    'status' => $ticket->status->value,
-                ])->values()->all(),
+                'tickets' => TicketResource::collection($tickets)->resolve($request),
                 'receivable' => ! isset($result['receivable']) ? null : [
                     'uuid' => $result['receivable']->uuid,
                     'kind' => $result['receivable']->kind->value,
