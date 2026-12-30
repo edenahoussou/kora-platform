@@ -184,9 +184,8 @@ void main() {
       );
     }
 
-    // Colis s'ouvre désormais : le verrou de la barre a été retiré, et
-    // l'appui mène à l'accueil Colis. L'accueil Voyages passe hors écran
-    // (branches en IndexedStack), donc « Rechercher un voyage » disparaît.
+    // Colis s'annonce mais n'ouvre pas : l'onglet reste à sa place, et
+    // l'appui laisse le voyageur où il est.
     await tester.tap(
       find.descendant(
         of: find.byType(KoraBottomNav),
@@ -196,8 +195,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.byType(ColisPage), findsOneWidget);
-    expect(find.text('Rechercher un voyage'), findsNothing);
+    expect(find.byType(ColisPage), findsNothing);
+    expect(find.text('Rechercher un voyage'), findsOneWidget);
   });
 
   testWidgets('l’onglet Wallet ouvre le Wallet, pas un écran d’attente', (

@@ -291,7 +291,13 @@ class PushNotificationService {
     await _local.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-        iOS: DarwinInitializationSettings(),
+        // L'autorisation est demandée après la connexion
+        // ([_requestPermission]), pas au premier lancement.
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
       ),
       onDidReceiveNotificationResponse: (NotificationResponse response) =>
           _onTap(OpsPushPayload.decode(response.payload)),
