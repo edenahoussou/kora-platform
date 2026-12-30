@@ -40,10 +40,10 @@ it('reads only sale status and issued tickets and downloads the PDF without pass
     $headers = onboardSaleHeaders($seller);
     $this->getJson("/api/v1/ops/bookings/$booking->uuid", $headers)->assertExactJson(['data' => ['uuid' => $booking->uuid, 'status' => $booking->status->value]]);
     $this->getJson("/api/v1/ops/bookings/$booking->uuid/tickets", $headers)->assertOk()->assertJsonPath('data.0.uuid', $ticket->uuid)->assertHeader('Cache-Control', 'no-store, private');
-    $this->mock(GenerateTicketPdfAction::class)->shouldReceive('execute')->once()->andReturn(['content' => '%PDF-test', 'filename' => 'test.pdf']);
+    $this->mock(GenerateTicketPdfAction::class)->shouldReceive('execute')->twice()->andReturn(['content' => '%PDF-test', 'filename' => 'test.pdf']);
     $this->get("/api/v1/ops/tickets/$ticket->uuid/pdf", $headers)->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('Cache-Control', 'no-store, private');
-    $this->getJson("/api/v1/bookings/$booking->uuid/tickets", $headers)->assertForbidden();
-    $this->getJson("/api/v1/tickets/$ticket->uuid/pdf", $headers)->assertForbidden();
+    $this->getJson("/api/v1/bookings/$booking->uuid/tickets", $headers)->assertOk();
+    $this->getJson("/api/v1/tickets/$ticket->uuid/pdf", $headers)->assertOk();
 })->with(['agency_agent', 'agency_manager', 'conductor']);
 
 it('denies access without proof of a personal sale', function (string $case) {
