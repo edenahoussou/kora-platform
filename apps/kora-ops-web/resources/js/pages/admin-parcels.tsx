@@ -9,10 +9,13 @@ import {
     Gauge,
     Loader2,
     MapPin,
+    MoreHorizontal,
+    Pencil,
     Percent,
     Plus,
     RefreshCw,
     Store,
+    Trash2,
     Truck,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -38,6 +41,7 @@ import type {
     ParcelConfiguration,
     ParcelConfigurationResponse,
 } from '@/components/parcels/types';
+import { Button } from '@/components/ui/button';
 import {
     Dialog,
     DialogContent,
@@ -46,6 +50,13 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { parcels as adminParcelsRoute } from '@/routes/administration';
 import { configuration as configurationRoute } from '@/routes/parcels/data';
 import parcelHubs from '@/routes/parcels/data/hubs';
@@ -159,11 +170,15 @@ export default function AdminParcelsPage() {
     const [forbidden, setForbidden] = useState(false);
 
     const [dialogOpen, setDialogOpen] = useState(false);
+    const [editTarget, setEditTarget] = useState<DepositHub | null>(null);
     const [saving, setSaving] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
     const [formErrors, setFormErrors] = useState<LaravelValidationErrors>({});
 
     const [archiveTarget, setArchiveTarget] = useState<DepositHub | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<DepositHub | null>(null);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
     const [archiving, setArchiving] = useState(false);
     const [archiveError, setArchiveError] = useState<string | null>(null);
 
@@ -417,6 +432,7 @@ export default function AdminParcelsPage() {
     ).length;
     const archivedHubs = hubs.filter((hub) => hub.archived_at !== null).length;
     const canConfigure = configuration?.permissions.canConfigure === true;
+    const canCreateHubs = configuration?.permissions.canCreateHubs === true;
     const canPublishTariffs =
         configuration?.permissions.canPublishTariffs === true;
 
@@ -526,6 +542,51 @@ export default function AdminParcelsPage() {
             );
         } finally {
             setArchiving(false);
+        }
+    };
+
+    const deleteHub = async () => {
+        if (deleteTarget === null) {
+            return;
+        }
+
+        setDeleting(true);
+        setDeleteError(null);
+
+        try {
+            const response = await fetch(
+                parcelHubs.destroy.url({ hub: deleteTarget.uuid }),
+                {
+                    method: 'DELETE',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-XSRF-TOKEN': xsrfToken(),
+                    },
+                },
+            );
+            const body = await response.json().catch(() => null);
+
+            if (!response.ok) {
+                setDeleteError(
+                    responseMessage(
+                        body,
+                        'Le lieu de dépôt n’a pas été supprimé.',
+                    ),
+                );
+
+                return;
+            }
+
+            setDeleteTarget(null);
+            toast.success('Lieu de dépôt supprimé.');
+            await loadConfiguration();
+        } catch {
+            setDeleteError(
+                'Le réseau est instable. Le lieu de dépôt n’a pas été supprimé.',
+            );
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -710,32 +771,80 @@ export default function AdminParcelsPage() {
             header: '',
             align: 'right',
             render: (hub) => {
-                if (hub.archived_at) {
-                    return (
-                        <span className="text-[0.6875rem] text-muted-foreground">
-                            Historique conservé
-                        </span>
-                    );
-                }
-
-                if (!canConfigure) {
-                    return null;
-                }
+                const canEdit = hub.can_update && !hub.archived_at;
+                const canArchive = hub.can_archive && !hub.archived_at;
 
                 return (
-                    <ParcelButton
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                            setArchiveError(null);
-                            setArchiveTarget(hub);
-                        }}
-                        className="text-muted-foreground hover:text-destructive"
-                    >
-                        <Archive className="size-3.5" />
-                        Archiver
-                    </ParcelButton>
+                    <span className="inline-flex items-center justify-end gap-2">
+                        {hub.archived_at && (
+                            <span className="text-[0.6875rem] text-muted-foreground">
+                                Historique conservé
+                            </span>
+                        )}
+                        {(canEdit || canArchive || hub.can_delete) && (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={`Actions pour ${hub.name ?? 'ce lieu de dépôt'}`}
+                                    >
+                                        <MoreHorizontal className="size-4" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    {canEdit && (
+                                        <DropdownMenuItem
+                                            onClick={() => {
+                                                setFormError(null);
+                                                setFormErrors({});
+                                                setEditTarget(hub);
+                                                setDialogOpen(true);
+                                            }}
+                                        >
+                                            <Pencil className="size-4" />
+                                            Modifier
+                                        </DropdownMenuItem>
+                                    )}
+                                    {canArchive && (
+                                        <DropdownMenuItem
+                                            onClick={() => {
+                                                setArchiveError(null);
+                                                setArchiveTarget(hub);
+                                            }}
+                                        >
+                                            <Archive className="size-4" />
+                                            Archiver
+                                        </DropdownMenuItem>
+                                    )}
+                                    {(canEdit || canArchive) &&
+                                        hub.can_delete && (
+                                            <DropdownMenuSeparator />
+                                        )}
+                                    {hub.can_delete && (
+                                        <DropdownMenuItem
+                                            disabled={!hub.deletable}
+                                            onClick={() => {
+                                                setDeleteError(null);
+                                                setDeleteTarget(hub);
+                                            }}
+                                            className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                                        >
+                                            <Trash2 className="size-4 text-destructive" />
+                                            <span>
+                                                Supprimer
+                                                {!hub.deletable && (
+                                                    <small className="block text-[0.6875rem] text-muted-foreground">
+                                                        Déjà lié à un colis
+                                                    </small>
+                                                )}
+                                            </span>
+                                        </DropdownMenuItem>
+                                    )}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        )}
+                    </span>
                 );
             },
         },
@@ -984,13 +1093,14 @@ export default function AdminParcelsPage() {
                         )}
                     </div>
 
-                    {canConfigure && activeTab !== 'tariff' && (
+                    {canCreateHubs && activeTab !== 'tariff' && (
                         <ParcelButton
                             type="button"
                             variant="primary"
                             onClick={() => {
                                 setFormError(null);
                                 setFormErrors({});
+                                setEditTarget(null);
                                 setDialogOpen(true);
                             }}
                         >
@@ -1042,10 +1152,13 @@ export default function AdminParcelsPage() {
                                             </em>
                                         </h2>
                                         <p className="mt-3 max-w-xl text-sm leading-6 text-white/65">
-                                            Le lieu de dépôt porte l’attribution
-                                            commerciale. L’arrêt porte la
-                                            desserte logistique. Les deux ne se
-                                            confondent jamais.
+                                            Un lieu de dépôt est un guichet, en
+                                            agence ou chez un partenaire, où
+                                            l’expéditeur remet son colis et où
+                                            le destinataire peut le retirer. Il
+                                            est rattaché à un arrêt de ligne,
+                                            d’où le bus emporte ou dépose les
+                                            colis.
                                         </p>
                                     </div>
 
@@ -1291,6 +1404,7 @@ export default function AdminParcelsPage() {
 
             <DepositHubDialog
                 open={dialogOpen}
+                hub={editTarget}
                 onOpenChange={(open) => {
                     if (!saving) {
                         setDialogOpen(open);
@@ -1396,6 +1510,79 @@ export default function AdminParcelsPage() {
                                 </>
                             ) : (
                                 'Archiver le lieu'
+                            )}
+                        </ParcelButton>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog
+                open={deleteTarget !== null}
+                onOpenChange={(open) => {
+                    if (!open && !deleting) {
+                        setDeleteTarget(null);
+                        setDeleteError(null);
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Supprimer ce lieu de dépôt ?</DialogTitle>
+                        <DialogDescription>
+                            Cette suppression est définitive. Elle est possible
+                            uniquement parce que ce lieu n’a jamais été lié à un
+                            colis.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-sm">
+                        <strong className="block text-foreground">
+                            {deleteTarget?.name ?? 'Lieu sans nom'}
+                        </strong>
+                        <small className="mt-0.5 block text-muted-foreground">
+                            {deleteTarget?.kind === 'partner_point'
+                                ? 'Point partenaire'
+                                : 'Agence interne'}
+                            {deleteTarget?.city
+                                ? ` · ${deleteTarget.city}`
+                                : ''}
+                        </small>
+                    </div>
+
+                    {deleteError && (
+                        <div
+                            role="alert"
+                            className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                        >
+                            {deleteError}
+                        </div>
+                    )}
+
+                    <DialogFooter>
+                        <ParcelButton
+                            type="button"
+                            variant="ghost"
+                            onClick={() => {
+                                setDeleteTarget(null);
+                                setDeleteError(null);
+                            }}
+                            disabled={deleting}
+                        >
+                            Annuler
+                        </ParcelButton>
+                        <ParcelButton
+                            type="button"
+                            variant="destructive"
+                            onClick={() => void deleteHub()}
+                            disabled={deleting}
+                        >
+                            {deleting ? (
+                                <>
+                                    <Loader2 className="size-4 animate-spin" />
+                                    Suppression…
+                                </>
+                            ) : (
+                                'Supprimer définitivement'
                             )}
                         </ParcelButton>
                     </DialogFooter>

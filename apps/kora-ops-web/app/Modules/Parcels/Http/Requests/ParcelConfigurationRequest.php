@@ -3,8 +3,10 @@
 namespace App\Modules\Parcels\Http\Requests;
 
 use App\Modules\Parcels\Http\Requests\Concerns\HasParcelValidationAttributes;
+use App\Modules\Parcels\Models\ParcelHub;
 use App\Modules\Parcels\Services\ParcelAccess;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 
 class ParcelConfigurationRequest extends FormRequest
 {
@@ -18,6 +20,15 @@ class ParcelConfigurationRequest extends FormRequest
             return $actor !== null && app(ParcelAccess::class)->canQuote($actor);
         }
 
+        if ($this->route()?->getActionMethod() === 'hub') {
+            $uuid = $this->input('hub_uuid');
+            $hub = Str::isUuid($uuid) ? ParcelHub::query()->where('uuid', $uuid)->first() : null;
+
+            return $hub !== null
+                ? $this->user()?->can('update', $hub) === true
+                : $this->user()?->can('create', ParcelHub::class) === true;
+        }
+
         return true;
     }
 
@@ -26,6 +37,7 @@ class ParcelConfigurationRequest extends FormRequest
     {
         return match ($this->route()?->getActionMethod()) {
             'hub' => [
+                'hub_uuid' => ['sometimes', 'uuid'],
                 'agency_uuid' => ['nullable', 'uuid', 'required_without:kora_point_uuid', 'prohibits:kora_point_uuid'],
                 'kora_point_uuid' => ['nullable', 'uuid', 'required_without:agency_uuid', 'prohibits:agency_uuid'],
                 'stop_uuid' => ['required', 'uuid'],

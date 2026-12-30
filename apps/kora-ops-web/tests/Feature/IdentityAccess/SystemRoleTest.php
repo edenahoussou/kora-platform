@@ -44,6 +44,7 @@ describe('SystemRole enum', function (): void {
             'parcels.customer',
             'parcels.finance',
             'parcels.handoff',
+            'parcels.hubs.delete',
             'parcels.intake',
             'parcels.network',
             'parcels.override',
@@ -88,8 +89,8 @@ describe('SystemRole enum', function (): void {
             ->and($all)->toContain('trip-logs.create')
             ->and($all)->toContain('parcels.manifest')
             ->and($all)->toContain('onboard-sales.create')
-            ->and($all)->toHaveCount(131)
-            ->and(count(array_unique($all)))->toBe(131);
+            ->and($all)->toHaveCount(132)
+            ->and(count(array_unique($all)))->toBe(132);
     });
 
     it('lets the agency roles sell from an OPS terminal, like the conductor', function (): void {

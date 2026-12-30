@@ -11,8 +11,20 @@ export type DepositHub = {
     name: string | null;
     city: string | null;
     country: string | null;
+    address: string | null;
+    counter_label: string | null;
+    contact_address: string | null;
+    phone: string | null;
+    hours_weekday: string | null;
+    hours_weekend: string | null;
     archived_at: string | null;
     deposit_allowed: boolean;
+    /** Rights on this location, decided by ParcelHubPolicy. */
+    can_update: boolean;
+    can_archive: boolean;
+    can_delete: boolean;
+    /** The location never served a parcel. */
+    deletable: boolean;
 };
 
 export type InternalAgencyOption = {
@@ -37,6 +49,9 @@ export type StopOption = {
     city: string | null;
     country: string | null;
     stop_order: number;
+    physical_stop_uuid: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
     line_uuid: string | null;
     line_code: string | null;
     line_name: string | null;
@@ -62,6 +77,7 @@ export type ParcelConfiguration = {
     };
     permissions: {
         canConfigure: boolean;
+        canCreateHubs: boolean;
         canPublishTariffs: boolean;
         canIntake: boolean;
     };
@@ -72,6 +88,7 @@ export type ParcelConfigurationResponse = {
 };
 
 export type DepositHubPayload = {
+    hub_uuid?: string;
     agency_uuid?: string;
     kora_point_uuid?: string;
     stop_uuid: string;

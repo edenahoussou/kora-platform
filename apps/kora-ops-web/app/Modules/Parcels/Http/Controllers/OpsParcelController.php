@@ -105,14 +105,19 @@ class OpsParcelController extends Controller
         $query = $this->access->operations($request->user());
         $data = $request->validated();
         if (isset($data['counter_hub'])) {
-            $hub = ParcelHub::query()->active()->where('uuid', $data['counter_hub'])->firstOrFail();
+            // A resumed pre-registration keeps the counter on a replaced version: list those of the current one.
+            $hub = ParcelHub::query()->where('enabled', true)->whereNull('archived_at')
+                ->where('uuid', $data['counter_hub'])->firstOrFail();
+            if ($hub->isReplaced()) {
+                $hub = ParcelHub::query()->findOrFail($hub->replaced_by_id);
+            }
             $actor = $request->user();
             abort_unless(
                 ($actor->agency_id === $hub->agency_id && $actor->can('parcels.intake'))
                     || ($this->access->usesCotonouCounterFallback($actor) && $this->access->isCotonouCounterHub($hub)),
                 403,
             );
-            $query->where('deposit_hub_id', $hub->id)
+            $query->whereIn('deposit_hub_id', $hub->versionIds())
                 ->whereIn('status', Parcel::COUNTER_RESUMABLE_STATUSES)
                 ->where('expires_at', '>', now());
         }
@@ -237,6 +242,24 @@ class OpsParcelController extends Controller
             ? 'Aucun guichet Colis actif n’est configuré pour l’agence de Cotonou.'
             : 'Aucun guichet Colis actif n’est rattaché à votre compte ou agence.');
 
+        $preregistration = null;
+        $resumed = null;
+        $preregistrationUuid = $request->query('preregistration');
+        if ($preregistrationUuid !== null) {
+            abort_unless($actor->agency_id === $counterHub->agency_id && $actor->can('parcels.intake'), 403);
+            abort_unless(is_string($preregistrationUuid) && Str::isUuid($preregistrationUuid), 404);
+            $resumed = Parcel::query()->whereIn('deposit_hub_id', $counterHub->versionIds())
+                ->where('uuid', $preregistrationUuid)
+                ->with(['destinationHub.agency', 'destinationHub.koraPoint', 'destinationHub.stop', 'depositHub.agency', 'depositHub.koraPoint', 'depositHub.stop'])
+                ->firstOrFail();
+            // The parcel keeps the locations it was created with, even if they have moved since.
+            $counterHub = $resumed->depositHub ?? $counterHub;
+            if ($resumed->destinationHub?->isReplaced() && $resumed->destinationHub->isActive()) {
+                $hubModels = $hubModels->reject(fn (ParcelHub $hub): bool => $hub->id === $resumed->destinationHub->replaced_by_id)
+                    ->push($resumed->destinationHub);
+            }
+        }
+
         $destinations = $hubModels->filter(fn (ParcelHub $hub): bool => ! $hub->is($counterHub)
             && $routing->isStructurallyRoutable($counterHub, $hub))
             ->values()
@@ -253,13 +276,8 @@ class OpsParcelController extends Controller
                     : $zones->forCountries($counterHub->stop?->country, $hub->stop?->country)?->value,
             ]);
 
-        $preregistration = null;
-        $preregistrationUuid = $request->query('preregistration');
-        if ($preregistrationUuid !== null) {
-            abort_unless($actor->agency_id === $counterHub->agency_id && $actor->can('parcels.intake'), 403);
-            abort_unless(is_string($preregistrationUuid) && Str::isUuid($preregistrationUuid), 404);
-            $parcel = Parcel::query()->where('deposit_hub_id', $counterHub->id)
-                ->where('uuid', $preregistrationUuid)->with(['destinationHub', 'depositHub'])->firstOrFail();
+        if ($resumed !== null) {
+            $parcel = $resumed;
             abort_unless(Gate::forUser($actor)->allows('resumeAtCounter', $parcel), 409, 'Ce pré-enregistrement ne peut plus être traité.');
             $destinationUuid = $parcel->destinationHub?->uuid;
             abort_unless($destinations->contains('uuid', $destinationUuid), 409, 'La destination de ce colis n’est plus disponible.');

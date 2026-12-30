@@ -9,9 +9,12 @@ use App\Modules\Support\Models\KoraModel;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * @property CarbonImmutable|null $archived_at
+ * @property CarbonImmutable|null $replaced_at
+ * @property int|null $replaced_by_id
  */
 class ParcelHub extends KoraModel
 {
@@ -30,6 +33,7 @@ class ParcelHub extends KoraModel
             'enabled' => 'boolean',
             'supports_weighing' => 'boolean',
             'archived_at' => 'immutable_datetime',
+            'replaced_at' => 'immutable_datetime',
         ];
     }
 
@@ -52,12 +56,80 @@ class ParcelHub extends KoraModel
     }
 
     /**
+     * Locations offered to new parcels: open and not replaced by a newer version.
+     *
      * @param  Builder<ParcelHub>  $query
      * @return Builder<ParcelHub>
      */
     public function scopeActive(Builder $query): Builder
     {
-        return $query->where('enabled', true)->whereNull('archived_at');
+        return $query->where('enabled', true)->whereNull('archived_at')->whereNull('replaced_at');
+    }
+
+    /**
+     * @param  Builder<ParcelHub>  $query
+     * @return Builder<ParcelHub>
+     */
+    public function scopeCurrent(Builder $query): Builder
+    {
+        return $query->whereNull('replaced_at');
+    }
+
+    /**
+     * Locations no parcel ever referenced, whatever the parcel status.
+     *
+     * @param  Builder<ParcelHub>  $query
+     * @return Builder<ParcelHub>
+     */
+    public function scopeNeverUsed(Builder $query): Builder
+    {
+        foreach (['deposit_hub_id', 'destination_hub_id', 'custody_hub_id', 'inspection_hub_id'] as $column) {
+            $query->whereNotExists(fn (QueryBuilder $parcels) => $parcels->from('parcels')
+                ->whereColumn('parcels.'.$column, 'parcel_hubs.id'));
+        }
+
+        return $query->whereNotExists(fn (QueryBuilder $events) => $events->from('parcel_events')
+            ->whereColumn('parcel_events.hub_id', 'parcel_hubs.id'));
+    }
+
+    /**
+     * Never used, and no previous version: a version only exists once a parcel used the location.
+     *
+     * @param  Builder<ParcelHub>  $query
+     * @return Builder<ParcelHub>
+     */
+    public function scopeDeletable(Builder $query): Builder
+    {
+        return $query->current()->neverUsed()
+            ->whereNotExists(fn (QueryBuilder $versions) => $versions->from('parcel_hubs', 'previous_versions')
+                ->whereColumn('previous_versions.replaced_by_id', 'parcel_hubs.id'));
+    }
+
+    public function isUsed(): bool
+    {
+        return ! self::query()->neverUsed()->whereKey($this->id)->exists();
+    }
+
+    /** A replaced location stays open for the parcels that already reference it. */
+    public function isReplaced(): bool
+    {
+        return $this->replaced_at !== null;
+    }
+
+    /** @return list<int> This location and the previous versions it replaced. */
+    public function versionIds(): array
+    {
+        return array_values([$this->id, ...self::query()->where('replaced_by_id', $this->id)->pluck('id')->all()]);
+    }
+
+    /** Opening, closing and scale state follow the current version; contact details stay historical. */
+    public function syncPreviousVersions(): void
+    {
+        self::query()->where('replaced_by_id', $this->id)->update([
+            'enabled' => $this->enabled,
+            'supports_weighing' => $this->supports_weighing,
+            'archived_at' => $this->archived_at,
+        ]);
     }
 
     public function isArchived(): bool
