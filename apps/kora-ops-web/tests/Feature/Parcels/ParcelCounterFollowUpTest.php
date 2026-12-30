@@ -220,3 +220,17 @@ it('records a counter sale once after commit without customer details or duplica
         ->and($rows->whereIn('event', ['payment_method_selected', 'payment_attempted'])->map(fn ($row) => json_decode($row->properties, true)['web_journey'])->unique())->toHaveCount(1)
         ->and($rows->toJson())->not->toContain($payload['sender_name'], $payload['recipient_phone']);
 });
+
+it('prevents a second parcel or payment when the counter retries a lost response', function (): void {
+    $scenario = apiParcelScenario();
+    $payload = counterSalePayload($scenario, ['free_deposit' => true]);
+    $this->actingAs($scenario['agent'], 'web');
+    $url = '/parcels/data/direct-sale';
+    $sale = $this->postJson($url, $payload)->assertCreated()->json('data');
+    $parcel = Parcel::whereUuid($sale['parcel']['uuid'])->sole();
+
+    $this->postJson($url, $payload)->assertConflict();
+
+    expect(Parcel::where('idempotency_key', $payload['idempotency_key'])->sole()->uuid)->toBe($parcel->uuid)
+        ->and($parcel->payments()->sole()->uuid)->toBe($sale['payment']['uuid']);
+});

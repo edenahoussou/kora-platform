@@ -8,6 +8,7 @@ import {
     fetchRoutingDepartures,
     searchPreregistrations,
 } from '@/components/parcel-guichet/api';
+import { canDispatch } from '@/components/parcel-guichet/route-choice';
 import { ScreenConfirm } from '@/components/parcel-guichet/screen-confirm';
 import {
     OUT_OF_GAUGE_DIMENSION,
@@ -131,6 +132,7 @@ function ParcelGuichetWorkflow({
     const [itineraryResult, setItineraryResult] = useState<{
         destinationUuid: string;
         items: ApiItinerary[];
+        failed?: boolean;
     } | null>(null);
     const itineraries =
         itineraryResult?.destinationUuid === selection.destination.uuid
@@ -138,6 +140,20 @@ function ParcelGuichetWorkflow({
             : [];
     const loadingItineraries =
         itineraryResult?.destinationUuid !== selection.destination.uuid;
+    const [routeAttempt, retryRoute] = useState(0);
+    const [preregFailed, setPreregFailed] = useState(false);
+    const [saleKey, setSaleKey] = useState(() => uuid());
+    const routeFailed = !loadingItineraries && itineraryResult?.failed === true;
+    const routeReady =
+        !loadingItineraries &&
+        !routeFailed &&
+        canDispatch({
+            origin: depositHub.uuid,
+            destination: selection.destination.uuid,
+            departure: selection.departure,
+            itineraries,
+            freeDeposit: selection.freeDeposit,
+        });
     const [preregistrations, setPreregistrations] = useState<
         PreregisteredItem[]
     >([]);
@@ -171,38 +187,28 @@ function ParcelGuichetWorkflow({
                 }
 
                 setItineraryResult({ destinationUuid, items: data });
-
-                const firstAssignable = data.find((item) => item.assignable);
-
-                if (firstAssignable && !selection.freeDeposit) {
-                    setSelection((prev) => ({
-                        ...prev,
-                        departure: firstAssignable,
-                    }));
-                } else if (!firstAssignable) {
-                    setSelection((prev) => ({
-                        ...prev,
-                        departure: null,
-                        freeDeposit: true,
-                    }));
-                }
             })
             .catch(() => {
                 if (isMounted) {
-                    setItineraryResult({ destinationUuid, items: [] });
+                    setItineraryResult({
+                        destinationUuid,
+                        items: [],
+                        failed: true,
+                    });
                 }
             });
 
         return () => {
             isMounted = false;
         };
-    }, [depositHub.uuid, selection.destination.uuid, selection.freeDeposit]);
+    }, [depositHub.uuid, selection.destination.uuid, routeAttempt]);
 
     // Charger les pré-enregistrements
     const loadPreregistrations = useCallback(
         (search?: string) => {
             const request = ++latestPreregRequest.current;
             setLoadingPreregs(true);
+            setPreregFailed(false);
             searchPreregistrations(depositHub.uuid, search)
                 .then(({ data, meta }) => {
                     if (request === latestPreregRequest.current) {
@@ -216,6 +222,7 @@ function ParcelGuichetWorkflow({
                 .catch(() => {
                     if (request === latestPreregRequest.current) {
                         setPreregistrations([]);
+                        setPreregFailed(true);
                     }
                 })
                 .finally(() => {
@@ -357,6 +364,7 @@ function ParcelGuichetWorkflow({
 
     const totalTtc = quote?.total ?? 0;
     const canValidate =
+        routeReady &&
         canCollectPayment &&
         quote !== null &&
         !loadingQuote &&
@@ -394,6 +402,9 @@ function ParcelGuichetWorkflow({
             }));
 
     const canContinueDetails =
+        routeReady &&
+        quote !== null &&
+        !loadingQuote &&
         details.senderName.trim() !== '' &&
         details.senderPhone.trim().length > 4 &&
         details.recipientName.trim() !== '' &&
@@ -412,10 +423,20 @@ function ParcelGuichetWorkflow({
 
     const handleDetailsChange = useCallback(
         (nextDetails: DetailsState) => {
+            if (
+                nextDetails.weightKg !== details.weightKg ||
+                nextDetails.declaredValue !== details.declaredValue ||
+                nextDetails.goodsCategory !== details.goodsCategory ||
+                nextDetails.outOfGaugeItems !== details.outOfGaugeItems
+            ) {
+                setQuote(null);
+                setLoadingQuote(nextDetails.weightKg > 0);
+            }
+
             setDetails(nextDetails);
             resetPricingApproval();
         },
-        [resetPricingApproval],
+        [resetPricingApproval, details],
     );
 
     const handleRouteChange = useCallback(
@@ -471,6 +492,7 @@ function ParcelGuichetWorkflow({
         setApprovalStatus('idle');
         setChargeConfirmed(false);
         setShowTariffReview(true);
+        setSaleKey(uuid());
         setDirectSaleResult(null);
         setQuote(null);
         setLoadingQuote(false);
@@ -488,7 +510,7 @@ function ParcelGuichetWorkflow({
 
         try {
             const result = await executeDirectCounterSale({
-                idempotency_key: uuid(),
+                idempotency_key: saleKey,
                 deposit_hub_uuid: depositHub.uuid,
                 destination_hub_uuid: selection.destination.uuid,
                 pickup_point_hub_uuid:
@@ -522,7 +544,7 @@ function ParcelGuichetWorkflow({
                     selection.freeDeposit || !selection.departure
                         ? null
                         : selection.departure.legs.map((l) => l.departure_uuid),
-                free_deposit: selection.freeDeposit || !selection.departure,
+                free_deposit: selection.freeDeposit,
                 payment_method: method === 'cash' ? 'cash' : 'mobile_money',
                 cash_received_amount:
                     method === 'cash' ? tendered : quote?.total,
@@ -560,6 +582,7 @@ function ParcelGuichetWorkflow({
         }
     }, [
         canValidate,
+        saleKey,
         submitting,
         depositHub.uuid,
         selection,
@@ -582,7 +605,10 @@ function ParcelGuichetWorkflow({
         const onKey = (event: KeyboardEvent) => {
             if (event.altKey && event.key === 'Enter' && step === 1) {
                 event.preventDefault();
-                setStep(2);
+
+                if (routeReady) {
+                    setStep(2);
+                }
             } else if (event.altKey && event.key === 'Enter' && step === 2) {
                 event.preventDefault();
 
@@ -615,6 +641,7 @@ function ParcelGuichetWorkflow({
         return () => window.removeEventListener('keydown', onKey);
     }, [
         step,
+        routeReady,
         canContinueDetails,
         canValidate,
         newShipment,
@@ -692,7 +719,17 @@ function ParcelGuichetWorkflow({
                             loadingItineraries={loadingItineraries}
                             loadingPreregs={loadingPreregs}
                             onChange={handleRouteChange}
-                            onContinue={() => setStep(2)}
+                            routeReady={routeReady}
+                            routeFailed={routeFailed}
+                            onRetryRoute={() => {
+                                setItineraryResult(null);
+                                retryRoute((x) => x + 1);
+                            }}
+                            preregFailed={preregFailed}
+                            onRetryPreregs={() =>
+                                loadPreregistrations(preregSearch)
+                            }
+                            onContinue={() => routeReady && setStep(2)}
                             onPreregSearchChange={handlePreregSearchChange}
                             preregSearch={preregSearch}
                             preregCount={preregCount}
@@ -775,6 +812,10 @@ function ParcelGuichetWorkflow({
                             onMethodChange={setMethod}
                             onProviderReferenceChange={setProviderReference}
                             onRateChange={(rate) => {
+                                if (rate !== surchargeRateBasisPoints) {
+                                    setQuote(null);
+                                }
+
                                 setSurchargeRateBasisPoints(rate);
                                 setTariffReason('');
                                 setApprovalStatus('idle');

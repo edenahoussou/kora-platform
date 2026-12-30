@@ -823,76 +823,95 @@ export function ScreenDetails({
                                             : '(Zone Nationale)'}
                                     </span>
                                 </div>
-                                <dl className="space-y-2.5 text-[14px]">
-                                    <div className="flex items-center justify-between">
-                                        <dt className="text-muted-foreground">
-                                            {isOutOfGauge
-                                                ? 'Fret catalogue hors gabarit'
-                                                : `Fret de base (${details.weightKg} kg)`}
-                                        </dt>
-                                        <dd className="font-semibold text-foreground tabular-nums">
-                                            {formatFcfa(
-                                                quote?.components.transport ??
-                                                    0,
+                                {loadingQuote || !quote ? (
+                                    <p role="status">
+                                        {loadingQuote
+                                            ? 'Calcul du devis en cours…'
+                                            : details.weightKg <= 0
+                                              ? 'Saisissez le poids pour obtenir un devis.'
+                                              : 'Devis indisponible. Vérifiez les informations du colis.'}
+                                    </p>
+                                ) : (
+                                    <>
+                                        <dl className="space-y-2.5 text-[14px]">
+                                            <div className="flex items-center justify-between">
+                                                <dt className="text-muted-foreground">
+                                                    {isOutOfGauge
+                                                        ? 'Fret catalogue hors gabarit'
+                                                        : `Fret de base (${details.weightKg} kg)`}
+                                                </dt>
+                                                <dd className="font-semibold text-foreground tabular-nums">
+                                                    {formatFcfa(
+                                                        quote?.components
+                                                            .transport ?? 0,
+                                                    )}
+                                                </dd>
+                                            </div>
+                                            {(quote?.components
+                                                .value_surcharge ?? 0) > 0 && (
+                                                <div className="flex items-center justify-between">
+                                                    <dt className="text-muted-foreground">
+                                                        Majoration valeur
+                                                    </dt>
+                                                    <dd className="font-semibold text-foreground tabular-nums">
+                                                        {formatFcfa(
+                                                            quote?.components
+                                                                .value_surcharge ??
+                                                                0,
+                                                        )}
+                                                    </dd>
+                                                </div>
                                             )}
-                                        </dd>
-                                    </div>
-                                    {(quote?.components.value_surcharge ?? 0) >
-                                        0 && (
-                                        <div className="flex items-center justify-between">
-                                            <dt className="text-muted-foreground">
-                                                Majoration valeur
-                                            </dt>
-                                            <dd className="font-semibold text-foreground tabular-nums">
-                                                {formatFcfa(
-                                                    quote?.components
-                                                        .value_surcharge ?? 0,
-                                                )}
-                                            </dd>
+                                            {(quote?.components
+                                                .customs_provision ?? 0) >
+                                                0 && (
+                                                <div className="flex items-center justify-between">
+                                                    <dt className="text-muted-foreground">
+                                                        Provision douanière
+                                                    </dt>
+                                                    <dd className="font-semibold text-foreground tabular-nums">
+                                                        {formatFcfa(
+                                                            quote?.components
+                                                                .customs_provision ??
+                                                                0,
+                                                        )}
+                                                    </dd>
+                                                </div>
+                                            )}
+                                            <div className="flex items-center justify-between border-t border-border pt-2.5">
+                                                <dt className="font-semibold text-foreground">
+                                                    Sous-total HT
+                                                </dt>
+                                                <dd className="font-semibold text-foreground tabular-nums">
+                                                    {formatFcfa(
+                                                        quote?.net ?? 0,
+                                                    )}
+                                                </dd>
+                                            </div>
+                                            <div className="flex items-center justify-between">
+                                                <dt className="text-muted-foreground">
+                                                    TVA 18% e-MECeF (Groupe B)
+                                                </dt>
+                                                <dd className="font-semibold text-foreground tabular-nums">
+                                                    {formatFcfa(
+                                                        quote?.tax ?? 0,
+                                                    )}
+                                                </dd>
+                                            </div>
+                                        </dl>
+                                        <div className="mt-4 rounded-xl border-l-4 border-gold bg-kora p-4 text-white">
+                                            <div className="text-[11px] font-bold tracking-wider text-gold uppercase">
+                                                TOTAL ESTIMÉ TTC
+                                            </div>
+                                            <div className="mt-1 text-[28px] leading-[34px] font-extrabold tabular-nums">
+                                                {formatFcfa(quote?.total ?? 0)}{' '}
+                                                <span className="text-[13px] font-semibold text-blue-300">
+                                                    TTC
+                                                </span>
+                                            </div>
                                         </div>
-                                    )}
-                                    {(quote?.components.customs_provision ??
-                                        0) > 0 && (
-                                        <div className="flex items-center justify-between">
-                                            <dt className="text-muted-foreground">
-                                                Provision douanière
-                                            </dt>
-                                            <dd className="font-semibold text-foreground tabular-nums">
-                                                {formatFcfa(
-                                                    quote?.components
-                                                        .customs_provision ?? 0,
-                                                )}
-                                            </dd>
-                                        </div>
-                                    )}
-                                    <div className="flex items-center justify-between border-t border-border pt-2.5">
-                                        <dt className="font-semibold text-foreground">
-                                            Sous-total HT
-                                        </dt>
-                                        <dd className="font-semibold text-foreground tabular-nums">
-                                            {formatFcfa(quote?.net ?? 0)}
-                                        </dd>
-                                    </div>
-                                    <div className="flex items-center justify-between">
-                                        <dt className="text-muted-foreground">
-                                            TVA 18% e-MECeF (Groupe B)
-                                        </dt>
-                                        <dd className="font-semibold text-foreground tabular-nums">
-                                            {formatFcfa(quote?.tax ?? 0)}
-                                        </dd>
-                                    </div>
-                                </dl>
-                                <div className="mt-4 rounded-xl border-l-4 border-gold bg-kora p-4 text-white">
-                                    <div className="text-[11px] font-bold tracking-wider text-gold uppercase">
-                                        TOTAL ESTIMÉ TTC
-                                    </div>
-                                    <div className="mt-1 text-[28px] leading-[34px] font-extrabold tabular-nums">
-                                        {formatFcfa(quote?.total ?? 0)}{' '}
-                                        <span className="text-[13px] font-semibold text-blue-300">
-                                            TTC
-                                        </span>
-                                    </div>
-                                </div>
+                                    </>
+                                )}{' '}
                             </div>
                         </div>
                     </aside>
